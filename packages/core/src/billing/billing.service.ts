@@ -112,6 +112,17 @@ export class BillingService {
     return { delayUntil: this.clock.now().getTime() + READ_ONLY_RECHECK_MS };
   }
 
+  // Closing the business stops billing at once. Read only keeps renewals, dunning and sends off, and the
+  // Owner picks a plan again if support reopens the store.
+  async stopForClosure(storeId: string): Promise<void> {
+    await this.repository.updateSubscription(storeId, {
+      status: 'read_only',
+      readOnlySince: this.clock.now(),
+      nextRenewalAttemptAt: null,
+      updatedAt: this.clock.now(),
+    });
+  }
+
   async startPlan(storeId: string, code: string, cycle: (typeof billingCycles)[number]) {
     const plan = await this.repository.findPlan(storeId, code);
     if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
