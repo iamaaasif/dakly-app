@@ -6,10 +6,13 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useReconciliationQueue } from '../api/reconciliation';
 import { LineCard } from './line-card';
+import { StalledRefunds } from './stalled-refunds';
 
+const refundRoles: StaffIdentity['role'][] = ['super_admin', 'finance'];
 const editRoles: StaffIdentity['role'][] = ['super_admin', 'finance'];
 
 export function ReconciliationScreen({ role }: { role: StaffIdentity['role'] }) {
+  const canSettleRefunds = refundRoles.includes(role);
   const queue = useReconciliationQueue();
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4">
@@ -30,6 +33,7 @@ export function ReconciliationScreen({ role }: { role: StaffIdentity['role'] }) 
           <LineCard key={line.id} line={line} canEdit={editRoles.includes(role)} />
         ))}
       </div>
+      {canSettleRefunds ? <StalledRefunds /> : null}
     </main>
   );
 }

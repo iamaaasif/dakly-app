@@ -63,3 +63,14 @@ export type PendingRefund = {
   createdAt: string;
 };
 export type PendingRefundsResponse = { refunds: PendingRefund[] };
+
+// A pending refund in any shop, for the staff queue. The shop name is not read across shops; staff
+// open the shop by id.
+export type StalledRefund = {
+  storeId: string;
+  refundId: string;
+  paymentIntentId: string;
+  amountPoisha: number;
+  createdAt: string;
+};
+export type StalledRefundsResponse = { refunds: StalledRefund[] };
