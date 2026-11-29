@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { RefundablePayment, RefundResponse } from '@dakly/contracts/admin-refunds';
+import type {
+  PendingRefund,
+  RefundablePayment,
+  RefundResponse,
+  ResolveRefundRequest,
+} from '@dakly/contracts/admin-refunds';
 import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
 
 import { Clock } from '../platform/clock';
@@ -35,6 +40,48 @@ export class RefundsService {
         succeededAt: row.succeededAt?.toISOString() ?? null,
       };
     });
+  }
+
+  record(
+    storeId: string,
+    input: {
+      paymentIntentId: string;
+      amountPoisha: number;
+      reason: string;
+      idempotencyKey: string;
+      gatewayReference: string;
+      staffUserId: string;
+    },
+  ) {
+    return this.repository.recordManually(storeId, { ...input, now: this.clock.now() });
+  }
+
+  async pending(storeId: string): Promise<PendingRefund[]> {
+    return (await this.repository.pending(storeId)).map((refund) => ({
+      id: refund.id,
+      paymentIntentId: refund.paymentIntentId,
+      amountPoisha: refund.amountPoisha,
+      reason: refund.reason,
+      createdAt: refund.createdAt.toISOString(),
+    }));
+  }
+
+  // The gateway said nothing, so staff look at its panel and say what happened. Only a pending
+  // refund can be settled this way.
+  async requirePending(storeId: string, refundId: string): Promise<Refund> {
+    const refund = await this.repository.find(storeId, refundId);
+    if (!refund) throw new AppError('REFUND_NOT_FOUND', PAYMENT_ERRORS.REFUND_NOT_FOUND);
+    if (refund.status !== 'pending')
+      throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
+    return refund;
+  }
+
+  async resolve(storeId: string, refund: Refund, input: ResolveRefundRequest) {
+    const outcome =
+      input.outcome === 'refunded'
+        ? ({ kind: 'recorded_manually', gatewayRefundId: input.gatewayReference } as const)
+        : ({ kind: 'failed' } as const);
+    return toResponse(await this.repository.settle(storeId, refund.id, outcome, this.clock.now()));
   }
 
   findByKey(storeId: string, idempotencyKey: string) {
