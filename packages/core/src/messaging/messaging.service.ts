@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { channelConnectionKinds, chatChannels } from '@dakly/contracts/channels';
-import type { messageAttachmentKinds } from '@dakly/contracts/chats';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -17,19 +16,21 @@ import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
 import { ChannelDispatchService, type CampaignMessageContent } from './channel-dispatch.service';
+import {
+  type InboundAttachmentInput,
+  inboundAttachments,
+  inboundPreview,
+} from './inbound-attachment-input';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
 
-export type InboundMessageInput = {
+export type InboundMessageInput = InboundAttachmentInput & {
   kind: (typeof channelConnectionKinds)[number];
   externalAccountId: string;
   externalSenderId: string;
   externalMessageId: string;
-  // Null when the customer sent only attachments.
-  content: string | null;
-  attachments: { kind: (typeof messageAttachmentKinds)[number]; sourceUrl: string }[];
   // The Meta ad or post the customer came from, when the message carried one.
   referral?: {
     adId: string | null;
@@ -48,13 +49,6 @@ export type PostbackInput = Omit<
   kind: 'facebook_page' | 'instagram';
   payload: string;
 };
-
-const attachmentPreviews = {
-  image: 'Photo',
-  voice: 'Voice message',
-  video: 'Video',
-  file: 'File',
-} as const;
 
 type ReceiveOutcome =
   | 'stored'
@@ -201,7 +195,7 @@ export class MessagingService {
         senderIdentityId,
         externalMessageId: input.externalMessageId,
         text: input.content,
-        attachments: input.attachments,
+        attachments: inboundAttachments(input),
         sentAt: input.sentAt,
       },
       now,
@@ -216,9 +210,7 @@ export class MessagingService {
         conversationId: conversation.id,
         at: input.sentAt,
         expiry: new Date(input.sentAt.getTime() + DAY_MS),
-        preview: input.content
-          ? input.content.slice(0, 160)
-          : attachmentPreviews[input.attachments[0]!.kind],
+        preview: inboundPreview(input),
         reopenVersion: reopen ? conversation.version : undefined,
         referral: input.referral ?? undefined,
       },
@@ -255,7 +247,7 @@ export class MessagingService {
         occurredAt,
         payload: { conversationId: conversation.id, contactId, connectionId, channel },
       });
-    if (input.attachments.length)
+    if (inboundAttachments(input).length)
       await this.outbox.publish({
         type: 'message.attachments_requested',
         storeId,

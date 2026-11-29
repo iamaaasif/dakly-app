@@ -270,6 +270,7 @@ export class IsolationFixture {
       'notifications',
       'store_daily_metrics',
       'outbox_events',
+      'data_requests',
       'audit_log',
       'memberships',
       'roles',

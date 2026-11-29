@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 
+import { WebsiteVisitorMessagingService } from '../messaging/website-visitor-messaging.service';
 import { DatabaseModule } from '../platform/database/database.module';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
@@ -74,7 +75,7 @@ const send = (
   chat.sendMessage(
     token,
     'https://shop.com',
-    { clientMessageId, text, botCheckToken: 'fake-bot-check-pass' },
+    { clientMessageId, text, uploadIds: [], botCheckToken: 'fake-bot-check-pass' },
     'ip',
   );
 
@@ -129,6 +130,28 @@ it('shows the shop reply and leaves out internal notes, and pages with after', a
   expect(rest.messages.map(({ text }) => text)).toEqual(['two', 'Price is 500']);
 });
 
+it('keeps one visitor from reading another visitor in the same shop or in another shop', async () => {
+  const a = await shop();
+  const other = await a.chat.startSession({ siteKey: a.siteKey }, 'https://shop.com', randomUUID());
+  const b = await shop();
+  await send(a.chat, a.token, 'first visitor secret');
+  await send(a.chat, other.visitorToken, 'second visitor text');
+  await send(b.chat, b.token, 'other shop text');
+
+  const read = async (chat: WebsiteChatService, token: string, after?: string) =>
+    (await chat.messages(token, 'https://shop.com', { after, limit: 50 }, 'ip')).messages;
+  const first = await read(a.chat, a.token);
+  const second = await read(a.chat, other.visitorToken);
+  expect(first.map(({ text }) => text)).toEqual(['first visitor secret']);
+  expect(second.map(({ text }) => text)).toEqual(['second visitor text']);
+  expect((await read(b.chat, b.token)).map(({ text }) => text)).toEqual(['other shop text']);
+
+  // A cursor taken from someone else's message must not reveal their later messages.
+  expect(await read(a.chat, other.visitorToken, first[0]!.id)).toEqual(
+    second.filter(({ id }) => id > first[0]!.id),
+  );
+});
+
 it('refuses a missing token, a disallowed site and a visitor with no bot check', async () => {
   const a = await shop();
   const code = (work: Promise<unknown>) =>
@@ -136,7 +159,12 @@ it('refuses a missing token, a disallowed site and a visitor with no bot check',
       () => 'ok',
       (error: unknown) => (error instanceof AppError ? error.code : 'other'),
     );
-  const body = { clientMessageId: randomUUID(), text: 'hi', botCheckToken: 'fake-bot-check-pass' };
+  const body = {
+    clientMessageId: randomUUID(),
+    text: 'hi',
+    uploadIds: [],
+    botCheckToken: 'fake-bot-check-pass',
+  };
   expect(await code(a.chat.sendMessage(undefined, 'https://shop.com', body, 'ip'))).toBe(
     'WEBSITE_CHAT_TOKEN_INVALID',
   );
@@ -144,7 +172,7 @@ it('refuses a missing token, a disallowed site and a visitor with no bot check',
     'WEBSITE_CHAT_ORIGIN_NOT_ALLOWED',
   );
   const fresh = await a.chat.startSession({ siteKey: a.siteKey }, 'https://shop.com', 'ip');
-  const noCheck = { clientMessageId: body.clientMessageId, text: body.text };
+  const noCheck = { clientMessageId: body.clientMessageId, text: body.text, uploadIds: [] };
   expect(
     await code(a.chat.sendMessage(fresh.visitorToken, 'https://shop.com', noCheck, 'ip')),
   ).toBe('WEBSITE_CHAT_BOT_CHECK_FAILED');
@@ -159,4 +187,67 @@ it('stops a visitor token when the channel is disconnected', async () => {
   await expect(send(a.chat, a.token, 'hello')).rejects.toMatchObject({
     code: 'WEBSITE_CHAT_NOT_FOUND',
   });
+});
+
+it('stores a visitor photo as an already stored attachment and asks for it to be read', async () => {
+  const a = await shop();
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
+  const photo = {
+    objectKey: `stores/${a.storeId}/website-chat/x/y`,
+    contentType: 'image/png',
+    sizeBytes: 10,
+  };
+  const outcome = await app.get(WebsiteVisitorMessagingService).receive(
+    a.storeId,
+    {
+      channelConnectionId: identity.channelConnectionId,
+      visitorId: identity.visitorId,
+      clientMessageId: randomUUID(),
+      text: '',
+      photos: [photo],
+    },
+    new Date(),
+  );
+  expect(outcome).toBe('stored');
+  const { rows } = await admin.pool.query(
+    `select m.kind, m.body, m.attachments, c.last_message_preview,
+            (select count(*)::int from outbox_events o
+              where o.store_id = m.store_id and o.type = 'message.attachments_requested') as requested
+       from messages m join conversations c on c.id = m.conversation_id where m.store_id = $1`,
+    [a.storeId],
+  );
+  expect(rows).toEqual([
+    {
+      kind: 'image',
+      body: null,
+      attachments: [{ kind: 'image', status: 'stored', ...photo }],
+      last_message_preview: 'Photo',
+      requested: 1,
+    },
+  ]);
+});
+
+it('keeps the page of the visitor latest message on their contact identity', async () => {
+  const a = await shop();
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
+  const write = (pageUrl: string) =>
+    app.get(WebsiteVisitorMessagingService).receive(
+      a.storeId,
+      {
+        channelConnectionId: identity.channelConnectionId,
+        visitorId: identity.visitorId,
+        clientMessageId: randomUUID(),
+        text: 'hi',
+        photos: [],
+        pageUrl,
+      },
+      new Date(),
+    );
+  await write('https://shop.com/shoes');
+  await write('https://shop.com/bags');
+  const { rows } = await admin.pool.query(
+    'select last_page_url from contact_identities where store_id = $1',
+    [a.storeId],
+  );
+  expect(rows).toEqual([{ last_page_url: 'https://shop.com/bags' }]);
 });

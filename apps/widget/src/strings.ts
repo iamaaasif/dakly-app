@@ -1,0 +1,46 @@
+export type Language = 'en' | 'bn';
+
+const strings = {
+  en: {
+    title: 'Chat with us',
+    open: 'Open chat',
+    close: 'Close chat',
+    placeholder: 'Write a message',
+    send: 'Send',
+    typing: 'Typing…',
+    seen: 'Seen',
+    failed: 'Not sent. Tap to try again',
+    offline: 'No internet. Your message will send when you are back online',
+    reconnecting: 'Reconnecting…',
+    botCheck: 'Please confirm you are not a robot, then send again',
+    ended: 'This chat is not available right now',
+    rateLimited: 'Too many messages. Try again in a minute',
+  },
+  bn: {
+    title: 'আমাদের সাথে কথা বলুন',
+    open: 'চ্যাট খুলুন',
+    close: 'চ্যাট বন্ধ করুন',
+    placeholder: 'বার্তা লিখুন',
+    send: 'পাঠান',
+    typing: 'লিখছে…',
+    seen: 'দেখা হয়েছে',
+    failed: 'পাঠানো যায়নি। আবার চেষ্টা করতে ট্যাপ করুন',
+    offline: 'ইন্টারনেট নেই। সংযোগ ফিরলে আপনার বার্তা চলে যাবে',
+    reconnecting: 'আবার যুক্ত হচ্ছে…',
+    botCheck: 'আপনি রোবট নন তা নিশ্চিত করে আবার পাঠান',
+    ended: 'এই চ্যাট এখন পাওয়া যাচ্ছে না',
+    rateLimited: 'অনেক বার্তা পাঠানো হয়েছে। এক মিনিট পর আবার চেষ্টা করুন',
+  },
+} as const;
+
+export type Strings = Record<keyof (typeof strings)['en'], string>;
+
+export function stringsFor(language: Language): Strings {
+  return strings[language];
+}
+
+// The shop's page language wins, then the browser's; anything but Bangla reads English.
+export function detectLanguage(attribute: string | undefined, browser: string): Language {
+  const wanted = (attribute || browser).toLowerCase();
+  return wanted.startsWith('bn') ? 'bn' : 'en';
+}

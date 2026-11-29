@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+
+import { AppError } from '../platform/errors/app-error';
+import { WebsiteVisitorUploadsService } from './website-visitor-uploads.service';
+
+const identity = { storeId: 'store-1', visitorId: 'visitor-1', channelConnectionId: 'conn-1' };
+const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2);
+
+function build({ isVerified = true, allowed = true } = {}) {
+  const claims = new Map<string, string>();
+  const objects = new Map<string, { contentType: string; bytes: Uint8Array }>();
+  const deleted: string[] = [];
+  const valkey = {
+    connection: {
+      exists: async () => (isVerified ? 1 : 0),
+      set: async (key: string, value: string) => void claims.set(key, value),
+      get: async (key: string) => claims.get(key) ?? null,
+    },
+  };
+  const storage = {
+    createUploadUrl: (key: string) => `https://storage.test/${key}`,
+    getObjectMetadata: async (key: string) => {
+      const object = objects.get(key);
+      return object && { contentType: object.contentType, sizeBytes: object.bytes.byteLength };
+    },
+    readBytes: async (key: string) => {
+      const object = objects.get(key);
+      return object ? { kind: 'found', bytes: object.bytes } : { kind: 'missing' };
+    },
+    deleteObject: async (key: string) => void deleted.push(key),
+  } as unknown as FileStorageDriver;
+  const limiter = { consume: async () => ({ allowed, retryAfter: 1 }) };
+  const service = new WebsiteVisitorUploadsService(valkey as never, limiter as never, storage);
+  return { service, objects, deleted };
+}
+
+const code = (work: Promise<unknown>) =>
+  work.then(
+    () => 'ok',
+    (error: unknown) => (error instanceof AppError ? error.code : 'other'),
+  );
+
+describe('website visitor photos', () => {
+  it('gives a link inside the visitor folder, and accepts the photo that was declared', async () => {
+    const { service, objects } = build();
+    const upload = await service.presign(identity, {
+      contentType: 'image/png',
+      sizeBytes: png.length,
+    });
+    expect(upload.uploadUrl).toBe(
+      `https://storage.test/stores/store-1/website-chat/visitor-1/${upload.uploadId}`,
+    );
+    objects.set(`stores/store-1/website-chat/visitor-1/${upload.uploadId}`, {
+      contentType: 'image/png',
+      bytes: png,
+    });
+    expect(await service.claim(identity, [upload.uploadId])).toEqual([
+      {
+        objectKey: `stores/store-1/website-chat/visitor-1/${upload.uploadId}`,
+        contentType: 'image/png',
+        sizeBytes: png.length,
+      },
+    ]);
+  });
+
+  it('gives no link before the bot check, or past the rate limit', async () => {
+    const input = { contentType: 'image/png', sizeBytes: 10 } as const;
+    expect(await code(build({ isVerified: false }).service.presign(identity, input))).toBe(
+      'WEBSITE_CHAT_BOT_CHECK_FAILED',
+    );
+    expect(await code(build({ allowed: false }).service.presign(identity, input))).toBe(
+      'WEBSITE_CHAT_RATE_LIMITED',
+    );
+  });
+
+  it('refuses an id nobody issued, another visitor id, a missing upload and a wrong size', async () => {
+    const { service, objects } = build();
+    expect(await code(service.claim(identity, ['11111111-1111-1111-1111-111111111111']))).toBe(
+      'WEBSITE_CHAT_UPLOAD_INVALID',
+    );
+    const upload = await service.presign(identity, { contentType: 'image/png', sizeBytes: 99 });
+    const other = { ...identity, visitorId: 'visitor-2' };
+    expect(await code(service.claim(other, [upload.uploadId]))).toBe('WEBSITE_CHAT_UPLOAD_INVALID');
+    expect(await code(service.claim(identity, [upload.uploadId]))).toBe(
+      'WEBSITE_CHAT_UPLOAD_INVALID',
+    );
+    objects.set(`stores/store-1/website-chat/visitor-1/${upload.uploadId}`, {
+      contentType: 'image/png',
+      bytes: png,
+    });
+    expect(await code(service.claim(identity, [upload.uploadId]))).toBe(
+      'WEBSITE_CHAT_UPLOAD_INVALID',
+    );
+  });
+
+  it('deletes and refuses a file whose bytes are not the declared type', async () => {
+    const { service, objects, deleted } = build();
+    const page = new TextEncoder().encode('<html><script>alert(1)</script>');
+    const upload = await service.presign(identity, {
+      contentType: 'image/png',
+      sizeBytes: page.length,
+    });
+    const key = `stores/store-1/website-chat/visitor-1/${upload.uploadId}`;
+    objects.set(key, { contentType: 'image/png', bytes: page });
+    expect(await code(service.claim(identity, [upload.uploadId]))).toBe(
+      'WEBSITE_CHAT_UPLOAD_INVALID',
+    );
+    expect(deleted).toEqual([key]);
+  });
+});

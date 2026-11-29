@@ -1,0 +1,47 @@
+import type { WebsiteChatSession } from '@dakly/contracts/website-chat';
+
+export type Saved = {
+  token: string;
+  expiresAt: string;
+  botCheckSiteKey: string | null;
+  widget: WebsiteChatSession['widget'];
+  savedAt: number;
+};
+
+// localStorage throws in private windows and when site data is blocked; the widget then works
+// for this page view and forgets the visitor afterwards.
+export class Storage {
+  constructor(
+    private readonly siteKey: string,
+    private readonly backend: Pick<globalThis.Storage, 'getItem' | 'setItem'> | undefined = safe(),
+  ) {}
+
+  read(): Saved | undefined {
+    try {
+      const text = this.backend?.getItem(this.name);
+      return text ? (JSON.parse(text) as Saved) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  write(saved: Saved) {
+    try {
+      this.backend?.setItem(this.name, JSON.stringify(saved));
+    } catch {
+      // Nothing to do: the next page view starts a new session.
+    }
+  }
+
+  private get name() {
+    return `dakly-chat:${this.siteKey}`;
+  }
+}
+
+function safe(): globalThis.Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}

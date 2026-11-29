@@ -124,11 +124,14 @@ export class KnowledgeService {
 function toResponse(item: KnowledgeListItem): KnowledgeItemResponse {
   return {
     ...item,
-    failureReason:
-      item.status === 'failed'
-        ? 'Dakly could not prepare this item for AI answers. Check the text or choose another file and save again.'
-        : null,
+    failureReason: item.status === 'failed' ? failureReason(item.kind) : null,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
+}
+
+function failureReason(kind: KnowledgeListItem['kind']): string {
+  return kind === 'url'
+    ? 'Dakly could not read this page. Check that the link opens without signing in, then add it again.'
+    : 'Dakly could not prepare this item for AI answers. Check the text or choose another file and save again.';
 }

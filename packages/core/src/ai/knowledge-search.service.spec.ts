@@ -30,12 +30,12 @@ describe('KnowledgeSearchService', () => {
           input.limit !== 1
         )
           return [];
-        return [{ itemId, content: 'ঢাকায় ডেলিভারি ৬০ টাকা।' }];
+        return [{ itemId, content: 'ঢাকায় ডেলিভারি ৬০ টাকা।', fromWebsite: false }];
       },
     } as KnowledgeRepository;
     const service = new KnowledgeSearchService(repository, ai);
     await expect(service.search(storeId, 'ঢাকা', 1)).resolves.toEqual([
-      { itemId, content: 'ঢাকায় ডেলিভারি ৬০ টাকা।' },
+      { itemId, content: 'ঢাকায় ডেলিভারি ৬০ টাকা।', fromWebsite: false },
     ]);
   });
 });

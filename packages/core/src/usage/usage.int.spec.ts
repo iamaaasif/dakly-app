@@ -239,12 +239,13 @@ describe('UsageService.consume', () => {
     ])
       await service.consume(storeId, chat(reference));
     await service.consume(storeId, ask('ask-1'));
+    await service.consume(storeId, { unit: 'ai_content', quantity: 1, reference: 'polish:run-1' });
 
     const usage = await service.aiUsage(storeId);
 
     expect(usage.credits).toEqual([
       { key: 'ai_conversation', used: 6, allowance: 10 },
-      { key: 'ai_content', used: 0, allowance: 1 },
+      { key: 'ai_content', used: 1, allowance: 1 },
       { key: 'ai_ask', used: 1, allowance: 5 },
       { key: 'ai_scan', used: 0, allowance: 0 },
     ]);
@@ -254,6 +255,7 @@ describe('UsageService.consume', () => {
       voice: 1,
       ad_photo: 1,
       content: 0,
+      answer_polish: 1,
       ask: 1,
       khata_scan: 0,
       other: 1,

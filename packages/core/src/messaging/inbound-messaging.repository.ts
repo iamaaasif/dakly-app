@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 
-import type { MessageAttachment, messageAttachmentKinds } from '@dakly/contracts/chats';
+import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
 
 import { newId } from '../platform/database/new-id';
@@ -17,7 +17,7 @@ type MessageInput = {
   idempotencyKey: string;
   senderIdentityId: string;
   text: string | null;
-  attachments: { kind: (typeof messageAttachmentKinds)[number]; sourceUrl: string }[];
+  attachments: MessageAttachment[];
   sentAt: Date;
 };
 
@@ -106,9 +106,7 @@ export class InboundMessagingRepository {
           direction: 'in',
           authorType: 'customer',
           kind: input.text ? 'text' : (input.attachments[0]?.kind ?? 'text'),
-          attachments: input.attachments.length
-            ? input.attachments.map((item): MessageAttachment => ({ ...item, status: 'pending' }))
-            : null,
+          attachments: input.attachments.length ? input.attachments : null,
           status: 'received',
           createdAt: now,
         })
