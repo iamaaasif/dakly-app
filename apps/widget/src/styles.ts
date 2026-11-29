@@ -21,6 +21,10 @@ header button { background: transparent; color: inherit; width: 36px; height: 36
 .bubble.visitor { align-self: flex-end; background: var(--brand); color: var(--on-brand); border-bottom-right-radius: 4px; }
 .bubble.sending { opacity: .6; }
 .bubble.failed { background: #fee2e2; color: #991b1b; text-align: left; border: 1px solid #fca5a5; }
+.bubble img { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; margin-bottom: 4px; }
+.attach { background: transparent; color: #4b5563; width: 44px; min-height: 44px; border-radius: 12px; display: grid; place-items: center; }
+.attach svg { width: 22px; height: 22px; }
+.note.hours { align-self: flex-start; }
 .note { align-self: flex-end; font-size: 12px; color: #4b5563; }
 .typing { font-size: 13px; color: #4b5563; padding: 0 16px 6px; min-height: 20px; background: #f3f4f6; }
 .banner { background: #fef3c7; color: #92400e; font-size: 13px; padding: 6px 16px; }

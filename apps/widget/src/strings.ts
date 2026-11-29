@@ -15,6 +15,10 @@ const strings = {
     botCheck: 'Please confirm you are not a robot, then send again',
     ended: 'This chat is not available right now',
     rateLimited: 'Too many messages. Try again in a minute',
+    attach: 'Send a photo',
+    photo: 'Photo you sent',
+    photoRefused: 'Send a JPG, PNG or WebP photo up to 5 MB',
+    photoFailed: 'The photo did not go. Tap it to try again',
   },
   bn: {
     title: 'আমাদের সাথে কথা বলুন',
@@ -30,6 +34,10 @@ const strings = {
     botCheck: 'আপনি রোবট নন তা নিশ্চিত করে আবার পাঠান',
     ended: 'এই চ্যাট এখন পাওয়া যাচ্ছে না',
     rateLimited: 'অনেক বার্তা পাঠানো হয়েছে। এক মিনিট পর আবার চেষ্টা করুন',
+    attach: 'ছবি পাঠান',
+    photo: 'আপনার পাঠানো ছবি',
+    photoRefused: '৫ MB পর্যন্ত JPG, PNG বা WebP ছবি পাঠান',
+    photoFailed: 'ছবি যায়নি। আবার চেষ্টা করতে ট্যাপ করুন',
   },
 } as const;
 

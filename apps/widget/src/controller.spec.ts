@@ -33,6 +33,7 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
     socketUrl: 'ws://api/realtime/visitor',
     now: () => NOW,
     newId: () => `client-${++id}`,
+    previewUrl: () => 'blob:preview',
     solveBotCheck: async () => 'bot-token',
     onChange: (model) => models.push(model),
   });
@@ -100,5 +101,40 @@ describe('Controller', () => {
     expect(await controller.init()).toBeUndefined();
     await controller.open();
     expect(models.at(-1)!.banner).toBe('ended');
+  });
+
+  it('uploads a photo first, then sends its upload id once', async () => {
+    const uploadSlot = vi.fn(async () => ({
+      ok: true,
+      value: { uploadId: 'u1', uploadUrl: 'https://store/put', expiresInSeconds: 300 },
+    }));
+    const putPhoto = vi.fn(async () => true);
+    const send = vi.fn(async () => ({ ok: true, value: { stored: true } }));
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      uploadSlot,
+      putPhoto,
+      send,
+    });
+    await controller.init();
+    await controller.sendPhoto(new Blob(['x'], { type: 'image/png' }));
+    expect(uploadSlot).toHaveBeenCalledWith({ contentType: 'image/png', sizeBytes: 1 });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: '', uploadIds: ['u1'] }));
+    expect(models.at(-1)!.messages[0]).toMatchObject({ photoUrl: 'blob:preview', status: 'sent' });
+  });
+
+  it('refuses a photo of the wrong type without a request, and keeps a failed upload for retry', async () => {
+    const uploadSlot = vi.fn(async () => fail('server'));
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      uploadSlot,
+    });
+    await controller.init();
+    await controller.sendPhoto(new Blob(['x'], { type: 'application/pdf' }));
+    expect(models.at(-1)!.banner).toBe('photoRefused');
+    expect(uploadSlot).not.toHaveBeenCalled();
+    await controller.sendPhoto(new Blob(['x'], { type: 'image/png' }));
+    expect(models.at(-1)!).toMatchObject({ banner: 'photoFailed' });
+    expect(models.at(-1)!.messages[0]!.status).toBe('failed');
   });
 });

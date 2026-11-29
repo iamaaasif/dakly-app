@@ -1,5 +1,7 @@
 import type {
   WebsiteChatHistory,
+  WebsiteChatUpload,
+  WebsiteChatUploadInput,
   WebsiteChatPollResponse,
   WebsiteChatSession,
 } from '@dakly/contracts/website-chat';
@@ -22,6 +24,8 @@ export type Result<T> = { ok: true; value: T } | { ok: false; failure: ApiFailur
 const TIMEOUT_MS = 15_000;
 // A long poll is held by the server for 25 seconds.
 const POLL_TIMEOUT_MS = 40_000;
+// A 5 MB photo on a slow phone connection needs more than a text request does.
+const PHOTO_TIMEOUT_MS = 60_000;
 
 export class Api {
   token: string | undefined;
@@ -47,6 +51,25 @@ export class Api {
     botCheckToken?: string;
   }) {
     return this.call<{ stored: boolean }>('messages', 'POST', { uploadIds: [], ...message });
+  }
+
+  uploadSlot(input: WebsiteChatUploadInput) {
+    return this.call<WebsiteChatUpload>('uploads', 'POST', input);
+  }
+
+  // The presigned link takes the file as it is and no Authorization header.
+  async putPhoto(url: string, file: Blob): Promise<boolean> {
+    try {
+      const response = await this.fetcher(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+        signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
   }
 
   poll(lastId: string | undefined, signal: AbortSignal) {

@@ -24,6 +24,7 @@ function boot() {
     socketUrl: `${base.replace(/^http/, 'ws')}/realtime/visitor`,
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
+    previewUrl: (file) => URL.createObjectURL(file),
     solveBotCheck,
     onChange: (model) => view?.render(model),
   });
@@ -40,6 +41,7 @@ function boot() {
         },
         close: () => controller.close(),
         send: (text) => void controller.send(text),
+        sendPhoto: (file) => void controller.sendPhoto(file),
         retry: (clientId) => void controller.retry(clientId),
       },
     );
