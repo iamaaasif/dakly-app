@@ -5,6 +5,7 @@ import { Card } from '@dakly/ui/card';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useRefundablePayments } from '../api/refunds';
+import { PendingRefunds } from './pending-refunds';
 import { RefundForm } from './refund-form';
 import { formatDate } from '@/lib/format-date';
 
@@ -35,8 +36,8 @@ export function RefundsPanel({ storeId }: { storeId: string }) {
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Refund a billing payment</h2>
       <p>
-        Refunds go back through the gateway Dakly was paid on. Nagad has no refund API, so refund
-        those in the Nagad merchant panel.
+        Refunds go back through the gateway Dakly was paid on. Nagad has no refund API: refund in
+        the Nagad merchant panel, then record it here.
       </p>
       {isPending ? <Skeleton className="h-20 w-full" /> : null}
       {error ? <p role="alert">{error.message}</p> : null}
@@ -44,6 +45,7 @@ export function RefundsPanel({ storeId }: { storeId: string }) {
       {data?.payments.map((payment) => (
         <PaymentCard key={payment.id} storeId={storeId} payment={payment} />
       ))}
+      <PendingRefunds storeId={storeId} />
     </section>
   );
 }

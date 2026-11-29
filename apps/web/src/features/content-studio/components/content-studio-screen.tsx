@@ -17,7 +17,7 @@ export function ContentStudioScreen(initial: { view: ContentStudioView }) {
     <main className="space-y-6 p-4 md:p-8">
       <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-xl font-bold md:text-2xl">AI Content Studio</h1>
+          <h1 className="text-page font-bold tracking-tight">AI Content Studio</h1>
           <p className="mt-1 text-text-muted">
             Write posts, messages and product descriptions in Bangla or English, in your shop’s
             voice. Then post, send or save them.
