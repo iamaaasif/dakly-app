@@ -1,10 +1,10 @@
 # Operations: deploy, rollback, backup, restore
 
-Scripts live in `ops/`, images are built from `deploy/Dockerfile`, and the staging stack is `deploy/compose.staging.yml`. The design is in [architecture.md](architecture.md) under CI and deploys, and Backups and recovery. Tasks: OPS-1 (deploys) and OPS-3 (backups).
+Scripts live in `ops/`, images are built from `deploy/Dockerfile`, and the stack for each Droplet is `deploy/compose.yml`. The design is in [architecture.md](architecture.md) under CI and deploys, and Backups and recovery. Tasks: OPS-1 (deploys) and OPS-3 (backups).
 
 ## Host layout
 
-The staging Droplet keeps everything in `/opt/dakly`: `compose.yml` (a copy of `deploy/compose.staging.yml`), `.env` with the app settings and managed database URLs, and `state/` with `current-tag`, `previous-tag` and `deploys.log`. `DAKLY_REGISTRY` names the container registry path, for example `registry.digitalocean.com/<registry>`.
+The staging Droplet keeps everything in `/opt/dakly`: `compose.yml` (a copy of `deploy/compose.yml`), `.env` with the app settings and managed database URLs, and `state/` with `current-tag`, `previous-tag` and `deploys.log`. `DAKLY_REGISTRY` names the container registry path, for example `registry.digitalocean.com/<registry>`.
 
 ## Images
 
@@ -44,6 +44,19 @@ The target is always named on the command line. The script refuses a URL equal t
 
 | Date | Backup restored | Time taken | Done by |
 | ---- | --------------- | ---------- | ------- |
+
+## Deploy workflow
+
+`.github/workflows/deploy.yml` builds and pushes the four images on every push to `main`, then deploys that commit to the staging environment over SSH. Production is a manual run of the same workflow: choose `production`, then `deploy` with a commit SHA that staging already runs, or `rollback`. The approval rule lives on the `production` GitHub environment. The workflow does nothing until the environment has these, set by a person:
+
+| Where                | Name                                            | Value                                                                    |
+| -------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| Repository variable  | `DAKLY_REGISTRY`                                | Registry path, for example `registry.digitalocean.com/<registry>`        |
+| Repository secret    | `REGISTRY_TOKEN`                                | Registry access token                                                    |
+| Environment variable | `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_HOST_KEY` | Droplet address, login user and its SSH host key line (without the host) |
+| Environment secret   | `DEPLOY_SSH_KEY`                                | Private key allowed to log in as that user                               |
+
+Each Droplet also needs `/opt/dakly/.env`, Docker logged in to the registry, and `flock` and `curl` installed. See [incident-response.md](incident-response.md) for what to do when a deploy goes wrong.
 
 ## Tests
 
