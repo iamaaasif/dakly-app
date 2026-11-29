@@ -2066,6 +2066,55 @@ fixture('POST /contacts/:contactId/notes', async () => {
   );
   expect(rows.rows).toEqual([{ id: own.json().id, store_id: a.id }]);
 });
+fixture('GET /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  await success(a, 'GET', `/contacts/${id}/addresses`, 200);
+  await hidden(b, 'GET', (value) => `/contacts/${value}/addresses`, id);
+});
+const address = { label: 'Home', addressLine: 'বাড়ি ১২, মিরপুর', district: 'Dhaka', bdAreaId: null };
+fixture('POST /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const own = await success(a, 'POST', `/contacts/${id}/addresses`, 201, address);
+  expect(own.json()).toMatchObject({ label: 'Home', isDefault: true });
+  await hidden(
+    b,
+    'POST',
+    (value) => `/contacts/${value}/addresses`,
+    id,
+    () => address,
+  );
+  const rows = await f.admin.pool.query(
+    'select store_id from contact_addresses where contact_id=$1',
+    [id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id }]);
+});
+fixture('PATCH /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await success(a, 'PATCH', `/contacts/${id}/addresses/${saved}`, 200, { label: 'Office' });
+  await hidden(
+    b,
+    'PATCH',
+    (value) => `/contacts/${value}/addresses/${saved}`,
+    id,
+    () => ({ label: 'x' }),
+  );
+  const rows = await f.admin.pool.query('select label from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([{ label: 'Office' }]);
+});
+fixture('DELETE /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await hidden(b, 'DELETE', (value) => `/contacts/${value}/addresses/${saved}`, id);
+  await success(a, 'DELETE', `/contacts/${id}/addresses/${saved}`, 204);
+  const rows = await f.admin.pool.query('select 1 from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([]);
+});
 fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
   const { a, b } = await pair(),
     id = await contact(a);
@@ -4284,6 +4333,47 @@ fixture('POST /billing/plan-change', async () => {
     ]);
     await f.admin.pool.query('delete from plans where id=$1', [planId]);
   }
+});
+const chosenPreferences = {
+  fixNowAlertAfterMinutes: 30,
+  fixNowAlertChannels: ['push'],
+  digest: 'weekly',
+};
+fixture('GET /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  expect((await success(a, 'GET', '/notifications/preferences', 200)).json()).toEqual(
+    chosenPreferences,
+  );
+  expect((await success(b, 'GET', '/notifications/preferences', 200)).json().digest).toBe('daily');
+});
+fixture('PUT /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  const before = await f.admin.pool.query(
+    'select notification_preferences from memberships where store_id=$1',
+    [b.id],
+  );
+  expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
+});
+fixture('POST /push-subscriptions', async () => {
+  const { a } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const first = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  expect((await success(a, 'POST', '/push-subscriptions', 201, body)).json().id).toBe(first.id);
+});
+fixture('DELETE /push-subscriptions/:pushSubscriptionId', async () => {
+  const { a, b } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const { id } = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  await hidden(b, 'DELETE', (value) => `/push-subscriptions/${value}`, id);
+  await success(a, 'DELETE', `/push-subscriptions/${id}`, 204);
 });
 fixture('GET /wallets', async () => {
   const { a, b } = await pair();
