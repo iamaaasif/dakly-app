@@ -68,6 +68,7 @@ import { CopyMessageAttachmentsJob } from '@dakly/core/messaging/jobs/copy-messa
 import { FetchContactProfileJob } from '@dakly/core/messaging/jobs/fetch-contact-profile.job';
 import { SendMessageJob } from '@dakly/core/messaging/jobs/send-message.job';
 import { MessagingModule } from '@dakly/core/messaging/messaging.module';
+import { EscalateUnopenedFixNowJob } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
 import { StreamInboxOnHandedOver } from '@dakly/core/notifications/jobs/stream-inbox-on-handed-over.job';
 import { StreamInboxOnMessageDelivered } from '@dakly/core/notifications/jobs/stream-inbox-on-message-delivered.job';
 import { StreamInboxOnMessageFailed } from '@dakly/core/notifications/jobs/stream-inbox-on-message-failed.job';
@@ -145,6 +146,7 @@ import { JobSchedulers } from './job-schedulers';
     StreamInboxOnMessageRead,
     StreamInboxOnMessageFailed,
     WakeSnoozedNotificationsJob,
+    EscalateUnopenedFixNowJob,
     WakeDueRunsJob,
     RecordAutomationBirthdaysJob,
     StartAutomationOnBirthday,

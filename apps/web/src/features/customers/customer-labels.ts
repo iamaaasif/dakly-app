@@ -25,6 +25,7 @@ export const profileTabs = [
   { value: 'orders', label: 'Orders' },
   { value: 'activity', label: 'Activity timeline' },
   { value: 'campaigns', label: 'Campaign history' },
+  { value: 'addresses', label: 'Addresses' },
   { value: 'notes', label: 'Notes' },
   { value: 'marketing', label: 'Marketing preferences' },
 ] as const;
