@@ -92,10 +92,12 @@ function FixAnswer({ question, answer }: { question: string; answer: TestAnswerR
   const [open, setOpen] = useState(false);
   const items = useKnowledgeItems();
   const used = usedAnswer(answer, items.data?.items);
+  // The design teaches only when Knowledge had nothing; every other result can be changed.
+  const teaches = answer.kind === 'handover' && answer.reason === 'out_of_scope';
   return (
     <>
       <Button variant="secondary" className="self-end" onClick={() => setOpen(true)}>
-        {used ? 'Not right? Change the answer' : 'Teach Dakly the answer'}
+        {teaches ? 'Teach Dakly the answer' : 'Not right? Change the answer'}
       </Button>
       {open ? (
         <KnowledgeAnswerForm {...formStart(used, question, answer)} onDone={() => setOpen(false)} />
@@ -129,9 +131,7 @@ function Result({ question, answer }: { question: string; answer: TestAnswerResp
           {line.text}
         </p>
       ) : null}
-      {answer.kind === 'reply' || answer.reason === 'out_of_scope' ? (
-        <FixAnswer question={question} answer={answer} />
-      ) : null}
+      <FixAnswer question={question} answer={answer} />
     </section>
   );
 }

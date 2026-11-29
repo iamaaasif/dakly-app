@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestAnswerResponse } from '@dakly/contracts/ai-practice';
 import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { TestAgentTab } from './test-agent-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -49,7 +50,9 @@ function show(canEdit = true) {
   } as SessionContext);
   return render(<TestAgentTab canEdit={canEdit} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
     ),
   });
 }
@@ -193,6 +196,16 @@ describe('Test the agent tab', () => {
       question: 'Showroom kothay?',
       keywords: ['showroom', 'dokan'],
     });
+  });
+
+  it('offers Change the answer under a hand-off rule or a product reply, and Teach only when nothing answers', async () => {
+    stubAnswer({ kind: 'handover', reason: 'refund' });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Kapor ki cotton?' }));
+    expect(
+      await screen.findByRole('button', { name: 'Not right? Change the answer' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teach Dakly the answer' })).toBeNull();
   });
 
   it('does not offer the test to someone who cannot edit settings', () => {

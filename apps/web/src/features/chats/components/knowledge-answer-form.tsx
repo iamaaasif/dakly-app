@@ -3,6 +3,7 @@ import { FormProvider, useForm } from 'react-hook-form';
 
 import { Button } from '@dakly/ui/button';
 import { Dialog } from '@dakly/ui/dialog';
+import { useToast } from '@dakly/ui/toast';
 
 import { useSaveKnowledgeAnswer } from '../api/knowledge-items';
 import { AnswerFields, answerSchema, splitKeywords } from './knowledge-answer-fields';
@@ -28,9 +29,15 @@ export function KnowledgeAnswerForm({
     defaultValues: { question, answer, keywords: keywords.join(', ') },
   });
   const save = useSaveKnowledgeAnswer();
+  const toast = useToast();
   const submit = form.handleSubmit(async (values) => {
     try {
-      await save.mutateAsync({ id, ...values, keywords: splitKeywords(values.keywords) });
+      const saved = await save.mutateAsync({
+        id,
+        ...values,
+        keywords: splitKeywords(values.keywords),
+      });
+      toast(savedMessage(saved.keywords));
       onDone();
     } catch (error) {
       formError(error, form.setError);
@@ -49,7 +56,7 @@ export function KnowledgeAnswerForm({
           aria-label={id ? 'Edit answer' : 'Add answer'}
           className="space-y-3"
         >
-          <AnswerFields suggestsWords={!id} />
+          <AnswerFields />
           {form.formState.errors.root ? (
             <p role="alert" className="text-sm text-danger">
               {form.formState.errors.root.message}
@@ -67,4 +74,11 @@ export function KnowledgeAnswerForm({
       </FormProvider>
     </Dialog>
   );
+}
+
+function savedMessage(keywords: string[]): string {
+  const words = keywords.slice(0, 2).join(' or ');
+  return words
+    ? `Saved. Dakly uses this answer when customers ask about ${words}.`
+    : 'Saved. Dakly uses this answer when customers ask about it.';
 }

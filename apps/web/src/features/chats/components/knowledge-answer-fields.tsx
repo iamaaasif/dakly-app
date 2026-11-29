@@ -7,6 +7,7 @@ import { Button } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { Textarea } from '@dakly/ui/textarea';
+import { useToast } from '@dakly/ui/toast';
 
 import { usePolishKnowledgeAnswer } from '../api/knowledge-items';
 
@@ -33,7 +34,7 @@ export function splitKeywords(line: string): string[] {
   return [...new Set(words)];
 }
 
-export function AnswerFields({ suggestsWords = false }: { suggestsWords?: boolean }) {
+export function AnswerFields() {
   const { register } = useFormContext<AnswerFormValues>();
   return (
     <>
@@ -47,7 +48,7 @@ export function AnswerFields({ suggestsWords = false }: { suggestsWords?: boolea
           />
         )}
       </FormField>
-      <FormField name="answer" label="Dakly replies">
+      <FormField name="answer" label="Dakly replies" action={<PolishButton />}>
         {(control) => (
           <Textarea
             {...control}
@@ -57,15 +58,10 @@ export function AnswerFields({ suggestsWords = false }: { suggestsWords?: boolea
           />
         )}
       </FormField>
-      <PolishButton />
       <FormField
         name="keywords"
         label="Also use it for these words"
-        hint={
-          suggestsWords
-            ? 'Optional · separate with commas. Left empty, Dakly picks words from your question.'
-            : 'Optional · separate with commas.'
-        }
+        hint="Optional · separate with commas. Dakly picks words from the question if you leave this empty."
       >
         {(control) => (
           <Input
@@ -83,27 +79,28 @@ export function AnswerFields({ suggestsWords = false }: { suggestsWords?: boolea
 function PolishButton() {
   const { getValues, setValue, watch } = useFormContext<AnswerFormValues>();
   const polish = usePolishKnowledgeAnswer();
+  const toast = useToast();
   const polishAnswer = () =>
     polish.mutate(
       { question: getValues('question').trim(), answer: getValues('answer').trim() },
-      { onSuccess: ({ answer }) => setValue('answer', answer, { shouldDirty: true }) },
+      {
+        onSuccess: ({ answer }) => {
+          setValue('answer', answer, { shouldDirty: true });
+          toast('Dakly polished the answer.');
+        },
+        onError: (error) => toast(error.message),
+      },
     );
   return (
-    <div className="flex flex-wrap items-center justify-end gap-3">
-      {polish.isError ? (
-        <span role="alert" className="text-sm text-danger">
-          {polish.error.message}
-        </span>
-      ) : null}
-      <Button
-        variant="secondary"
-        loading={polish.isPending}
-        disabled={!watch('answer').trim()}
-        onClick={polishAnswer}
-      >
-        <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
-        Polish with AI
-      </Button>
-    </div>
+    <Button
+      variant="secondary"
+      className="min-h-8 px-3 py-1 text-sm"
+      loading={polish.isPending}
+      disabled={!watch('answer').trim()}
+      onClick={polishAnswer}
+    >
+      <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
+      Polish with AI
+    </Button>
   );
 }

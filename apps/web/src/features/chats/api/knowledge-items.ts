@@ -46,32 +46,40 @@ function useRefreshKnowledge() {
   return () => client.invalidateQueries({ queryKey: aiAgentKeys.knowledge(contextTag) });
 }
 
-type KnowledgeAnswerFields = { question: string; answer: string; keywords: string[] };
+export type KnowledgeAnswerFields = { question: string; answer: string; keywords: string[] };
+
+type StoreRequest = ReturnType<typeof useStoreRequest>['request'];
+
+// An answer saved with no words gets some from its question; a failed suggestion saves none.
+export function keywordsOrSuggested(
+  request: StoreRequest,
+  fields: KnowledgeAnswerFields,
+): Promise<string[]> {
+  if (fields.keywords.length) return Promise.resolve(fields.keywords);
+  return request<SuggestedKnowledgeKeywordsResponse>('/knowledge-items/keywords', {
+    method: 'POST',
+    body: { question: fields.question, answer: fields.answer },
+  }).then(
+    (suggested) => suggested.keywords,
+    () => [],
+  );
+}
 
 export function useSaveKnowledgeAnswer() {
   const { request } = useStoreRequest();
   const refresh = useRefreshKnowledge();
   return useMutation({
     mutationFn: async ({ id, ...fields }: KnowledgeAnswerFields & { id: string | null }) => {
-      if (id)
-        return request<KnowledgeItemResponse>(`/knowledge-items/${id}`, {
-          method: 'PATCH',
-          body: fields,
-        });
-      // A new answer with no words gets some from its question; a failed suggestion saves none.
-      const keywords = fields.keywords.length
-        ? fields.keywords
-        : await request<SuggestedKnowledgeKeywordsResponse>('/knowledge-items/keywords', {
+      const keywords = await keywordsOrSuggested(request, fields);
+      return id
+        ? request<KnowledgeItemResponse>(`/knowledge-items/${id}`, {
+            method: 'PATCH',
+            body: { ...fields, keywords },
+          })
+        : request<KnowledgeItemResponse>('/knowledge-items', {
             method: 'POST',
-            body: { question: fields.question, answer: fields.answer },
-          }).then(
-            (suggested) => suggested.keywords,
-            () => [],
-          );
-      return request<KnowledgeItemResponse>('/knowledge-items', {
-        method: 'POST',
-        body: { kind: 'policy', ...fields, keywords },
-      });
+            body: { kind: 'policy', ...fields, keywords },
+          });
     },
     onSuccess: refresh,
   });

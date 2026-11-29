@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { KnowledgeTab } from './knowledge-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -57,7 +58,9 @@ function show(canEdit = true) {
   } as SessionContext);
   return render(<KnowledgeTab canEdit={canEdit} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
     ),
   });
 }
@@ -148,6 +151,9 @@ describe('Knowledge tab', () => {
           ?.body,
       ).toContain('"keywords":["showroom","শোরুম"]'),
     );
+    expect(
+      await screen.findByText(/^Saved\. Dakly uses this answer when customers ask/),
+    ).toBeTruthy();
   });
 
   it('saves with no words when the suggestion fails', async () => {
