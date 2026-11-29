@@ -205,6 +205,8 @@ Visitors call `POST /public/website-chat/session` with the site key. The API fin
 
 `POST /public/website-chat/messages` (bearer visitor token) stores one visitor text through the same inbound path as Messenger: contact, conversation, `message.received` event. The client sends a `clientMessageId`, so a retry stores one message. The first message from a visitor needs a Turnstile token; a pass is remembered for 30 days. Limits: 20 messages a minute per visitor, 120 per address, 600 per shop. `GET /public/website-chat/messages?after=<id>` returns the visitor's own texts and the shop's and AI's replies, oldest first, never internal notes. Every call checks the token, that the website chat still exists and that the `Origin` is still allowed. Replies from the AI to website chats arrive with the outbound work in WSC-3; staff replies saved to the chat already show in history.
 
+The widget may send the page address with a message (`pageUrl`, no query or fragment). It is kept on the visitor's contact identity as `last_page_url`, and the customer panel of a website chat shows it next to when the visitor was first seen.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).

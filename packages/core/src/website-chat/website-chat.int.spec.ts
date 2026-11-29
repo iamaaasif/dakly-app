@@ -226,3 +226,28 @@ it('stores a visitor photo as an already stored attachment and asks for it to be
     },
   ]);
 });
+
+it('keeps the page of the visitor latest message on their contact identity', async () => {
+  const a = await shop();
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
+  const write = (pageUrl: string) =>
+    app.get(WebsiteVisitorMessagingService).receive(
+      a.storeId,
+      {
+        channelConnectionId: identity.channelConnectionId,
+        visitorId: identity.visitorId,
+        clientMessageId: randomUUID(),
+        text: 'hi',
+        photos: [],
+        pageUrl,
+      },
+      new Date(),
+    );
+  await write('https://shop.com/shoes');
+  await write('https://shop.com/bags');
+  const { rows } = await admin.pool.query(
+    'select last_page_url from contact_identities where store_id = $1',
+    [a.storeId],
+  );
+  expect(rows).toEqual([{ last_page_url: 'https://shop.com/bags' }]);
+});
