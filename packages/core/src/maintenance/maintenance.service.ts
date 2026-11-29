@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { SessionsService } from '../sessions/sessions.service';
+import { StorePurgeService } from '../stores/store-purge.service';
 import { UsageService } from '../usage/usage.service';
 import { AuditArchiveService } from './audit-archive.service';
 import { FilePurgeService } from './file-purge.service';
@@ -24,6 +25,7 @@ export class MaintenanceService {
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(UsageService) private readonly usage: UsageService,
+    @Inject(StorePurgeService) private readonly storePurge: StorePurgeService,
   ) {}
 
   // Each step is safe to repeat, and a failed step does not stop the others: dropping a month
@@ -42,6 +44,7 @@ export class MaintenanceService {
       ['purge published outbox events', () => this.outbox.purgePublished()],
       ['purge expired usage events', () => this.usage.purgeExpired()],
       ['purge account history', () => this.accountEvents.purgeExpired()],
+      ['purge closed stores', () => this.storePurge.purgeDueStores()],
     ] as const;
     let failed = 0;
     for (const [name, step] of steps) {

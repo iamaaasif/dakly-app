@@ -15,6 +15,7 @@ import {
   handOverTool,
   joinRestockListTool,
   offerLowerPriceTool,
+  quoteQuantityTool,
   searchKnowledgeTool,
   searchProductsTool,
   sendProductCardTool,
@@ -34,6 +35,7 @@ import { type ChatProduct, ProductsService } from '../products/products.service'
 import { RestockRequestsService } from '../products/restock-requests.service';
 import { offerLowerPrice, type OfferQuote } from './offer-lower-price';
 import { describeAlternatives, describePhotoMatch } from './product-match-results';
+import { quoteQuantity } from './quote-quantity';
 import type { CompactDeliveryZone } from './shop-block';
 import type { ToolScope } from './tool-scope';
 
@@ -53,6 +55,7 @@ export class SalesAgentToolsService {
     [searchProductsTool.name]: (scope, raw) => this.searchProducts(scope, raw),
     [browseProductsTool.name]: (scope, raw) => this.browseProducts(scope, raw),
     [getProductTool.name]: (scope, raw) => this.getProduct(scope, raw),
+    [quoteQuantityTool.name]: (scope, raw) => this.quoteQuantity(scope, raw),
     [getDeliveryChargeTool.name]: (scope, raw) => this.getDeliveryCharge(scope, raw),
     [searchKnowledgeTool.name]: (scope, raw) => this.searchKnowledge(scope, raw),
     [getMyOrdersTool.name]: (scope, raw) => this.getMyOrders(scope, raw),
@@ -192,6 +195,12 @@ export class SalesAgentToolsService {
     const { productId } = getProductTool.input.parse(raw);
     if (adProductIds && !adProductIds.includes(productId)) return { error: 'NOT_AN_AD_PRODUCT' };
     return productResult(await this.products.getForChat(storeId, productId));
+  }
+
+  private async quoteQuantity({ storeId, adProductIds }: ToolScope, raw: unknown) {
+    const { productId, variantId, quantity } = quoteQuantityTool.input.parse(raw);
+    if (adProductIds && !adProductIds.includes(productId)) return { error: 'NOT_AN_AD_PRODUCT' };
+    return quoteQuantity(await this.products.getForChat(storeId, productId), variantId, quantity);
   }
 
   private async getDeliveryCharge({ storeId }: ToolScope, raw: unknown) {
@@ -402,12 +411,17 @@ function productResult(product: ChatProduct) {
       description,
       tags,
     })),
-    variants: product.variants.map((variant) => ({
-      variantId: variant.id,
-      title: variant.title,
-      priceTaka: taka(variant.pricePoisha),
-      stock: product.isStockTracked ? variant.available : null,
-    })),
+    // A sold-out size carries no price or count, so a reply has nothing to quote for it.
+    variants: product.variants.map((variant) =>
+      isOutOfStock(product, variant)
+        ? { variantId: variant.id, title: variant.title, soldOut: true }
+        : {
+            variantId: variant.id,
+            title: variant.title,
+            priceTaka: taka(variant.pricePoisha),
+            stock: product.isStockTracked ? variant.available : null,
+          },
+    ),
   };
 }
 

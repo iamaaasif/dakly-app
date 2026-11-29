@@ -159,11 +159,14 @@ export class BillingService {
   // Closing the business stops billing at once. Read only keeps renewals, dunning and sends off, and the
   // Owner picks a plan again if support reopens the store.
   async stopForClosure(storeId: string): Promise<void> {
+    const now = this.clock.now();
+    // A store that was already read only keeps the date it first became read only.
+    const wasReadOnly = await this.isReadOnly(storeId);
     await this.repository.updateSubscription(storeId, {
       status: 'read_only',
-      readOnlySince: this.clock.now(),
+      ...(!wasReadOnly && { readOnlySince: now }),
       nextRenewalAttemptAt: null,
-      updatedAt: this.clock.now(),
+      updatedAt: now,
     });
   }
 

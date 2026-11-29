@@ -5,7 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 
 import type { RealtimeServerFrame } from '@dakly/contracts/realtime';
@@ -23,7 +23,7 @@ import { SessionsService } from '../sessions/sessions.service';
 import { TeamService } from '../team/team.service';
 import { StreamNotificationOnCreated } from './jobs/stream-notification-on-created.job';
 import { WakeSnoozedNotificationsJob } from './jobs/wake-snoozed-notifications.job';
-import { NotificationStreamService, STREAM_HEARTBEAT_MS } from './notification-stream.service';
+import { NotificationStreamService } from './notification-stream.service';
 import { NotificationsModule } from './notifications.module';
 import { type NotifyInput, NotificationsService } from './notifications.service';
 
@@ -141,34 +141,6 @@ async function subscribers(storeId: string) {
   return (reply as [string, number])[1];
 }
 
-// light-my-request's mock socket lacks the socket methods Nest's SSE stream calls, so streams
-// go over a real loopback connection.
-async function openStream(viewer: Member, storeId: string, lastEventId?: string) {
-  const abort = new AbortController();
-  const response = await fetch(`${baseUrl}/events/stream`, {
-    headers: { cookie: viewer.cookie, ...(lastEventId && { 'last-event-id': lastEventId }) },
-    signal: abort.signal,
-  });
-  expect(response.status).toBe(200);
-  expect(response.headers.get('content-type')).toBe('text/event-stream');
-  let text = '';
-  let isEnded = false;
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  void (async () => {
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-      text += chunk.value;
-    isEnded = true;
-  })().catch(() => (isEnded = true));
-  // The server sends this comment once this stream has joined its channel.
-  await until(() => text.includes(': ready'));
-  return {
-    ids: () => [...text.matchAll(/^id: (.+)$/gm)].map((match) => match[1]),
-    text: () => text,
-    isEnded: () => isEnded,
-    close: () => abort.abort(),
-  };
-}
-
 // The same stream over the WebSocket gateway. It sends `resume` first, as the web client does.
 async function openSocket(viewer: Member, lastId?: string) {
   const ws = new WebSocket(`${baseUrl.replace('http', 'ws')}/realtime`, {
@@ -205,7 +177,6 @@ describe('NotificationsService and its routes', () => {
     service = app.get(NotificationsService);
     job = new StreamNotificationOnCreated(app.get(NotificationStreamService));
   });
-  afterEach(() => vi.useRealTimers());
   afterAll(async () => {
     try {
       await app?.close();
@@ -371,117 +342,7 @@ describe('NotificationsService and its routes', () => {
     expect(await states()).toEqual(woken);
   });
 
-  it('streams a notification only to its own user in its own store', async () => {
-    const [a, b] = [await shop(), await shop()];
-    const ownerA = await openStream(a.owner, a.id);
-    const agentA = await openStream(a.agent, a.id);
-    const marketerA = await openStream(a.marketer, a.id);
-    const ownerB = await openStream(b.owner, b.id);
-    await service.notify(a.id, handedOver());
-    await relay(a.id);
-    const created = await rows(a.id);
-    const ownRow = (viewer: Member) => created.find((row) => row.user_id === viewer.userId)!.id;
-    await until(() => ownerA.ids().length === 1 && agentA.ids().length === 1);
-    await setTimeout(100);
-    expect(ownerA.ids()).toEqual([ownRow(a.owner)]);
-    expect(agentA.ids()).toEqual([ownRow(a.agent)]);
-    expect(ownerA.text()).toContain('"title":"A chat needs a person"');
-    expect(ownerA.text()).not.toContain(a.owner.userId);
-    expect(marketerA.ids()).toEqual([]);
-    expect(ownerB.ids()).toEqual([]);
-  });
-
-  it('reports ready on every stream of a store opened at the same moment, so none misses a live row', async () => {
-    const a = await shop();
-    const [owner, agent] = await Promise.all([
-      openStream(a.owner, a.id),
-      openStream(a.agent, a.id),
-    ]);
-    await service.notify(a.id, handedOver());
-    await relay(a.id);
-    await until(() => owner.ids().length === 1 && agent.ids().length === 1);
-  });
-
-  it('sends the rows created while disconnected once each, then live ones', async () => {
-    const a = await shop();
-    await service.notify(a.id, handedOver());
-    const [seen] = (await rows(a.id)).filter((row) => row.user_id === a.owner.userId);
-    await service.notify(a.id, handedOver());
-    await service.notify(a.id, handedOver());
-    const missed = (await rows(a.id))
-      .filter((row) => row.user_id === a.owner.userId && row.id !== seen!.id)
-      .map((row) => row.id)
-      .sort();
-    const stream = await openStream(a.owner, a.id, seen!.id);
-    await until(() => stream.ids().length === 2);
-    await relay(a.id, [seen!.id]);
-    await service.notify(a.id, handedOver());
-    await relay(a.id, [seen!.id]);
-    await until(() => stream.ids().length === 3);
-    await setTimeout(100);
-    const ids = stream.ids();
-    expect(ids.slice(0, 2)).toEqual(missed);
-    expect(new Set(ids).size).toBe(3);
-    expect(ids).not.toContain(seen!.id);
-  });
-
-  it('closes a stream at the next heartbeat once its session is revoked or its membership ends', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const a = await shop();
-    const revoked = await openStream(a.owner, a.id);
-    const removed = await openStream(a.agent, a.id);
-    const active = await openStream(a.chatRole, a.id);
-    await app.get(SessionsService).revoke(a.owner.userId, a.owner.sessionId);
-    await admin.pool.query(
-      "update memberships set status='removed' where store_id=$1 and user_id=$2",
-      [a.id, a.agent.userId],
-    );
-    await vi.advanceTimersByTimeAsync(STREAM_HEARTBEAT_MS);
-    await until(
-      () => revoked.isEnded() && removed.isEnded() && active.text().includes(': heartbeat'),
-    );
-    expect(active.isEnded()).toBe(false);
-    for (const stream of [revoked, removed, active]) expect(stream.text()).not.toContain('error');
-  });
-
-  it('sends one Cache-Control header on the stream', async () => {
-    const a = await shop();
-    const abort = new AbortController();
-    const response = await fetch(`${baseUrl}/events/stream`, {
-      headers: { cookie: a.owner.cookie },
-      signal: abort.signal,
-    });
-    // fetch joins repeated headers with a comma, so a second copy would change this value.
-    expect(response.headers.get('cache-control')).toBe(
-      'private, no-cache, no-store, must-revalidate, max-age=0, no-transform',
-    );
-    expect(response.headers.get('x-session-context')).toBeTruthy();
-    abort.abort();
-  });
-
-  it('rejects a stream without a session or with a malformed Last-Event-ID', async () => {
-    const a = await shop();
-    const anonymous = await fetch(`${baseUrl}/events/stream`);
-    expect(anonymous.status).toBe(401);
-    const malformed = await fetch(`${baseUrl}/events/stream`, {
-      headers: { cookie: a.owner.cookie, 'last-event-id': '42' },
-    });
-    expect(malformed.status).toBe(400);
-    expect((await malformed.json()).error.code).toBe('VALIDATION_FAILED');
-  });
-
-  it('leaves the store channel once the last stream of that store closes', async () => {
-    const a = await shop();
-    const first = await openStream(a.owner, a.id);
-    const second = await openStream(a.agent, a.id);
-    first.close();
-    await setTimeout(100);
-    expect(await subscribers(a.id)).toBe(1);
-    second.close();
-    await until(async () => (await subscribers(a.id)) === 0);
-  });
-
-  it('sends a notification over the socket only to its own user in its own store', async () => {
+  it('sends a notification only to its own user in its own store', async () => {
     const [a, b] = [await shop(), await shop()];
     const ownerA = await openSocket(a.owner);
     const marketerA = await openSocket(a.marketer);
@@ -497,7 +358,7 @@ describe('NotificationsService and its routes', () => {
     expect(ownerB.ids()).toEqual([]);
   });
 
-  it('sends the rows created while disconnected once each over the socket, then live ones', async () => {
+  it('sends the rows created while disconnected once each, then live ones', async () => {
     const a = await shop();
     await service.notify(a.id, handedOver());
     const [seen] = (await rows(a.id)).filter((row) => row.user_id === a.owner.userId);
@@ -517,6 +378,16 @@ describe('NotificationsService and its routes', () => {
     expect(socket.ids().slice(0, 2)).toEqual(missed);
     expect(new Set(socket.ids()).size).toBe(3);
     expect(socket.ids()).not.toContain(seen!.id);
+  });
+
+  it('reports ready on every socket of a store opened at the same moment, so none misses a live row', async () => {
+    const a = await shop();
+    const [owner, agent] = await Promise.all([openSocket(a.owner), openSocket(a.agent)]);
+    await service.notify(a.id, handedOver());
+    await relay(a.id);
+    await until(() => owner.ids().length === 1 && agent.ids().length === 1);
+    owner.close();
+    agent.close();
   });
 
   it('leaves the store channel once the last socket of that store closes', async () => {
@@ -546,23 +417,28 @@ describe('NotificationsService and its routes', () => {
           // Staggers the second subscribe across the window in which the connection is open
           // but not yet ready.
           await setTimeout(position * attempt);
-          const messages: unknown[] = [];
+          const messages: string[] = [];
           const failures: unknown[] = [];
-          const subscription = fresh
-            .open({ storeId, userId: randomUUID(), sessionId: randomUUID() })
-            .subscribe({
-              next: (message) => messages.push(message),
-              error: (error) => failures.push(error),
-            });
+          const attached = fresh.attach(
+            { storeId, userId: randomUUID(), sessionId: randomUUID() },
+            {
+              notification: () => undefined,
+              inbox: () => undefined,
+              ready: () => messages.push('ready'),
+              end: () => undefined,
+              fail: (error) => failures.push(error),
+            },
+          );
+          attached.resume();
           await until(() => messages.length > 0 || failures.length > 0);
-          subscription.unsubscribe();
+          attached.detach();
           return { messages, failures };
         }),
       );
       fresh.onApplicationShutdown();
       for (const { messages, failures } of results) {
         expect(failures).toEqual([]);
-        expect(messages).toEqual([{ comment: 'ready' }]);
+        expect(messages).toEqual(['ready']);
       }
     }
   });

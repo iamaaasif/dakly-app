@@ -88,3 +88,48 @@ describe('isFlood', () => {
     expect(isFlood(turnOf(slow))).toBe(false);
   });
 });
+
+describe('an unreadable photo', () => {
+  const photoMessage = (attachment: object, minutes: number) => ({
+    ...message(1, '', minutes),
+    attachments: [attachment],
+  });
+  const failedCopy = { kind: 'image', status: 'failed', reason: 'unavailable' };
+  const readGivenUp = {
+    kind: 'image',
+    status: 'stored',
+    objectKey: 'k',
+    contentType: 'image/jpeg',
+    sizeBytes: 10,
+    read: 'failed',
+  };
+  const pending = {
+    kind: 'image',
+    status: 'pending',
+    sourceUrl: 'https://scontent.xx.fbcdn.net/a.jpg',
+  };
+  const read = { ...readGivenUp, read: 'done' };
+
+  it.each([
+    ['a copy that failed', failedCopy],
+    ['a reading that was given up', readGivenUp],
+  ])('is flagged for %s', (_name, attachment) => {
+    const burst = burstText(turnOf([photoMessage(attachment, 1)]), 60_000, at(2));
+    expect(burst.photoNotOpened).toBe(true);
+    expect(burst.awaitingMedia).toBe(false);
+    expect(replyToolChat('chat', 'messenger', burst).photoNotOpened).toBe(true);
+  });
+
+  it('waits for a photo still being read, then flags it once the wait is over', () => {
+    const waiting = burstText(turnOf([photoMessage(pending, 1)]), 60_000, at(2));
+    expect(waiting).toMatchObject({ awaitingMedia: true, photoNotOpened: false });
+    const overdue = burstText(turnOf([photoMessage(pending, 1)]), 60_000, at(10));
+    expect(overdue).toMatchObject({ awaitingMedia: false, photoNotOpened: true });
+  });
+
+  it('is not flagged for a photo that was read or a voice note that failed', () => {
+    expect(burstText(turnOf([photoMessage(read, 1)]), 60_000, at(2)).photoNotOpened).toBe(false);
+    const voice = { kind: 'voice', status: 'failed', reason: 'unavailable' };
+    expect(burstText(turnOf([photoMessage(voice, 1)]), 60_000, at(2)).photoNotOpened).toBe(false);
+  });
+});

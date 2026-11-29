@@ -27,6 +27,7 @@ describe('sales agent tools', () => {
       'search_products',
       'browse_products',
       'get_product',
+      'quote_quantity',
       'offer_lower_price',
       'get_delivery_charge',
       'get_my_orders',

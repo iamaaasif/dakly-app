@@ -127,6 +127,7 @@ function show(child: ReactNode, canEdit = true, canExport = false) {
       canEditTeam: false,
       canApproveSupport: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
