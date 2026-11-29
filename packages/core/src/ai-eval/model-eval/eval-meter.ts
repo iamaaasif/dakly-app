@@ -26,8 +26,10 @@ export class EvalMeter {
     this.add(label, microUsd, { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 });
   }
 
+  // A copy, so a caller can keep a snapshot and subtract it from a later one.
   totals(label: string): MeterTotals | undefined {
-    return this.byLabel.get(label);
+    const totals = this.byLabel.get(label);
+    return totals && { ...totals };
   }
 
   get spentUsd() {
