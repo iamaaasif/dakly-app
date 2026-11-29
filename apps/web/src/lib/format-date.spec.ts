@@ -12,6 +12,7 @@ import {
   formatShortDateTime,
   formatTimeZone,
   formatTime,
+  formatWeekdayDate,
   localHour,
 } from './format-date';
 
@@ -180,5 +181,12 @@ describe('formatDayRange', () => {
   it('shows the year once, or on both days across a year end', () => {
     expect(formatDayRange('2026-08-31', '2026-11-28')).toBe('31 Aug to 28 Nov 2026');
     expect(formatDayRange('2025-11-02', '2026-01-30')).toBe('2 Nov 2025 to 30 Jan 2026');
+  });
+});
+
+describe('formatWeekdayDate', () => {
+  it('names the weekday of a Dhaka calendar day', () => {
+    expect(formatWeekdayDate('2026-11-30')).toBe('Mon, Nov 30');
+    expect(formatWeekdayDate('2026-12-05')).toBe('Sat, Dec 5');
   });
 });
