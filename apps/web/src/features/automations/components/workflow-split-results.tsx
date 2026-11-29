@@ -3,7 +3,7 @@ import type { AutomationGraph } from '@dakly/contracts/automations/graph';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 
 // Below this many people a path, a difference between paths is more likely luck than a result.
-export const MIN_PEOPLE_PER_PATH = 100;
+const MIN_PEOPLE_PER_PATH = 100;
 
 type Splits = AutomationStepStats['splits'];
 type PathResults = Splits[string][number];
