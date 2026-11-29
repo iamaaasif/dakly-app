@@ -395,9 +395,9 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 
 ## M16. Website chat
 
-| ID    | Task                                                                                               | Status      | Depends       | PR         | Notes                                             |
-| ----- | -------------------------------------------------------------------------------------------------- | ----------- | ------------- | ---------- | ------------------------------------------------- |
-| WSC-1 | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review   | CHN-2         | #794       | Migration 0134; see ADR 0014                      |
-| WSC-2 | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In review   | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)                        |
-| WSC-3 | Visitor socket on the gateway, replies to visitors, typing and seen, replay, long-poll fallback    | In progress | WSC-2, RT-3   |            | No vendor driver: nothing outside Dakly is called |
-| WSC-4 | Visitor image upload with upload safety                                                            | Todo        | WSC-2         |            |                                                   |
+| ID    | Task                                                                                               | Status    | Depends       | PR         | Notes                                             |
+| ----- | -------------------------------------------------------------------------------------------------- | --------- | ------------- | ---------- | ------------------------------------------------- |
+| WSC-1 | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review | CHN-2         | #794       | Migration 0134; see ADR 0014                      |
+| WSC-2 | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In review | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)                        |
+| WSC-3 | Visitor socket on the gateway, replies to visitors, typing and seen, replay, long-poll fallback    | In review | WSC-2, RT-3   | #800       | No vendor driver: nothing outside Dakly is called |
+| WSC-4 | Visitor image upload with upload safety                                                            | Todo      | WSC-2         |            |                                                   |
