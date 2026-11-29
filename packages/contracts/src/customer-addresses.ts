@@ -15,6 +15,7 @@ export const createCustomerAddressSchema = z.strictObject({
   isDefault: z.boolean().default(false),
 });
 export type CreateCustomerAddressInput = z.infer<typeof createCustomerAddressSchema>;
+export type CreateCustomerAddressFormValues = z.input<typeof createCustomerAddressSchema>;
 
 export const updateCustomerAddressSchema = z
   .strictObject({ ...addressFields, isDefault: z.boolean() })
