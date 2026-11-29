@@ -27,6 +27,8 @@ describe('isPublicAddress', () => {
     '::ffff:169.254.169.254',
     '::ffff:7f00:1',
     '::ffff:a9fe:a9fe',
+    '::127.0.0.1',
+    '2002:7f00:1::',
     '64:ff9b::7f00:1',
     'not-an-address',
     '',
