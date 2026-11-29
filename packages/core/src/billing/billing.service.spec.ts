@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
+import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { BillingRepository, Plan } from './billing.repository';
 import { BillingService } from './billing.service';
 
@@ -154,26 +156,30 @@ describe('BillingService read-only mode', () => {
       const service = new BillingService(
         repository as unknown as BillingRepository,
         { now: () => now } as Clock,
+        { run: (_storeId: string, work: () => Promise<unknown>) => work() } as StoreTransaction,
+        { record: async () => undefined } as unknown as AuditService,
       );
       return { service, updates };
     }
 
     it('schedules the plan for the next bill without touching the current one', async () => {
       const { service, updates } = changing({ planId: 'other-plan', pendingPlanName: null });
-      await service.schedulePlanChange('store-id', 'growth');
+      await service.schedulePlanChange('store-id', 'user-id', 'growth');
       expect(updates).toEqual([expect.objectContaining({ pendingPlanId: 'plan-id' })]);
     });
 
     it('refuses the plan the shop is already on', async () => {
       const { service } = changing({ planId: 'plan-id', pendingPlanName: null });
-      await expect(service.schedulePlanChange('store-id', 'growth')).rejects.toMatchObject({
+      await expect(
+        service.schedulePlanChange('store-id', 'user-id', 'growth'),
+      ).rejects.toMatchObject({
         code: 'PLAN_UNCHANGED',
       });
     });
 
     it('removes a waiting change when the current plan is chosen again', async () => {
       const { service, updates } = changing({ planId: 'plan-id', pendingPlanName: 'Pro' });
-      await service.schedulePlanChange('store-id', 'growth');
+      await service.schedulePlanChange('store-id', 'user-id', 'growth');
       expect(updates).toEqual([expect.objectContaining({ pendingPlanId: null })]);
     });
   });

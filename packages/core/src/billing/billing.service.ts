@@ -8,7 +8,9 @@ import type {
 } from '@dakly/contracts/admin-plans';
 import type { PublicPlan, UsageUnit, billingCycles } from '@dakly/contracts/billing';
 
+import { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
+import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
@@ -21,6 +23,8 @@ export class BillingService {
   constructor(
     @Inject(BillingRepository) private readonly repository: BillingRepository,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   async publicPlans(): Promise<PublicPlan[]> {
@@ -99,29 +103,42 @@ export class BillingService {
 
   // Plan changes start with the next bill: the renewal reads pendingPlanId, so nothing is charged
   // or switched today. Choosing the current plan again cancels a change that was waiting.
-  async schedulePlanChange(storeId: string, code: string): Promise<{ subscriptionId: string }> {
-    const subscription = await this.currentSubscription(storeId);
-    const plan = await this.repository.findPlan(storeId, code);
-    if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
-    if (plan.id === subscription.planId && !subscription.pendingPlanName)
-      throw billingError('PLAN_UNCHANGED');
-    await this.repository.updateSubscription(storeId, {
-      pendingPlanId: plan.id === subscription.planId ? null : plan.id,
-      updatedAt: this.clock.now(),
+  schedulePlanChange(storeId: string, userId: string, code: string): Promise<void> {
+    return this.transaction.run(storeId, async () => {
+      const subscription = await this.currentSubscription(storeId);
+      const plan = await this.repository.findPlan(storeId, code);
+      if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
+      if (plan.id === subscription.planId && !subscription.pendingPlanName)
+        throw billingError('PLAN_UNCHANGED');
+      await this.repository.updateSubscription(storeId, {
+        pendingPlanId: plan.id === subscription.planId ? null : plan.id,
+        updatedAt: this.clock.now(),
+      });
+      await this.record(storeId, userId, subscription.id, 'subscription.plan_change_scheduled');
     });
-    return { subscriptionId: subscription.id };
   }
 
-  async setCancellation(
-    storeId: string,
-    isScheduled: boolean,
-  ): Promise<{ subscriptionId: string }> {
-    const subscription = await this.currentSubscription(storeId);
-    await this.repository.updateSubscription(storeId, {
-      isCancellationScheduled: isScheduled,
-      updatedAt: this.clock.now(),
+  setCancellation(storeId: string, userId: string, isScheduled: boolean): Promise<void> {
+    return this.transaction.run(storeId, async () => {
+      const subscription = await this.currentSubscription(storeId);
+      await this.repository.updateSubscription(storeId, {
+        isCancellationScheduled: isScheduled,
+        updatedAt: this.clock.now(),
+      });
+      const action = isScheduled
+        ? 'subscription.cancellation_scheduled'
+        : 'subscription.cancellation_removed';
+      await this.record(storeId, userId, subscription.id, action);
     });
-    return { subscriptionId: subscription.id };
+  }
+
+  private record(storeId: string, userId: string, subscriptionId: string, action: string) {
+    return this.audit.record(storeId, {
+      actor: { kind: 'user', userId },
+      action,
+      entityType: 'subscription',
+      entityId: subscriptionId,
+    });
   }
 
   async isReadOnly(storeId: string): Promise<boolean> {
