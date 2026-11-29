@@ -20,6 +20,7 @@ export const automationExitReasons = [
   'not_reachable',
   'order_not_awaiting_confirmation',
   'staff_replied',
+  'review_cancelled',
 ] as const;
 export const automationStepKinds = [
   'trigger',
@@ -79,6 +80,25 @@ export type AutomationStepStats = {
   steps: Record<string, { reached: number } & AutomationSendResults>;
   splits: Record<string, ({ path: number; people: number } & AutomationSendResults)[]>;
 };
+
+// Sends held by "Review before sending". Leaving runIds out means every held send.
+export const automationReviewActionSchema = z.strictObject({
+  runIds: z.array(z.uuid()).min(1).max(500).optional(),
+});
+export type AutomationReviewActionInput = z.infer<typeof automationReviewActionSchema>;
+export type AutomationReviewList = {
+  total: number;
+  items: {
+    runId: string;
+    contactId: string;
+    contactName: string | null;
+    stepKey: string;
+    heldAt: string;
+    // The step's message as written, before dynamic fields are filled in.
+    text: string;
+  }[];
+};
+export type AutomationReviewResult = { count: number };
 
 export const automationListQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
