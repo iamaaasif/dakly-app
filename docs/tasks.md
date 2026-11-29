@@ -83,7 +83,7 @@ Task briefs, order and assumed decisions: [plans/core.md](plans/core.md).
 | RT-2   | Gateway: `ws` on Fastify, upgrade auth, Origin check, heartbeat, Valkey fan-out, limits | In review | RT-1        | #780          |                                                                                    |
 | RT-3   | Long-poll fallback (`POST /realtime/poll`) with mailbox and replay by id, server side   | In review | RT-2        | #781          |                                                                                    |
 | RT-4   | Move the web app to the socket and remove `GET /events/stream`                          | Done      | RT-3        | #784, #787    | Inbox must keep showing AI replies and handovers live                              |
-| RT-5   | Network tests: slow 3G, offline toggles, replay, 5,000 connections                      | In review | RT-4        |               | The load check is shared with OPS-5                                                |
+| RT-5   | Network tests: slow 3G, offline toggles, replay, 5,000 connections                      | Done      | RT-4        | #792          | The load check is shared with OPS-5                                                |
 
 ## M3. Channels and customers
 
