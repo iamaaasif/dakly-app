@@ -218,3 +218,13 @@ export function formatDayRange(start: string, end: string): string {
     }).format(parseInstant(`${day}T00:00:00Z`));
   return `${show(start, start.slice(0, 4) !== end.slice(0, 4))} to ${show(end, true)}`;
 }
+
+// A Dhaka calendar day as "Mon, Nov 30".
+export function formatWeekdayDate(dayKey: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'Asia/Dhaka',
+  }).format(new Date(`${dayKey}T12:00:00+06:00`));
+}

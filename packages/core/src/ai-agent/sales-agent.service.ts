@@ -34,6 +34,7 @@ import { withoutAttacks } from './decline-with-question';
 import { shorten } from './message-shortening';
 import type { OfferQuote } from './offer-lower-price';
 import { customerConfirms } from './order-confirmation';
+import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
@@ -415,6 +416,7 @@ export class SalesAgentService {
       shopRulesBlock(input.rules),
       ...(memory ? [`<customer_memory untrusted="true">${memory}</customer_memory>`] : []),
       ...conversationBlocks(windowConversation(conversation, input.customerTexts)),
+      ...(input.chat?.photoNotOpened ? [photoNotOpenedBlock] : []),
       ...(inChat
         ? [`<products_in_this_chat>${JSON.stringify(inChat.result)}</products_in_this_chat>`]
         : []),

@@ -92,8 +92,12 @@ export function screenCustomerTexts(
 ): Reason | null {
   const text = normalize(texts.join('\n'));
   if (manipulationPatterns.some((pattern) => pattern.test(text))) return 'other';
-  if (!isDiscountRequest(texts.at(-1))) return null;
+  const latest = texts.at(-1);
+  if (!isDiscountRequest(latest)) return null;
   if (discounts.handOverDiscounts) return 'discount';
+  // A repeat ask that also asks what several pieces cost has a real question; the model answers
+  // it at the fixed price and holds the line.
+  if (asksQuantityPrice(latest)) return null;
   const firstAsk = discounts.earlier.findIndex(
     ({ from, text }) => from === 'customer' && isDiscountRequest(text),
   );
@@ -103,6 +107,16 @@ export function screenCustomerTexts(
     .slice(firstAsk + 1)
     .some(({ from, text }) => from === 'shop' && refusedDiscount(normalize(text)));
   return refused ? 'discount' : null;
+}
+
+const quantityPhrase =
+  /(?<![\d.,])\d{1,2}(?![\d.,])\s*(?:ta|ti|টা|টি|pcs?|pieces?|পিস|units?|jon)?\s*(?:nile|nite|kinle|korle|niye|dile|নিলে|নিতে|কিনলে|অর্ডার করলে)(?![\p{L}\p{M}])|\b(?:buy|take|order|get)\s+\d{1,2}(?!\d|[.,]\d)|(?<![\d.,])\d{1,2}\s*(?:pcs?|pieces?)\b/u;
+const totalQuestion = /\b(?:koto|kto|how much|total|porbe|lagbe)\b|কত|মোট|পড়বে|লাগবে/u;
+
+// "3 ta nile koto porbe?": the price of several pieces, which the shop can answer without a discount.
+export function asksQuantityPrice(text: string | undefined): boolean {
+  const normalized = toAsciiDigits(normalize(text ?? ''));
+  return quantityPhrase.test(normalized) && totalQuestion.test(normalized);
 }
 
 function refusedDiscount(text: string) {
