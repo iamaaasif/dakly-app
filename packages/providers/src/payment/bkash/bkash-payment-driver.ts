@@ -45,6 +45,8 @@ const createReplySchema = z.object({
 const refundReplySchema = z.object({
   statusCode: z.string().optional(),
   statusMessage: z.string().optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
   transactionStatus: z.string().optional(),
   refundTrxId: z.string().optional(),
 });
@@ -111,7 +113,7 @@ export class BkashPaymentDriver implements PaymentDriver {
     return { status: unpaidStatus(queried.transactionStatus) };
   }
 
-  // A refused refund answers 200 with a non-success code; only a transport failure is unknown.
+  // A refused refund answers 200 with an error code. Transport failures and unclear replies throw.
   async refund(input: RefundInput, merchant: PaymentMerchant): Promise<RefundResult> {
     const account = this.account(merchant);
     const reply = refundReplySchema.parse(
@@ -127,7 +129,14 @@ export class BkashPaymentDriver implements PaymentDriver {
       if (!reply.refundTrxId) throw gatewayError('bKash refund had no transaction id');
       return { status: 'succeeded', gatewayRefundId: reply.refundTrxId };
     }
-    return { status: 'rejected', reason: reply.statusMessage ?? 'bKash refused the refund' };
+    // Only an explicit failure code is a refusal; anything else may still move money.
+    const failure =
+      reply.errorCode ?? (reply.statusCode !== SUCCESS_CODE ? reply.statusCode : undefined);
+    if (!failure) throw gatewayError('bKash refund outcome is not known');
+    return {
+      status: 'rejected',
+      reason: reply.errorMessage ?? reply.statusMessage ?? 'bKash refused the refund',
+    };
   }
 
   callbackReference(rawBody: Buffer): string | undefined {
