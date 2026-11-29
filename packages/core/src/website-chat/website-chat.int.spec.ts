@@ -130,6 +130,28 @@ it('shows the shop reply and leaves out internal notes, and pages with after', a
   expect(rest.messages.map(({ text }) => text)).toEqual(['two', 'Price is 500']);
 });
 
+it('keeps one visitor from reading another visitor in the same shop or in another shop', async () => {
+  const a = await shop();
+  const other = await a.chat.startSession({ siteKey: a.siteKey }, 'https://shop.com', randomUUID());
+  const b = await shop();
+  await send(a.chat, a.token, 'first visitor secret');
+  await send(a.chat, other.visitorToken, 'second visitor text');
+  await send(b.chat, b.token, 'other shop text');
+
+  const read = async (chat: WebsiteChatService, token: string, after?: string) =>
+    (await chat.messages(token, 'https://shop.com', { after, limit: 50 }, 'ip')).messages;
+  const first = await read(a.chat, a.token);
+  const second = await read(a.chat, other.visitorToken);
+  expect(first.map(({ text }) => text)).toEqual(['first visitor secret']);
+  expect(second.map(({ text }) => text)).toEqual(['second visitor text']);
+  expect((await read(b.chat, b.token)).map(({ text }) => text)).toEqual(['other shop text']);
+
+  // A cursor taken from someone else's message must not reveal their later messages.
+  expect(await read(a.chat, other.visitorToken, first[0]!.id)).toEqual(
+    second.filter(({ id }) => id > first[0]!.id),
+  );
+});
+
 it('refuses a missing token, a disallowed site and a visitor with no bot check', async () => {
   const a = await shop();
   const code = (work: Promise<unknown>) =>

@@ -37,6 +37,11 @@ export class ContactErasureService {
     if (!(await this.eraseOne(storeId, contactId, actor))) throw contactError('CONTACT_NOT_FOUND');
   }
 
+  // Staff erase a customer after handling a data request; the caller has already checked them.
+  async eraseOnRequest(storeId: string, contactId: string, staffUserId: string): Promise<void> {
+    await this.eraseOne(storeId, contactId, { kind: 'staff', staffUserId });
+  }
+
   // Customers deleted more than 30 days ago are erased for good (D39). Each one is its own
   // transaction, and one that fails stays due for the next run.
   async eraseDeletedCustomers(): Promise<number> {
