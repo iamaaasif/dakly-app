@@ -8,6 +8,8 @@ export type ToolScope = {
     channel: 'messenger' | 'instagram';
     discountAskMessageId?: string | undefined;
     requestedPricePoisha?: number | undefined;
+    // Messages of this turn that also tried to change the rules: the model reads them without those sentences.
+    strippedMessageIds?: string[] | undefined;
   };
   // Set while the chat is answered from an ad: search and product reads stay inside these products.
   adProductIds?: readonly string[];
