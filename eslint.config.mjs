@@ -194,7 +194,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['scripts/**/*.mjs', 'apps/web/*.spec.mjs'],
+    files: ['scripts/**/*.mjs', 'apps/web/*.spec.mjs', 'apps/widget/build.mjs'],
     languageOptions: { globals: { ...globals.node } },
     rules: { 'no-console': 'off' },
   },
