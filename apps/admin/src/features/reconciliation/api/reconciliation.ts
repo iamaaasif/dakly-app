@@ -5,6 +5,7 @@ import type {
   ReconciliationQueueResponse,
   SettlementLineActionInput,
 } from '@dakly/contracts/admin-reconciliation';
+import type { StalledRefundsResponse } from '@dakly/contracts/admin-refunds';
 
 import { adminApi } from '@/lib/api-client';
 
@@ -24,3 +25,9 @@ export function useCloseLine(lineId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: queueKey }),
   });
 }
+
+export const useStalledRefunds = () =>
+  useQuery({
+    queryKey: ['stalled-refunds'],
+    queryFn: () => adminApi<StalledRefundsResponse>('reconciliation/refunds'),
+  });
