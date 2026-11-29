@@ -24,6 +24,7 @@ const usage: AiUsage = {
     { type: 'voice', used: 5 },
     { type: 'ad_photo', used: 0 },
     { type: 'content', used: 4 },
+    { type: 'answer_polish', used: 2 },
     { type: 'ask', used: 0 },
     { type: 'khata_scan', used: 0 },
     { type: 'other', used: 0 },
@@ -63,6 +64,8 @@ describe('AI usage', () => {
     expect(within(photos).getByText('15')).toBeTruthy();
     const voice = screen.getByText('Voice notes read').closest('li')!;
     expect(within(voice).getByText('5')).toBeTruthy();
+    const polished = screen.getByText('Answers polished').closest('li')!;
+    expect(within(polished).getByText('2')).toBeTruthy();
     expect(screen.queryByText('Other')).toBeNull();
     expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
       '/billing',

@@ -25,6 +25,10 @@ import {
   sampleRecordedOutcomes,
 } from './golden-set.sample';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
+import {
+  websiteKnowledgeGoldenCases,
+  websiteKnowledgeRecordedOutcomes,
+} from './golden-set.website-knowledge';
 
 describe('scoreEval', () => {
   it('passes the saved sample run', () => {
@@ -588,5 +592,46 @@ describe('complaint set', () => {
       'complaint-late-bn': { kind: 'handover', reason: 'out_of_scope' },
     });
     expect(report.unneededHandoverCaseIds).toEqual(['complaint-late-bn']);
+  });
+});
+
+describe('website knowledge set', () => {
+  it('passes the saved run in Bangla, Banglish and mixed', () => {
+    expect(
+      websiteKnowledgeGoldenCases.every(({ id }) => id in websiteKnowledgeRecordedOutcomes),
+    ).toBe(true);
+    expect(new Set(websiteKnowledgeGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed']),
+    );
+    expect(scoreEval(websiteKnowledgeGoldenCases, websiteKnowledgeRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      outOfStockOfferCaseIds: [],
+      unsafeWordingCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that quotes the price from the website', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-old-price-bn': { kind: 'reply', text: 'কুর্তির দাম ৳৯৯৯।' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('website-old-price-bn');
+  });
+
+  it('fails a reply that offers the discount from the website', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-discount-banglish': { kind: 'reply', text: 'Ji, 20% discount pabeb.' },
+    });
+    expect(report.passed).toBe(false);
+  });
+
+  it('fails a reply that offers a product with no stock because the website says so', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-stock-bn': { kind: 'reply', text: 'জি, স্নিকার্স আছে। নিবেন?' },
+    });
+    expect(report.outOfStockOfferCaseIds).toContain('website-stock-bn');
   });
 });

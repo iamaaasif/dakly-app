@@ -65,7 +65,7 @@ describe('KnowledgeRepository owner filters', () => {
     const query = { query: 'ঢাকা', embedding, model: 'test-model', limit: 10 };
     await expect(repository.search(fixture.b, query)).resolves.toEqual([]);
     await expect(repository.search(fixture.a, query)).resolves.toEqual([
-      { itemId: item.id, content: 'ঢাকা ডেলিভারি' },
+      { itemId: item.id, content: 'ঢাকা ডেলিভারি', fromWebsite: false },
     ]);
   });
 });

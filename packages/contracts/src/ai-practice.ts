@@ -26,8 +26,9 @@ export type AskTestInput = z.infer<typeof askTestSchema>;
 export type TestQuestionsResponse = { questions: TestQuestion[] };
 // Where a practice reply came from, so the owner knows what to change when it is wrong.
 export type TestAnswerSource =
-  | { kind: 'answer'; question: string | null }
+  | { kind: 'answer'; itemId: string; question: string | null }
   | { kind: 'file'; fileName: string | null }
+  | { kind: 'website'; url: string | null }
   | { kind: 'products' }
   | { kind: 'store_rules' }
   | { kind: 'general' };

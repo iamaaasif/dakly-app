@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { UsageUnit } from '@dakly/contracts/billing';
 import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { WriteConversationReplyInput, WrittenConversationReply } from '@dakly/contracts/chats';
-import { toAsciiDigits } from '@dakly/contracts/digits';
+import { keepsFacts } from '@dakly/contracts/keeps-facts';
 
 import { AiService } from '../ai/ai.service';
 import { BillingService } from '../billing/billing.service';
@@ -107,12 +107,4 @@ export class ReplyDraftsService {
     if (result.kind !== 'output') throw replyDraftError('REPLY_DRAFT_UNAVAILABLE');
     return { text: result.output.reply, aiRunId: result.aiRunId };
   }
-}
-
-// A polished reply may drop words but never a number or link the person did not type.
-function keepsFacts(draft: string, reply: string) {
-  const facts = (text: string) =>
-    toAsciiDigits(text.normalize('NFKC')).match(/https?:\/\/\S+|\d+/gu) ?? [];
-  const typed = new Set(facts(draft));
-  return facts(reply).every((fact) => typed.has(fact));
 }

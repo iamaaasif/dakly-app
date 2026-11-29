@@ -158,6 +158,8 @@ jobs:
         run: pnpm --filter @dakly/web exec playwright install --with-deps chromium
       - run: docker compose up -d --wait seaweedfs
       - run: pnpm test:e2e
+      # The widget on a phone with a slow or broken network, against a fake chat server.
+      - run: pnpm --filter @dakly/widget test:e2e
       - name: Upload browser test evidence
         if: always()
         uses: actions/upload-artifact@v6.0.0

@@ -185,7 +185,7 @@ it('answers a test question without saving a message or spending a unit', async 
 // The model asks Knowledge a question, so the reply names what it found.
 async function askKnowledge(storeId: string, itemId: string) {
   vi.spyOn(KnowledgeSearchService.prototype, 'search').mockResolvedValue([
-    { itemId, content: 'Two days' },
+    { itemId, content: 'Two days', fromWebsite: false },
   ]);
   const toolCalls = [
     { id: 'call-1', name: 'search_knowledge', argumentsJson: '{"question":"delivery"}' },
@@ -214,7 +214,7 @@ it('names the answer a reply came from', async () => {
   expect(await askKnowledge(active.storeId, itemId)).toEqual({
     kind: 'reply',
     text: 'Two days.',
-    source: { kind: 'answer', question: 'Delivery?' },
+    source: { kind: 'answer', itemId, question: 'Delivery?' },
   });
 });
 
@@ -235,6 +235,19 @@ it('names the file a reply came from', async () => {
   });
   await admin.pool.query('delete from knowledge_items where id = $1', [itemId]);
   await admin.pool.query('delete from files where id = $1', [fileId]);
+});
+
+it('names the website link a reply came from', async () => {
+  const active = await shop({ knowledge: false });
+  const itemId = randomUUID();
+  await admin.pool.query(
+    "insert into knowledge_items (id, store_id, kind, source_url, status) values ($1, $2, 'url', 'https://rumi.example/delivery', 'active')",
+    [itemId, active.storeId],
+  );
+  expect(await askKnowledge(active.storeId, itemId)).toMatchObject({
+    source: { kind: 'website', url: 'https://rumi.example/delivery' },
+  });
+  await admin.pool.query('delete from knowledge_items where id = $1', [itemId]);
 });
 
 it('shows a hand-over instead of a reply when the question needs a person', async () => {
