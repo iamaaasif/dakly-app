@@ -76,11 +76,11 @@ export function useEventStream() {
           : refreshInbox(event.frame.data.conversationId);
       if (event.type === 'disconnected') poll ??= setInterval(refresh, POLL_WHILE_DOWN_MS);
       if (event.type === 'ended') stopPolling();
-      // Inbox signals are not replayed, so a connection that was down reads everything again. The
-      // first connection has nothing to catch up on.
+      // Inbox signals are not replayed, and a first connection has no id to replay from, so
+      // anything that arrived between the page's first read and this connection is read again.
       if (event.type === 'connected') {
         stopPolling();
-        if (event.isReconnect) refresh();
+        refresh();
       }
       if (event.type === 'reset') refresh();
     });

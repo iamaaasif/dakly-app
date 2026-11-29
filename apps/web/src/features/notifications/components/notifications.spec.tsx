@@ -275,18 +275,20 @@ describe('Live notification updates', () => {
     show();
     await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
     socket().connect();
-    vi.advanceTimersByTime(15_000);
-    expect(unreadRequests(requests)).toBe(1);
-    socket().drop();
-    vi.advanceTimersByTime(15_000);
+    // The first connection reads once more, for anything that arrived before it was open.
     await waitFor(() => expect(unreadRequests(requests)).toBe(2));
     vi.advanceTimersByTime(15_000);
+    expect(unreadRequests(requests)).toBe(2);
+    socket().drop();
+    vi.advanceTimersByTime(15_000);
     await waitFor(() => expect(unreadRequests(requests)).toBe(3));
+    vi.advanceTimersByTime(15_000);
+    await waitFor(() => expect(unreadRequests(requests)).toBe(4));
     await waitFor(() => expect(FakeWebSocket.opened).toHaveLength(2));
     socket().connect();
-    await waitFor(() => expect(unreadRequests(requests)).toBe(4));
+    await waitFor(() => expect(unreadRequests(requests)).toBe(5));
     vi.advanceTimersByTime(120_000);
-    expect(unreadRequests(requests)).toBe(4);
+    expect(unreadRequests(requests)).toBe(5);
   });
 
   it('moves to the long-poll route after two upgrades that fail', async () => {
