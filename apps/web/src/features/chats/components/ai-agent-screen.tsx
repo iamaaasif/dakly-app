@@ -23,6 +23,7 @@ const tabLabels: Record<AgentTab, string> = {
   knowledge: 'Knowledge',
   settings: 'Settings',
   feedback: 'Feedback',
+  ads: 'Ads',
   test: 'Test the Agent',
 };
 
@@ -53,9 +54,8 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="knowledge" className="space-y-6">
+        <TabsContent value="knowledge">
           <KnowledgeTab canEdit={canEdit} />
-          <AdsTab canEdit={Boolean(store?.canEditProducts)} />
         </TabsContent>
         <TabsContent value="settings">
           <AgentSettingsTab canEdit={canEdit} onDirtyChange={setDirty} leave={leave} />
@@ -67,6 +67,9 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
             canFix={Boolean(store?.canEditChats)}
             onFilterChange={(feedback) => router.replace(agentHref({ tab: 'feedback', feedback }))}
           />
+        </TabsContent>
+        <TabsContent value="ads">
+          <AdsTab canEdit={Boolean(store?.canEditProducts)} />
         </TabsContent>
         <TabsContent value="test">
           <TestAgentTab canEdit={canEdit} />
