@@ -197,7 +197,7 @@ export class WebsiteChatService {
       stopListening = await this.stream.listen(storeId, visitorId, answer);
     } catch {
       // Without the subscription this poll still answers from the saved chat, after the hold.
-      answer();
+      // Answering at once would send the widget into a tight poll loop.
     }
     return {
       next,
