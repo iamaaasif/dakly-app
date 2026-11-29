@@ -52,6 +52,8 @@ test('saves notification choices and keeps them after a reload', async ({
   await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible();
   const minutes = page.getByLabel(/not opened after/i);
   await expect(minutes).toHaveValue('120');
+  // Headless Chromium blocks notifications, so the block shows its blocked state here.
+  await expect(page.getByText(/Push is blocked for Dakly in this browser/)).toBeVisible();
   await capture(page, 'defaults');
 
   await minutes.fill('45');

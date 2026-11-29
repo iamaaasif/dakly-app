@@ -37,3 +37,4 @@ export type NotificationResponse = {
 export type NotificationListResponse = { items: NotificationResponse[]; nextCursor: string | null };
 export type RegisterPushSubscriptionInput = z.infer<typeof registerPushSubscriptionSchema>;
 export type PushSubscriptionResponse = { id: string };
+export type PushPublicKeyResponse = { publicKey: string | null };
