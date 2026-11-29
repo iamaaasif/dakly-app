@@ -15,7 +15,7 @@
     "apps/web": {},
     "apps/admin": {},
     "apps/widget": {
-      "entry": ["src/*.ts"],
+      "entry": ["src/*.ts", "build.mjs"],
       "ignoreDependencies": ["ws", "@types/ws"]
     },
     "packages/*": {
