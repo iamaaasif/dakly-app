@@ -9,5 +9,5 @@ export default async function NewKnowledgePage() {
         You do not have AI Agent access in this shop.
       </p>
     );
-  return <KnowledgeEditor />;
+  return <KnowledgeEditor id={null} />;
 }
