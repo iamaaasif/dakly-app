@@ -270,6 +270,7 @@ it('stores a call-back request as a message in the visitor language and saves th
     phone: '01712345678',
     note: 'After 5 pm',
     language: 'en' as const,
+    botCheckToken: 'fake-bot-check-pass',
   };
   expect(await a.chat.requestCallback(a.token, 'https://shop.com', input, 'ip')).toEqual({
     stored: true,
