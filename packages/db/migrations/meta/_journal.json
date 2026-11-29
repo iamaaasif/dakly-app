@@ -904,6 +904,20 @@
       "when": 1795915631380,
       "tag": "0128_contact_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1795921373178,
+      "tag": "0129_store_purged_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1795921377551,
+      "tag": "0130_purge_closed_store",
+      "breakpoints": true
     }
   ]
 }

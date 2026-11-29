@@ -1179,8 +1179,16 @@ Closing runs under the store lock. It sets `stores.status` to `closing` and `del
 
 Support recovery is `StoreClosureService.reopen(storeId, staffUserId, reason)`, allowed only while the store is `closing` and `delete_after` is still in the future. It sets the store back to `active`, clears `delete_after`, writes `store.closure_undone` with the reason, and leaves the subscription read only until the Owner picks a plan again. The staff screen that calls it belongs to ADM-9.
 
-Not built yet: the purge that deletes the store's data once `delete_after` passes (part 3) and the staff screen and route that call `reopen` (ADM-9).
+Not built yet: the staff screen and route that call `reopen` (ADM-9).
 
 ### Close business screen (ACC-12, part 2)
 
 `/settings/closure` is linked as "Close business" in the Account group of Settings, shown only when the session context has `canCloseStore` (the Owner). The design set has no screen for it, so the layout follows the other settings screens and is **unverified against a design**. It shows two download buttons first, "Download customers" and "Download orders and sales". They call the existing `GET /contacts/export` and `GET /orders/export` with `format=xlsx`, so the Owner's export access and audit entries apply as on the list screens; no separate export endpoint exists. Below is the confirmation form: Close business stays disabled until the typed text equals the store name exactly. After closing, the screen shows the deletion date and says that support can undo it. A browser test (`e2e/store-closure.spec.ts`) writes 1440 and 360 screenshots to `docs/design/evidence/acc-12-closure/` when CI runs it.
+
+### Purge after 30 days (ACC-12, part 3)
+
+The daily maintenance run has a `purge closed stores` step. `due_store_purges` lists stores with status `closing`, no `purged_at` and `delete_after` in the past, ten at a time. For each, the step deletes every R2 object under `stores/<storeId>/` (files, photos, imports and the audit and message archives, D39), then calls `purge_closed_store`, then writes a `store.purged` audit entry. The files go first, so a crash leaves a store that is still due and the next run finishes it. A failure on one store is logged and does not stop the others.
+
+`purge_closed_store` is a definer function. It re-checks that the store is due under a row lock, so a reopened store is never purged. It then deletes every row with a `store_id` except the retained tables, retrying tables that still have rows pointing at them, and fails with the blocking table names if an order cannot be found. It blanks the store row (name becomes "Closed store"; legal name, contacts, address, tax numbers, logo and settings are cleared) and sets `purged_at`.
+
+**Kept after a purge** (decision of 29 Nov 2026, "Keep money records and staff audit"): invoices and invoice counters, subscriptions and their items, payment intents, payment events, refunds, settlement lines, the wallet ledger, usage events, data requests, the shop audit log (its normal 24-month retention applies) and the staff audit log (7 years). Payment intents lose their order and credential links and data requests lose their file and customer links, because those rows are deleted. Pending payments at closure are not cancelled; they finish as usual before the 30 days end.
