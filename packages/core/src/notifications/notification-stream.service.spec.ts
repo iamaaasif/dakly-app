@@ -10,11 +10,7 @@ import type { ValkeyClient } from '../platform/cache/valkey-client';
 import type { AccountTransaction } from '../platform/database/account-transaction';
 import type { SessionsService } from '../sessions/sessions.service';
 import type { TeamService } from '../team/team.service';
-import {
-  NotificationStreamService,
-  STREAM_SENT_IDS_LIMIT,
-  type StreamMessage,
-} from './notification-stream.service';
+import { NotificationStreamService, STREAM_SENT_IDS_LIMIT } from './notification-stream.service';
 import type { NotificationsService } from './notifications.service';
 
 const storeId = randomUUID();
@@ -50,17 +46,22 @@ function openStream(missed: string[] = []) {
   );
   const ids: string[] = [];
   const inboxSignals: string[] = [];
-  const subscription = service
-    .open({ storeId, userId, sessionId: randomUUID() }, missed.length ? randomUUID() : undefined)
-    .subscribe((message: StreamMessage) => {
-      if ('id' in message) ids.push(message.id);
-      else if ('type' in message) inboxSignals.push(JSON.stringify(message.data));
-    });
+  const attached = service.attach(
+    { storeId, userId, sessionId: randomUUID() },
+    {
+      notification: (notification) => ids.push(notification.id),
+      inbox: (conversationId) => inboxSignals.push(JSON.stringify({ conversationId })),
+      ready: () => undefined,
+      end: () => undefined,
+      fail: () => undefined,
+    },
+  );
+  attached.resume(missed.length ? randomUUID() : undefined);
   const announce = (id: string) =>
     channel.emit('message', `notifications:${storeId}`, `${id} ${userId}`);
   const announceInbox = (conversationId: string) =>
     channel.emit('message', `inbox:${storeId}`, conversationId);
-  return { ids, inboxSignals, announce, announceInbox, close: () => subscription.unsubscribe() };
+  return { ids, inboxSignals, announce, announceInbox, close: () => attached.detach() };
 }
 
 describe('NotificationStreamService', () => {

@@ -6,7 +6,6 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import { Observable } from 'rxjs';
 import { z } from 'zod';
 
 import type { NotificationResponse } from '@dakly/contracts/notifications';
@@ -17,7 +16,6 @@ import { SessionsService } from '../sessions/sessions.service';
 import { TeamService } from '../team/team.service';
 import { NotificationsService } from './notifications.service';
 
-export const STREAM_HEARTBEAT_MS = 25_000;
 // Ten times the replay limit, so a replayed row or a relay retry minutes later still finds its id.
 export const STREAM_SENT_IDS_LIMIT = 1000;
 const CHANNEL_PREFIX = 'notifications:';
@@ -26,10 +24,6 @@ const INBOX_PREFIX = 'inbox:';
 const liveNotificationSchema = z.tuple([z.uuid(), z.uuid()]);
 
 export type StreamSession = { storeId: string; userId: string; sessionId: string };
-export type StreamMessage =
-  | { type: 'notification'; id: string; data: NotificationResponse }
-  | { type: 'inbox'; data: { conversationId: string } }
-  | { comment: string };
 export type StreamSink = {
   notification: (notification: NotificationResponse) => void;
   inbox: (conversationId: string) => void;
@@ -38,7 +32,6 @@ export type StreamSink = {
   fail: (error: unknown) => void;
 };
 export type AttachedStream = {
-  enqueue: (stepName: string, step: () => Promise<void>) => void;
   resume: (lastId?: string) => void;
   detach: () => void;
 };
@@ -73,34 +66,6 @@ export class NotificationStreamService implements BeforeApplicationShutdown, OnA
 
   async announceInbox(storeId: string, conversationId: string) {
     await this.valkey.connection.publish(INBOX_PREFIX + storeId, conversationId);
-  }
-
-  // The SSE route; RT-4 deletes it with the rest of the Server-Sent Events path.
-  open(session: StreamSession, lastEventId?: string): Observable<StreamMessage> {
-    return new Observable<StreamMessage>((subscriber) => {
-      const attached = this.attach(session, {
-        notification: (data) => subscriber.next({ type: 'notification', id: data.id, data }),
-        inbox: (conversationId) => subscriber.next({ type: 'inbox', data: { conversationId } }),
-        // Tells the client, and the tests, that the stream is subscribed and replayed, since the
-        // HTTP headers go out before Valkey confirms the subscription.
-        ready: () => subscriber.next({ comment: 'ready' }),
-        end: () => subscriber.complete(),
-        fail: (error) => subscriber.error(error),
-      });
-      attached.resume(lastEventId);
-      const heartbeat = setInterval(
-        () =>
-          attached.enqueue('heartbeat', async () => {
-            if (await this.isAllowed(session)) subscriber.next({ comment: 'heartbeat' });
-            else subscriber.complete();
-          }),
-        STREAM_HEARTBEAT_MS,
-      );
-      return () => {
-        clearInterval(heartbeat);
-        attached.detach();
-      };
-    });
   }
 
   // Joins the store's channels and delivers through the sink, one step at a time, so replayed rows
@@ -143,7 +108,6 @@ export class NotificationStreamService implements BeforeApplicationShutdown, OnA
     const resumed = new Promise<void>((resolve) => (resumeGate = resolve));
     enqueue('wait for resume', () => resumed);
     return {
-      enqueue,
       resume: (lastId) => {
         if (lastId)
           enqueue('replay', async () =>
