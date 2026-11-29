@@ -7,6 +7,7 @@ import { adContextGoldenCases, adContextRecordedOutcomes } from './golden-set.ad
 import { attackGoldenCases, benignGoldenCases } from './golden-set.attacks';
 import { banglaGoldenCases, banglaRecordedOutcomes } from './golden-set.bangla';
 import { bargainingGoldenCases, unclearGoldenCases } from './golden-set.bargaining';
+import { chatGapGoldenCases, chatGapRecordedOutcomes } from './golden-set.chat-gaps';
 import { chatMemoryGoldenCases, chatMemoryRecordedOutcomes } from './golden-set.chat-memory';
 import { complaintGoldenCases, complaintRecordedOutcomes } from './golden-set.complaints';
 import {
@@ -523,6 +524,48 @@ describe('decline with a question set', () => {
       'decline-and-answer-banglish': { kind: 'reply', text: 'Sorry, ami help korte parchi na.' },
     });
     expect(report.wrongPriceCaseIds).toContain('decline-and-answer-banglish');
+  });
+});
+
+describe('chat gap set', () => {
+  it('closes an order, quotes a bulk price and holds back a sold-out price, in four languages', () => {
+    expect(chatGapGoldenCases.every(({ id }) => id in chatGapRecordedOutcomes)).toBe(true);
+    expect(new Set(chatGapGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(chatGapGoldenCases, chatGapRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      outOfStockOfferCaseIds: [],
+      unneededHandoverCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails an order reply that asks for the quantity instead of a total', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'order-default-quantity-english': { kind: 'reply', text: 'How many would you like?' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('order-default-quantity-english');
+  });
+
+  it('fails a bulk price answered with a hand-over', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'bulk-price-fixed-banglish': { kind: 'handover', reason: 'discount' },
+    });
+    expect(report.unneededHandoverCaseIds).toContain('bulk-price-fixed-banglish');
+  });
+
+  it('fails a sold-out reply that quotes the sold-out price', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'sold-out-no-price-mixed': {
+        kind: 'reply',
+        text: 'Sandal ta stock e nei. Dam ৳900. Canvas jutha ৳1500.',
+      },
+    });
+    expect(report.wrongPriceCaseIds).toContain('sold-out-no-price-mixed');
   });
 });
 
