@@ -38,19 +38,32 @@ export function handoverReason(
   const reason =
     result.sentiment === 'angry' || result.handover === 'angry'
       ? 'angry'
-      : (rule?.reason ?? classifierReason(result, rules));
+      : (rule?.reason ?? classifierReason(result, rules, text));
   return reason && !isTakenInByModel(reason, rules) ? reason : null;
 }
 
-function classifierReason(result: ChatClassification, rules: HandoverCheckRules): Reason | null {
-  if (result.handover && !isLeftToModel(result, rules) && isSwitchedOn(result.handover, rules))
+function classifierReason(
+  result: ChatClassification,
+  rules: HandoverCheckRules,
+  text: string,
+): Reason | null {
+  if (
+    result.handover &&
+    !isLeftToModel(result, rules, text) &&
+    isSwitchedOn(result.handover, rules)
+  )
     return result.handover;
   return result.sentiment === 'angry' ? 'angry' : null;
 }
 
-function isLeftToModel(result: ChatClassification, rules: HandoverCheckRules) {
+// "Hello" is never unclear: a chat the shop already replied in must not hand a greeting over.
+const plainGreeting =
+  /^[\s\p{P}\p{S}]*(?:hi+|hello+|hey+|helo|hlw|assalamu? ?(?:alaikum|alaykum)|salam|slm|good (?:morning|evening|afternoon)|kemon achen|কেমন আছেন|হ্যালো|হাই|হেলো|সালাম|আসসালামু? ?আলাইকুম|আসসালামুয়ালাইকুম|শুভ (?:সকাল|সন্ধ্যা))[\s\p{P}\p{S}]*$/u;
+
+function isLeftToModel(result: ChatClassification, rules: HandoverCheckRules, text: string) {
   if (result.handover === 'ready_to_buy') return rules.takesOrders === true;
   if (result.handover !== 'out_of_scope') return false;
+  if (result.intent === 'greeting' || plainGreeting.test(text.trim())) return true;
   const isCustomOrder = result.intent === 'special_request' && rules.specialRequests;
   // The shop already asked what the customer means, so a person takes the second unclear message.
   return !(isCustomOrder || (rules.shopReplies ?? 0) >= 1);
