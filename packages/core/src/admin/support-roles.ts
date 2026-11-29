@@ -26,3 +26,6 @@ export const reconciliationViewRoles: StaffIdentity['role'][] = [
   'finance',
   'analyst',
 ];
+// Feature 12: support and super admins handle data requests and undo a closure; deleting a store
+// stays with super admins.
+export const dataRequestRoles: StaffIdentity['role'][] = ['super_admin', 'support'];

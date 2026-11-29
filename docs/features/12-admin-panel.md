@@ -392,3 +392,25 @@ The daily ceiling is one platform value, `AI_DAILY_STORE_COST_CEILING_MICRO_USD`
 ### Operations screen
 
 `/operations` in the admin app shows the three kill switches with a pause or resume form each (reason and a confirmation box), the shops paused on their own, a form to pause one shop by ID, the provider health table and AI cost per shop for a chosen Dhaka day. Super admins and ops can change switches; analysts see the same page without the forms. There is no admin design image, so it follows the shop app theme tokens, as the other staff screens do. Finance can read the AI cost route but has no link yet, because the page also loads provider health.
+
+## ADM-9 implementation
+
+### Data requests (API)
+
+Table `data_requests` (migration 0138 adds `identity_evidence`, `retention_exception` and `completion_proof`). A request has a kind (`store_export`, `store_delete`, `contact_delete`), a status (`open`, `in_progress`, `done`, `rejected`) and a due date 30 days after it was made.
+
+**Intake.** `POST /data-requests` takes `{ kind }` (plus `contactId` for `contact_delete`); `GET /data-requests` lists the shop's own 50 latest. The store comes from the session. Store export and store deletion need the Owner (the same right as closing the business); a customer's deletion needs the right to erase customers. One open request per kind per shop, and per customer for `contact_delete`. The Owner does not erase a customer through a request: the existing erase action stays for that, and the request is for a customer's "delete my data" the shop wants Dakly staff to verify and carry out.
+
+**Staff handling.** Super admins and support staff see open and in-progress requests from every shop, oldest due date first (`GET /admin/data-requests?status=`, read through the `admin_data_request_queue` definer function, which returns request metadata and the notes staff wrote, never customer content). They work a request in three steps, each with a reason of 10 to 1000 characters and an audit row (`staff_audit_log` and the shop's `audit_log`) committed with the change:
+
+1. `POST /admin/data-requests/:id/claim` moves `open` to `in_progress` and records who has it.
+2. `POST /admin/data-requests/:id/complete` needs the identity evidence (what was checked to confirm who asked), the completion proof (where the result went), an optional retention exception (what is kept by law, such as invoices and the audit logs) and a confirmation. Only the staff member who claimed the request can complete or reject it.
+3. `POST /admin/data-requests/:id/reject` closes it with the reason, kept as the note.
+
+Completing runs the effect inside the same transaction as the audit row: `contact_delete` erases the customer through the existing erasure service; `store_delete` closes the store like the Owner's Close business (30 days, then the purge job), and only a super admin may complete it; `store_export` has no automatic effect. Staff conflict of interest (ADM-R7) is checked as for other store actions.
+
+**Not built:** a bulk export file. The Owner already downloads customers and orders from the Close business screen, so an export request records that staff checked the owner and handed those over (the proof says how). A full archive with a signed R2 link valid for 7 days needs the storage design noted in [staff support](../development/staff-support.md).
+
+### Reopening a closing store (API)
+
+`POST /admin/stores/:storeId/reopen` takes a reason and a confirmation, for super admin and support staff. One transaction rechecks the staff member, writes the staff audit row (`store.reopened`) and calls the closure service, which marks the store active and writes the shop's own audit row. It fails with `STORE_REOPEN_NOT_ALLOWED` when the store is not closing or its 30 days are over. The subscription stays read only until the Owner picks a plan again.
