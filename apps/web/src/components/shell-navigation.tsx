@@ -252,6 +252,17 @@ function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[
       ],
     },
     {
+      heading: 'Billing',
+      links: [
+        {
+          href: '/billing',
+          label: 'Plan and usage',
+          icon: Zap,
+          visible: store?.canViewBilling,
+        },
+      ],
+    },
+    {
       heading: 'Configuration',
       links: [
         {

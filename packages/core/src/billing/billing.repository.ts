@@ -259,6 +259,30 @@ export class BillingRepository {
     return row?.status;
   }
 
+  async currentSubscription(storeId: string) {
+    const [row] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({
+          planCode: plans.code,
+          planName: plans.name,
+          limits: plans.limits,
+          status: subscriptions.status,
+          billingCycle: subscriptions.billingCycle,
+          pricePoisha: subscriptions.currentPeriodPricePoisha,
+          trialEndsAt: subscriptions.trialEndsAt,
+          currentPeriodStart: subscriptions.currentPeriodStart,
+          currentPeriodEnd: subscriptions.currentPeriodEnd,
+          isCancellationScheduled: subscriptions.isCancellationScheduled,
+          renewalMethod: subscriptions.renewalMethod,
+        })
+        .from(subscriptions)
+        .innerJoin(plans, eq(plans.id, subscriptions.planId))
+        .where(eq(subscriptions.storeId, storeId))
+        .limit(1),
+    );
+    return row ? { ...row, limits: planLimitsSchema.parse(row.limits) } : undefined;
+  }
+
   async currentLimits(storeId: string): Promise<Record<string, number> | undefined> {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx

@@ -52,6 +52,6 @@ import { TeamService } from './team.service';
     { provide: PERMISSION_EVALUATOR, useValue: { canAccess, hasKnownRole } },
     PermissionGuard,
   ],
-  exports: [TeamService, PERMISSION_EVALUATOR, PermissionGuard],
+  exports: [TeamService, MembersService, PERMISSION_EVALUATOR, PermissionGuard],
 })
 export class TeamModule {}
