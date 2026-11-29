@@ -17,12 +17,17 @@ function site(storeId: string, channelConnectionId: string) {
     allowedDomains: ['shop.com'],
     widget,
     siteKeyHint: 'aaaa',
+    widgetSeenAt: null,
     createdAt: now.toISOString(),
   };
 }
 
 function build(options: { allowed?: boolean } = {}) {
+  const seen: string[] = [];
   const channels = {
+    recordWidgetSeen: async (_storeId: string, connectionId: string) => {
+      seen.push(connectionId);
+    },
     resolveSiteKey: async (siteKey: string) => (siteKey === key ? site('store-1', 'conn-1') : null),
   } as unknown as WebsiteChannelService;
   const limiter = { consume: async () => ({ allowed: options.allowed ?? true, retryAfter: 1 }) };
@@ -39,7 +44,7 @@ function build(options: { allowed?: boolean } = {}) {
     {} as never,
     null,
   );
-  return { service, tokens };
+  return { service, tokens, seen };
 }
 
 async function code(work: Promise<unknown>) {
@@ -51,8 +56,9 @@ async function code(work: Promise<unknown>) {
 
 describe('website chat session', () => {
   it('starts a session for an allowed site and signs the store and connection into the token', async () => {
-    const { service, tokens } = build();
+    const { service, tokens, seen } = build();
     const session = await service.startSession({ siteKey: key }, 'https://shop.com', '1.1.1.1');
+    expect(seen).toEqual(['conn-1']);
     expect(session.widget.greeting).toBe('Hi');
     expect(session.isAiLive).toBe(false);
     expect(await tokens.verify(session.visitorToken, now)).toMatchObject({
@@ -62,7 +68,7 @@ describe('website chat session', () => {
   });
 
   it('refuses a site that is not in the allowed domains, a missing origin and an unknown key', async () => {
-    const { service } = build();
+    const { service, seen } = build();
     expect(await code(service.startSession({ siteKey: key }, 'https://evil.com', 'ip'))).toBe(
       'WEBSITE_CHAT_ORIGIN_NOT_ALLOWED',
     );

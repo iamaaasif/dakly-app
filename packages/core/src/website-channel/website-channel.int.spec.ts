@@ -38,6 +38,22 @@ describe('website channel storage', () => {
     expect(await repository().findStoreIdByKeyHash(rotated)).toBe(fixture.a);
   });
 
+  it('writes the widget seen time once an hour and clears it when the key is rotated', async () => {
+    const row = (await repository().find(fixture.b))!;
+    const hourAgo = (at: Date) => new Date(at.getTime() - 3_600_000);
+    await repository().markWidgetSeen(fixture.b, row.id, now, hourAgo(now));
+    const later = new Date(now.getTime() + 600_000);
+    await repository().markWidgetSeen(fixture.b, row.id, later, hourAgo(later));
+    expect((await repository().find(fixture.b))!.widgetSeenAt).toEqual(now);
+
+    const afterHour = new Date(now.getTime() + 4_000_000);
+    await repository().markWidgetSeen(fixture.b, row.id, afterHour, hourAgo(afterHour));
+    expect((await repository().find(fixture.b))!.widgetSeenAt).toEqual(afterHour);
+
+    await repository().update(fixture.b, { settings: {}, keyHash: hashSiteKey(randomUUID()) }, now);
+    expect((await repository().find(fixture.b))!.widgetSeenAt).toBeNull();
+  });
+
   it('allows one website chat per shop and an unknown key finds nothing', async () => {
     expect(await add(fixture.a, hashSiteKey(randomUUID()))).toBeUndefined();
     expect(await repository().findStoreIdByKeyHash(hashSiteKey('nope'))).toBeNull();
