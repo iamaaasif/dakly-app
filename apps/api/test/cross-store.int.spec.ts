@@ -2680,6 +2680,37 @@ fixture('POST /customer-insights/:insightId/hide', async () => {
   );
   expect(rows.rows).toEqual([{ hidden: true }]);
 });
+fixture('POST /segments/suggest-rules', async () => {
+  const { a, b } = await pair();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValue({
+    kind: 'output',
+    output: {
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['ঢাকা'] },
+        { field: 'total_spent', operator: 'at_least', amountTaka: 5000 },
+      ],
+      unusedParts: [],
+    },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const sentence = 'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে';
+  for (const shop of [a, b])
+    expect(
+      (await success(shop, 'POST', '/segments/suggest-rules', 200, { sentence })).json().rules,
+    ).toEqual({
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['Dhaka'] },
+        { field: 'total_spent', operator: 'at_least', amountPoisha: 500_000 },
+      ],
+    });
+  respond.mockRestore();
+  await success(a, 'POST', '/segments/suggest-rules', 400, { sentence, storeId: b.id });
+});
 fixture('POST /segments/preview', async () => {
   const { a, b } = await pair();
   await dhakaContact(a);
@@ -2844,7 +2875,20 @@ fixture('GET /automations/:automationId/step-stats', async () => {
     [a.id, runId, contactId],
   );
   const own = await success(a, 'GET', `/automations/${id}/step-stats`, 200);
-  expect(own.json()).toEqual({ steps: { welcome: { reached: 1, sent: 1, tapped: 1 } } });
+  expect(own.json()).toEqual({
+    steps: {
+      welcome: {
+        reached: 1,
+        sent: 1,
+        delivered: 0,
+        read: 0,
+        tapped: 1,
+        orders: 0,
+        revenuePoisha: 0,
+      },
+    },
+    splits: {},
+  });
   await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
 });
 fixture('GET /automations/:automationId/trigger-preview', async () => {
@@ -4260,6 +4304,21 @@ for (const [action, status] of [
     );
     expect(await f.row('notifications', foreignId)).toEqual(before);
   });
+fixture('GET /billing/overview', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set current_period_price_poisha=349000 where store_id=$1',
+    [a.id],
+  );
+  expect((await success(a, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 349000,
+    nextBillPoisha: 401350,
+  });
+  expect((await success(b, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 0,
+  });
+  expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],

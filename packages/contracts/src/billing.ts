@@ -60,3 +60,30 @@ export type PlansResponse = {
   plans: PublicPlan[];
   recommendations: Record<string, string>;
 };
+
+// Standard VAT on Dakly subscriptions. It moves to a platform setting when invoices are issued
+// (PAY-8); until then the plan page and the invoice both read this one number.
+export const subscriptionVatBasisPoints = 1500;
+
+export type UsageMeter = {
+  key: 'customers' | 'seats' | 'ai_conversation' | 'ai_content' | 'ai_ask';
+  used: number;
+  // 0 means the plan does not include the item.
+  allowance: number;
+};
+
+export type PlanOverview = {
+  planCode: string;
+  planName: string;
+  status: (typeof subscriptionStatuses)[number];
+  billingCycle: (typeof billingCycles)[number];
+  pricePoisha: number;
+  vatRateBasisPoints: number;
+  nextBillPoisha: number;
+  trialEndsAt: string | null;
+  periodStart: string;
+  periodEnd: string;
+  isCancellationScheduled: boolean;
+  renewalMethod: (typeof renewalMethods)[number];
+  usage: UsageMeter[];
+};

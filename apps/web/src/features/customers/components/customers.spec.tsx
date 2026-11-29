@@ -106,6 +106,7 @@ function show(child: ReactNode, canEdit = true, canExport = false) {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,
@@ -861,6 +862,34 @@ describe('Customer profile', () => {
     expect(screen.getByText(/Jakir · /)).toBeTruthy();
     expect(sent.find((call) => call.method === 'POST')?.body).toEqual({
       body: 'Call before delivery',
+    });
+  });
+
+  it('lists saved addresses with the default marked and saves a new one', async () => {
+    const home = {
+      id: 'a1',
+      label: 'Home',
+      addressLine: 'বাড়ি ১২, মিরপুর ১০',
+      district: 'Dhaka',
+      bdAreaId: null,
+      isDefault: true,
+      createdAt: '2026-11-20T08:00:00Z',
+    };
+    serveProfile((path, method) =>
+      path.endsWith('/addresses') ? { body: method === 'POST' ? home : [home] } : { body: detail },
+    );
+    show(<CustomerProfile contactId={contactId} tab="addresses" />);
+    const user = userEvent.setup();
+    expect(await screen.findByText('বাড়ি ১২, মিরপুর ১০')).toBeTruthy();
+    expect(screen.getByText('Default')).toBeTruthy();
+    await user.type(screen.getByLabelText('Name'), 'Office');
+    await user.type(screen.getByLabelText('Address'), 'Gulshan 2');
+    await user.click(screen.getByRole('button', { name: 'Save address' }));
+    expect(await screen.findByText('Address saved')).toBeTruthy();
+    expect(sent.find((call) => call.method === 'POST')?.body).toMatchObject({
+      label: 'Office',
+      addressLine: 'Gulshan 2',
+      district: null,
     });
   });
 

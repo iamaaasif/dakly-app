@@ -124,6 +124,7 @@ atomically and retain business data when an extension is disabled.
 | `POST /contacts/exports`                                                                                                                    | `customers` + "Download customer lists"                          |
 | `GET /customer-insights?source=`, `POST /customer-insights/:insightId/hide` ("Not useful")                                                  | `customers.view`                                                 |
 | `GET /segments`, `POST /segments/preview` (count only)                                                                                      | `segments.view`                                                  |
+| `POST /segments/suggest-rules` (a sentence in, rules and unused parts out; nothing is saved)                                                | `segments.edit`                                                  |
 | `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                               | `segments.edit`                                                  |
 | `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                                         | `customers`                                                      |
 
