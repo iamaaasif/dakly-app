@@ -47,6 +47,7 @@ import { SmsSendersModule } from '@dakly/core/sms-senders/sms-senders.module';
 import { SocialModule } from '@dakly/core/social/social.module';
 import { StoresModule } from '@dakly/core/stores/stores.module';
 import { WalletsModule } from '@dakly/core/wallets/wallets.module';
+import { WebsiteChannelModule } from '@dakly/core/website-channel/website-channel.module';
 
 import { HealthController } from './health.controller';
 
@@ -68,6 +69,7 @@ import { HealthController } from './health.controller';
     SetupChecklistModule,
     MetaWebhooksModule,
     MetaAuthorizationModule,
+    WebsiteChannelModule,
     DeliveryModule,
     ProductsModule,
     SavedRepliesModule,

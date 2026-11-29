@@ -64,6 +64,10 @@ export const channelConnections = pgTable(
     uniqueIndex('channel_connections_account_key')
       .on(table.kind, table.externalAccountId)
       .where(sql`${table.status} <> 'disconnected'`),
+    // A shop has one website chat; its key can be rotated but not duplicated.
+    uniqueIndex('channel_connections_website_store_key')
+      .on(table.storeId)
+      .where(sql`${table.kind} = 'website' and ${table.status} <> 'disconnected'`),
     index('channel_connections_store_id_idx').on(table.storeId, table.kind),
     index('channel_connections_linked_page_idx')
       .on(table.linkedPageExternalId)

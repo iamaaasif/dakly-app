@@ -140,7 +140,8 @@ export class ChannelConnectionsService {
     lookup: Parameters<ChannelConnectionsRepository['findInbound']>[1],
   ) {
     const connection = await this.repository.findInbound(storeId, lookup);
-    if (!connection) return null;
+    // Website visitors enter through their own service, not the Meta webhook path.
+    if (!connection || connection.kind === 'website') return null;
     const channel = connection.kind === 'facebook_page' ? 'messenger' : connection.kind;
     return { id: connection.id, channel, connectedAt: connection.connectedAt } as const;
   }

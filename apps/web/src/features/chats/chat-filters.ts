@@ -54,8 +54,14 @@ const channelOfKind = {
 export function connectedScreenChannels(
   connections: Pick<ChannelConnection, 'kind' | 'status'>[],
 ): (typeof chatScreenChannels)[number][] {
-  const live = connections.filter((connection) => connection.status !== 'disconnected');
-  const channels = new Set(live.map((connection) => channelOfKind[connection.kind]));
+  // The website channel gets its inbox chip with the inbox changes (WSC-7).
+  const channels = new Set(
+    connections.flatMap((connection) =>
+      connection.status === 'disconnected' || connection.kind === 'website'
+        ? []
+        : [channelOfKind[connection.kind]],
+    ),
+  );
   const hasComments = channels.has('messenger') || channels.has('instagram');
   return chatScreenChannels.filter((channel) =>
     channel === 'comments' ? hasComments : channels.has(channel),

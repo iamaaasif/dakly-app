@@ -393,3 +393,10 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 | DSN-23 | Move the shop switcher back into the header; remove it from the sidebar                                                                                                                                                        | In review   | DSN-1          |                        | Frontend; plan in the project files                                                                                                |
 | DSN-24 | Automation canvas: unbounded pan and zoom, hand tool, keyboard and touch, eased fit                                                                                                                                            | In review   | DSN-17         |                        | Frontend only; spec in the project files                                                                                           |
 | DSN-25 | Premium lists: whole-row open, live search, bulk bar, sticky header and name column, Back undoes a tab change                                                                                                                  | In review   | DSN-12, DSN-21 | #688                   | Frontend only; bulk Add tag, Add to segment and Send campaign wait for an API that takes a list of contacts (see the backend todo) |
+
+## M16. Website chat
+
+| ID    | Task                                                                                               | Status      | Depends       | PR  | Notes                        |
+| ----- | -------------------------------------------------------------------------------------------------- | ----------- | ------------- | --- | ---------------------------- |
+| WSC-1 | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review   | CHN-2         |     | Migration 0134; see ADR 0014 |
+| WSC-2 | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In progress | WSC-1, CHAT-3 |     | Two PRs; no socket (WSC-3)   |
