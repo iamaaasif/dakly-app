@@ -252,11 +252,17 @@ export class CustomerInsightsRepository {
     );
   }
 
-  async saveSentences(storeId: string, insightId: string, factText: string, tipText: string) {
+  // The run id lets support trace a sentence back to the model call that wrote it.
+  async saveSentences(
+    storeId: string,
+    insightId: string,
+    sentences: { fact: string; tip: string },
+    aiRunId: string,
+  ) {
     await this.database.forStore(storeId, (tx) =>
       tx
         .update(customerInsights)
-        .set({ factText, tipText })
+        .set({ factText: sentences.fact, tipText: sentences.tip, aiRunId })
         .where(and(eq(customerInsights.storeId, storeId), eq(customerInsights.id, insightId))),
     );
   }

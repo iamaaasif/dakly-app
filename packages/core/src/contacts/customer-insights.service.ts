@@ -127,7 +127,7 @@ export class CustomerInsightsService {
     if (result.kind !== 'output') return;
     const { fact, tip } = result.output;
     if (!isGroundedInFigures(`${fact} ${tip}`, figures)) return;
-    await this.repository.saveSentences(storeId, insightId, fact, tip);
+    await this.repository.saveSentences(storeId, insightId, { fact, tip }, result.aiRunId);
   }
 
   private async window(storeId: string, source: InsightSource): Promise<InsightWindow> {
