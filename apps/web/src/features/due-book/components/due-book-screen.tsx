@@ -30,7 +30,7 @@ export function DueBookScreen({ filter }: { filter: DueListFilter }) {
     <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Due book</h1>
+          <h1 className="text-page font-bold tracking-tight">Due book</h1>
           <p className="text-text-muted">
             Your baki khata, digital. See who owes you, remind them politely and record payments.
           </p>
