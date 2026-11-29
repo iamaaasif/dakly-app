@@ -41,6 +41,7 @@ export const chatChannelLabels: Record<(typeof chatScreenChannels)[number], stri
   messenger: 'Messenger',
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
+  website: 'Website',
   comments: 'Comments',
 };
 
@@ -48,18 +49,16 @@ const channelOfKind = {
   facebook_page: 'messenger',
   instagram: 'instagram',
   whatsapp: 'whatsapp',
+  website: 'website',
 } as const;
 
 // Only channels the shop has connected get a chip. Comments exist only for a Page or Instagram.
 export function connectedScreenChannels(
   connections: Pick<ChannelConnection, 'kind' | 'status'>[],
 ): (typeof chatScreenChannels)[number][] {
-  // The website channel gets its inbox chip with the inbox changes (WSC-7).
   const channels = new Set(
     connections.flatMap((connection) =>
-      connection.status === 'disconnected' || connection.kind === 'website'
-        ? []
-        : [channelOfKind[connection.kind]],
+      connection.status === 'disconnected' ? [] : [channelOfKind[connection.kind]],
     ),
   );
   const hasComments = channels.has('messenger') || channels.has('instagram');

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { handoverReasons } from '@dakly/contracts/chats';
 
 import { InboxService } from '../messaging/inbox.service';
@@ -38,7 +39,7 @@ export class SuggestedReplyService {
     if (!DRAFT_REASONS.has(reason)) return;
     const settings = await this.settings.enabled(storeId);
     const turn = settings && (await this.inbox.handedOverTurn(storeId, conversationId));
-    if (!settings || !turn || turn.channel === 'whatsapp') return;
+    if (!settings || !turn || !isMetaChatChannel(turn.channel)) return;
     const burst = burstText(turn, settings.debounceSeconds * 1000, this.clock.now());
     const drafted = await this.sales.draftReply(
       {

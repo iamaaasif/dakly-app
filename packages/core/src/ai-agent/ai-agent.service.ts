@@ -2,6 +2,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { handoverReasons } from '@dakly/contracts/chats';
 import { parseCardTap } from '@dakly/contracts/product-card';
 import type { ProductCarousel } from '@dakly/contracts/product-card';
@@ -56,7 +57,7 @@ type EligibleTurn = {
   turn: Turn;
   target: {
     contactId: string;
-    channel: Exclude<Turn['channel'], 'whatsapp'>;
+    channel: Extract<Turn['channel'], 'messenger' | 'instagram'>;
     connectionId: string;
     identityId: string;
   };
@@ -239,7 +240,7 @@ export class AiAgentService {
     const settings = await this.enabledSettings(storeId);
     if (!settings) return;
     const turn = await this.inbox.aiReplyTurn(storeId, id, lock);
-    if (!turn || turn.channel === 'whatsapp') return;
+    if (!turn || !isMetaChatChannel(turn.channel)) return;
     const { contactId, channel, connectionId, latest } = turn;
     if (!(await this.isAnswerable(storeId, turn, settings.testers))) return;
     if (!(await this.mayContact(storeId, contactId, channel))) return;
