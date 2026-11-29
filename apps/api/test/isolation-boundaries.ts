@@ -108,6 +108,12 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/refund.int.spec.ts',
+    boundary:
+      'audited staff refunds of billing payments, read and written inside the store named in the path; another shop payment is refused',
+    routes: ['GET /admin/stores/:storeId/refunds/payments', 'POST /admin/stores/:storeId/refunds'],
+  },
+  {
     evidence: 'admin/shops.int.spec.ts',
     boundary:
       'staff shop list and detail through metadata-only definer functions, with the view audited',
