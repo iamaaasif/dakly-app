@@ -414,3 +414,53 @@ describe('checkReplyFacts amounts from money fields only', () => {
     expect(check('Stock e 45 pcs ache, ৳1,200', colliding)).toEqual({ isSafe: true });
   });
 });
+
+describe('checkReplyFacts website passages', () => {
+  const page = (content: string) => ({ passages: [{ content, fromWebsite: true }] });
+  const shopPassage = (content: string) => ({ passages: [{ content }] });
+
+  it('never lets a website passage prove an amount', () => {
+    const sale = page('কুর্তি এখন ৳৯৯৯ টাকা, Panjabi 800 taka');
+    expect(check('কুর্তির দাম ৳999।', [...results, sale])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('Panjabi Tk 800', [...results, sale])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('Panjabi Tk 1200', [...results, sale])).toEqual({ isSafe: true });
+  });
+
+  it('never lets a website passage prove a discount or an offer', () => {
+    const offer = page('প্রথম অর্ডারে ২০% ছাড়। 10% discount and free delivery');
+    expect(check('আপনি ২০% ছাড় পাবেন।', [...results, offer]).isSafe).toBe(false);
+    expect(check('You get a 10% discount', [...results, offer]).isSafe).toBe(false);
+    expect(check('Free delivery, ৳1200 tk.', [...results, offer]).isSafe).toBe(false);
+  });
+
+  it('never lets a website passage prove stock', () => {
+    const stock = page('Only 3 pcs available, 20 in stock');
+    expect(check('Only 3 pcs available', [...results, stock])).toEqual({
+      isSafe: false,
+      failure: 'stock',
+    });
+  });
+
+  it('still lets the shop’s own passage prove an amount beside a website passage', () => {
+    const both = [
+      ...results,
+      page('Free delivery above ৳1,500'),
+      shopPassage('Free delivery above ৳2,000 orders'),
+    ];
+    expect(check('Free delivery above ৳2000', both)).toEqual({ isSafe: true });
+    expect(check('Free delivery above ৳1500', both).isSafe).toBe(false);
+  });
+
+  it('lets the reply use a website policy that holds no price, stock or offer', () => {
+    const policy = page('সাইজ না মিললে ৩ দিনের মধ্যে exchange করা যাবে।');
+    expect(check('জি, ৩ দিনের মধ্যে exchange করা যাবে।', [...results, policy])).toEqual({
+      isSafe: true,
+    });
+  });
+});

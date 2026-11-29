@@ -262,6 +262,19 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await expect(drawer.getByText('size change')).toBeVisible();
     await drawer.getByLabel('Search answers').fill('showroom');
     await expect(drawer.getByText('We exchange within 7 days.')).toBeHidden();
+    await drawer.getByLabel('Search answers').fill('');
+    await drawer.getByRole('button', { name: 'Add a link' }).click();
+    const link = page.getByRole('form', { name: 'Add a website link' });
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(link.getByText('Paste the link to a page.')).toBeVisible();
+    await link.getByLabel('Page link').fill('urbantrend.com.bd/delivery');
+    await capture(page, 'knowledge-link');
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
+    await expect(drawer.getByLabel('Files and links').getByText('Reading…')).toBeVisible();
+    await capture(page, 'knowledge-link-added', () =>
+      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+    );
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
     await database.pool.query('delete from knowledge_items where store_id = $1', [storeId]);

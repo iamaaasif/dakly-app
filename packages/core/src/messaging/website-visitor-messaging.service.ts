@@ -39,7 +39,7 @@ export class WebsiteVisitorMessagingService {
       const identity = JSON.stringify([channelConnectionId, clientMessageId]);
       const idempotencyKey = `inbound:${hashToken(identity).toString('hex')}`;
       if (!(await this.inbound.claimMessageKey(storeId, idempotencyKey))) return 'duplicate';
-      return this.messaging.storeInbound(
+      const outcome = await this.messaging.storeInbound(
         storeId,
         {
           kind: 'website',
@@ -54,6 +54,13 @@ export class WebsiteVisitorMessagingService {
         },
         { id: channelConnectionId, channel: 'website', idempotencyKey },
       );
+      if (pageUrl)
+        await this.identities.recordVisitorPage(
+          storeId,
+          { connectionId: channelConnectionId, externalId: visitorId, channel: 'website' },
+          pageUrl,
+        );
+      return outcome;
     });
   }
 

@@ -1,0 +1,1 @@
+ALTER TABLE "contact_identities" ADD COLUMN "last_page_url" text;

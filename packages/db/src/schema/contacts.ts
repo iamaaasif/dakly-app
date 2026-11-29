@@ -267,6 +267,8 @@ export const contactIdentities = pgTable(
     channel: text('channel', { enum: chatChannels }).notNull(),
     externalId: text('external_id').notNull(),
     profileName: text('profile_name'),
+    // A website visitor's latest page, without query or fragment. Other channels leave it empty.
+    lastPageUrl: text('last_page_url'),
     createdAt: createdAt(),
   },
   (table) => [

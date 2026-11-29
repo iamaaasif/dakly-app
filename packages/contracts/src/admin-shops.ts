@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { type billingCycles } from './billing';
 import { type channelConnectionKinds, type channelConnectionStatuses } from './channels';
 import { type builtInRoles, type extensions } from './stores';
+import { supportReasonSchema } from './support';
 
 // A shop's status for staff: a closing or suspended shop shows that, otherwise its subscription status.
 export const adminShopStatuses = [
@@ -85,3 +86,10 @@ export type AdminShopDetail = {
     connectedAt: string;
   }[];
 };
+
+// Undoing a closure inside its 30 days; the reason and the confirmation follow ADM-R3 and ADM-R6.
+export const reopenStoreSchema = z.strictObject({
+  reason: supportReasonSchema,
+  confirmed: z.literal(true, { error: 'Confirm the effect before saving' }),
+});
+export type ReopenStoreInput = z.infer<typeof reopenStoreSchema>;

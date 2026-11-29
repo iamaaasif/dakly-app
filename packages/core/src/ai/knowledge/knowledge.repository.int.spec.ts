@@ -15,6 +15,9 @@ import type { AiService } from '../ai.service';
 import { IndexKnowledgeJob } from './jobs/index-knowledge.job';
 import { KnowledgeIndexService } from './knowledge-index.service';
 import { KnowledgeRepository, type KnowledgeItem } from './knowledge.repository';
+import type { WebPageFetcher } from './web-page/web-page-fetcher';
+
+const noPages = {} as WebPageFetcher;
 
 describe('KnowledgeRepository', () => {
   const fixture = new OwnerIsolationFixture();
@@ -137,7 +140,7 @@ describe('KnowledgeRepository', () => {
         throw new LlmError('LLM_UNAVAILABLE');
       },
     } as AiService;
-    const job = new IndexKnowledgeJob(new KnowledgeIndexService(repository, storage, ai));
+    const job = new IndexKnowledgeJob(new KnowledgeIndexService(repository, storage, ai, noPages));
     const event = {
       id: newId(),
       storeId: fixture.a,
@@ -258,13 +261,21 @@ describe('KnowledgeRepository', () => {
         };
       },
     } as unknown as AiService;
-    await runIndex(new KnowledgeIndexService(repository, {} as FileStorageDriver, ai), item);
+    await runIndex(
+      new KnowledgeIndexService(repository, {} as FileStorageDriver, ai, noPages),
+      item,
+    );
     expect(embedded).toEqual([['Showroom kothay?\nHouse 12.\nKeywords: dokan']]);
   });
 
   it('rejects oversized file metadata before reading the object', async () => {
     const item = await createFile('text/plain', Buffer.alloc(0), knowledgeFileBytes + 1);
-    const indexer = new KnowledgeIndexService(repository, {} as FileStorageDriver, {} as AiService);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      {} as FileStorageDriver,
+      {} as AiService,
+      noPages,
+    );
     await runIndex(indexer, item);
     await expectRejected(item, 'knowledge_file_size_limit');
   });
@@ -322,7 +333,7 @@ describe('KnowledgeRepository', () => {
         return { kind: 'found', bytes };
       },
     } as FileStorageDriver;
-    return new KnowledgeIndexService(repository, storage, ai);
+    return new KnowledgeIndexService(repository, storage, ai, noPages);
   }
 
   async function chunksFor(id: string) {
@@ -430,6 +441,44 @@ describe('KnowledgeRepository', () => {
     });
     expect(hits.map((hit) => hit.itemId)).toEqual([matching, closest]);
     expect(hits[0]?.content).toBe(answer);
+  });
+  it('stores a website link and marks its passages as website text in a search', async () => {
+    const embedding = [1, 0, ...Array.from({ length: 510 }, () => 0)];
+    const link = await repository.create(
+      fixture.a,
+      fixture.userA,
+      { kind: 'url', url: 'https://rumi.example/delivery' },
+      now,
+    );
+    await repository.finishIndex(fixture.a, link.id, link.updatedAt, {
+      chunks: [{ content: 'Sale kurti 999 taka', embedding, embeddingModel: 'web', tokenCount: 5 }],
+    });
+    const own = await repository.create(
+      fixture.a,
+      fixture.userA,
+      { kind: 'policy', answer: 'Return within 3 days' },
+      now,
+    );
+    await repository.finishIndex(fixture.a, own.id, own.updatedAt, {
+      chunks: [
+        { content: 'Return within 3 days', embedding, embeddingModel: 'web', tokenCount: 5 },
+      ],
+    });
+
+    expect(link).toMatchObject({ kind: 'url', sourceUrl: 'https://rumi.example/delivery' });
+    const hits = await repository.search(fixture.a, {
+      query: 'kurti',
+      embedding,
+      model: 'web',
+      limit: 10,
+    });
+    expect(Object.fromEntries(hits.map((hit) => [hit.itemId, hit.fromWebsite]))).toEqual({
+      [link.id]: true,
+      [own.id]: false,
+    });
+    await expect(
+      repository.search(fixture.b, { query: 'kurti', embedding, model: 'web', limit: 10 }),
+    ).resolves.toEqual([]);
   });
 });
 

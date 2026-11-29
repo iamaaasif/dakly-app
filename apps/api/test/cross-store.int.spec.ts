@@ -3385,6 +3385,24 @@ fixture('POST /store/closure', async () => {
   await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
   expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
 });
+fixture('GET /data-requests', async () => {
+  const { a, b } = await pair();
+  const created = await success(a, 'POST', '/data-requests', 201, { kind: 'store_export' });
+  const own = (await success(a, 'GET', '/data-requests', 200)).json().requests;
+  expect(own.map((request: { id: string }) => request.id)).toEqual([created.json().id]);
+  expect((await success(b, 'GET', '/data-requests', 200)).json().requests).toEqual([]);
+});
+fixture('POST /data-requests', async () => {
+  const { a, b } = await pair();
+  // The other shop's customer cannot be named in a request.
+  const stranger = await f.request(a.owner, 'POST', '/data-requests', {
+    kind: 'contact_delete',
+    contactId: randomUUID(),
+  });
+  expect(stranger.statusCode, stranger.body).toBe(404);
+  await success(a, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+  await success(b, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+});
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
   await success(a, 'PATCH', '/store/attribution', 200, { windowDays: 3 });
@@ -7034,7 +7052,12 @@ describe('every production shop route isolates its data', () => {
     // The worker indexes after commit; here the same service runs inline.
     const ai = app.get(AiService, { strict: false });
     const repository = app.get(KnowledgeRepository, { strict: false });
-    const indexer = new KnowledgeIndexService(repository, undefined as never, ai);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      undefined as never,
+      ai,
+      undefined as never,
+    );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',
       [shop.id],
