@@ -10,6 +10,7 @@ const session = (token = 't1') => ({
   visitorToken: token,
   expiresAt: '2026-12-29T00:00:00Z',
   botCheckSiteKey: null,
+  isAiLive: true,
   widget,
 });
 const fail = (kind: ApiFailure['kind']): Result<never> => ({ ok: false, failure: { kind } });
@@ -41,6 +42,21 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
 }
 
 describe('Controller', () => {
+  it('says the closed note only when the AI is off', async () => {
+    const note = { ...widget, hoursMessage: 'We reply from 10am' };
+    const modelFor = async (isAiLive: boolean) => {
+      const { controller, models } = build({
+        startSession: async () => ({ ok: true, value: { ...session(), widget: note, isAiLive } }),
+        history: async () => ({ ok: true, value: { messages: [] } }),
+      });
+      await controller.init();
+      await controller.open();
+      return models.at(-1)!;
+    };
+    expect((await modelFor(true)).hoursMessage).toBe('');
+    expect((await modelFor(false)).hoursMessage).toBe('We reply from 10am');
+  });
+
   it('reuses a saved session without asking the server', async () => {
     const startSession = vi.fn(async () => ({ ok: true, value: session() }));
     const first = build({ startSession });

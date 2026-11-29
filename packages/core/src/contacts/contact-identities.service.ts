@@ -25,6 +25,10 @@ export class ContactIdentitiesService {
     return this.identities.recordProfileName(storeId, profile, this.clock.now());
   }
 
+  recordVisitorPage(storeId: string, identity: InboundIdentity, pageUrl: string) {
+    return this.identities.recordVisitorPage(storeId, identity, pageUrl);
+  }
+
   async findActiveChannelIdentity(storeId: string, input: InboundIdentity) {
     const identity = await this.identities.findInboundIdentity(storeId, input);
     return identity?.deletedAt === null ? identity : undefined;

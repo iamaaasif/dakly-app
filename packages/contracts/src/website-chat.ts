@@ -19,6 +19,8 @@ export type WebsiteChatSession = {
   // Null where the bot check is off (local runs); the first message then needs no token.
   botCheckSiteKey: string | null;
   widget: WebsiteChannelSettings['widget'];
+  // Whether the AI answers visitors now. The widget shows the shop's "nobody is here" note only when it does not.
+  isAiLive: boolean;
 };
 
 export const WEBSITE_CHAT_MAX_PHOTOS = 3;
@@ -32,6 +34,13 @@ export const websiteChatSendInputSchema = z
     text: z.string().trim().max(2000).default(''),
     // Photos the visitor uploaded first, such as a payment screenshot.
     uploadIds: z.array(z.uuid()).max(WEBSITE_CHAT_MAX_PHOTOS).default([]),
+    // The page the visitor wrote from, so staff see what they were looking at. Query and fragment
+    // are dropped so a token or an email in the address is never kept.
+    pageUrl: z
+      .url({ protocol: /^https?$/ })
+      .max(500)
+      .transform((url) => url.replace(/[?#].*$/, ''))
+      .optional(),
     // Needed until the visitor has passed the bot check once.
     botCheckToken: z.string().min(1).max(4096).optional(),
   })

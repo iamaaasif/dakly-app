@@ -231,6 +231,7 @@ export class Controller {
       expiresAt: session.expiresAt,
       botCheckSiteKey: session.botCheckSiteKey,
       widget: session.widget,
+      isAiLive: session.isAiLive,
       savedAt: this.deps.now(),
     };
     this.deps.api.token = saved.token;
@@ -331,7 +332,9 @@ export class Controller {
       isOpen: this.isOpen,
       messages: this.chat.messages,
       greeting: this.session?.widget.greeting ?? '',
-      hoursMessage: this.session?.widget.hoursMessage ?? '',
+      // Said only when nobody will answer; with the AI on, "we are closed" would be untrue.
+      hoursMessage:
+        this.session?.isAiLive === false ? (this.session.widget.hoursMessage ?? '') : '',
       lastSeenIndex: this.chat.lastSeenIndex,
       isTyping: this.isTyping,
       banner: this.banner,

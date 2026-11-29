@@ -375,6 +375,8 @@ describe('ContactsService (Postgres)', () => {
         channel: 'messenger',
         channelConnectionId: connectionId,
         profileName: 'Sumi Akter',
+        firstSeenAt: expect.any(String),
+        lastPageUrl: null,
       },
     ]);
   });

@@ -178,6 +178,18 @@ const groups = [
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
   },
   {
+    evidence: 'admin/data-requests.int.spec.ts',
+    boundary:
+      'audited staff handling of data requests across shops through definer functions, and store reopen inside the shop transaction',
+    routes: [
+      'GET /admin/data-requests',
+      'POST /admin/data-requests/:requestId/claim',
+      'POST /admin/data-requests/:requestId/complete',
+      'POST /admin/data-requests/:requestId/reject',
+      'POST /admin/stores/:storeId/reopen',
+    ],
+  },
+  {
     evidence: 'admin/reconciliation.int.spec.ts',
     boundary: 'audited staff closing of global gateway settlement lines, which hold no shop data',
     routes: ['GET /admin/reconciliation', 'POST /admin/reconciliation/lines/:lineId'],

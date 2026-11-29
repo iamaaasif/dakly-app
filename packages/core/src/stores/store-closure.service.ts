@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { AuditEntry } from '@dakly/contracts/audit';
 import type { CloseStoreInput, StoreClosureResponse } from '@dakly/contracts/stores';
 import type { StoreAccess } from '@dakly/contracts/team';
 
@@ -44,20 +45,44 @@ export class StoreClosureService {
       // Closing twice returns the first deadline instead of moving it.
       if (store.status === 'closing') return toResponse(store.status, store.deleteAfter);
       if (store.status !== 'active') throw storeError('STORE_CLOSE_NOT_ALLOWED');
-      const now = this.clock.now();
-      const deleteAfter = new Date(now.getTime() + CLOSURE_DAYS * DAY_MS);
-      await this.repository.markClosing(storeId, deleteAfter, now);
-      await this.billing.stopForClosure(storeId);
-      await this.audit.record(storeId, {
-        actor: { kind: 'user', userId: actor.userId },
-        action: 'store.closure_requested',
-        entityType: 'store',
-        entityId: storeId,
-        before: { state: 'active' },
-        after: { state: 'closing' },
-      });
-      return toResponse('closing', deleteAfter);
+      return this.startClosure(storeId, { kind: 'user', userId: actor.userId });
     });
+  }
+
+  // Staff close a store the Owner asked to delete through a data request.
+  closeOnRequest(
+    storeId: string,
+    staffUserId: string,
+    reason: string,
+  ): Promise<StoreClosureResponse> {
+    return this.transaction.runLocked(storeId, async () => {
+      const store = await this.repository.find(storeId);
+      if (!store) throw storeError('STORE_NOT_FOUND');
+      if (store.status === 'closing') return toResponse(store.status, store.deleteAfter);
+      if (store.status !== 'active') throw storeError('STORE_CLOSE_NOT_ALLOWED');
+      return this.startClosure(storeId, { kind: 'staff', staffUserId }, reason);
+    });
+  }
+
+  private async startClosure(
+    storeId: string,
+    actor: AuditEntry['actor'],
+    reason?: string,
+  ): Promise<StoreClosureResponse> {
+    const now = this.clock.now();
+    const deleteAfter = new Date(now.getTime() + CLOSURE_DAYS * DAY_MS);
+    await this.repository.markClosing(storeId, deleteAfter, now);
+    await this.billing.stopForClosure(storeId);
+    await this.audit.record(storeId, {
+      actor,
+      action: 'store.closure_requested',
+      entityType: 'store',
+      entityId: storeId,
+      before: { state: 'active' },
+      after: { state: 'closing' },
+      reason,
+    });
+    return toResponse('closing', deleteAfter);
   }
 
   // Support undoes a closure inside the 30 days. The subscription stays read only until the
