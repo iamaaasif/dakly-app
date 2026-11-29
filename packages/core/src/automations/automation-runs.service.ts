@@ -33,7 +33,6 @@ import {
   type Delivery,
   endWithUnknownOutcome,
   exited,
-  failed,
   firstSendStop,
   type GateResult,
   goOn,
@@ -190,9 +189,9 @@ export class AutomationRunsService {
       case 'random_split':
         return runRandomSplit(claim.runId, stepKey, step, now);
       case 'send':
-        // Versions published before the guard still fail instead of sending without review.
-        if (step.reviewBeforeSending)
-          return failed('Review before sending is not available yet', now);
+        // The run waits with no wake time until a person approves or cancels it.
+        if (step.reviewBeforeSending && facts.reviewApprovedStepKey !== stepKey)
+          return { run: { status: 'waiting', wakeAt: null, heldForReviewAt: now } };
         return this.startSend(claim, step, facts);
       case 'action':
         return this.actions.run(stepKey, step, facts, now);

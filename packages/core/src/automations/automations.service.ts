@@ -359,8 +359,8 @@ const RUNNABLE_ACTIONS: readonly ActionKind[] = [
   'send_private_reply',
 ];
 
-// What the runner cannot do yet: taps on workflow messages are not recorded, the review list does
-// not exist, and only tag actions have an owning service.
+// What the runner cannot do yet: taps on workflow messages are not recorded and only some actions
+// have an owning service.
 function checkRunnable({ goal, exitConditions, workflowFilters, steps }: AutomationGraph) {
   checkTapGoalsAndExits(goal, exitConditions);
   if (workflowFilters.some((filter) => filter.kind === 'tapped'))
@@ -375,10 +375,6 @@ function checkRunnable({ goal, exitConditions, workflowFilters, steps }: Automat
     )
       throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
         { path, message: 'A tap condition is not available yet' },
-      ]);
-    if (step.kind === 'send' && step.reviewBeforeSending)
-      throw automationError('AUTOMATION_REVIEW_UNAVAILABLE', [
-        { path, message: 'Review before sending is not available yet' },
       ]);
     if (step.kind === 'action' && !RUNNABLE_ACTIONS.includes(step.action.action))
       throw automationError('AUTOMATION_ACTION_UNAVAILABLE', [
