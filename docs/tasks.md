@@ -397,7 +397,8 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 
 ## M16. Website chat
 
-| ID    | Task                                                                                               | Status    | Depends       | PR         | Notes                        |
-| ----- | -------------------------------------------------------------------------------------------------- | --------- | ------------- | ---------- | ---------------------------- |
-| WSC-1 | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review | CHN-2         | #794       | Migration 0134; see ADR 0014 |
-| WSC-2 | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In review | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)   |
+| ID    | Task                                                                                               | Status    | Depends       | PR         | Notes                                        |
+| ----- | -------------------------------------------------------------------------------------------------- | --------- | ------------- | ---------- | -------------------------------------------- |
+| WSC-1 | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review | CHN-2         | #794       | Migration 0134; see ADR 0014                 |
+| WSC-2 | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In review | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)                   |
+| WSC-6 | Install screen in the Integrations card: code to paste, domains, look and preview                  | In review | WSC-1, CHN-5  | #813       | Installed check and screenshots still to add |
