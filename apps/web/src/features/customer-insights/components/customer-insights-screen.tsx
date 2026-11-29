@@ -19,7 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
 import { InsightFiguresList, insightTitles } from './insight-figures';
-import { formatDateSmart } from '@/lib/format-date';
+import { formatDateSmart, formatDayRange } from '@/lib/format-date';
 import { useUrlRouter } from '@/lib/use-url-query';
 
 type Source = (typeof customerInsightSources)[number];
@@ -85,8 +85,9 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
   return (
     <>
       <p className="text-sm text-text-muted">
-        {formatCount(data.ordersInPeriod)} orders from {data.periodStart} to {data.periodEnd}.
-        Rebuilt every night.
+        {formatCount(data.ordersInPeriod)} orders,{' '}
+        {data.periodStart && data.periodEnd ? formatDayRange(data.periodStart, data.periodEnd) : ''}
+        . Rebuilt every night.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         {data.insights.map((insight) => (
@@ -120,6 +121,11 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      {hide.error ? (
+        <p role="alert" className="text-sm text-danger">
+          {hide.error.message}
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-text-muted">Updated {formatDateSmart(insight.builtAt)}</span>
         <Button

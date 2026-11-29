@@ -49,12 +49,17 @@ const ready: CustomerInsightsResponse = {
   ],
 };
 
-function serve(body: CustomerInsightsResponse) {
+function serve(body: CustomerInsightsResponse, hideFails = false) {
   const paths: string[] = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     paths.push(
       `${init.method ?? 'GET'} ${new URL(url, 'http://web.test').pathname.replace(/^\/api/, '')}`,
     );
+    if (init.method === 'POST' && hideFails)
+      return Response.json(
+        { code: 'INSIGHT_NOT_FOUND', message: 'That insight is gone.' },
+        { status: 404, headers: { 'x-session-context': 'verified' } },
+      );
     return new Response(init.method === 'POST' ? null : JSON.stringify(body), {
       status: init.method === 'POST' ? 204 : 200,
       headers: { 'x-session-context': 'verified' },
@@ -131,6 +136,24 @@ describe('CustomerInsightsScreen', () => {
     await waitFor(() =>
       expect(screen.queryByText('40 of 100 buyers ordered a second time.')).toBeNull(),
     );
+  });
+
+  it('writes the period as a date range', async () => {
+    serve(ready);
+    show();
+    expect(
+      await screen.findByText('240 orders, 31 Aug to 28 Nov 2026. Rebuilt every night.'),
+    ).toBeTruthy();
+  });
+
+  it('keeps the card and shows the error when Not useful fails', async () => {
+    serve(ready, true);
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Not useful' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not complete the request. Try again.',
+    );
+    expect(screen.getByText('40 of 100 buyers ordered a second time.')).toBeTruthy();
   });
 
   it('puts the chosen source in the address', async () => {

@@ -78,6 +78,7 @@ test('shows the insight cards and hides one marked not useful', async ({
 
   await page.goto('/customers/insights');
   await expect(page.getByRole('heading', { name: 'Customer insights' })).toBeVisible();
+  await expect(page.getByText('240 orders, 31 Aug to 28 Nov 2026.')).toBeVisible();
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
