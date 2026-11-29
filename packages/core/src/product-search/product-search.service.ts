@@ -16,6 +16,7 @@ import {
   parseQuery,
   rankByWords,
 } from './product-search-ranking';
+import { searchWords } from './search-text';
 
 export type { PhotoMatch };
 
@@ -28,6 +29,12 @@ const alternativeLimit = 3;
 const addOnLimit = 2;
 // Sized so one query reads at most this many products; the picker then keeps two.
 const addOnHydrateLimit = 30;
+const browseHydrateLimit = 20;
+const browseCategoryLimit = 12;
+
+const lowestPrice = (prices: readonly number[]) => Math.min(...prices);
+// Newest keeps the order the candidates come in.
+const priceOrder = { cheapest: 1, priciest: -1, newest: 0 } as const;
 
 @Injectable()
 export class ProductSearchService {
@@ -44,6 +51,54 @@ export class ProductSearchService {
       0,
       limit,
     );
+  }
+
+  async productsNamedInCaption(storeId: string, caption: string) {
+    const text = ` ${searchWords(caption).join(' ')} `;
+    const candidates = await this.source.listPostProductNames(storeId, candidateLimit);
+    const matches = candidates.filter(({ name }) => {
+      const words = searchWords(name);
+      return words.length > 0 && text.includes(` ${words.join(' ')} `);
+    });
+    if (candidates.length < candidateLimit) return matches.slice(0, 2).map(({ id }) => id);
+  }
+
+  // What the shop sells, for a customer who names no product: categories, then products that can
+  // be sold now, narrowed by category or budget and ordered by price when asked.
+  async browse(
+    storeId: string,
+    filter: {
+      category?: string | undefined;
+      maxPricePoisha?: number | undefined;
+      sort?: 'cheapest' | 'priciest' | 'newest' | undefined;
+    },
+    limit: number,
+  ): Promise<{ categories: string[]; products: ChatProduct[] }> {
+    const candidates = await this.source.listSearchCandidates(storeId, candidateLimit);
+    const categories = [
+      ...new Set(candidates.flatMap(({ category }) => (category ? [category] : []))),
+    ];
+    const wanted = filter.category?.toLowerCase();
+    const matching = candidates
+      .filter(
+        ({ category, pricesPoisha }) =>
+          (!wanted || (category?.toLowerCase().includes(wanted) ?? false)) &&
+          (filter.maxPricePoisha === undefined ||
+            lowestPrice(pricesPoisha) <= filter.maxPricePoisha),
+      )
+      .sort(
+        (a, b) =>
+          priceOrder[filter.sort ?? 'newest'] *
+          (lowestPrice(a.pricesPoisha) - lowestPrice(b.pricesPoisha)),
+      );
+    const found = await this.products.getManyForChat(
+      storeId,
+      matching.slice(0, browseHydrateLimit).map(({ id }) => id),
+    );
+    return {
+      categories: categories.slice(0, browseCategoryLimit),
+      products: found.filter(isSellable).slice(0, limit),
+    };
   }
 
   // Search limited to the products an ad sells, by spelling only: a pick such as "নীলটা" names a

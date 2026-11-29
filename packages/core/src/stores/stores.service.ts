@@ -22,6 +22,7 @@ import type { StoreAccess } from '@dakly/contracts/team';
 import { AuditService } from '../audit/audit.service';
 import { UsersService } from '../auth/users.service';
 import { BillingService } from '../billing/billing.service';
+import { DeliveryService } from '../delivery/delivery.service';
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -58,6 +59,7 @@ export class StoresService {
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(DeliveryService) private readonly delivery: DeliveryService,
   ) {}
 
   async nextOrderNumber(storeId: string): Promise<number> {
@@ -70,6 +72,12 @@ export class StoresService {
     const store = await this.repository.settings(storeId);
     if (!store) throw storeError('STORE_NOT_FOUND');
     return toSettingsResponse(store);
+  }
+
+  async contactDetails(storeId: string) {
+    const store = await this.repository.contactDetails(storeId);
+    if (!store) throw storeError('STORE_NOT_FOUND');
+    return store;
   }
 
   findPublicBySlug(slug: string) {
@@ -232,31 +240,6 @@ export class StoresService {
     return profile;
   }
 
-  changeHowYouSell(
-    storeId: string,
-    howYouSell: SetupProfile['howYouSell'],
-    actor: { userId: string; access: StoreAccess },
-  ): Promise<{ profile: SetupProfile; turnedOn: string[] }> {
-    if (!this.team.canChangeExtensions(actor.access)) throw storeError('STORE_SETUP_DENIED');
-    return this.transaction.run(storeId, async () => {
-      const before = await this.repository.setupProfile(storeId);
-      if (!before) throw storeError('STORE_NOT_FOUND');
-      // Changing the answers only adds extensions; turning one off stays a choice on Extensions.
-      const turnedOn = onboardingExtensions(howYouSell).filter(
-        (extension) => !before.extensions.includes(extension),
-      );
-      const profile = await this.repository.changeHowYouSell(
-        storeId,
-        howYouSell,
-        [...before.extensions, ...turnedOn],
-        this.clock.now(),
-      );
-      if (!profile) throw storeError('STORE_NOT_FOUND');
-      await this.recordChange(storeId, actor.userId, 'store.how_you_sell_changed', ['howYouSell']);
-      return { profile, turnedOn };
-    });
-  }
-
   hideSetupGuide(
     storeId: string,
     actor: { userId: string; access: StoreAccess },
@@ -311,6 +294,9 @@ export class StoresService {
       });
       return { storeId, isCreated: true };
     });
+    // Without zones the first order is blocked, so a new shop starts with the documented defaults.
+    if (result.isCreated)
+      await this.delivery.initializeDefaults(result.storeId, { kind: 'user', userId });
     // A retry may return another tenant; leave the new-store scope before reading it.
     await this.sessions.setActiveStore(userId, sessionId, result.storeId);
     const store = await this.repository.find(result.storeId);

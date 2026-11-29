@@ -4,7 +4,6 @@ import {
   arrayOverlaps,
   asc,
   count,
-  desc,
   eq,
   exists,
   gt,
@@ -16,24 +15,27 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
-import { type PgColumn, QueryBuilder } from 'drizzle-orm/pg-core';
+import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import type {
   ConsentChannel,
   ContactIdentityResponse,
   ContactKind,
-  ContactListQuery,
   ContactSource,
-  CreateContactInput,
   UpdateContactInput,
 } from '@dakly/contracts/contacts';
-import type { SegmentCondition, SegmentInnerGroup, SegmentRules } from '@dakly/contracts/segments';
+import {
+  type reachableChannels,
+  type SegmentCondition,
+  type SegmentInnerGroup,
+  type SegmentRules,
+} from '@dakly/contracts/segments';
 import { contactConsentCurrent } from '@dakly/db/schema/consents';
 import { contactIdentities, contacts } from '@dakly/db/schema/contacts';
 
 import { isConstraintViolation } from '../platform/database/error-code';
 import { TenantDatabase } from '../platform/database/tenant-database';
-import { cursorCondition, matchingConditions } from './contact-filters.repository';
+import { isTotalsCondition, listWhere, totalsWhere } from './contact-filters.repository';
 
 export type Contact = {
   id: string;
@@ -42,15 +44,6 @@ export type Contact = {
   kind: ContactKind;
   tags: string[];
   createdAt: Date;
-};
-
-// A list row carries the columns the Columns picker can show.
-export type ListedContact = Contact & {
-  whatsappPhone: string | null;
-  email: string | null;
-  district: string | null;
-  source: ContactSource;
-  consentedChannels: ConsentChannel[];
 };
 
 // What the send gate needs; the phone itself stays here.
@@ -69,22 +62,24 @@ export type AudienceRecipient = Omit<ContactRecipient, 'hasPhone'> & {
 
 export type TagChange = { tag: string; change: 'add' | 'remove' };
 
-export type NewContact = Omit<CreateContactInput, 'phone'> & {
+export type NewContact = {
+  name: string;
   phone: string | null;
   source: ContactSource;
   kind: ContactKind;
+  whatsappPhone?: string;
+  email?: string;
+  gender?: 'female' | 'male' | 'other';
+  birthYear?: number;
+  address?: string;
+  district?: string;
+  tags?: string[];
+  notes?: string;
 };
 
 export type ContactChange = UpdateContactInput & { phoneVerifiedAt?: null };
 
-// The service decides what a search means; each search field has its own index.
-export type ContactFilter = Omit<ContactListQuery, 'search'> & {
-  name?: string;
-  phone?: string;
-  phonePrefix?: string;
-};
-
-const contactColumns = {
+export const contactColumns = {
   id: contacts.id,
   name: contacts.name,
   phone: contacts.phone,
@@ -153,30 +148,6 @@ export class ContactsRepository {
     );
   }
 
-  list(storeId: string, filter: ContactFilter): Promise<ListedContact[]> {
-    return this.database.forStore(storeId, (tx) =>
-      tx
-        .select({
-          ...contactColumns,
-          whatsappPhone: contacts.whatsappPhone,
-          email: contacts.email,
-          district: contacts.district,
-          source: contacts.source,
-          consentedChannels: sql<ConsentChannel[]>`coalesce(array(
-            select ${contactConsentCurrent.channel} from ${contactConsentCurrent}
-            where ${contactConsentCurrent.storeId} = ${storeId}
-              and ${contactConsentCurrent.contactId} = ${contacts.id}
-              and ${contactConsentCurrent.status} = 'granted'
-            order by ${contactConsentCurrent.channel}
-          ), '{}')`,
-        })
-        .from(contacts)
-        .where(and(...matchingConditions(storeId, filter), cursorCondition(storeId, filter.cursor)))
-        .orderBy(desc(contacts.createdAt), desc(contacts.id))
-        .limit(filter.limit + 1),
-    );
-  }
-
   findIdentities(storeId: string, contactId: string): Promise<ContactIdentityResponse[]> {
     return this.database.forStore(storeId, (tx) =>
       tx
@@ -235,6 +206,17 @@ export class ContactsRepository {
 
   // Adding a tag the contact has, or one past the limit, and removing one it lacks change nothing.
   async changeTag(storeId: string, id: string, change: TagChange, maxTags: number) {
+    return (await this.changeTagForMany(storeId, [id], change, maxTags)).length > 0;
+  }
+
+  // One statement appends to each contact's current list, so a tag added since the list loaded is
+  // kept. Returns the ids that changed.
+  changeTagForMany(
+    storeId: string,
+    ids: string[],
+    change: TagChange,
+    maxTags: number,
+  ): Promise<string[]> {
     const { tag } = change;
     const adding = change.change === 'add';
     const changesTags = adding
@@ -243,21 +225,21 @@ export class ContactsRepository {
     const tags = adding
       ? sql`array_append(${contacts.tags}, ${tag})`
       : sql`array_remove(${contacts.tags}, ${tag})`;
-    const [changed] = await this.database.forStore(storeId, (tx) =>
-      tx
+    return this.database.forStore(storeId, async (tx) => {
+      const changed = await tx
         .update(contacts)
         .set({ tags })
         .where(
           and(
             eq(contacts.storeId, storeId),
-            eq(contacts.id, id),
+            inArray(contacts.id, ids),
             isNull(contacts.deletedAt),
             changesTags,
           ),
         )
-        .returning({ id: contacts.id }),
-    );
-    return Boolean(changed);
+        .returning({ id: contacts.id });
+      return changed.map((row) => row.id);
+    });
   }
 
   birthdayContactIds(
@@ -346,6 +328,25 @@ export class ContactsRepository {
     return row!.count;
   }
 
+  async countReachable(
+    storeId: string,
+    rules: SegmentRules,
+  ): Promise<Record<(typeof reachableChannels)[number], number>> {
+    const reachableCount = (channel: ConsentChannel) =>
+      sql<number>`count(*) filter (where ${exists(granted(storeId, channel))})`.mapWith(Number);
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          whatsapp: reachableCount('whatsapp'),
+          sms: reachableCount('sms'),
+          messenger: reachableCount('messenger'),
+        })
+        .from(contacts)
+        .where(matching(storeId, rules)),
+    );
+    return row!;
+  }
+
   async isMatching(storeId: string, id: string, rules: SegmentRules): Promise<boolean> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
@@ -399,6 +400,7 @@ function groupWhere(storeId: string, group: SegmentRules | SegmentInnerGroup): S
 }
 
 function conditionWhere(storeId: string, condition: SegmentCondition): SQL | undefined {
+  if (isTotalsCondition(condition)) return totalsWhere(condition);
   switch (condition.field) {
     case 'tag':
       return condition.operator === 'is_any_of'
@@ -406,6 +408,8 @@ function conditionWhere(storeId: string, condition: SegmentCondition): SQL | und
         : not(arrayOverlaps(contacts.tags, condition.values));
     case 'district':
       return listWhere(contacts.district, condition);
+    case 'contact':
+      return listWhere(contacts.id, condition);
     case 'source':
       return listWhere(contacts.source, condition);
     case 'kind':
@@ -415,16 +419,6 @@ function conditionWhere(storeId: string, condition: SegmentCondition): SQL | und
         ? exists(granted(storeId, condition.channel))
         : not(exists(granted(storeId, condition.channel)));
   }
-}
-
-// "Is not Dhaka" keeps contacts with no district.
-function listWhere(
-  column: PgColumn,
-  condition: { operator: 'is_any_of' | 'is_none_of'; values: string[] },
-): SQL | undefined {
-  return condition.operator === 'is_any_of'
-    ? inArray(column, condition.values)
-    : or(isNull(column), not(inArray(column, condition.values)));
 }
 
 const query = new QueryBuilder();

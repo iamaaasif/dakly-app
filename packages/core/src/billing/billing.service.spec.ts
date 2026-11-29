@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
+import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { BillingRepository, Plan } from './billing.repository';
 import { BillingService } from './billing.service';
 
@@ -11,6 +13,7 @@ const plan: Plan = {
   name: 'Growth',
   kind: 'plan',
   isPublic: true,
+  retiredAt: null,
   monthlyPricePoisha: 349000,
   yearlyPricePoisha: 3490000,
   trialDays: 14,
@@ -53,7 +56,7 @@ describe('BillingService', () => {
       service({ trialDays: 0 }).startPlan('store-id', 'growth', 'monthly'),
     ).rejects.toMatchObject({ code: 'PLAN_NEEDS_PAYMENT', status: 409 });
   });
-  it.each([{ kind: 'add_on' as const }, { isPublic: false }])(
+  it.each([{ kind: 'add_on' as const }, { isPublic: false }, { retiredAt: now }])(
     'refuses a plan that cannot be picked publicly %j',
     async (change) => {
       await expect(
@@ -138,5 +141,46 @@ describe('BillingService read-only mode', () => {
       delayUntil: now.getTime() + 5 * 60 * 1000,
     });
     expect(await withStatus('past_due').deferIfReadOnly('store-id')).toBeUndefined();
+  });
+
+  describe('schedulePlanChange', () => {
+    function changing(subscription: { planId: string; pendingPlanName: string | null }) {
+      const updates: object[] = [];
+      const repository = {
+        findPlan: async () => plan,
+        currentSubscription: async () => ({ id: 'subscription-id', ...subscription }),
+        updateSubscription: async (_storeId: string, values: object) => {
+          updates.push(values);
+        },
+      };
+      const service = new BillingService(
+        repository as unknown as BillingRepository,
+        { now: () => now } as Clock,
+        { run: (_storeId: string, work: () => Promise<unknown>) => work() } as StoreTransaction,
+        { record: async () => undefined } as unknown as AuditService,
+      );
+      return { service, updates };
+    }
+
+    it('schedules the plan for the next bill without touching the current one', async () => {
+      const { service, updates } = changing({ planId: 'other-plan', pendingPlanName: null });
+      await service.schedulePlanChange('store-id', 'user-id', 'growth');
+      expect(updates).toEqual([expect.objectContaining({ pendingPlanId: 'plan-id' })]);
+    });
+
+    it('refuses the plan the shop is already on', async () => {
+      const { service } = changing({ planId: 'plan-id', pendingPlanName: null });
+      await expect(
+        service.schedulePlanChange('store-id', 'user-id', 'growth'),
+      ).rejects.toMatchObject({
+        code: 'PLAN_UNCHANGED',
+      });
+    });
+
+    it('removes a waiting change when the current plan is chosen again', async () => {
+      const { service, updates } = changing({ planId: 'plan-id', pendingPlanName: 'Pro' });
+      await service.schedulePlanChange('store-id', 'user-id', 'growth');
+      expect(updates).toEqual([expect.objectContaining({ pendingPlanId: null })]);
+    });
   });
 });

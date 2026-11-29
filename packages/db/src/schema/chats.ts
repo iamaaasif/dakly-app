@@ -23,6 +23,7 @@ import {
   conversationResponders,
   conversationStatuses,
   handoverReasons,
+  chatIntents,
   leadTemperatures,
   messageAuthorTypes,
   messageDirections,
@@ -62,10 +63,13 @@ export const conversations = pgTable(
     responder: text('responder', { enum: conversationResponders }).notNull().default('ai'),
     assigneeUserId: uuid('assignee_user_id').references(() => users.id),
     handoverReason: text('handover_reason', { enum: handoverReasons }),
+    // What the AI collected for staff at hand-over; cleared with the reason when the chat leaves it.
+    handoverSummary: text('handover_summary'),
+    suggestedReply: text('suggested_reply'),
     handedOverAt: timestamptz('handed_over_at'),
     // When the AI takes the chat back after a person's last message (return timer).
     aiResumesAt: timestamptz('ai_resumes_at'),
-    intentTag: text('intent_tag'),
+    intentTag: text('intent_tag', { enum: chatIntents }),
     leadTemperature: text('lead_temperature', { enum: leadTemperatures }),
     // Q7: Inquiry is a chat flag, not an order stage, until Asif decides.
     hasBuyingInterest: boolean('has_buying_interest').notNull().default(false),
@@ -135,6 +139,11 @@ export const conversations = pgTable(
     check('conversations_responder', isOneOf(table.responder, conversationResponders)),
     check('conversations_handover_reason', isOneOf(table.handoverReason, handoverReasons)),
     check('conversations_lead_temperature', isOneOf(table.leadTemperature, leadTemperatures)),
+    check('conversations_intent_tag', isOneOf(table.intentTag, chatIntents)),
+    check(
+      'conversations_suggested_reply_length',
+      sql`char_length(${table.suggestedReply}) <= 2000`,
+    ),
   ],
 );
 
@@ -265,9 +274,13 @@ export const socialComments = pgTable(
     externalCommentId: text('external_comment_id').notNull(),
     parentExternalCommentId: text('parent_external_comment_id'),
     contactId: uuid('contact_id').references(() => contacts.id),
+    // Lets a send look the commenter up again; the contact above is only who they were when the comment arrived.
+    authorExternalId: text('author_external_id'),
     authorName: text('author_name'),
     body: text('body'),
     classification: text('classification', { enum: commentClassifications }),
+    // Set by an automation that answers this comment; the AI then stays quiet on it.
+    automationClaimedAt: timestamptz('automation_claimed_at'),
     status: text('status', { enum: commentStatuses }).notNull().default('new'),
     publicReplyExternalId: text('public_reply_external_id'),
     privateRepliedAt: timestamptz('private_replied_at'),

@@ -147,7 +147,7 @@ describe('AutomationsService (Postgres)', () => {
   it.each([
     [
       'a trigger whose source no task emits yet',
-      { ...welcome, trigger: { key: 'comment_on_post', filters: [] } },
+      { ...welcome, trigger: { key: 'lead_captured', filters: [] } },
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
@@ -161,8 +161,8 @@ describe('AutomationsService (Postgres)', () => {
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
-      'a trigger that needs payments',
-      { ...welcome, trigger: { key: 'order_paid', filters: [] } },
+      'a trigger whose event is not emitted yet',
+      { ...welcome, trigger: { key: 'price_dropped', filters: [] } },
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
@@ -437,9 +437,26 @@ describe('AutomationsService (Postgres)', () => {
 
     expect(await service.stepStats(storeA, automation.id)).toEqual({
       steps: {
-        welcome: { reached: 2, sent: 2, tapped: 1 },
-        wait: { reached: 1, sent: 0, tapped: 0 },
+        welcome: {
+          reached: 2,
+          sent: 2,
+          delivered: 2,
+          read: 0,
+          tapped: 1,
+          orders: 0,
+          revenuePoisha: 0,
+        },
+        wait: {
+          reached: 1,
+          sent: 0,
+          delivered: 0,
+          read: 0,
+          tapped: 0,
+          orders: 0,
+          revenuePoisha: 0,
+        },
       },
+      splits: {},
     });
   });
 

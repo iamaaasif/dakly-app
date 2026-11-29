@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   smallint,
@@ -44,6 +45,9 @@ export const channelConnections = pgTable(
     status: text('status', { enum: channelConnectionStatuses }).notNull().default('active'),
     // Practice mode: until this is true the AI answers only the Test tab and the tester list.
     isAiLive: boolean('is_ai_live').notNull().default(false),
+    // Read from Meta once a day for Facebook Pages and Instagram accounts. Null until the first read.
+    followerCount: integer('follower_count'),
+    followerCountAt: timestamptz('follower_count_at'),
     whatsappQualityRating: text('whatsapp_quality_rating'),
     whatsappMessagingTier: text('whatsapp_messaging_tier'),
     settings: jsonb('settings').notNull().default({}),

@@ -1,9 +1,14 @@
-import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
-import type { CampaignChannel } from '@dakly/contracts/campaigns';
+import type {
+  AutomationChannel,
+  AutomationGraph,
+  AutomationStep,
+} from '@dakly/contracts/automations/graph';
 import { formatMoney } from '@dakly/contracts/money';
 
+import { chatIntentLabels, commentIntentLabels } from './automation-filter-labels';
 import { channelLabels } from './automation-labels';
 import { delayUnit, minutesPerUnit } from './workflow-library';
+import { pluralize } from '@/lib/pluralize';
 
 type Condition = AutomationGraph['workflowFilters'][number];
 type ExitCondition = NonNullable<AutomationGraph['goal']>;
@@ -19,13 +24,9 @@ function words(value: string) {
   return value.replaceAll('_', ' ');
 }
 
-function plural(count: number, unit: string) {
-  return `${count} ${unit}${count === 1 ? '' : 's'}`;
-}
-
 function durationLabel(minutes: number) {
   const unit = delayUnit(minutes);
-  return plural(minutes / minutesPerUnit[unit], unit.slice(0, -1));
+  return pluralize(minutes / minutesPerUnit[unit], unit.slice(0, -1));
 }
 
 // The second part is the amount, which the card shows in bold.
@@ -42,22 +43,27 @@ export function waitParts(wait: WaitStep): [string, string] {
 
 export function actionLabel(action: ActionStep) {
   const labels = {
-    add_tag: 'Add tag',
+    add_tag: 'Tag contact',
     remove_tag: 'Remove tag',
     create_task: 'Create task',
     notify_team: 'Notify team',
     hand_to_person: 'Hand to a person',
     give_coupon: 'Give a coupon',
+    reply_to_comment: 'Reply to comment',
+    send_private_reply: 'Send private reply',
   };
   return labels[action.action];
 }
 
 export function actionDetail(action: ActionStep) {
-  if (action.action === 'add_tag' || action.action === 'remove_tag') return action.tag;
+  if (action.action === 'add_tag') return `Add “${action.tag}”`;
+  if (action.action === 'remove_tag') return `Remove “${action.tag}”`;
   if (action.action === 'create_task') return action.title;
   if (action.action === 'notify_team') return action.text;
+  if (action.action === 'reply_to_comment') return pluralize(action.lines.length, 'wording');
+  if (action.action === 'send_private_reply') return action.text;
   if (action.action !== 'give_coupon') return undefined;
-  return `${discountLabel(action.discount)}, valid ${plural(action.validDays, 'day')}`;
+  return `${discountLabel(action.discount)}, valid ${pluralize(action.validDays, 'day')}`;
 }
 
 function discountLabel(discount: Extract<ActionStep, { action: 'give_coupon' }>['discount']) {
@@ -82,6 +88,10 @@ export function conditionLabel(condition: Condition, stepNumber: (key: string) =
       return `Can get ${channelLabels[condition.channel]}`;
     case 'placed_order':
       return 'Has placed an order';
+    case 'total_spent':
+      return amountFilter('Has spent', condition);
+    case 'order_count':
+      return countFilter('Has placed', condition, 'orders');
   }
 }
 
@@ -102,23 +112,37 @@ function amountFilter(name: string, filter: { operator: string; amountPoisha: nu
   return `${name} ${operator} ${formatMoney(filter.amountPoisha)}`;
 }
 
+function countFilter(name: string, filter: { operator: string; count: number }, noun = '') {
+  const operator = filter.operator === 'at_least' ? 'at least' : 'at most';
+  return `${name} ${operator} ${filter.count}${noun && ` ${noun}`}`;
+}
+
 type FilterLabels = {
   [Field in TriggerFilter['field']]: (filter: Extract<TriggerFilter, { field: Field }>) => string;
 };
 
 const filterLabels: FilterLabels = {
-  channel: (filter) => `Channel: ${filter.channels.map(words).join(', ')}`,
+  channel: (filter) =>
+    `Channel: ${filter.channels.map((channel) => channelLabels[channel as AutomationChannel] ?? words(channel)).join(', ')}`,
+  intent: (filter) =>
+    `Asking: ${filter.intents.map((intent) => chatIntentLabels[intent]).join(', ')}`,
+  keywords: (filter) => `Keywords: ${filter.keywords.join(', ')}`,
+  post: (filter) => pluralize(filter.externalPostIds.length, 'post'),
+  comment_intent: (filter) =>
+    `Comment: ${filter.intents.map((intent) => commentIntentLabels[intent]).join(', ')}`,
   consent_source: (filter) => `Source: ${filter.sources.map(words).join(', ')}`,
   tag: (filter) => `Tag: ${filter.tag}`,
   segment: () => 'In a segment',
   lifecycle_stage: (filter) => `Stage: ${words(filter.stage)}`,
   order_total: (filter) => amountFilter('Order total', filter),
   cart_total: (filter) => amountFilter('Cart total', filter),
-  product: (filter) => plural(filter.productIds.length, 'product'),
+  product: (filter) => pluralize(filter.productIds.length, 'product'),
   payment_status: (filter) => `Payment: ${filter.statuses.map(words).join(', ')}`,
-  delivery_district: (filter) => plural(filter.bdAreaIds.length, 'delivery area'),
+  delivery_district: (filter) => pluralize(filter.bdAreaIds.length, 'delivery area'),
   first_order: () => 'First order only',
-  days: (filter) => plural(filter.days, 'day'),
+  customer_spend: (filter) => amountFilter('Customer spent', filter),
+  customer_orders: (filter) => countFilter('Customer orders', filter),
+  days: (filter) => pluralize(filter.days, 'day'),
 };
 
 function triggerFilterLabel(filter: TriggerFilter) {
@@ -128,20 +152,20 @@ function triggerFilterLabel(filter: TriggerFilter) {
 function frequencyLabel(reEntry: AutomationGraph['reEntry']) {
   if (reEntry.rule === 'once') return 'Once ever';
   if (reEntry.rule === 'every_time') return 'Every time';
-  return `Once every ${plural(reEntry.days, 'day')}`;
+  return `Once every ${pluralize(reEntry.days, 'day')}`;
 }
 
 // Marketing sends need consent; order updates go out without it (CAMP-R2).
 function channelConsentLabels(steps: AutomationGraph['steps']) {
-  const subscribed = new Set<CampaignChannel>();
-  const orderUpdates = new Set<CampaignChannel>();
+  const subscribed = new Set<AutomationChannel>();
+  const orderUpdates = new Set<AutomationChannel>();
   for (const step of Object.values(steps)) {
     if (step.kind !== 'send') continue;
     for (const channel of step.channels)
       (step.category === 'marketing' ? subscribed : orderUpdates).add(channel);
   }
   for (const channel of subscribed) orderUpdates.delete(channel);
-  const groups: [string, Set<CampaignChannel>][] = [
+  const groups: [string, Set<AutomationChannel>][] = [
     ['subscribed', subscribed],
     ['order updates', orderUpdates],
   ];
@@ -154,7 +178,9 @@ function channelConsentLabels(steps: AutomationGraph['steps']) {
 
 export function triggerRows(graph: AutomationGraph, stepNumber: (key: string) => number) {
   const { trigger, workflowFilters, goal, exitConditions, reEntry, steps } = graph;
-  const exits = [goal, ...exitConditions].filter((exit) => exit !== null).map(exitLabel);
+  const exits = [
+    ...new Set([goal, ...exitConditions].filter((exit) => exit !== null).map(exitLabel)),
+  ];
   return [
     ['Trigger filters', trigger.filters.map(triggerFilterLabel).join(' · ') || 'None'],
     [

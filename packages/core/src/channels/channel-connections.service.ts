@@ -63,7 +63,7 @@ export class ChannelConnectionsService {
     private readonly pageSubscriptions: MetaPageSubscriptionsService,
     @Inject(META_CHANNEL_DRIVER)
     private readonly driver:
-      | (Pick<ChannelDriver, 'send' | 'downloadMedia'> &
+      | (Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'> &
           ProfileDriver &
           Omit<CommentDriver, 'parseComments'>)
       | null,
@@ -86,8 +86,8 @@ export class ChannelConnectionsService {
     };
   }
 
-  hasActive(storeId: string, kind: ChannelConnection['kind']): Promise<boolean> {
-    return this.repository.hasActive(storeId, kind);
+  hasActive(storeId: string): Promise<boolean> {
+    return this.repository.hasActive(storeId);
   }
 
   async isAiLive(storeId: string, id: string) {
@@ -145,6 +145,20 @@ export class ChannelConnectionsService {
     return { id: connection.id, channel, connectedAt: connection.connectedAt } as const;
   }
 
+  async storesWithPostingConnections(after: string | null) {
+    const rows = await this.repository.storesWithPostingConnections(after);
+    return rows.map((row) => row.storeId);
+  }
+
+  async activePostingConnectionIds(storeId: string) {
+    const rows = await this.repository.activePostingConnectionIds(storeId);
+    return rows.map((row) => row.id);
+  }
+
+  recordFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    return this.repository.saveFollowerCount(storeId, id, followerCount, now);
+  }
+
   async postingCredential(storeId: string, channelConnectionId: string) {
     const token = await this.repository.activeMetaToken(storeId, channelConnectionId);
     if (!token?.ciphertext || token.keyVersion === null) return undefined;
@@ -188,6 +202,26 @@ export class ChannelConnectionsService {
       throw error;
     } finally {
       token.fill(0);
+    }
+  }
+
+  // The typing sign is a courtesy: a failure is logged and never stops the reply it precedes.
+  async showMetaTyping(
+    storeId: string,
+    target: {
+      connectionId: string;
+      channel: OutboundMessage['channel'];
+      recipientExternalId: string;
+    },
+  ) {
+    const { connectionId, channel, recipientExternalId } = target;
+    try {
+      const prepared = await this.prepareMetaSend(storeId, connectionId, channel);
+      await this.useMetaToken(prepared, 'meta_typing', (driver, credentials) =>
+        driver.showTyping(credentials, { channel, recipientExternalId }),
+      );
+    } catch (error) {
+      this.logger.warn({ message: 'Typing sign failed', storeId, error: String(error) });
     }
   }
 

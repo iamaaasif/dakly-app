@@ -1,11 +1,12 @@
 import type { AutomationStatus } from '@dakly/contracts/automations';
 import type { TriggerKey } from '@dakly/contracts/automations/catalogue';
-import type { CampaignChannel } from '@dakly/contracts/campaigns';
+import type { AutomationChannel } from '@dakly/contracts/automations/graph';
 
-export const channelLabels: Record<CampaignChannel, string> = {
+export const channelLabels: Record<AutomationChannel, string> = {
   sms: 'SMS',
   whatsapp: 'WhatsApp',
   messenger: 'Messenger',
+  instagram: 'Instagram',
 };
 
 export const triggerLabels: Record<TriggerKey, string> = {
@@ -15,6 +16,7 @@ export const triggerLabels: Record<TriggerKey, string> = {
   link_tapped: 'customers tap a link',
   birthday: 'it is a customer’s birthday',
   chat_started: 'customers start a chat',
+  message_received: 'customers send a message',
   comment_on_post: 'customers comment on a post',
   lead_captured: 'customers become leads',
   back_in_stock: 'a product comes back in stock',
@@ -42,6 +44,7 @@ export const triggerEntryLabels: Record<TriggerKey, string> = {
   link_tapped: 'tap a link',
   birthday: 'have a birthday',
   chat_started: 'start a chat',
+  message_received: 'send a message',
   comment_on_post: 'comment on a post',
   lead_captured: 'become leads',
   back_in_stock: 'wait for a product that comes back in stock',
@@ -59,6 +62,34 @@ export const triggerEntryLabels: Record<TriggerKey, string> = {
   cart_abandoned: 'leave items in their cart',
   checkout_abandoned: 'start checkout without finishing',
   product_viewed: 'view a product',
+};
+
+// Names the trigger in the picker.
+export const triggerTitles: Record<TriggerKey, string> = {
+  consent_given: 'Subscribed to marketing',
+  tag_added: 'Tag added',
+  segment_joined: 'Joined a segment',
+  link_tapped: 'Link tapped',
+  birthday: 'Birthday',
+  chat_started: 'Chat started',
+  message_received: 'Message received',
+  comment_on_post: 'Comment on a post',
+  lead_captured: 'Lead captured',
+  back_in_stock: 'Back in stock',
+  price_dropped: 'Price dropped',
+  order_placed: 'Order placed',
+  order_paid: 'Order paid',
+  order_shipped: 'Order shipped',
+  order_delivered: 'Order delivered',
+  order_cancelled: 'Order cancelled',
+  order_returned: 'Order returned',
+  order_link_abandoned: 'Order link left unfinished',
+  lifecycle_stage_entered: 'Reached a new stage',
+  days_since_last_order: 'Not ordered for a while',
+  reorder_due: 'Due to reorder',
+  cart_abandoned: 'Cart abandoned',
+  checkout_abandoned: 'Checkout abandoned',
+  product_viewed: 'Product viewed',
 };
 
 export const statusLabels: Record<AutomationStatus, string> = {

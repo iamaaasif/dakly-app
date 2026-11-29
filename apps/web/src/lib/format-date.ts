@@ -172,3 +172,49 @@ export function formatDhakaMonthDay(value: string): string {
     timeZone: 'Asia/Dhaka',
   }).format(new Date(value));
 }
+
+export function formatDateWithYear(value: string, timeZone = 'Asia/Dhaka'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parseInstant(value));
+}
+
+// "Oct 30" this year, "Jun 8, 2024" before, for timelines that run over many months.
+export function formatDateSmart(value: string, now = Date.now(), timeZone = 'Asia/Dhaka'): string {
+  return calendarDate(parseInstant(value), timeZone).year === calendarDate(now, timeZone).year
+    ? formatShortDate(value, timeZone)
+    : formatDateWithYear(value, timeZone);
+}
+
+// "Nov 26, 2026 at 5:14 AM", the way tables show when something was last edited.
+export function formatDateAtTime(value: string, timeZone = 'Asia/Dhaka'): string {
+  const instant = parseInstant(value);
+  const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone }).format(instant);
+  const time = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone }).format(instant);
+  return `${date} at ${time}`;
+}
+
+export function formatLongDate(value: string, timeZone = 'Asia/Dhaka'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parseInstant(value));
+}
+
+// For a period of calendar days (YYYY-MM-DD, no time zone): "31 Aug to 28 Nov 2026". The year shows
+// on the start too when the two days are in different years.
+export function formatDayRange(start: string, end: string): string {
+  const show = (day: string, year: boolean) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      ...(year ? { year: 'numeric' } : {}),
+    }).format(parseInstant(`${day}T00:00:00Z`));
+  return `${show(start, start.slice(0, 4) !== end.slice(0, 4))} to ${show(end, true)}`;
+}

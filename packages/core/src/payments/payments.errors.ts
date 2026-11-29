@@ -16,4 +16,23 @@ export const PAYMENT_ERRORS = {
     message: 'Payment gateway requires a separate transaction',
   },
   PAYMENT_GATEWAY_UNAVAILABLE: { status: 503, message: 'Payment gateway is unavailable' },
+  REFUND_PAYMENT_NOT_REFUNDABLE: {
+    status: 409,
+    message: 'Only a verified Dakly billing payment can be refunded',
+  },
+  REFUND_AMOUNT_TOO_HIGH: {
+    status: 409,
+    message: 'The refund is more than what is left to refund on this payment',
+  },
+  REFUND_GATEWAY_UNSUPPORTED: {
+    status: 409,
+    message: 'This gateway cannot refund through its API. Refund in its merchant panel',
+  },
+  REFUND_NOT_FOUND: { status: 404, message: 'Refund not found' },
+  REFUND_NOT_PENDING: { status: 409, message: 'This refund has already been settled' },
+  REFUND_STILL_RUNNING: {
+    status: 409,
+    message: 'The gateway call for this refund may still be running. Try again in a few minutes',
+  },
+  REFUND_REJECTED: { status: 409, message: 'The gateway refused the refund' },
 } as const;

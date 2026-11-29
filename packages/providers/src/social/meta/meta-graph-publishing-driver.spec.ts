@@ -98,6 +98,18 @@ describe('MetaGraphPublishingDriver', () => {
     });
   });
 
+  it('keeps the code and message Meta gave for a rejection', async () => {
+    const body = {
+      error: { code: 200, error_subcode: 1, message: '(#200) Requires pages_manage_posts' },
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 403 })));
+
+    await expect(driver.publishInstagram(account, 'container')).rejects.toMatchObject({
+      code: 'rejected',
+      detail: { code: 200, subcode: 1, message: '(#200) Requires pages_manage_posts' },
+    });
+  });
+
   it('distinguishes a confirmed rejection from an unknown publishing result', async () => {
     const fetch = vi
       .fn()
@@ -179,6 +191,34 @@ describe('MetaGraphPublishingDriver', () => {
       shares: null,
       rejectedInsights: null,
     });
+  });
+
+  it('reads the address of a Facebook post and an Instagram post, or null when Meta gives none', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ permalink_url: 'https://www.facebook.com/1/posts/2' }))
+      .mockResolvedValueOnce(Response.json({ permalink: 'https://www.instagram.com/p/abc/' }))
+      .mockResolvedValueOnce(Response.json({ id: '999' }));
+    vi.stubGlobal('fetch', fetch);
+    const facebook = { kind: 'facebook_page' as const, externalPostId: '1_2', isStory: false };
+    const instagram = { kind: 'instagram' as const, externalPostId: '999', isStory: false };
+    expect(await driver.postPermalink(account, facebook)).toBe(
+      'https://www.facebook.com/1/posts/2',
+    );
+    expect(await driver.postPermalink(account, instagram)).toBe('https://www.instagram.com/p/abc/');
+    expect(await driver.postPermalink(account, instagram)).toBeNull();
+    expect(String(fetch.mock.calls[0]![0])).toContain('fields=permalink_url');
+  });
+
+  it('reads the follower count of an account, or null when Meta gives none', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ followers_count: 12400, id: '1' }))
+      .mockResolvedValueOnce(Response.json({ id: '1' }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await driver.accountFollowers(account)).toBe(12400);
+    expect(await driver.accountFollowers(account)).toBeNull();
+    expect(String(fetch.mock.calls[0]![0])).toContain('fields=followers_count');
   });
 
   it('reports a rate limit as retryable', async () => {

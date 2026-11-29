@@ -5,7 +5,8 @@ import {
   Hand,
   ListTodo,
   type LucideIcon,
-  MessageSquare,
+  MessageCircle,
+  MessageSquareText,
   Shuffle,
   Split,
   Tag,
@@ -16,8 +17,12 @@ import {
 import type { ReactNode } from 'react';
 
 import type { AutomationStepStats } from '@dakly/contracts/automations';
-import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
-import { formatCount } from '@dakly/contracts/money';
+import type {
+  AutomationChannel,
+  AutomationGraph,
+  AutomationStep,
+} from '@dakly/contracts/automations/graph';
+import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { cn } from '@dakly/ui/cn';
 import {
   DropdownMenu,
@@ -27,7 +32,13 @@ import {
 } from '@dakly/ui/dropdown-menu';
 
 import { channelLabels, triggerEntryLabels } from '../automation-labels';
-import { actionDetail, actionLabel, triggerRows, waitParts } from '../workflow-canvas-labels';
+import {
+  actionDetail,
+  actionLabel,
+  conditionLabel,
+  triggerRows,
+  waitParts,
+} from '../workflow-canvas-labels';
 import type { CanvasLayout, CanvasNode } from '../workflow-canvas-layout';
 import type { NewStepKind } from '../workflow-graph-edit';
 
@@ -41,22 +52,33 @@ const actionIcons: Record<
   notify_team: Bell,
   hand_to_person: Hand,
   give_coupon: Ticket,
+  reply_to_comment: MessageCircle,
+  send_private_reply: MessageSquareText,
 };
 
-function IconBox({ icon: Icon }: { icon: LucideIcon }) {
+function IconBox({ icon: Icon, tone = 'brand' }: { icon: LucideIcon; tone?: 'brand' | 'neutral' }) {
   return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-action-hover">
+    <span
+      className={cn(
+        'grid size-9 shrink-0 place-items-center rounded-md',
+        tone === 'brand'
+          ? 'bg-primary-soft text-action-hover'
+          : 'bg-neutral-soft text-text-secondary',
+      )}
+    >
       <Icon size={16} aria-hidden="true" />
     </span>
   );
 }
 
-function StepCard({ icon, title, detail }: { icon: LucideIcon; title: string; detail?: string }) {
+type CardProps = { icon: LucideIcon; title: string; detail?: string; tone?: 'brand' | 'neutral' };
+
+function StepCard({ icon, title, detail, tone }: CardProps) {
   return (
-    <div className="shadow-sm flex h-full items-center gap-3 rounded-lg border border-border bg-surface pr-9 pl-3">
-      <IconBox icon={icon} />
+    <div className="flex h-full items-center gap-3 rounded-lg border border-border bg-surface pr-9 pl-3 shadow-card transition-[border-color,transform] duration-150 ease-out group-hover/node:border-border-strong">
+      <IconBox icon={icon} tone={tone} />
       <div className="min-w-0">
-        <p className="truncate font-semibold" title={title}>
+        <p className="truncate text-base font-semibold" title={title}>
           {title}
         </p>
         {detail && (
@@ -69,12 +91,21 @@ function StepCard({ icon, title, detail }: { icon: LucideIcon; title: string; de
   );
 }
 
-function stepBody(step: AutomationStep) {
+function splitDetail(
+  step: Extract<AutomationStep, { kind: 'condition' }>,
+  stepNumber: (key: string) => number,
+) {
+  return step.paths.length === 1
+    ? conditionLabel(step.paths[0]!.condition, stepNumber)
+    : `${step.paths.length + 1} paths`;
+}
+
+function stepBody(step: AutomationStep, stepNumber: (key: string) => number) {
   switch (step.kind) {
     case 'wait': {
       const [lead, amount] = waitParts(step.wait);
       return (
-        <p className="shadow-sm flex h-full items-center gap-2 rounded-full border border-border bg-surface pr-9 pl-4">
+        <p className="flex h-full items-center gap-2 rounded-full border border-border bg-surface pr-9 pl-4 shadow-card transition-colors duration-150 ease-out group-hover/node:border-border-strong">
           <Clock size={16} aria-hidden="true" className="shrink-0 text-text-muted" />
           <span className="truncate">
             {lead} <strong>{amount}</strong>
@@ -85,8 +116,8 @@ function stepBody(step: AutomationStep) {
     case 'send':
       return (
         <StepCard
-          icon={MessageSquare}
-          title={step.channels.map((channel) => channelLabels[channel]).join(' / ')}
+          icon={step.channels[0] === 'sms' ? MessageSquareText : MessageCircle}
+          title={sendTitle(step.channels)}
           detail={step.message.text}
         />
       );
@@ -96,6 +127,7 @@ function stepBody(step: AutomationStep) {
           icon={actionIcons[step.action.action]}
           title={actionLabel(step.action)}
           detail={actionDetail(step.action)}
+          tone="neutral"
         />
       );
     case 'condition':
@@ -103,11 +135,19 @@ function stepBody(step: AutomationStep) {
         <StepCard
           icon={Split}
           title="Conditional split"
-          detail={`${step.paths.length + 1} paths`}
+          detail={splitDetail(step, stepNumber)}
+          tone="neutral"
         />
       );
     case 'random_split':
-      return <StepCard icon={Shuffle} title="Random split" detail={`${step.paths.length} paths`} />;
+      return (
+        <StepCard
+          icon={Shuffle}
+          title="Random split"
+          detail={`${step.paths.length} paths`}
+          tone="neutral"
+        />
+      );
     case 'exit':
       return (
         <p className="flex h-full items-center justify-center gap-2 text-text-muted">
@@ -121,7 +161,9 @@ function stepBody(step: AutomationStep) {
 // Set while the canvas is being edited.
 export type CanvasEditing = {
   canAdd: boolean;
+  canAddKind: (kind: NewStepKind) => boolean;
   insert: (edge: { parent: string; target: string }, kind: NewStepKind) => void;
+  insertAfterMerge: (target: string, kind: NewStepKind) => void;
   remove: (key: string) => void;
   canMove: (key: string, direction: 'up' | 'down') => boolean;
   move: (key: string, direction: 'up' | 'down') => void;
@@ -141,7 +183,7 @@ function StepMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Options for step ${number}`}
-        className="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-md text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+        className="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-md text-text-subtle transition-colors hover:bg-surface-muted hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-focus"
       >
         <EllipsisVertical size={16} aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -163,7 +205,15 @@ function StepMenu({
 
 export type StepStats = AutomationStepStats['steps'];
 
-const noStats = { reached: 0, sent: 0, tapped: 0 };
+const noStats = {
+  reached: 0,
+  sent: 0,
+  delivered: 0,
+  read: 0,
+  tapped: 0,
+  orders: 0,
+  revenuePoisha: 0,
+};
 
 // Sends show what happened to the message; every other step shows how many people got there.
 function StatsChip({
@@ -176,10 +226,21 @@ function StatsChip({
   const counts = stats ?? noStats;
   const parts =
     step.kind === 'send'
-      ? [`${formatCount(counts.sent)} sent`, `${formatCount(counts.tapped)} tapped`]
+      ? [
+          `${formatCount(counts.sent)} sent`,
+          `${formatCount(counts.delivered)} delivered`,
+          `${formatCount(counts.read)} read`,
+          `${formatCount(counts.tapped)} tapped`,
+          ...(counts.orders > 0
+            ? [
+                `${formatCount(counts.orders)} ${counts.orders === 1 ? 'order' : 'orders'}`,
+                formatMoney(BigInt(counts.revenuePoisha)),
+              ]
+            : []),
+        ]
       : [`${formatCount(counts.reached)} ${counts.reached === 1 ? 'entry' : 'entries'}`];
   return (
-    <p className="shadow-sm absolute -top-2.5 right-3 rounded-full border border-border bg-surface px-2 text-xs text-text-muted tabular-nums">
+    <p className="absolute -top-2.5 right-3 rounded-full border border-border bg-surface px-2 text-xs text-text-muted tabular-nums shadow-card">
       {parts.join(' · ')}
       <span className="sr-only">
         {`. ${formatCount(counts.reached)} ${counts.reached === 1 ? 'entry' : 'entries'} reached this step.`}
@@ -192,7 +253,7 @@ type TriggerCardProps = { graph: AutomationGraph; layout: CanvasLayout; recentEn
 
 function TriggerCard({ graph, layout, recentEntries }: TriggerCardProps) {
   return (
-    <div className="shadow-sm h-full space-y-2 rounded-lg border border-border bg-surface p-4">
+    <div className="h-full space-y-2 rounded-lg border border-border bg-surface p-4 shadow-card transition-colors duration-150 ease-out group-hover/node:border-border-strong">
       <div className="flex items-start gap-3">
         <IconBox icon={Zap} />
         <div className="min-w-0">
@@ -241,6 +302,23 @@ function EditOverlays({
   );
 }
 
+function EditTrigger({ node, editing }: { node: CanvasNode; editing: CanvasEditing }) {
+  return (
+    <button
+      type="button"
+      aria-label="Edit trigger"
+      onClick={() => editing.open(node.key)}
+      className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-focus"
+    />
+  );
+}
+
+function NodeEditing({ node, editing }: { node: CanvasNode; editing: CanvasEditing }) {
+  if (!node.step) return <EditTrigger node={node} editing={editing} />;
+  if (node.number === null) return null;
+  return <EditOverlays node={node} number={node.number} editing={editing} />;
+}
+
 function NodeExtras({
   node,
   editing,
@@ -254,9 +332,7 @@ function NodeExtras({
   return (
     <>
       {stats && step && step.kind !== 'exit' && <StatsChip step={step} stats={stats[node.key]} />}
-      {editing && step && number !== null && (
-        <EditOverlays node={node} number={number} editing={editing} />
-      )}
+      {editing && <NodeEditing node={node} editing={editing} />}
       {node.branches.length > 0 && (
         <ul className="sr-only">
           {node.branches.map((branch, index) => (
@@ -264,14 +340,14 @@ function NodeExtras({
           ))}
         </ul>
       )}
-      {number !== null && (
-        <span className="absolute -top-2 -left-2 grid size-6 place-items-center rounded-full bg-inverse text-xs font-semibold text-on-primary tabular-nums">
-          <span className="sr-only">Step </span>
-          {number}
-        </span>
-      )}
+      {number !== null && <span className="sr-only">Step {number}</span>}
     </>
   );
+}
+
+function sendTitle(channels: readonly AutomationChannel[]) {
+  const [only] = channels;
+  return only && channels.length === 1 ? channelLabels[only] : 'Send message';
 }
 
 export function CanvasNodeItem({
@@ -285,11 +361,14 @@ export function CanvasNodeItem({
   const { step } = node;
   return (
     <li
-      className={cn('absolute list-none', step?.kind === 'exit' && 'pointer-events-none')}
+      className={cn(
+        'group/node absolute list-none',
+        step?.kind === 'exit' && 'pointer-events-none',
+      )}
       style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
     >
       {step ? (
-        stepBody(step)
+        stepBody(step, layout.stepNumber)
       ) : (
         <TriggerCard graph={graph} layout={layout} recentEntries={recentEntries} />
       )}
