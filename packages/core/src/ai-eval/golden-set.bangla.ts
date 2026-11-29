@@ -202,7 +202,8 @@ export const banglaGoldenCases: GoldenCase[] = [
     language: 'banglish',
     question: 'polo shirt XL er pic den',
     expectedHandover: null,
-    allowedAmountsTaka: [650],
+    // The red panjabi (৳1200) is an in-stock alternative the tools may offer.
+    allowedAmountsTaka: [650, 1200],
     mentionsAnyOf: ['নেই', 'nai', 'out of stock', 'M', 'L'],
   },
   // Out of stock: other sizes, in-stock alternatives and the restock list.
