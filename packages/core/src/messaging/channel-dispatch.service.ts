@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { messageAttachmentsSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
@@ -201,7 +202,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };
@@ -226,7 +227,7 @@ export class ChannelDispatchService {
   private prepareChannelDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
       if (!identityId || !category || body === null)

@@ -12,11 +12,13 @@ const channelTiles: Record<OrderInquiry['channel'], string> = {
   messenger: 'bg-info-soft text-facebook',
   instagram: 'bg-danger-soft text-instagram',
   whatsapp: 'bg-success-soft text-success',
+  website: 'bg-info-soft text-info',
 };
 const channelNames: Record<OrderInquiry['channel'], string> = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
 };
 const customerKinds: Record<OrderInquiry['customerKind'], string> = {
   new: 'New customer',

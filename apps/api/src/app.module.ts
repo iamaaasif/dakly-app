@@ -48,6 +48,7 @@ import { SocialModule } from '@dakly/core/social/social.module';
 import { StoresModule } from '@dakly/core/stores/stores.module';
 import { WalletsModule } from '@dakly/core/wallets/wallets.module';
 import { WebsiteChannelModule } from '@dakly/core/website-channel/website-channel.module';
+import { WebsiteChatModule } from '@dakly/core/website-chat/website-chat.module';
 
 import { HealthController } from './health.controller';
 
@@ -70,6 +71,7 @@ import { HealthController } from './health.controller';
     MetaWebhooksModule,
     MetaAuthorizationModule,
     WebsiteChannelModule,
+    WebsiteChatModule,
     DeliveryModule,
     ProductsModule,
     SavedRepliesModule,

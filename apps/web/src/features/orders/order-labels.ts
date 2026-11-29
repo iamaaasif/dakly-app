@@ -31,6 +31,7 @@ export const orderSourceLabels: Record<OrderSource, string> = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
   comment: 'Comment',
   order_link: 'Order link',
   manual: 'Staff',

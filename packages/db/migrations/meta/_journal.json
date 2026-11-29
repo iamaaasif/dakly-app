@@ -939,6 +939,13 @@
       "when": 1795932660145,
       "tag": "0134_website_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795933151108,
+      "tag": "0135_website_chat_channel",
+      "breakpoints": true
     }
   ]
 }

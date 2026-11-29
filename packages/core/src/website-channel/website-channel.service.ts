@@ -124,15 +124,7 @@ export class WebsiteChannelService {
     const storeId = await this.repository.findStoreIdByKeyHash(keyHash);
     if (!storeId) return null;
     const row = await this.repository.findByKeyHash(storeId, keyHash);
-    if (!row) return null;
-    const channel = toChannel(row);
-    return {
-      storeId,
-      channelConnectionId: channel.channelConnectionId,
-      isAiLive: channel.isAiLive,
-      allowedDomains: channel.allowedDomains,
-      widget: channel.widget,
-    };
+    return row ? { storeId, ...toChannel(row) } : null;
   }
 
   private async requireChannel(storeId: string) {

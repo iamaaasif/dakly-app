@@ -368,7 +368,8 @@ function matchesContactFilter(
 function matchesMessageFilter(filter: TriggerFilter, { payload }: MessageTriggerEvent): boolean {
   switch (filter.field) {
     case 'channel':
-      return filter.channels.includes(payload.channel);
+      // Automations do not run on website chats yet.
+      return payload.channel !== 'website' && filter.channels.includes(payload.channel);
     case 'intent':
       return payload.intent !== null && filter.intents.includes(payload.intent);
     case 'keywords':

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { CreateConversationReplyInput } from '@dakly/contracts/chats';
 import type {
   ConfirmProductPhotoInput,
@@ -79,7 +80,7 @@ export class ConversationReplyService {
     const route = await this.repository.replyRoute(storeId, conversationId);
     if (!route) throw messagingError('CONVERSATION_NOT_FOUND');
     const { channel, contactId, connectionId } = route;
-    if (channel === 'whatsapp' || !connectionId)
+    if (!isMetaChatChannel(channel) || !connectionId)
       throw messagingError('CONVERSATION_REPLY_UNSUPPORTED');
     const [identity] = await this.identities.findOnConnection(storeId, connectionId, [contactId]);
     if (!identity) throw messagingError('CONVERSATION_NOT_FOUND');
