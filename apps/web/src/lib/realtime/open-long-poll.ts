@@ -1,4 +1,5 @@
 import type { RealtimePollResponse } from '@dakly/contracts/realtime';
+import { ApiError } from '@dakly/ui/api-client';
 
 import { apiPost } from '../api-client';
 import type { OpenTransport, TransportEvent } from './realtime-transport';
@@ -47,7 +48,7 @@ export function openLongPoll(
 }
 
 function closed(error: unknown, isOpen: boolean): TransportEvent {
-  const status = (error as { status?: number }).status;
-  if (status === 401 || status === 403) return { type: 'closed', reason: 'ended' };
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403))
+    return { type: 'closed', reason: 'ended' };
   return { type: 'closed', reason: isOpen ? 'dropped' : 'failed' };
 }
