@@ -18,10 +18,12 @@ import {
   websiteChatPollInputSchema,
   websiteChatSendInputSchema,
   websiteChatSessionInputSchema,
+  websiteChatUploadInputSchema,
   type WebsiteChatHistoryQuery,
   type WebsiteChatPollInput,
   type WebsiteChatSendInput,
   type WebsiteChatSessionInput,
+  type WebsiteChatUploadInput,
 } from '@dakly/contracts/website-chat';
 
 import { AllowVisitorOrigin, Public } from '../platform/tenancy/access.decorators';
@@ -51,6 +53,33 @@ export class WebsiteChatController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     allowPreflight(request, reply);
+  }
+
+  @Options('uploads')
+  @HttpCode(204)
+  uploadsPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('uploads')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async upload(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatUploadInputSchema)) input: WebsiteChatUploadInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.startUpload(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
   }
 
   @Options('poll')

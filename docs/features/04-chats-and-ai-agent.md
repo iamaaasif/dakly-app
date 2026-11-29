@@ -618,6 +618,12 @@ The widget connects to `/realtime/visitor` on the same gateway as the staff app 
 - Long-poll fallback: `POST /public/website-chat/poll` with the bearer token and `{ lastId }`. It answers at once when messages follow `lastId`; otherwise it holds the request for up to 25 seconds and answers with the next message, typing or seen frame. It keeps nothing between requests, so any API server can answer it.
 - Visitor typing to the shop is not sent yet; it comes with the inbox changes (WSC-7), where the staff screen shows it.
 
+### Website chat: visitor photos (WSC-4)
+
+A visitor can send photos, such as a payment screenshot. `POST /public/website-chat/uploads` (bearer token, allowed Origin) takes a type (JPEG, PNG or WebP) and a size up to 5 MB, and answers with an upload id and a link good for 5 minutes for one `PUT` of exactly that type and size. Only a visitor who passed the bot check may ask, 10 times an hour per visitor and 300 per shop. The photo goes straight to storage under `stores/<store>/website-chat/<visitor>/<upload>`.
+
+The message route takes `uploadIds` (up to 3) beside the text; either may be empty but not both. Before the message is stored, each id must have been issued to this visitor within the hour, the stored object must have the declared type and size, and its first bytes must match the type (a page renamed `.png` is deleted and refused). The message then holds a stored image attachment, and the same job that reads Messenger photos describes it, so the AI and staff see "payment screenshot" text on the message. Reading costs one AI conversation unit per photo, as for Meta photos. A photo-only message shows "Photo" in the chat list. The visitor's own history route does not return photo-only messages yet; the widget keeps its own copy until WSC-5.
+
 ## Open questions
 
 Q7 (Inquiry), Q9 (OpenAI data terms), Q15 (fairness).
