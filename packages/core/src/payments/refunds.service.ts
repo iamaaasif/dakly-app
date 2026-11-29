@@ -1,0 +1,113 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import type { RefundablePayment, RefundResponse } from '@dakly/contracts/admin-refunds';
+import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
+
+import { Clock } from '../platform/clock';
+import { hasDatabaseTransactionScope } from '../platform/database/scoped-transactions';
+import { AppError } from '../platform/errors/app-error';
+import { PAYMENT_DRIVERS } from './payment-drivers';
+import { PAYMENT_ERRORS } from './payments.errors';
+import { RefundsRepository, type Refund } from './refunds.repository';
+
+// Refunds of Dakly's own billing payments, issued by staff. The caller reserves inside its own
+// transaction (with the staff audit row first), then calls `execute` outside any transaction.
+@Injectable()
+export class RefundsService {
+  constructor(
+    @Inject(RefundsRepository) private readonly repository: RefundsRepository,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(PAYMENT_DRIVERS) private readonly drivers: readonly PaymentDriver[],
+  ) {}
+
+  async billingPayments(storeId: string): Promise<RefundablePayment[]> {
+    const rows = await this.repository.billingPayments(storeId);
+    return rows.map((row) => {
+      const paid = row.paidPoisha ?? 0;
+      return {
+        id: row.id,
+        gateway: row.gateway,
+        gatewayTransactionId: row.gatewayTransactionId,
+        status: row.status,
+        paidPoisha: paid,
+        refundedPoisha: row.refundedPoisha,
+        refundablePoisha: paid - row.refundedPoisha - row.reservedRefundPoisha,
+        succeededAt: row.succeededAt?.toISOString() ?? null,
+      };
+    });
+  }
+
+  findByKey(storeId: string, idempotencyKey: string) {
+    return this.repository.findByKey(storeId, idempotencyKey);
+  }
+
+  reserve(
+    storeId: string,
+    input: {
+      paymentIntentId: string;
+      amountPoisha: number;
+      reason: string;
+      idempotencyKey: string;
+      staffUserId: string;
+    },
+  ) {
+    return this.repository.reserve(storeId, { ...input, now: this.clock.now() });
+  }
+
+  // A thrown gateway error is an unknown outcome: the amount stays reserved and the refund stays
+  // pending until reconciliation decides it. Only a clear answer settles it.
+  async execute(storeId: string, refund: Refund): Promise<RefundResponse> {
+    if (hasDatabaseTransactionScope())
+      throw new AppError('PAYMENT_INSIDE_TRANSACTION', PAYMENT_ERRORS.PAYMENT_INSIDE_TRANSACTION);
+    const intent = await this.repository.paymentForRefund(storeId, refund);
+    const driver = this.drivers.find((candidate) => candidate.gateway === intent?.gateway);
+    if (!intent?.gatewayPaymentId || !intent.gatewayTransactionId || !driver)
+      return this.fail(storeId, refund, 'REFUND_PAYMENT_NOT_REFUNDABLE');
+    let result: Awaited<ReturnType<PaymentDriver['refund']>>;
+    try {
+      result = await driver.refund(
+        {
+          gatewayPaymentId: intent.gatewayPaymentId,
+          gatewayTransactionId: intent.gatewayTransactionId,
+          amountPoisha: refund.amountPoisha,
+          reason: refund.reason,
+        },
+        { flow: 'billing' },
+      );
+    } catch {
+      return toResponse(refund);
+    }
+    if (result.status === 'succeeded') {
+      const settled = await this.repository.settle(
+        storeId,
+        refund.id,
+        { kind: 'succeeded', gatewayRefundId: result.gatewayRefundId },
+        this.clock.now(),
+      );
+      return toResponse(settled);
+    }
+    return this.fail(
+      storeId,
+      refund,
+      result.status === 'unsupported' ? 'REFUND_GATEWAY_UNSUPPORTED' : 'REFUND_REJECTED',
+    );
+  }
+
+  private async fail(
+    storeId: string,
+    refund: Refund,
+    code: keyof typeof PAYMENT_ERRORS,
+  ): Promise<never> {
+    await this.repository.settle(storeId, refund.id, { kind: 'failed' }, this.clock.now());
+    throw new AppError(code, PAYMENT_ERRORS[code]);
+  }
+}
+
+export function toResponse(refund: Refund): RefundResponse {
+  return {
+    id: refund.id,
+    status: refund.status,
+    amountPoisha: refund.amountPoisha,
+    gatewayRefundId: refund.gatewayRefundId,
+  };
+}

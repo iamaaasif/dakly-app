@@ -216,7 +216,7 @@ export class CustomerInsightsRepository {
       builtAt: Date;
     },
   ) {
-    await this.database.forStore(storeId, (tx) =>
+    const [saved] = await this.database.forStore(storeId, (tx) =>
       tx
         .insert(customerInsights)
         .values({ storeId, ...row })
@@ -231,8 +231,10 @@ export class CustomerInsightsRepository {
             aiRunId: null,
             builtAt: row.builtAt,
           },
-        }),
+        })
+        .returning({ id: customerInsights.id }),
     );
+    return saved?.id;
   }
 
   visible(storeId: string, source: InsightSource) {
@@ -247,6 +249,15 @@ export class CustomerInsightsRepository {
             isNull(customerInsights.hiddenAt),
           ),
         ),
+    );
+  }
+
+  async saveSentences(storeId: string, insightId: string, factText: string, tipText: string) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(customerInsights)
+        .set({ factText, tipText })
+        .where(and(eq(customerInsights.storeId, storeId), eq(customerInsights.id, insightId))),
     );
   }
 

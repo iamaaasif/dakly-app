@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 
 import type { customerInsightKinds } from '@dakly/contracts/contacts';
 import { customerInsightSources } from '@dakly/contracts/contacts';
@@ -10,11 +11,19 @@ import {
   type InsightFigures,
 } from '@dakly/contracts/customer-insights';
 
+import { AiService } from '../ai/ai.service';
 import { Clock } from '../platform/clock';
 import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { contactError } from './contacts.errors';
+import { insightModelInput, isGroundedInFigures } from './customer-insight-sentences';
 import { CustomerInsightsRepository, type InsightWindow } from './customer-insights.repository';
+import { customerInsight } from './prompts/customer-insight.v1';
+
+const sentencesSchema = z.object({
+  fact: z.string().trim().min(1).max(300),
+  tip: z.string().trim().min(1).max(300),
+});
 
 type InsightSource = (typeof customerInsightSources)[number];
 type InsightKind = (typeof customerInsightKinds)[number];
@@ -42,6 +51,7 @@ export class CustomerInsightsService {
     @Inject(CustomerInsightsRepository) private readonly repository: CustomerInsightsRepository,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(AiService) private readonly ai: AiService,
   ) {}
 
   async list(storeId: string, source: InsightSource): Promise<CustomerInsightsResponse> {
@@ -91,7 +101,7 @@ export class CustomerInsightsService {
         { kind: 'places', ...(await this.repository.places(storeId, window)) },
       ];
       for (const card of figures) {
-        await this.repository.save(storeId, {
+        const insightId = await this.repository.save(storeId, {
           kind: card.kind,
           source,
           periodStart: window.periodStart,
@@ -99,8 +109,25 @@ export class CustomerInsightsService {
           figures: card,
           builtAt,
         });
+        if (insightId) await this.writeSentences(storeId, insightId, card);
       }
     }
+  }
+
+  // The model only words numbers it was given. A failed or ungrounded answer leaves the card with
+  // its figures and no sentences; the next build tries again.
+  private async writeSentences(storeId: string, insightId: string, figures: InsightFigures) {
+    const result = await this.ai.run(storeId, {
+      tier: 'fast',
+      purpose: 'summary',
+      prompt: customerInsight,
+      input: insightModelInput(figures),
+      output: sentencesSchema,
+    });
+    if (result.kind !== 'output') return;
+    const { fact, tip } = result.output;
+    if (!isGroundedInFigures(`${fact} ${tip}`, figures)) return;
+    await this.repository.saveSentences(storeId, insightId, fact, tip);
   }
 
   private async window(storeId: string, source: InsightSource): Promise<InsightWindow> {

@@ -11,6 +11,7 @@ import { UsersModule } from '../auth/users.module';
 import { BillingModule } from '../billing/billing.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { CryptoModule } from '../platform/crypto/crypto.module';
@@ -32,6 +33,8 @@ import { OwnerRecoveryHistoryController } from './owner-recovery-history.control
 import { OwnerSupportController } from './owner-support.controller';
 import { PlanCatalogueController } from './plan-catalogue.controller';
 import { ReconciliationController } from './reconciliation.controller';
+import { AdminRefundController } from './refund.controller';
+import { AdminRefundService } from './refund.service';
 import { RiskyActionConfirmation } from './risky-action-confirmation';
 import { ShopsController } from './shops.controller';
 import { ShopsRepository } from './shops.repository';
@@ -92,6 +95,7 @@ import { WalletCreditService } from './wallet-credit.service';
     ProviderHealthModule,
     BillingModule,
     ReconciliationModule,
+    PaymentsModule,
   ],
   controllers: [
     AiRateController,
@@ -105,6 +109,7 @@ import { WalletCreditService } from './wallet-credit.service';
     SupportController,
     StaffHistoryController,
     WalletCreditController,
+    AdminRefundController,
     SmsSenderReviewController,
     KillSwitchController,
     OpsReportsController,
@@ -120,6 +125,7 @@ import { WalletCreditService } from './wallet-credit.service';
     RiskyActionConfirmation,
     BreakGlassService,
     WalletCreditService,
+    AdminRefundService,
     SmsSenderReviewService,
     KillSwitchAdminService,
     ShopsRepository,
