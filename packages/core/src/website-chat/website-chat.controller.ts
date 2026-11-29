@@ -15,9 +15,11 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import {
   websiteChatHistoryQuerySchema,
+  websiteChatPollInputSchema,
   websiteChatSendInputSchema,
   websiteChatSessionInputSchema,
   type WebsiteChatHistoryQuery,
+  type WebsiteChatPollInput,
   type WebsiteChatSendInput,
   type WebsiteChatSessionInput,
 } from '@dakly/contracts/website-chat';
@@ -49,6 +51,30 @@ export class WebsiteChatController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     allowPreflight(request, reply);
+  }
+
+  @Options('poll')
+  @HttpCode(204)
+  pollPreflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('poll')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async poll(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatPollInputSchema)) input: WebsiteChatPollInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.poll(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
   }
 
   @Post('session')

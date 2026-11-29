@@ -1,7 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type {
-  WebsiteChatHistory,
+import {
+  VISITOR_REPLAY_LIMIT,
+  type VisitorServerFrame,
+  type WebsiteChatPollInput,
+  type WebsiteChatPollResponse,
+  type WebsiteChatHistory,
   WebsiteChatHistoryQuery,
   WebsiteChatSendInput,
   WebsiteChatSession,
@@ -16,6 +20,7 @@ import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
+import { VisitorStreamService, type VisitorSignal } from '../visitor-stream/visitor-stream.service';
 import { WebsiteChannelService } from '../website-channel/website-channel.service';
 import { isAllowedOrigin } from './allowed-origin';
 import { VisitorTokens, type VisitorIdentity } from './visitor-tokens';
@@ -32,6 +37,8 @@ const MESSAGES_PER_VISITOR_PER_MINUTE = 20;
 const MESSAGES_PER_IP_PER_MINUTE = 120;
 // A flood from many addresses against one shop.
 const MESSAGES_PER_STORE_PER_MINUTE = 600;
+// Inside Cloudflare's 100 second limit, like the staff poll.
+const POLL_HOLD_MS = 25_000;
 
 function chatError(code: keyof typeof WEBSITE_CHAT_ERRORS) {
   return new AppError(code, WEBSITE_CHAT_ERRORS[code]);
@@ -48,6 +55,7 @@ export class WebsiteChatService {
     private readonly messaging: WebsiteVisitorMessagingService,
     @Inject(WebsiteVisitorHistoryService) private readonly history: WebsiteVisitorHistoryService,
     @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
+    @Inject(VisitorStreamService) private readonly stream: VisitorStreamService,
     @Inject(WEBSITE_BOT_CHECK_DRIVER) private readonly botCheck: BotCheckDriver | null,
   ) {}
 
@@ -126,6 +134,77 @@ export class WebsiteChatService {
         after: query.after,
         limit: query.limit,
       }),
+    };
+  }
+
+  // The same checks as every visitor call, for the socket upgrade, which has no body to rate limit.
+  async identify(token: string | undefined, origin: string | undefined): Promise<VisitorIdentity> {
+    return (await this.authenticate(token, origin)).identity;
+  }
+
+  // For the socket's periodic check: a removed domain or channel ends open sockets, not only
+  // new calls.
+  async isOriginAllowed(storeId: string, channelConnectionId: string, origin: string) {
+    const site = await this.channels.resolveConnection(storeId, channelConnectionId);
+    return site !== null && isAllowedOrigin(origin, site.allowedDomains);
+  }
+
+  // The chat after a message id, as frames, up to the replay limit.
+  async messageFrames(identity: VisitorIdentity, after?: string): Promise<VisitorServerFrame[]> {
+    const messages = await this.history.list(identity.storeId, {
+      channelConnectionId: identity.channelConnectionId,
+      visitorId: identity.visitorId,
+      after,
+      limit: VISITOR_REPLAY_LIMIT,
+    });
+    return messages.map((data) => ({ type: 'message', id: data.id, data }));
+  }
+
+  // The long-poll fallback for networks that block WebSockets. Nothing is kept between requests:
+  // the widget names the last message it has. The wait starts before the first read, so a reply
+  // saved in between is not missed.
+  async poll(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatPollInput,
+    ip: string,
+  ): Promise<WebsiteChatPollResponse> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:poll:${identity.visitorId}`, 120, 60);
+    await this.limit(`website-chat:poll-ip:${ip}`, 600, 60);
+    const signal = await this.waitForSignal(identity);
+    try {
+      const frames = await this.messageFrames(identity, input.lastId);
+      if (frames.length) return { frames };
+      const first = await signal.next;
+      if (first?.kind === 'typing')
+        return { frames: [{ type: 'typing', data: { isTyping: first.isTyping } }] };
+      if (first?.kind === 'seen')
+        return { frames: [{ type: 'seen', data: { seenAt: first.seenAt } }] };
+      return { frames: first ? await this.messageFrames(identity, input.lastId) : [] };
+    } finally {
+      signal.stop();
+    }
+  }
+
+  // Resolves once the subscription is confirmed, so a signal published after this returns is seen.
+  private async waitForSignal({ storeId, visitorId }: VisitorIdentity) {
+    let answer!: (signal?: VisitorSignal) => void;
+    const next = new Promise<VisitorSignal | undefined>((resolve) => (answer = resolve));
+    const timer = setTimeout(() => answer(), POLL_HOLD_MS);
+    let stopListening = () => {};
+    try {
+      stopListening = await this.stream.listen(storeId, visitorId, answer);
+    } catch {
+      // Without the subscription this poll still answers from the saved chat, after the hold.
+      // Answering at once would send the widget into a tight poll loop.
+    }
+    return {
+      next,
+      stop: () => {
+        clearTimeout(timer);
+        stopListening();
+      },
     };
   }
 
