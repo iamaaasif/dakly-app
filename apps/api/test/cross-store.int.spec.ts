@@ -2656,6 +2656,37 @@ fixture('POST /segments/:segmentId/customers/remove', async () => {
   });
   expect(removed.json().changedIds).toEqual([second]);
 });
+fixture('POST /segments/suggest-rules', async () => {
+  const { a, b } = await pair();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValue({
+    kind: 'output',
+    output: {
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['ঢাকা'] },
+        { field: 'total_spent', operator: 'at_least', amountTaka: 5000 },
+      ],
+      unusedParts: [],
+    },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const sentence = 'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে';
+  for (const shop of [a, b])
+    expect(
+      (await success(shop, 'POST', '/segments/suggest-rules', 200, { sentence })).json().rules,
+    ).toEqual({
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['Dhaka'] },
+        { field: 'total_spent', operator: 'at_least', amountPoisha: 500_000 },
+      ],
+    });
+  respond.mockRestore();
+  await success(a, 'POST', '/segments/suggest-rules', 400, { sentence, storeId: b.id });
+});
 fixture('POST /segments/preview', async () => {
   const { a, b } = await pair();
   await dhakaContact(a);

@@ -123,6 +123,7 @@ atomically and retain business data when an extension is disabled.
 | `POST /imports`, `POST /imports/:importId/start`, `POST /imports/:importId/undo` (within 7 days, 202), `GET /imports/:importId`             | `customers`                                                      |
 | `POST /contacts/exports`                                                                                                                    | `customers` + "Download customer lists"                          |
 | `GET /segments`, `POST /segments/preview` (count only)                                                                                      | `segments.view`                                                  |
+| `POST /segments/suggest-rules` (a sentence in, rules and unused parts out; nothing is saved)                                                | `segments.edit`                                                  |
 | `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                               | `segments.edit`                                                  |
 | `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                                         | `customers`                                                      |
 
