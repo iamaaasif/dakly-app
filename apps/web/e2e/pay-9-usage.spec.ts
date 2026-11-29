@@ -1,0 +1,68 @@
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+import { createDatabase } from '@dakly/db/client';
+
+test('shows AI credits used and what they went on, photos and voice notes apart', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: [string, string];
+  };
+  const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const [shop] = fixture.storeIds;
+  const query = (sql: string, values: unknown[]) => database.pool.query(sql, values);
+  try {
+    for (const reference of [
+      'ai-window:e2e-c1:2026-11-20T04:00:00Z',
+      'ai-window:e2e-c2:2026-11-21T04:00:00Z',
+      'ai-window:e2e-c3:2026-11-22T04:00:00Z',
+      'photo:e2e-m1:0',
+      'photo:e2e-m2:0',
+      'voice:e2e-m3:0',
+    ])
+      await query(
+        "insert into usage_events(store_id,unit,quantity,source,reference,period_start) select $1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+        [shop, reference],
+      );
+    await context.addCookies([
+      {
+        name: 'dakly_session',
+        value: fixture.token,
+        url: baseURL!,
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ]);
+    const evidence = process.env.PAY9_EVIDENCE;
+    if (evidence) await mkdir(evidence, { recursive: true });
+    for (const [width, height] of [
+      [1440, 900],
+      [360, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/billing/usage');
+      await expect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible();
+      const photos = page.getByRole('listitem').filter({ hasText: 'Customer photos read' });
+      await expect(photos).toContainText('2');
+      await expect(
+        page.getByRole('listitem').filter({ hasText: 'Voice notes read' }),
+      ).toContainText('1');
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      if (evidence)
+        await page.screenshot({ path: resolve(evidence, `usage-${width}.png`), fullPage: true });
+    }
+    await page.getByRole('link', { name: 'Plan and billing' }).click();
+    await expect(page).toHaveURL(/\/billing$/);
+  } finally {
+    await query("delete from usage_events where store_id=$1 and reference like '%e2e-%'", [shop]);
+    await database.pool.end();
+  }
+});
