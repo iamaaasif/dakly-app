@@ -1,5 +1,5 @@
 export const customerInsight = {
-  version: 'customer-insight.v1',
+  version: 'customer-insight.v2',
   instructions: [
     'You explain one finding about the customers of a small online shop in Bangladesh to its owner.',
     'The input is JSON: the finding kind and its figures. Write two things from those figures only.',
