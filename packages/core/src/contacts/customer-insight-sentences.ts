@@ -6,6 +6,13 @@ export type InsightSentences = { fact: string; tip: string };
 
 // The model sees the figures plus a 12-hour label, so it can say "রাত ৮টা" without doing sums.
 export function insightModelInput(figures: InsightFigures): string {
+  // Dates are given as week 1 to 4: a written date is a pile of numbers the guard cannot vouch for.
+  if (figures.kind === 'due_to_reorder')
+    return JSON.stringify({
+      kind: figures.kind,
+      dueNow: figures.dueNow,
+      weeks: figures.weeks.map((week, index) => ({ week: index + 1, customers: week.customers })),
+    });
   if (figures.kind !== 'best_time') return JSON.stringify(figures);
   return JSON.stringify({
     ...figures,
@@ -40,6 +47,8 @@ export function isGroundedInFigures(text: string, figures: InsightFigures): bool
   numbersIn(figures, allowed);
   if (figures.kind === 'best_time')
     for (const slot of figures.topSlots) allowed.add(slot.hour % 12 === 0 ? 12 : slot.hour % 12);
+  if (figures.kind === 'due_to_reorder')
+    figures.weeks.forEach((_, index) => allowed.add(index + 1));
   const names = nameDigits(figures);
   const spoken = toLatinDigits(text);
   const withoutNames = names.reduce((rest, name) => rest.split(name).join(' '), spoken);
