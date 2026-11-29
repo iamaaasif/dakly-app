@@ -7,12 +7,12 @@ import { AuditService } from '../audit/audit.service';
 import { BillingService } from '../billing/billing.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
+import { DAY_MS } from '../platform/time';
 import { TeamService } from '../team/team.service';
 import { StoreClosureRepository } from './store-closure.repository';
 import { storeError } from './stores.errors';
 
 const CLOSURE_DAYS = 30;
-const DAY_MS = 86_400_000;
 
 @Injectable()
 export class StoreClosureService {
