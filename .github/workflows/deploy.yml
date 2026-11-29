@@ -1,0 +1,98 @@
+name: Deploy
+
+# A push to main builds the images and deploys that commit to staging.
+# Production is a manual run: pick the target, the action and, for a deploy, an image tag
+# that staging already runs. The production environment holds the approval rule.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: production
+      action:
+        description: Deploy an existing image tag, or go back to the previous one
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      tag:
+        description: Image tag (a commit SHA) for a deploy
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'push' && 'staging' || inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the registry is set up
+        id: registry
+        env:
+          REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+        run: echo "ready=$([ -n "$REGISTRY" ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+      - if: steps.registry.outputs.ready == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.DAKLY_REGISTRY }}
+          username: ${{ secrets.REGISTRY_TOKEN }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+      - if: steps.registry.outputs.ready == 'true'
+        env:
+          REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+        run: |
+          for image in api worker web migrate; do
+            docker build --target "$image" -f deploy/Dockerfile \
+              -t "$REGISTRY/dakly-$image:$GITHUB_SHA" .
+            docker push "$REGISTRY/dakly-$image:$GITHUB_SHA"
+          done
+
+  deploy:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'push' && 'staging' || inputs.target }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the server is set up
+        id: server
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: echo "ready=$([ -n "$HOST" ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+      - name: Say what is missing
+        if: steps.server.outputs.ready != 'true'
+        run: echo "::notice::DEPLOY_HOST is not set for this environment, so nothing was deployed."
+      - name: Deploy or roll back over SSH
+        if: steps.server.outputs.ready == 'true'
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+          ACTION: ${{ github.event_name == 'push' && 'deploy' || inputs.action }}
+          TAG: ${{ github.event_name == 'push' && github.sha || inputs.tag }}
+        run: |
+          if [ "$ACTION" = deploy ] && [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "A deploy needs a 40 character commit SHA as the tag." >&2; exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" >~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s %s\n' "$HOST" "$HOST_KEY" >~/.ssh/known_hosts
+          target="$DEPLOY_USER@$HOST"
+          ssh_options=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes)
+          scp "${ssh_options[@]}" deploy/compose.yml "$target:/opt/dakly/compose.yml"
+          scp "${ssh_options[@]}" ops/deploy.sh ops/rollback.sh "$target:/opt/dakly/"
+          if [ "$ACTION" = deploy ]; then script="deploy.sh $TAG"; else script="rollback.sh"; fi
+          ssh "${ssh_options[@]}" "$target" "cd /opt/dakly && DAKLY_REGISTRY='$REGISTRY' bash $script"
