@@ -8,14 +8,17 @@ import type {
   NotificationStatus,
   SnoozeNotificationInput,
 } from '@dakly/contracts/notifications';
+import { fixNowAlertMinutes } from '@dakly/contracts/stores';
 import type { Permission } from '@dakly/contracts/team';
 
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { MINUTE_MS } from '../platform/time';
 import { TeamService } from '../team/team.service';
 import { notificationError } from './notifications.errors';
 import { type Notification, NotificationsRepository } from './notifications.repository';
+import { PushSubscriptionsService } from './push-subscriptions.service';
 
 export type NotifyInput = {
   type: string;
@@ -52,6 +55,7 @@ export class NotificationsService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(PushSubscriptionsService) private readonly push: PushSubscriptionsService,
   ) {}
 
   async notify(
@@ -124,6 +128,31 @@ export class NotificationsService {
   }
 
   // Two sweeps can overlap; the update moves only cards still snoozed, so the second does nothing.
+  // NOTIF-R2, push part. A card is alerted once, when its owner's chosen wait has passed and it is
+  // still unopened. The claim comes first and no store transaction is open while the push goes out.
+  async escalateUnopenedFixNow() {
+    const now = this.clock.now();
+    const newest = new Date(now.getTime() - fixNowAlertMinutes.min * MINUTE_MS);
+    const oldest = new Date(now.getTime() - fixNowAlertMinutes.max * MINUTE_MS);
+    for (const storeId of await this.repository.storesWithUnopenedFixNow(oldest, newest)) {
+      for (const card of await this.repository.unopenedFixNow(storeId, oldest, newest)) {
+        const preferences = await this.team.notificationPreferences(storeId, card.userId);
+        if (!preferences?.fixNowAlertChannels.includes('push')) continue;
+        if (
+          now.getTime() - card.createdAt.getTime() <
+          preferences.fixNowAlertAfterMinutes * MINUTE_MS
+        )
+          continue;
+        if (!(await this.repository.claimEscalation(storeId, card.id, now))) continue;
+        await this.push.sendToUser(card.userId, {
+          title: card.title,
+          body: card.body,
+          url: card.actionUrl,
+        });
+      }
+    }
+  }
+
   async wakeSnoozed() {
     const now = this.clock.now();
     for (const storeId of await this.repository.storesWithSnoozesDue(now))

@@ -22,6 +22,7 @@ import { SWEEP_CONTACT_STATS } from '@dakly/core/contacts/jobs/sweep-contact-sta
 import { FAIL_STUCK_IMPORTS } from '@dakly/core/imports/jobs/fail-stuck-imports.job';
 import { RUN_MAINTENANCE } from '@dakly/core/maintenance/jobs/run-maintenance.job';
 import { QUEUE_CONVERSATION_RETURNS } from '@dakly/core/messaging/jobs/queue-conversation-returns.job';
+import { ESCALATE_UNOPENED_FIX_NOW } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
 import { WAKE_SNOOZED_NOTIFICATIONS } from '@dakly/core/notifications/jobs/wake-snoozed-notifications.job';
 import { RECOVER_PAYMENT_CALLBACKS } from '@dakly/core/payments/jobs/recover-payment-callbacks.job';
 import { SWEEP_PAYMENT_CHECKS } from '@dakly/core/payments/jobs/sweep-payment-checks.job';
@@ -64,6 +65,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),
       scheduleJob(this.transactional, RELAY_OUTBOX, RELAY_OUTBOX_INTERVAL_MS),
       scheduleJob(this.transactional, WAKE_SNOOZED_NOTIFICATIONS),
+      scheduleJob(this.transactional, ESCALATE_UNOPENED_FIX_NOW, MINUTE_MS),
       scheduleJob(this.transactional, RECOVER_WEBHOOK_EVENTS, MINUTE_MS),
       scheduleJob(this.bulk, STAFF_AUDIT_MAINTENANCE),
       scheduleJob(this.bulk, CHECK_AI_COST_CEILING, 15 * MINUTE_MS),
