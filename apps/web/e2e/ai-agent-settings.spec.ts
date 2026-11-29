@@ -8,7 +8,7 @@ import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
-test('opens the AI agent drawer, saves a switch and keeps it after a reload', async ({
+test('opens the AI Agent page, saves a switch and keeps it after a reload', async ({
   page,
   context,
   baseURL,
@@ -43,17 +43,17 @@ test('opens the AI agent drawer, saves a switch and keeps it after a reload', as
     ).toBe(204);
     await page.goto('/chats');
     await page.getByRole('link', { name: 'AI agent' }).click();
-    await expect(page).toHaveURL(/agent=settings/);
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
-    await expect(drawer.getByRole('tab', { name: 'Settings' })).toBeVisible();
+    await expect(page).toHaveURL(/ai-agent/);
+    const drawer = page.getByRole('main');
+    await drawer.getByRole('tab', { name: 'Settings' }).click();
     await expect(drawer.getByRole('switch', { name: /AI auto-reply/ })).toBeVisible();
     await capture(page, 'settings');
-    await drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeInViewport();
     await capture(page, 'settings-bottom', () =>
-      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
     );
-    await drawer.evaluate((element) => element.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     await drawer.getByRole('switch', { name: /AI auto-reply/ }).click();
     await drawer.getByRole('switch', { name: /Take orders/ }).click();
@@ -61,7 +61,7 @@ test('opens the AI agent drawer, saves a switch and keeps it after a reload', as
     await expect(page.getByText('AI agent settings saved.', { exact: true })).toBeVisible();
 
     await page.reload();
-    const reloaded = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    const reloaded = page.getByRole('main');
     await expect(reloaded.getByRole('switch', { name: /AI auto-reply/ })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -133,8 +133,8 @@ test('shows practice mode, keeps the person informed during Go live and survives
       await route.fulfill({ status: 502, body: 'Bad gateway' });
     });
 
-    await page.goto('/chats?agent=settings');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    await page.goto('/ai-agent?tab=settings');
+    const drawer = page.getByRole('main');
     await expect(drawer.getByText('Practice')).toBeVisible();
     await drawer
       .getByRole('heading', { name: 'Go live' })
@@ -234,8 +234,8 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/chats?agent=knowledge');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    await page.goto('/ai-agent');
+    const drawer = page.getByRole('main');
     await expect(drawer.getByText('Dhanmondi')).toBeVisible();
     await expect(drawer.getByText('7 products')).toBeVisible();
     await expect(drawer.getByText('6 rules')).toBeVisible();
@@ -246,9 +246,9 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await expect(drawer.getByText('urbantrend.com.bd/policy')).toBeVisible();
     await capture(page, 'knowledge');
     await capture(page, 'knowledge-files', () =>
-      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
     );
-    await drawer.evaluate((element) => element.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo(0, 0));
     await drawer.getByRole('button', { name: 'Add answer' }).click();
     const form = page.getByRole('form', { name: 'Add answer' });
     await form.getByRole('button', { name: 'Save answer' }).click();
@@ -273,7 +273,7 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
     await expect(drawer.getByLabel('Files and links').getByText('Reading…')).toBeVisible();
     await capture(page, 'knowledge-link-added', () =>
-      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
     );
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
@@ -342,9 +342,9 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
         json: answers[question] ?? { kind: 'handover', reason: 'refund' },
       });
     });
-    await page.goto('/chats?agent=test');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
-    await expect(drawer.getByRole('tab', { name: 'Test the agent' })).toBeVisible();
+    await page.goto('/ai-agent?tab=test');
+    const drawer = page.getByRole('main');
+    await expect(drawer.getByRole('tab', { name: 'Test the Agent' })).toBeVisible();
     await capture(page, 'test');
     await drawer.getByRole('button', { name: 'Showroom kothay?' }).click();
     await expect(drawer.getByText('Dhanmondi')).toBeVisible();
@@ -466,8 +466,8 @@ test('shows the rated replies in the Feedback tab and filters them', async ({
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/chats?agent=feedback');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    await page.goto('/ai-agent?tab=feedback');
+    const drawer = page.getByRole('main');
     await expect(drawer.getByText('Habib Rahman')).toBeVisible();
     await expect(drawer.getByText('60%')).toBeVisible();
     await expect(drawer.getByText('Sadia Islam')).toBeHidden();

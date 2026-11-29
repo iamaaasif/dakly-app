@@ -268,9 +268,8 @@ function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[
           icon: Plug,
           visible: store?.canViewStoreSettings,
         },
-        // The Inbox design has no room for it, so the agent drawer opens from here.
         {
-          href: '/chats?agent=settings',
+          href: '/ai-agent',
           label: 'AI agent',
           icon: Bot,
           visible: store?.canViewChats,
