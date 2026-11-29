@@ -6,8 +6,8 @@ import type { AuditService } from '../audit/audit.service';
 import type { BillingService } from '../billing/billing.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
-import type { StoreClosureRepository } from './store-closure.repository';
 import type { TeamService } from '../team/team.service';
+import type { StoreClosureRepository } from './store-closure.repository';
 import { StoreClosureService } from './store-closure.service';
 
 const STORE_ID = '0193a3c4-5d1e-7b8f-9a0b-1c2d3e4f5a6b';
