@@ -8,6 +8,7 @@ import { useSmsSenderIds } from '../api/sms-sender-ids';
 import { ChannelCard } from './channel-card';
 import { IntegrationsLoading } from './integrations-loading';
 import { SmsSenderCard, WhatsAppCard } from './waiting-cards';
+import { WebsiteChatCard } from './website-chat-card';
 import { useSessionContext } from '@/lib/session-context';
 
 export function IntegrationsScreen() {
@@ -56,6 +57,7 @@ export function IntegrationsScreen() {
           onNotice={setNotice}
         />
         <ChannelCard kind="instagram" connections={items} canEdit={canEdit} onNotice={setNotice} />
+        <WebsiteChatCard canEdit={canEdit} />
         <WhatsAppCard />
         <SmsSenderCard sender={senders.data.items[0]} />
       </div>
