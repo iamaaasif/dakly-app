@@ -110,3 +110,32 @@ describe('knowledge item input', () => {
     expect(listKnowledgeItemsQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
   });
 });
+
+describe('knowledge link input', () => {
+  it('accepts a web link and trims it', () => {
+    expect(
+      createKnowledgeItemSchema.parse({ kind: 'url', url: '  https://rumi.example/delivery  ' }),
+    ).toEqual({ kind: 'url', url: 'https://rumi.example/delivery' });
+  });
+
+  it.each([
+    'rumi.example',
+    'ftp://rumi.example/file',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    `https://rumi.example/${'a'.repeat(2000)}`,
+    '',
+  ])('rejects %s', (url) => {
+    expect(createKnowledgeItemSchema.safeParse({ kind: 'url', url }).success).toBe(false);
+  });
+
+  it('does not let a link item carry a store or source field', () => {
+    expect(
+      createKnowledgeItemSchema.safeParse({
+        kind: 'url',
+        url: 'https://rumi.example/',
+        sourceUrl: 'http://127.0.0.1/',
+      }).success,
+    ).toBe(false);
+  });
+});

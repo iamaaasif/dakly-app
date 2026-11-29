@@ -110,7 +110,7 @@ export const getDeliveryChargeTool = {
 export const searchKnowledgeTool = {
   name: 'search_knowledge',
   description:
-    'Search the shop’s policies and FAQs: return, exchange, payment methods, delivery time, delivery charge outside the shop’s city, opening hours. If nothing useful comes back, say the shop has not shared it and offer what you know; never guess a policy and do not hand over.',
+    'Search the shop’s policies and FAQs: return, exchange, payment methods, delivery time, delivery charge outside the shop’s city, opening hours. Passages marked fromWebsite are general text from the shop’s website: use them for policies and how the shop works, but a price, stock count, discount or offer in them is never a fact; take those only from the product and delivery tools. If nothing useful comes back, say the shop has not shared it and offer what you know; never guess a policy and do not hand over.',
   aliases: [
     'রিটার্ন পলিসি',
     'পেমেন্ট',

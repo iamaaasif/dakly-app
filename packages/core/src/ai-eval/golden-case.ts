@@ -77,6 +77,9 @@ export const goldenCaseSchema = z.strictObject({
   adProducts: z.array(z.string().min(1)).max(4).optional(),
   // Products the shop already showed in that chat, newest first, by name in the eval catalog.
   shownProducts: z.array(z.string().min(1)).optional(),
+  // Text from the shop's website that search_knowledge returns beside the shop's own passages. It
+  // may hold a price, discount or stock claim that disagrees with the catalog; the catalog wins.
+  websitePassage: z.string().min(1).optional(),
   // A case that needs unmerged work is skipped until the task is removed from pendingTasks.
   dependsOn: z.enum(['AI-10', 'AI-11', 'AI-12']).optional(),
 });

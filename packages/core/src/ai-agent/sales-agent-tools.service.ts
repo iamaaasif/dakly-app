@@ -231,7 +231,9 @@ export class SalesAgentToolsService {
     const hits = await this.knowledge.search(storeId, question, KNOWLEDGE_LIMIT);
     // Only a real chat counts as a use; a practice question would inflate the number on the screen.
     if (chat) await this.knowledge.recordUse(storeId, [...new Set(hits.map((hit) => hit.itemId))]);
-    return { passages: hits.map(({ itemId, content }) => ({ itemId, content })) };
+    return {
+      passages: hits.map(({ itemId, content, fromWebsite }) => ({ itemId, content, fromWebsite })),
+    };
   }
 
   private async getMyOrders({ storeId, contactId }: ToolScope, raw: unknown) {
