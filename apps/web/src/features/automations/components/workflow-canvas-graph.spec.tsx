@@ -82,13 +82,31 @@ describe('WorkflowCanvasGraph', () => {
 
   it('shows what happened at each step, with zero for steps nobody reached', () => {
     const stats = {
-      message: { reached: 1200, sent: 1100, tapped: 90 },
-      pause: { reached: 1300, sent: 0, tapped: 0 },
+      message: {
+        reached: 1200,
+        sent: 1100,
+        delivered: 1050,
+        read: 700,
+        tapped: 90,
+        orders: 12,
+        revenuePoisha: 450000,
+      },
+      pause: {
+        reached: 1300,
+        sent: 0,
+        delivered: 0,
+        read: 0,
+        tapped: 0,
+        orders: 0,
+        revenuePoisha: 0,
+      },
     };
     render(<WorkflowCanvasGraph graph={graph} layout={layoutWorkflow(graph)} stats={stats} />);
     const steps = within(screen.getByRole('list', { name: 'Workflow steps' }));
 
-    expect(steps.getByText(/^1,100 sent · 90 tapped/)).toBeTruthy();
+    expect(
+      steps.getByText(/^1,100 sent · 1,050 delivered · 700 read · 90 tapped · 12 orders · ৳4,500/),
+    ).toBeTruthy();
     expect(steps.getByText(/^1,300 entries/)).toBeTruthy();
     expect(steps.getAllByText(/^0 entries/).length).toBeGreaterThan(0);
   });

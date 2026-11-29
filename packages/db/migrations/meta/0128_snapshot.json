@@ -1,5 +1,5 @@
 {
-  "id": "d2f53265-6d37-477d-b5c0-b6d15e00aef6",
+  "id": "43244573-7b24-4392-a59c-d8a25305fd8d",
   "prevId": "ab0d8316-fea2-48dc-8bad-828e4e3b4b46",
   "version": "7",
   "dialect": "postgresql",
@@ -12286,6 +12286,198 @@
       },
       "isRLSEnabled": false
     },
+    "public.contact_addresses": {
+      "name": "contact_addresses",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_line": {
+          "name": "address_line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "district": {
+          "name": "district",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bd_area_id": {
+          "name": "bd_area_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "contact_addresses_contact_idx": {
+          "name": "contact_addresses_contact_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_addresses_bd_area_id_idx": {
+          "name": "contact_addresses_bd_area_id_idx",
+          "columns": [
+            {
+              "expression": "bd_area_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "contact_addresses_one_default_key": {
+          "name": "contact_addresses_one_default_key",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contact_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"contact_addresses\".\"is_default\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "contact_addresses_store_id_stores_id_fk": {
+          "name": "contact_addresses_store_id_stores_id_fk",
+          "tableFrom": "contact_addresses",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contact_addresses_bd_area_id_bd_areas_id_fk": {
+          "name": "contact_addresses_bd_area_id_bd_areas_id_fk",
+          "tableFrom": "contact_addresses",
+          "tableTo": "bd_areas",
+          "columnsFrom": [
+            "bd_area_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contact_addresses_contact_id_store_fk": {
+          "name": "contact_addresses_contact_id_store_fk",
+          "tableFrom": "contact_addresses",
+          "tableTo": "contacts",
+          "columnsFrom": [
+            "store_id",
+            "contact_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "contact_addresses_label_length": {
+          "name": "contact_addresses_label_length",
+          "value": "char_length(\"contact_addresses\".\"label\") between 1 and 40"
+        },
+        "contact_addresses_line_length": {
+          "name": "contact_addresses_line_length",
+          "value": "char_length(\"contact_addresses\".\"address_line\") between 1 and 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.contact_memories": {
       "name": "contact_memories",
       "schema": "",
@@ -20862,22 +21054,6 @@
           ],
           "isUnique": false,
           "where": "\"notifications\".\"status\" = 'snoozed'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "notifications_unopened_fix_now_idx": {
-          "name": "notifications_unopened_fix_now_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"notifications\".\"category\" = 'fix_now' and \"notifications\".\"status\" = 'new' and \"notifications\".\"escalated_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

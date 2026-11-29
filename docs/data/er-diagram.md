@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0128_snapshot.json`: **116 tables, 1494 columns, 451 explicit indexes and 356 foreign keys**.
+Built from `packages/db/migrations/meta/0129_snapshot.json`: **117 tables, 1504 columns, 454 explicit indexes and 359 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -397,7 +397,7 @@ erDiagram
 
 ## Channels, customers and chats
 
-Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
+Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
 
 ```mermaid
 erDiagram
@@ -456,6 +456,9 @@ erDiagram
     stores ||..o{ contact_notes : "store_id"
     users |o..o{ contact_notes : "author_user_id"
     contacts ||..o{ contact_notes : "store_id, contact_id"
+    stores ||..o{ contact_addresses : "store_id"
+    bd_areas |o..o{ contact_addresses : "bd_area_id"
+    contacts ||..o{ contact_addresses : "store_id, contact_id"
     stores ||..o{ customer_insights : "store_id"
     users |o..o{ customer_insights : "hidden_by_user_id"
     stores ||..o{ conversations : "store_id"
@@ -705,6 +708,18 @@ erDiagram
         text body "NOT NULL; text"
         uuid author_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    contact_addresses {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid contact_id FK "NOT NULL; uuid"
+        text label "NOT NULL; text"
+        text address_line "NOT NULL; text"
+        text district "NULL; text"
+        integer bd_area_id FK "NULL; integer"
+        boolean is_default "NOT NULL; boolean"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     customer_insights {
         uuid id PK "NOT NULL; uuid"
@@ -2314,6 +2329,9 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `social_comments_post_target_id_store_fk`                            | `social_comments(store_id, post_target_id)`               | `post_targets(store_id, id)`                | no action |
 | `social_comments_contact_id_store_fk`                                | `social_comments(store_id, contact_id)`                   | `contacts(store_id, id)`                    | no action |
 | `social_comments_conversation_id_store_fk`                           | `social_comments(store_id, conversation_id)`              | `conversations(store_id, id)`               | no action |
+| `contact_addresses_store_id_stores_id_fk`                            | `contact_addresses(store_id)`                             | `stores(id)`                                | no action |
+| `contact_addresses_bd_area_id_bd_areas_id_fk`                        | `contact_addresses(bd_area_id)`                           | `bd_areas(id)`                              | no action |
+| `contact_addresses_contact_id_store_fk`                              | `contact_addresses(store_id, contact_id)`                 | `contacts(store_id, id)`                    | cascade   |
 | `contact_memories_contact_id_contacts_id_fk`                         | `contact_memories(contact_id)`                            | `contacts(id)`                              | cascade   |
 | `contact_memories_store_id_stores_id_fk`                             | `contact_memories(store_id)`                              | `stores(id)`                                | no action |
 | `contact_memories_edited_by_user_id_users_id_fk`                     | `contact_memories(edited_by_user_id)`                     | `users(id)`                                 | no action |
