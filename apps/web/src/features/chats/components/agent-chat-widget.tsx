@@ -1,6 +1,7 @@
 import { Send, UserRound } from 'lucide-react';
 import { useState } from 'react';
 
+import type { TestAnswerResponse } from '@dakly/contracts/ai-practice';
 import { cn } from '@dakly/ui/cn';
 
 import { useAskTestQuestion } from '../api/test-agent';
@@ -9,8 +10,11 @@ import { formatTime } from '@/lib/format-date';
 
 type Message = { from: 'customer' | 'agent'; text: string; at: string };
 
-function useChat() {
+export type AgentChat = ReturnType<typeof useAgentChat>;
+
+export function useAgentChat() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [last, setLast] = useState<{ question: string; answer: TestAnswerResponse } | null>(null);
   const ask = useAskTestQuestion();
   const add = (from: Message['from'], text: string) =>
     setMessages((all) => [...all, { from, text, at: new Date().toISOString() }]);
@@ -19,23 +23,29 @@ function useChat() {
     ask.mutate(
       { question },
       {
-        onSuccess: (answer) =>
+        onSuccess: (answer) => {
+          setLast({ question, answer });
           add(
             'agent',
             answer.kind === 'reply'
               ? answer.text
               : `Dakly stops and calls your team. ${handoverExplanations[answer.reason]}`,
-          ),
+          );
+        },
         onError: (error) => add('agent', error.message),
       },
     );
   };
-  return { messages, send, pending: ask.isPending };
+  const reset = () => {
+    setMessages([]);
+    setLast(null);
+  };
+  return { messages, last, send, reset, pending: ask.isPending };
 }
 
 // Practice chat: nothing is sent to a customer and nothing is saved.
-export function AgentChatWidget({ className }: { className?: string }) {
-  const { messages, send, pending } = useChat();
+export function AgentChatWidget({ chat, className }: { chat: AgentChat; className?: string }) {
+  const { messages, send, pending } = chat;
   return (
     <section
       aria-label="Practice chat"

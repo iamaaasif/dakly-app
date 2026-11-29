@@ -26,7 +26,7 @@ import {
   useSaveKnowledgeLink,
   useUploadKnowledgeFile,
 } from '../api/knowledge-items';
-import { AgentChatWidget } from './agent-chat-widget';
+import { AgentChatWidget, useAgentChat } from './agent-chat-widget';
 import { AnswerFields, answerSchema, splitKeywords } from './knowledge-answer-fields';
 import { KnowledgeFileDrop } from './knowledge-file-drop';
 import { formError } from '@/lib/form-error';
@@ -101,12 +101,13 @@ export function KnowledgeEditor() {
 }
 
 function LiveTest() {
+  const chat = useAgentChat();
   return (
     <section aria-labelledby="live-test" className="rounded-lg border border-border bg-surface p-4">
       <h2 id="live-test" className="mb-3 text-sm font-semibold">
         Live test
       </h2>
-      <AgentChatWidget className="border border-border shadow-none" />
+      <AgentChatWidget chat={chat} className="border border-border shadow-none" />
     </section>
   );
 }
