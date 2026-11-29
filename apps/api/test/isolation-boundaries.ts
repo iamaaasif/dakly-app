@@ -5,7 +5,13 @@ const groups = [
     evidence: 'website-chat/website-chat.int.spec.ts',
     boundary:
       'public website visitor routes: the store comes from the site key or signed visitor token',
-    routes: ['OPTIONS /public/website-chat/session', 'POST /public/website-chat/session'],
+    routes: [
+      'OPTIONS /public/website-chat/session',
+      'POST /public/website-chat/session',
+      'OPTIONS /public/website-chat/messages',
+      'POST /public/website-chat/messages',
+      'GET /public/website-chat/messages',
+    ],
   },
   {
     evidence: 'channels/meta-webhooks.int.spec.ts',

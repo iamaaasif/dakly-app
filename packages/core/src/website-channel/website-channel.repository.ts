@@ -86,6 +86,16 @@ export class WebsiteChannelRepository {
     return result.rows[0]?.storeId ?? null;
   }
 
+  async findById(storeId: string, id: string) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select(websiteFields)
+        .from(channelConnections)
+        .where(and(isActiveWebsite(storeId), eq(channelConnections.id, id))),
+    );
+    return row;
+  }
+
   async findByKeyHash(storeId: string, keyHash: string) {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx

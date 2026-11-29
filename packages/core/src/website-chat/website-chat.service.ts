@@ -1,21 +1,37 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { WebsiteChatSession, WebsiteChatSessionInput } from '@dakly/contracts/website-chat';
+import type {
+  WebsiteChatHistory,
+  WebsiteChatHistoryQuery,
+  WebsiteChatSendInput,
+  WebsiteChatSession,
+  WebsiteChatSessionInput,
+} from '@dakly/contracts/website-chat';
 import type { BotCheckDriver } from '@dakly/providers/bot-check/bot-check-driver';
 
+import { WebsiteVisitorHistoryService } from '../messaging/website-visitor-history.service';
+import { WebsiteVisitorMessagingService } from '../messaging/website-visitor-messaging.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
+import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
 import { WebsiteChannelService } from '../website-channel/website-channel.service';
 import { isAllowedOrigin } from './allowed-origin';
-import { VisitorTokens } from './visitor-tokens';
+import { VisitorTokens, type VisitorIdentity } from './visitor-tokens';
 import { WEBSITE_BOT_CHECK_DRIVER } from './website-chat-provider';
 import { WEBSITE_CHAT_ERRORS } from './website-chat.errors';
 
 // A shop office or a school shares one address, so this is generous; it stops a script that opens
 // thousands of visitors, not a busy site.
 const SESSIONS_PER_IP_PER_10_MINUTES = 60;
+
+// A visitor who passed the bot check is not asked again for a month.
+const BOT_CHECK_VALID_SECONDS = 30 * 24 * 60 * 60;
+const MESSAGES_PER_VISITOR_PER_MINUTE = 20;
+const MESSAGES_PER_IP_PER_MINUTE = 120;
+// A flood from many addresses against one shop.
+const MESSAGES_PER_STORE_PER_MINUTE = 600;
 
 function chatError(code: keyof typeof WEBSITE_CHAT_ERRORS) {
   return new AppError(code, WEBSITE_CHAT_ERRORS[code]);
@@ -28,6 +44,10 @@ export class WebsiteChatService {
     @Inject(VisitorTokens) private readonly tokens: VisitorTokens,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(WebsiteVisitorMessagingService)
+    private readonly messaging: WebsiteVisitorMessagingService,
+    @Inject(WebsiteVisitorHistoryService) private readonly history: WebsiteVisitorHistoryService,
+    @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
     @Inject(WEBSITE_BOT_CHECK_DRIVER) private readonly botCheck: BotCheckDriver | null,
   ) {}
 
@@ -38,16 +58,7 @@ export class WebsiteChatService {
     origin: string | undefined,
     ip: string,
   ): Promise<WebsiteChatSession> {
-    if (
-      !(
-        await this.limiter.consume(
-          `website-chat:session:${ip}`,
-          SESSIONS_PER_IP_PER_10_MINUTES,
-          600,
-        )
-      ).allowed
-    )
-      throw chatError('WEBSITE_CHAT_RATE_LIMITED');
+    await this.limit(`website-chat:session:${ip}`, SESSIONS_PER_IP_PER_10_MINUTES, 600);
     const site = await this.channels.resolveSiteKey(input.siteKey);
     if (!site) throw chatError('WEBSITE_CHAT_NOT_FOUND');
     if (!isAllowedOrigin(origin, site.allowedDomains))
@@ -72,5 +83,80 @@ export class WebsiteChatService {
       botCheckSiteKey: this.botCheck?.siteKey ?? null,
       widget: site.widget,
     };
+  }
+
+  async sendMessage(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatSendInput,
+    ip: string,
+  ): Promise<{ stored: boolean }> {
+    const { identity } = await this.authenticate(token, origin);
+    const { visitorId, storeId, channelConnectionId } = identity;
+    await this.limit(`website-chat:ip:${ip}`, MESSAGES_PER_IP_PER_MINUTE, 60);
+    await this.limit(`website-chat:visitor:${visitorId}`, MESSAGES_PER_VISITOR_PER_MINUTE, 60);
+    await this.limit(`website-chat:store:${storeId}`, MESSAGES_PER_STORE_PER_MINUTE, 60);
+    await this.requireBotCheck(visitorId, input.botCheckToken, ip);
+    const outcome = await this.messaging.receive(
+      storeId,
+      {
+        channelConnectionId,
+        visitorId,
+        clientMessageId: input.clientMessageId,
+        text: input.text,
+      },
+      this.clock.now(),
+    );
+    return { stored: outcome === 'stored' };
+  }
+
+  async messages(
+    token: string | undefined,
+    origin: string | undefined,
+    query: WebsiteChatHistoryQuery,
+    ip: string,
+  ): Promise<WebsiteChatHistory> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:history:${identity.visitorId}`, 120, 60);
+    await this.limit(`website-chat:history-ip:${ip}`, 600, 60);
+    return {
+      messages: await this.history.list(identity.storeId, {
+        channelConnectionId: identity.channelConnectionId,
+        visitorId: identity.visitorId,
+        after: query.after,
+        limit: query.limit,
+      }),
+    };
+  }
+
+  // The store comes from the signed token. The connection must still exist and the page's origin
+  // must still be allowed, so removing a domain or the channel takes effect on the next call.
+  private async authenticate(
+    token: string | undefined,
+    origin: string | undefined,
+  ): Promise<{ identity: VisitorIdentity }> {
+    const identity = token ? await this.tokens.verify(token, this.clock.now()) : undefined;
+    if (!identity) throw chatError('WEBSITE_CHAT_TOKEN_INVALID');
+    const site = await this.channels.resolveConnection(
+      identity.storeId,
+      identity.channelConnectionId,
+    );
+    if (!site) throw chatError('WEBSITE_CHAT_NOT_FOUND');
+    if (!isAllowedOrigin(origin, site.allowedDomains))
+      throw chatError('WEBSITE_CHAT_ORIGIN_NOT_ALLOWED');
+    return { identity };
+  }
+
+  private async requireBotCheck(visitorId: string, botCheckToken: string | undefined, ip: string) {
+    const key = `website-chat:verified:${visitorId}`;
+    if (await this.valkey.connection.exists(key)) return;
+    if (!this.botCheck || !botCheckToken || !(await this.botCheck.verify(botCheckToken, ip)))
+      throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
+    await this.valkey.connection.set(key, '1', 'EX', BOT_CHECK_VALID_SECONDS);
+  }
+
+  private async limit(key: string, limit: number, windowSeconds: number) {
+    if (!(await this.limiter.consume(key, limit, windowSeconds)).allowed)
+      throw chatError('WEBSITE_CHAT_RATE_LIMITED');
   }
 }
