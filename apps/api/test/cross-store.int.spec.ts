@@ -1809,6 +1809,9 @@ fixture('POST /knowledge-items/polish', async () => {
   const draft = { question: 'ঢাকায় ডেলিভারি কত?', answer: 'ঢাকায় ডেলিভারি ৬০ টাকা' };
   expect((await f.request(b.member, 'POST', url, draft)).statusCode).toBe(403);
   await success(b, 'POST', url, 400, { answer: '   ' });
+  // Without content credits a polish is refused before any model call.
+  await success(b, 'POST', url, 409, draft);
+  await allowContentCredits();
   const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
   const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
     kind: 'output',
@@ -1821,6 +1824,13 @@ fixture('POST /knowledge-items/polish', async () => {
     expect((await success(b, 'POST', url, 200, draft)).json()).toEqual({
       answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।',
     });
+    const charged = await f.admin.pool.query<{ reference: string }>(
+      "select reference from usage_events where store_id=$1 and unit='ai_content'",
+      [b.id],
+    );
+    expect(charged.rows.map(({ reference }) => reference)).toEqual([
+      expect.stringMatching(/^polish:/),
+    ]);
   } finally {
     respond.mockRestore();
   }
