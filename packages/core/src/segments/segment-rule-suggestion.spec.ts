@@ -42,6 +42,26 @@ describe('segment rules from a sentence', () => {
     });
   });
 
+  it('keeps a tag the owner wrote and moves an invented one to the unused parts', () => {
+    const result = buildSegmentRules(
+      answer({
+        conditions: [
+          { field: 'tag', operator: 'is_any_of', values: ['VIP'] },
+          { field: 'tag', operator: 'is_any_of', values: ['wholesale'] },
+        ],
+      }),
+      'vip customers',
+      districts,
+    );
+    expect(result).toEqual({
+      rules: {
+        match: 'all',
+        conditions: [{ field: 'tag', operator: 'is_any_of', values: ['VIP'] }],
+      },
+      unusedParts: ['wholesale'],
+    });
+  });
+
   it('reads Banglish: "5 hazar" is 5000 taka', () => {
     const result = buildSegmentRules(
       answer({

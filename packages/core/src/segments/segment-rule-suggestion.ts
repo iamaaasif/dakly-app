@@ -87,11 +87,16 @@ type NumberCondition = Extract<ModelCondition, { field: 'total_spent' | 'order_c
 function keepListCondition(
   condition: ListCondition,
   districts: Districts,
+  sentence: string,
 ): SegmentCondition | null {
   const { operator } = condition;
   switch (condition.field) {
-    case 'tag':
-      return { field: 'tag', operator, values: condition.values };
+    case 'tag': {
+      // A tag is the shop's own word, so it is kept only if the owner wrote it.
+      const text = sentence.toLowerCase();
+      const values = condition.values.filter((value) => text.includes(value.toLowerCase()));
+      return values.length === 0 ? null : { field: 'tag', operator, values };
+    }
     case 'district': {
       const names = condition.values.flatMap(
         (value) => districts.get(value.toLowerCase()) ?? districts.get(value) ?? [],
@@ -131,12 +136,13 @@ function keepCondition(
   condition: ModelCondition,
   written: Written,
   districts: Districts,
+  sentence: string,
 ): SegmentCondition | null {
   if (condition.field === 'consent')
     return { field: 'consent', channel: condition.channel, granted: condition.granted };
   if (condition.field === 'total_spent' || condition.field === 'order_count')
     return keepNumberCondition(condition, written);
-  return keepListCondition(condition, districts);
+  return keepListCondition(condition, districts, sentence);
 }
 
 // Turns the model's answer into rules the compiler accepts, moving anything it cannot vouch for
@@ -157,7 +163,7 @@ export function buildSegmentRules(
   const unusedParts = [...answer.unusedParts];
   const conditions: SegmentCondition[] = [];
   for (const condition of answer.conditions) {
-    const kept = keepCondition(condition, written, districts);
+    const kept = keepCondition(condition, written, districts, sentence);
     if (kept) conditions.push(kept);
     else unusedParts.push(describeDropped(condition));
   }

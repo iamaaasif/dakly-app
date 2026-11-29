@@ -107,7 +107,7 @@ The golden rule: **the browser redirect and the callback are only hints.** A pay
 
 #### Nagad Online Payment (driver built)
 
-`packages/providers/src/payment/nagad/`. Initialise, complete and verify follow the published SDK shapes, with RSA encryption and signatures both ways and a reply signature check. Shop credentials are Merchant ID, merchant private key and Nagad public key (PEM or bare base64). Dakly's own account comes from `NAGAD_BILLING_*`. The shapes are unconfirmed until a merchant sandbox is available; Nagad's order id length limit also needs checking against our merchant references.
+`packages/providers/src/payment/nagad/`. Initialise, complete and verify follow the published SDK shapes, with RSA encryption and signatures both ways and a reply signature check. Shop credentials are Merchant ID, merchant private key and Nagad public key (PEM or bare base64). Dakly's own account comes from `NAGAD_BILLING_*`. The shapes are unconfirmed until a merchant sandbox is available; Nagad's order id length limit also needs checking against our merchant references. Its `refund` returns `unsupported` because Nagad's merchant API has no refund call; the shop refunds in the Nagad panel and the refund is recorded manually.
 
 #### bKash Tokenized Checkout
 
@@ -407,7 +407,7 @@ sandbox payments are excluded from this settlement match.
 - `getStatus` calls Execute first, because that captures the money after the customer approves. If Execute errors, times out or is refused, it calls Query. Only a `Completed` reply with `0000`, a trxID, currency, invoice and a parseable amount counts as paid.
 - Amounts go to bKash as taka with two decimals, built from poisha with integer maths.
 - bKash does not sign its redirect. The web layer forwards `paymentID`, `status` and the merchant reference as JSON; the driver only reads the reference and builds the event id. The callback is a hint and the status check decides.
-- Agreements (auto-renew), refunds and Cancel Agreement are not built yet; PAY-7 and PAY-6 add them.
+- `refund` posts to `payment/refund` with the payment id, trxID and amount in taka. A refusal comes back as `rejected` with bKash's message; a transport failure throws, so the caller keeps the amount reserved. Agreements (auto-renew) and Cancel Agreement are not built yet; PAY-7 adds them.
 
 ### Order payment links (PAY-6, part 1)
 
@@ -475,6 +475,8 @@ Wallet writers take a transaction-scoped advisory lock for `(store_id, wallet)`,
 Release and charge rows reference the reservation (`reference_type` `wallet_reservation`, `reference_id` the reserve row id). Every settled reservation has exactly one `release` row; under the wallet lock a second release or charge of the same reservation fails with `WALLET_RESERVATION_SETTLED`. A charge may be smaller than the reservation, never larger (`WALLET_CHARGE_OVER_RESERVATION`). Reserve, charge and credit quantities are whole numbers above 0 (`WALLET_QUANTITY_INVALID`); a charge of nothing is a release. Writing the charge as its own row keeps every delta non-zero, keeps the balance equal to the sum of deltas, and records the full charge of a reservation. A write that would take the balance below zero fails with `WALLET_BALANCE_TOO_LOW`; the service checks this before writing, and the `wallet_ledger_balance` check constraint maps to the same error.
 
 A staff credit is an `adjustment`, not a `top_up`: nothing was paid, so the top-up refund rule (PAY-R16) does not apply to it. Until PAY-8 sells SMS packs and WhatsApp top-ups, support and Super admin staff credit a shop from the admin app (P4, D28) with `POST /admin/stores/:storeId/wallet-credits/preview` and then `POST /admin/stores/:storeId/wallet-credits`. This follows the ADM-6 risky action pattern: a reason of 10 to 1000 characters, a signed effect naming the shop, wallet and quantity that expires in five minutes, then one store transaction that rechecks the staff member, writes the staff audit row and the shop audit row, and only then appends the ledger row. If either audit write fails, nothing changes. A retried confirmation returns the first credit.
+
+In the admin app, support and Super admin staff open a shop and use the **Credits** tab: choose the wallet, enter a count (SMS) or whole taka (WhatsApp), give the reason, review the effect and confirm. Other roles do not see the tab.
 
 The shop reads its balances with `GET /wallets`, which needs `billing.view`: Owner and Admin have it, and a custom role can be given it. The response is `{ smsCredits, whatsappPoisha }`.
 
