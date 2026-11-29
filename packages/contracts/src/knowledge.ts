@@ -49,6 +49,20 @@ export const changeKnowledgeItemSchema = z.union([
   z.strictObject({ fileId }),
 ]);
 
+// Polish with AI rewrites the reply the owner typed; the suggested words come from the question.
+export const polishKnowledgeAnswerSchema = z.strictObject({
+  question: knowledgeQuestionSchema.optional(),
+  answer: knowledgeAnswerSchema,
+});
+export const suggestKnowledgeKeywordsSchema = z.strictObject({
+  question: knowledgeQuestionSchema,
+  answer: knowledgeAnswerSchema.optional(),
+});
+export type PolishKnowledgeAnswerInput = z.infer<typeof polishKnowledgeAnswerSchema>;
+export type SuggestKnowledgeKeywordsInput = z.infer<typeof suggestKnowledgeKeywordsSchema>;
+export type PolishedKnowledgeAnswerResponse = { answer: string };
+export type SuggestedKnowledgeKeywordsResponse = { keywords: string[] };
+
 export const listKnowledgeItemsQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
