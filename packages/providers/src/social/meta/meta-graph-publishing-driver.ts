@@ -44,6 +44,7 @@ const permalinkResult = z.object({
   permalink_url: z.url().optional(),
   permalink: z.url().optional(),
 });
+const followersResult = z.object({ followers_count: count.optional() });
 const containerResult = z.object({
   status_code: z.enum(['IN_PROGRESS', 'FINISHED', 'PUBLISHED', 'ERROR', 'EXPIRED']),
 });
@@ -185,6 +186,13 @@ export class MetaGraphPublishingDriver implements MetaPublishingDriver {
     const id = encodeURIComponent(post.externalPostId);
     const result = await this.request(account, `${id}?fields=${field}`, permalinkResult);
     return result.permalink_url ?? result.permalink ?? null;
+  }
+
+  // A Page and an Instagram account both report followers_count on their own node.
+  async accountFollowers(account: MetaPostingAccount) {
+    const id = encodeURIComponent(account.accountId);
+    const result = await this.request(account, `${id}?fields=followers_count`, followersResult);
+    return result.followers_count ?? null;
   }
 
   // Stories have no likes or comments counts and expire after a day.

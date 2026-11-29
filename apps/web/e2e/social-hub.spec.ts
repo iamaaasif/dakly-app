@@ -53,9 +53,9 @@ test('shows accounts, drafts and the reconnect banner', async ({ page, context, 
     );
     const userId = rows[0]!.user_id;
     const accounts = await database.pool.query<{ id: string; kind: string }>(
-      `insert into channel_connections(id,store_id,kind,external_account_id,display_name,status,token_expires_at) values
-         (gen_random_uuid(),$1,'facebook_page','2001001','Urban Trend','active',null),
-         (gen_random_uuid(),$1,'instagram','2001002','@urbantrend.bd','needs_reconnect','2026-11-05T06:00:00Z')
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name,status,token_expires_at,follower_count) values
+         (gen_random_uuid(),$1,'facebook_page','2001001','Urban Trend','active',null,12400),
+         (gen_random_uuid(),$1,'instagram','2001002','@urbantrend.bd','needs_reconnect','2026-11-05T06:00:00Z',2431)
        returning id, kind`,
       [storeId],
     );
@@ -101,6 +101,8 @@ test('shows accounts, drafts and the reconnect banner', async ({ page, context, 
     await expect(page.getByRole('heading', { name: 'Social hub', level: 1 })).toBeVisible();
     const channels = page.getByRole('region', { name: 'Connected channels' });
     await expect(channels.getByText('Access expired')).toBeVisible();
+    await expect(channels.getByText('Facebook Page · 12,400 followers')).toBeVisible();
+    await expect(channels.getByText('Instagram · 2,431 followers')).toBeVisible();
     await expect(page.getByText('Add a caption or photo')).toBeVisible();
     await expect(page.locator('img[src*="posts/scarves.jpg"]')).toBeVisible();
     await channels.getByRole('button', { name: 'Notify me' }).click();

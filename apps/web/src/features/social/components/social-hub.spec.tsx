@@ -18,6 +18,7 @@ const page: ChannelConnection = {
   status: 'active',
   tokenExpiresAt: null,
   isAiLive: false,
+  followerCount: null,
   connectedAt: '2026-11-01T06:00:00.000Z',
   disconnectedAt: null,
 };
@@ -132,6 +133,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it('shows the follower count once Meta has given one', async () => {
+  show({
+    connections: [
+      { ...page, followerCount: 12400 },
+      { ...instagram, followerCount: 1 },
+    ],
+  });
+  const channels = await screen.findByRole('region', { name: 'Connected channels' });
+  expect(within(channels).getByText('Facebook Page · 12,400 followers')).toBeTruthy();
+  expect(within(channels).getByText('Instagram · 1 follower')).toBeTruthy();
 });
 
 it('lists each account with its status, TikTok as coming soon and a reconnect banner', async () => {

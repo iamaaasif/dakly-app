@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0131_snapshot.json`: **118 tables, 1511 columns, 457 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0132_snapshot.json`: **118 tables, 1513 columns, 457 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -522,6 +522,8 @@ erDiagram
         timestamp_with_time_zone token_expires_at "NULL; timestamp with time zone"
         text status "NOT NULL; text"
         boolean is_ai_live "NOT NULL; boolean"
+        integer follower_count "NULL; integer"
+        timestamp_with_time_zone follower_count_at "NULL; timestamp with time zone"
         text whatsapp_quality_rating "NULL; text"
         text whatsapp_messaging_tier "NULL; text"
         jsonb settings "NOT NULL; jsonb"

@@ -39,6 +39,8 @@ export type ChannelConnection = {
   status: (typeof channelConnectionStatuses)[number];
   // False while the channel is in practice mode: the AI answers only testers until Go live.
   isAiLive: boolean;
+  // Read from Meta daily; null until the first read and for WhatsApp.
+  followerCount: number | null;
   tokenExpiresAt: string | null;
   connectedAt: string;
   disconnectedAt: string | null;
