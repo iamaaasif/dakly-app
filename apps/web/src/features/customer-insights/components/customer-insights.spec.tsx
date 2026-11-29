@@ -78,6 +78,7 @@ function show(source: 'all' | 'store' = 'all') {
       canEditOrders: false,
       canExportOrders: false,
       canPrintShippingLabels: false,
+      canViewBilling: false,
       canViewDueBook: false,
       canEditDueBook: false,
       canViewCampaigns: false,
