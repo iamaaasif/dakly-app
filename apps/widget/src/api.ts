@@ -7,12 +7,14 @@ import type {
 } from '@dakly/contracts/website-chat';
 
 export type ApiFailure = {
-  kind: 'unauthorized' | 'bot_check' | 'rate_limited' | 'forbidden' | 'network' | 'server';
+  kind:
+    'unauthorized' | 'invalid' | 'bot_check' | 'rate_limited' | 'forbidden' | 'network' | 'server';
 };
 
 // The API answers errors as { error: { code } }. Only a few codes change what the widget does.
 function failureFor(status: number, code: string | undefined): ApiFailure {
   if (status === 401) return { kind: 'unauthorized' };
+  if (status === 400) return { kind: 'invalid' };
   if (code === 'WEBSITE_CHAT_BOT_CHECK_FAILED') return { kind: 'bot_check' };
   if (status === 429) return { kind: 'rate_limited' };
   if (status === 403 || status === 404) return { kind: 'forbidden' };
