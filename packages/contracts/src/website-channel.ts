@@ -12,11 +12,25 @@ const allowedDomainSchema = z
     message: 'Enter a host name such as shop.com',
   });
 
+// A page path, or a path ending in /* for every page below it. No query, fragment or spaces.
+export const pageGreetingSchema = z.strictObject({
+  path: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^\/[^\s?#*]*(\/\*)?$/, {
+      message: 'Start with / and no spaces, such as /shoes or /shop/*',
+    }),
+  greeting: z.string().trim().min(1).max(200),
+});
+
 export const websiteWidgetSettingsSchema = z.strictObject({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   greeting: z.string().trim().min(1).max(200),
   // Shown when nobody can answer; the AI still replies once the channel is live.
   hoursMessage: z.string().trim().max(200),
+  // Replaces `greeting` on matching pages. Shops saved before this existed have none.
+  pageGreetings: z.array(pageGreetingSchema).max(20).default([]),
   position: z.enum(websiteWidgetPositions),
 });
 
@@ -33,6 +47,8 @@ export type WebsiteChannel = WebsiteChannelSettings & {
   isAiLive: boolean;
   // The last characters of the site key, to tell keys apart. The key itself is shown once.
   siteKeyHint: string;
+  // When a page last loaded the widget; null until the code is on a page. The install screen reads it.
+  widgetSeenAt: string | null;
   createdAt: string;
 };
 
@@ -43,5 +59,6 @@ export const websiteWidgetDefaults = {
   color: '#1a7f5a',
   greeting: 'Hi! How can we help?',
   hoursMessage: '',
+  pageGreetings: [],
   position: 'right',
 } as const satisfies z.infer<typeof websiteWidgetSettingsSchema>;

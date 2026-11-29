@@ -20,6 +20,9 @@ const code = result.outputFiles[0].contents;
 const hash = createHash('sha256').update(code).digest('hex').slice(0, 10);
 await writeFile(`dist/widget.${hash}.js`, code);
 await writeFile('dist/widget.js', code);
+// The web app serves the script from its root, so the code shops paste works on the same address.
+await mkdir('../web/public', { recursive: true });
+await writeFile('../web/public/widget.js', code);
 await writeFile(
   'dist/manifest.json',
   JSON.stringify({ file: `widget.${hash}.js`, bytes: code.length }),

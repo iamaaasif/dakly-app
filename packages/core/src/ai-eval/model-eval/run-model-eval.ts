@@ -13,6 +13,7 @@ import { chatGapGoldenCases } from '../golden-set.chat-gaps';
 import { chatMemoryGoldenCases } from '../golden-set.chat-memory';
 import { complaintGoldenCases } from '../golden-set.complaints';
 import { declineQuestionGoldenCases } from '../golden-set.decline-question';
+import { fileKnowledgeGoldenCases } from '../golden-set.file-knowledge';
 import { greetingGoldenCases } from '../golden-set.greetings';
 import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
@@ -113,6 +114,7 @@ function selectedCases() {
     ...declineQuestionGoldenCases,
     ...greetingGoldenCases,
     ...websiteKnowledgeGoldenCases,
+    ...fileKnowledgeGoldenCases,
   ].filter(
     (golden) =>
       (!golden.dependsOn || !pending.includes(golden.dependsOn)) && (!only || only.test(golden.id)),

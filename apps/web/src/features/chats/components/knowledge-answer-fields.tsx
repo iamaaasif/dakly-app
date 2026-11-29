@@ -14,6 +14,8 @@ import { usePolishKnowledgeAnswer } from '../api/knowledge-items';
 // The server accepts an answer without a question; the form asks for both, and holds the
 // keywords as one comma separated line.
 export const answerSchema = z.strictObject({
+  // A short label for the list; the Knowledge page asks for it, the quick dialogs do not.
+  title: z.string().trim().max(120, 'Keep the title under 120 characters.').optional(),
   question: z.string().trim().min(1, 'Write what customers ask.').max(500),
   answer: z
     .string()
@@ -48,11 +50,11 @@ export function AnswerFields() {
           />
         )}
       </FormField>
-      <FormField name="answer" label="Dakly replies" action={<PolishButton />}>
+      <FormField name="answer" label="Add replies" action={<PolishButton />}>
         {(control) => (
           <Textarea
             {...control}
-            rows={4}
+            rows={8}
             placeholder="Write the answer in your own words"
             {...register('answer')}
           />
@@ -64,9 +66,10 @@ export function AnswerFields() {
         hint="Optional · separate with commas. Dakly picks words from the question if you leave this empty."
       >
         {(control) => (
-          <Input
+          <Textarea
             {...control}
-            placeholder="e.g. showroom, dokan kothay, শোরুম"
+            rows={3}
+            placeholder="e.g. Showroom, dokan kothay, dokan er location, শোরুম, দোকান কোথায়"
             {...register('keywords')}
           />
         )}

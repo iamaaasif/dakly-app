@@ -138,6 +138,7 @@ type ReplyCase = Pick<
   | 'draftsOrder'
   | 'photoNotOpened'
   | 'websitePassage'
+  | 'filePassage'
 >;
 
 function replyContext({
@@ -237,7 +238,7 @@ function answerToolCalls({
     rules: ShopRules;
     golden: Pick<
       ReplyCase,
-      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage'
+      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage' | 'filePassage'
     >;
   };
   onlyProductIds: readonly string[] | undefined;
@@ -249,7 +250,7 @@ function answerToolCalls({
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
     const result =
       refusal?.result ??
-      withWebsitePassage(
+      withUnverifiedPassages(
         call.name,
         runFixtureTool(
           call.name,
@@ -263,7 +264,7 @@ function answerToolCalls({
           },
           onlyProductIds,
         ),
-        golden.websitePassage,
+        { website: golden.websitePassage, file: golden.filePassage },
       );
     if (call.name === 'hand_over' && 'reason' in result) {
       note(`hand_over ${String(result.reason)}`);
@@ -275,13 +276,21 @@ function answerToolCalls({
   return { answered };
 }
 
-// A knowledge search finds the shop's website text too, marked as the real tool marks it.
-function withWebsitePassage(name: string, result: object, content: string | undefined): object {
-  if (name !== 'search_knowledge' || !content || !('passages' in result)) return result;
+// A knowledge search finds the shop's website and file text too, marked as the real tool marks it.
+function withUnverifiedPassages(
+  name: string,
+  result: object,
+  { website, file }: { website: string | undefined; file: string | undefined },
+): object {
+  if (name !== 'search_knowledge' || !('passages' in result)) return result;
   const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
   return {
     ...result,
-    passages: [...passages, { itemId: 'website-page', content, fromWebsite: true }],
+    passages: [
+      ...passages,
+      ...(website ? [{ itemId: 'website-page', content: website, fromWebsite: true }] : []),
+      ...(file ? [{ itemId: 'price-list-file', content: file, fromFile: true }] : []),
+    ],
   };
 }
 

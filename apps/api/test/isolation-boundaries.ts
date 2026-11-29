@@ -15,6 +15,8 @@ const groups = [
       'POST /public/website-chat/poll',
       'OPTIONS /public/website-chat/phone',
       'POST /public/website-chat/phone',
+      'OPTIONS /public/website-chat/callback',
+      'POST /public/website-chat/callback',
       'OPTIONS /public/website-chat/uploads',
       'POST /public/website-chat/uploads',
     ],

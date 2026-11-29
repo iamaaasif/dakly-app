@@ -14,6 +14,7 @@ import { TenantDatabase } from '../../platform/database/tenant-database';
 const columns = {
   id: knowledgeItems.id,
   kind: knowledgeItems.kind,
+  title: knowledgeItems.title,
   question: knowledgeItems.question,
   answer: knowledgeItems.answer,
   keywords: knowledgeItems.keywords,
@@ -37,7 +38,12 @@ export type KnowledgeChunk = Pick<
 >;
 
 // Text from a shop's website is general information; it never decides a price, discount or stock.
-export type KnowledgeHit = { itemId: string; content: string; fromWebsite: boolean };
+export type KnowledgeHit = {
+  itemId: string;
+  content: string;
+  fromWebsite: boolean;
+  fromFile: boolean;
+};
 
 @Injectable()
 export class KnowledgeRepository {
@@ -74,6 +80,40 @@ export class KnowledgeRepository {
         .returning(columns),
     );
     return item!;
+  }
+
+  async count(storeId: string): Promise<number> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(knowledgeItems)
+        .where(eq(knowledgeItems.storeId, storeId)),
+    );
+    return row?.total ?? 0;
+  }
+
+  async createAnswers(
+    storeId: string,
+    userId: string,
+    answers: { title?: string; question: string; answer: string; keywords: string[] }[],
+    now: Date,
+  ): Promise<KnowledgeItem[]> {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .insert(knowledgeItems)
+        .values(
+          answers.map((answer) => ({
+            ...answer,
+            kind: 'policy' as const,
+            storeId,
+            status: 'processing' as const,
+            createdByUserId: userId,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+        .returning(columns),
+    );
   }
 
   list(storeId: string, query: ListKnowledgeItemsQuery): Promise<KnowledgeListItem[]> {
@@ -250,6 +290,7 @@ export class KnowledgeRepository {
       tx.execute<KnowledgeHit>(sql`
         WITH eligible AS (
           SELECT chunk.id, chunk.knowledge_item_id, chunk.content, item.kind = 'url' AS from_website,
+            item.kind = 'file' AS from_file,
             chunk.embedding <=> ${vector}::vector AS distance,
             to_tsvector('simple', normalize(chunk.content)) AS document
           FROM knowledge_chunks chunk
@@ -273,7 +314,7 @@ export class KnowledgeRepository {
           SELECT id, sum(1.0 / (60 + rank)) AS score FROM ranks GROUP BY id
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
-          eligible.from_website AS "fromWebsite"
+          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile"
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}

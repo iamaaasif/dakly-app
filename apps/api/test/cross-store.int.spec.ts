@@ -1766,6 +1766,23 @@ fixture('POST /knowledge-items', async () => {
     ).statusCode,
   ).toBe(403);
 });
+fixture('POST /knowledge-items/csv', async () => {
+  const { a, b } = await pair();
+  const url = '/knowledge-items/csv';
+  const foreign = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
+  const before = await f.row('knowledge_items', foreign);
+  const csv = '\uFEFFtitle,question,answer\nডেলিভারি,ঢাকায় চার্জ কত?,ঢাকায় ৬০ টাকা।\n,,উত্তর\n';
+  expect((await success(b, 'POST', url, 201, { csv })).json()).toMatchObject({
+    createdCount: 1,
+    errors: [{ row: 3, column: 'question' }],
+  });
+  const own = await f.admin.pool.query<{ store_id: string; title: string }>(
+    "select store_id, title from knowledge_items where question='ঢাকায় চার্জ কত?'",
+  );
+  expect(own.rows).toEqual([{ store_id: b.id, title: 'ডেলিভারি' }]);
+  expect(await f.row('knowledge_items', foreign)).toEqual(before);
+  expect((await f.request(b.member, 'POST', url, { csv })).statusCode).toBe(403);
+});
 fixture('POST /knowledge-items/uploads', async () => {
   const { a, b } = await pair();
   const url = '/knowledge-items/uploads';

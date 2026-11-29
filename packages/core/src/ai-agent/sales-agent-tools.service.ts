@@ -232,7 +232,7 @@ export class SalesAgentToolsService {
     // Only a real chat counts as a use; a practice question would inflate the number on the screen.
     if (chat) await this.knowledge.recordUse(storeId, [...new Set(hits.map((hit) => hit.itemId))]);
     return {
-      passages: hits.map(({ itemId, content, fromWebsite }) => ({ itemId, content, fromWebsite })),
+      passages: hits.map(({ itemId, content, ...source }) => ({ itemId, content, ...source })),
     };
   }
 
