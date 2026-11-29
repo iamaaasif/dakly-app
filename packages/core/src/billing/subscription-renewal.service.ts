@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { addSubscriptionVat } from '@dakly/contracts/billing';
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
 
 import { StaffAlertsService } from '../admin/staff-alerts.service';
+import { InvoicesService } from '../invoices/invoices.service';
 import { PaymentsService } from '../payments/payments.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -26,6 +28,7 @@ export class SubscriptionRenewalService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(StaffAlertsService) private readonly alerts: StaffAlertsService,
+    @Inject(InvoicesService) private readonly invoices: InvoicesService,
   ) {}
 
   private readonly logger = new Logger(SubscriptionRenewalService.name);
@@ -77,12 +80,21 @@ export class SubscriptionRenewalService {
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription || subscription.lastPaymentIntentId === intentId) return;
       if (subscription.status === 'cancelled') return;
-      const dueAmountPoisha = this.terms(subscription).amountPoisha;
+      const terms = this.terms(subscription);
+      const dueAmountPoisha = addSubscriptionVat(terms.amountPoisha);
       if (payment.amountPoisha < dueAmountPoisha)
         return { paidPoisha: payment.amountPoisha, duePoisha: dueAmountPoisha };
       const now = this.clock.now();
       const start = subscription.currentPeriodEnd > now ? subscription.currentPeriodEnd : now;
       await this.startNextPeriod({ storeId, subscription, start, now, intentId });
+      await this.invoices.issuePaidSubscriptionInvoice(storeId, {
+        planId: terms.planId,
+        billingCycle: subscription.billingCycle,
+        periodStart: start,
+        periodEnd: nextPeriodEnd(start, subscription.billingCycle),
+        subtotalPoisha: terms.amountPoisha,
+        vatPoisha: dueAmountPoisha - terms.amountPoisha,
+      });
     });
     if (shortfall) await this.reportUnderpayment(storeId, intentId, shortfall);
   }

@@ -140,9 +140,24 @@ export class ChannelConnectionsService {
     lookup: Parameters<ChannelConnectionsRepository['findInbound']>[1],
   ) {
     const connection = await this.repository.findInbound(storeId, lookup);
-    if (!connection) return null;
+    // Website visitors enter through their own service, not the Meta webhook path.
+    if (!connection || connection.kind === 'website') return null;
     const channel = connection.kind === 'facebook_page' ? 'messenger' : connection.kind;
     return { id: connection.id, channel, connectedAt: connection.connectedAt } as const;
+  }
+
+  async storesWithPostingConnections(after: string | null) {
+    const rows = await this.repository.storesWithPostingConnections(after);
+    return rows.map((row) => row.storeId);
+  }
+
+  async activePostingConnectionIds(storeId: string) {
+    const rows = await this.repository.activePostingConnectionIds(storeId);
+    return rows.map((row) => row.id);
+  }
+
+  recordFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    return this.repository.saveFollowerCount(storeId, id, followerCount, now);
   }
 
   async postingCredential(storeId: string, channelConnectionId: string) {

@@ -196,3 +196,35 @@ export function formatDateAtTime(value: string, timeZone = 'Asia/Dhaka'): string
   const time = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone }).format(instant);
   return `${date} at ${time}`;
 }
+
+export function formatLongDate(value: string, timeZone = 'Asia/Dhaka'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parseInstant(value));
+}
+
+// For a period of calendar days (YYYY-MM-DD, no time zone): "31 Aug to 28 Nov 2026". The year shows
+// on the start too when the two days are in different years.
+export function formatDayRange(start: string, end: string): string {
+  const show = (day: string, year: boolean) =>
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      ...(year ? { year: 'numeric' } : {}),
+    }).format(parseInstant(`${day}T00:00:00Z`));
+  return `${show(start, start.slice(0, 4) !== end.slice(0, 4))} to ${show(end, true)}`;
+}
+
+// A Dhaka calendar day as "Mon, Nov 30".
+export function formatWeekdayDate(dayKey: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'Asia/Dhaka',
+  }).format(new Date(`${dayKey}T12:00:00+06:00`));
+}

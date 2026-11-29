@@ -39,6 +39,7 @@ const channel: ChannelConnection = {
   externalAccountId: '1',
   status: 'active',
   isAiLive: false,
+  followerCount: null,
   tokenExpiresAt: null,
   connectedAt: '2026-11-01T06:00:00.000Z',
   disconnectedAt: null,

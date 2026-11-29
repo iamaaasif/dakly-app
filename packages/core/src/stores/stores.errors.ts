@@ -17,6 +17,16 @@ const STORE_ERRORS = {
     status: 403,
     message: 'Only the Owner can change the attribution window',
   },
+  STORE_CLOSE_DENIED: { status: 403, message: 'Only the Owner can close the business' },
+  STORE_CLOSE_NAME_MISMATCH: {
+    status: 422,
+    message: 'The name you typed does not match the store name',
+  },
+  STORE_CLOSE_NOT_ALLOWED: { status: 409, message: 'This store cannot be closed right now' },
+  STORE_REOPEN_NOT_ALLOWED: {
+    status: 409,
+    message: 'This store is not closing, or its 30 days are over',
+  },
   STORE_NOT_FOUND: { status: 404, message: 'Store not found' },
 } as const satisfies ErrorCatalog;
 export function storeError(code: keyof typeof STORE_ERRORS): AppError {

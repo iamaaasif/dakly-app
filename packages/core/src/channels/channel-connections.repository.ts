@@ -28,6 +28,7 @@ const connectionFields = {
   externalAccountId: channelConnections.externalAccountId,
   status: channelConnections.status,
   isAiLive: channelConnections.isAiLive,
+  followerCount: channelConnections.followerCount,
   tokenExpiresAt: channelConnections.tokenExpiresAt,
   connectedAt: channelConnections.connectedAt,
   disconnectedAt: channelConnections.disconnectedAt,
@@ -248,6 +249,39 @@ export class ChannelConnectionsRepository {
       order by store_id
     `);
     return result.rows;
+  }
+
+  async storesWithPostingConnections(after: string | null) {
+    const result = await this.globalDatabase.execute<{ storeId: string }>(sql`
+      select store_id as "storeId"
+      from meta_posting_stores(${after}::uuid)
+      order by store_id
+    `);
+    return result.rows;
+  }
+
+  activePostingConnectionIds(storeId: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: channelConnections.id })
+        .from(channelConnections)
+        .where(
+          and(
+            eq(channelConnections.storeId, storeId),
+            eq(channelConnections.status, 'active'),
+            inArray(channelConnections.kind, postingKinds),
+          ),
+        ),
+    );
+  }
+
+  async saveFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(channelConnections)
+        .set({ followerCount, followerCountAt: now })
+        .where(and(eq(channelConnections.storeId, storeId), eq(channelConnections.id, id))),
+    );
   }
 
   dueMetaTokenIds(storeId: string, before: Date) {

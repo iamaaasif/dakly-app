@@ -113,7 +113,7 @@ function MyPostsHeader({ hasAccounts, canEdit, onSchedule }: HeaderProps) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">My posts</h1>
+        <h1 className="text-page font-bold tracking-tight">My posts</h1>
         <p className="mt-1 text-text-muted">
           Plan upcoming posts on the calendar and see how published posts did, all in one place.
         </p>

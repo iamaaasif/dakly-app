@@ -28,6 +28,7 @@ const connection = (overrides: Partial<ChannelConnection>): ChannelConnection =>
   connectedAt: '2026-11-01T06:00:00.000Z',
   disconnectedAt: null,
   isAiLive: false,
+  followerCount: null,
   ...overrides,
 });
 const page = connection({});

@@ -5,6 +5,7 @@ const BILLING_ERRORS = {
   PLAN_CODE_TAKEN: { status: 409, message: 'A plan with this code already exists' },
   PLAN_RETIRED: { status: 409, message: 'This plan is retired and can no longer be changed' },
   PLAN_NEEDS_PAYMENT: { status: 409, message: 'This plan needs payment before it can start' },
+  PLAN_UNCHANGED: { status: 409, message: 'You are already on this plan' },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {
     status: 402,

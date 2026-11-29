@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import type {
   NotificationCategory,
@@ -39,6 +39,15 @@ const notificationColumns = {
   snoozedUntil: notifications.snoozedUntil,
   createdAt: notifications.createdAt,
 };
+export const unopenedPageSize = 500;
+export type UnopenedFixNow = Pick<
+  Notification,
+  'id' | 'title' | 'body' | 'actionUrl' | 'createdAt'
+> & {
+  userId: string;
+  cursorTime: string;
+};
+export type UnopenedCursor = { time: string; id: string };
 const ofUser = (storeId: string, userId: string) =>
   and(eq(notifications.storeId, storeId), eq(notifications.userId, userId));
 
@@ -147,6 +156,66 @@ export class NotificationsRepository {
       sql`select store_id as "storeId" from stores_with_snoozes_due(${asOf.toISOString()}::timestamptz)`,
     );
     return result.rows.map((row) => row.storeId);
+  }
+
+  async storesWithUnopenedFixNow(from: Date, to: Date): Promise<string[]> {
+    const result = await this.global.execute<{ storeId: string }>(
+      sql`select store_id as "storeId" from stores_with_unopened_fix_now(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz)`,
+    );
+    return result.rows.map((row) => row.storeId);
+  }
+
+  // Pages by (created time, id) so cards that stay unalerted never hide newer ones behind them.
+  // The cursor is the time as text: a Date keeps milliseconds, the column keeps microseconds, and
+  // a cursor that rounds down would return the last row again and never end.
+  unopenedFixNow(storeId: string, from: Date, to: Date, after?: UnopenedCursor) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: notifications.id,
+          userId: notifications.userId,
+          title: notifications.title,
+          body: notifications.body,
+          actionUrl: notifications.actionUrl,
+          createdAt: notifications.createdAt,
+          cursorTime: sql<string>`${notifications.createdAt}::text`,
+        })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.storeId, storeId),
+            eq(notifications.category, 'fix_now'),
+            eq(notifications.status, 'new'),
+            isNull(notifications.escalatedAt),
+            gte(notifications.createdAt, from),
+            lte(notifications.createdAt, to),
+            after
+              ? sql`(${notifications.createdAt}, ${notifications.id}) > (${after.time}::timestamptz, ${after.id}::uuid)`
+              : undefined,
+          ),
+        )
+        .orderBy(asc(notifications.createdAt), asc(notifications.id))
+        .limit(unopenedPageSize),
+    );
+  }
+
+  // Two sweeps can overlap; only the one that sets the time may send the alert.
+  async claimEscalation(storeId: string, notificationId: string, at: Date): Promise<boolean> {
+    const rows = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(notifications)
+        .set({ escalatedAt: at })
+        .where(
+          and(
+            eq(notifications.storeId, storeId),
+            eq(notifications.id, notificationId),
+            eq(notifications.status, 'new'),
+            isNull(notifications.escalatedAt),
+          ),
+        )
+        .returning({ id: notifications.id }),
+    );
+    return rows.length > 0;
   }
 
   async wakeSnoozed(storeId: string, asOf: Date) {

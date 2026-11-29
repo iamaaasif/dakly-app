@@ -42,7 +42,7 @@ export function useOrders(query: OrderListQuery) {
 - Query keys come from the feature's key object, never written inline twice.
 - After a mutation, invalidate the keys it changed (`queryClient.invalidateQueries({ queryKey: ordersKeys.all })`). Optimistic updates only where the design needs instant feedback (sending a chat message, moving an order stage), with rollback on error.
 - Show errors by code: the API's `message` is safe to show; map codes to a better sentence only where the screen needs it.
-- Live updates (new chat messages, notifications) come from the Server-Sent Events stream, which updates the React Query cache. Do not poll a list every few seconds.
+- Live updates (new chat messages, notifications) come from the realtime socket, which updates the React Query cache. Do not poll a list every few seconds.
 
 Wrong:
 

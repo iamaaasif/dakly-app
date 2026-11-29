@@ -19,7 +19,10 @@ import { orderError } from './orders.errors';
 import { OrdersRepository, type OrderWrite } from './orders.repository';
 import { OrdersService } from './orders.service';
 
-type ChatOrderChannel = Extract<OrderWrite['source'], 'messenger' | 'instagram' | 'whatsapp'>;
+type ChatOrderChannel = Extract<
+  OrderWrite['source'],
+  'messenger' | 'instagram' | 'whatsapp' | 'website'
+>;
 type DraftChat = { channel: ChatOrderChannel; idempotencyKey: string; conversationId: string };
 const access = { seeFullPhone: false };
 

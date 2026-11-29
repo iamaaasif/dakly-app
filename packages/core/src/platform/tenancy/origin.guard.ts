@@ -8,6 +8,7 @@ import {
   type AccessRule,
   PROVIDER_CALLBACK,
   SHORT_LINK_ORIGIN,
+  WEBSITE_VISITOR_ORIGIN,
 } from './access.decorators';
 
 @Injectable()
@@ -22,6 +23,8 @@ export class OriginGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<{ method: string; headers: { origin?: string } }>();
+    if (this.reflector.get<boolean>(WEBSITE_VISITOR_ORIGIN, context.getHandler()) === true)
+      return true;
     if (this.permitsProviderCallback(rule, context, request.headers.origin)) return true;
     if (
       ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) &&

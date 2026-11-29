@@ -118,6 +118,15 @@ export function isAwaitingReading(attachment: MessageAttachment): boolean {
   return attachment.status === 'pending' || (attachment.status === 'stored' && !attachment.read);
 }
 
+// A photo the shop could not read: the copy failed, the reading was given up, or it waited longer
+// than `waitedTooLong` allows. The customer's own words may still be answerable.
+export function isUnreadablePhoto(attachment: MessageAttachment, waitedTooLong: boolean): boolean {
+  if (attachment.kind !== 'image') return false;
+  if (attachment.status === 'failed') return true;
+  if (attachment.status === 'stored' && attachment.read === 'failed') return true;
+  return waitedTooLong && isAwaitingReading(attachment);
+}
+
 // What the model reports about a customer's photo. searchWords are written for a product search,
 // in English and Bangla, so one photo finds the shop's item whichever language its name uses.
 export const photoReadingSchema = z.strictObject({
@@ -305,7 +314,13 @@ export type ConversationMessageResponse = {
   createdAt: string;
   sentAt: string | null;
   // Why a send failed, so staff can see a missing Meta permission; null when sent or unconfirmed.
-  failureReason: 'permission_missing' | 'send_rejected' | 'connection_unavailable' | null;
+  failureReason:
+    | 'permission_missing'
+    | 'send_rejected'
+    | 'window_closed'
+    | 'recipient_unreachable'
+    | 'connection_unavailable'
+    | null;
 };
 
 // Folder counts are of open chats; the rest count All conversations. The dashboard reads needsYou.

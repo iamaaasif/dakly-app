@@ -2,6 +2,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { handoverReasons } from '@dakly/contracts/chats';
 import { parseCardTap } from '@dakly/contracts/product-card';
 import type { ProductCarousel } from '@dakly/contracts/product-card';
@@ -30,6 +31,7 @@ import { CardTapRepliesService } from './card-tap-replies.service';
 import { ChatClassifierService, type Classified } from './chat-classifier.service';
 import { type ConversationEntry, conversationEntries } from './chat-memory';
 import { declineReply, holdingReply } from './decline-reply';
+import { afterDecline, declineWithQuestion } from './decline-with-question';
 import { formatHandoverSummary } from './handover-summary';
 import { screenCustomerTexts } from './manipulation-screen';
 import { ReplyAllowanceService } from './reply-allowance.service';
@@ -55,7 +57,7 @@ type EligibleTurn = {
   turn: Turn;
   target: {
     contactId: string;
-    channel: Exclude<Turn['channel'], 'whatsapp'>;
+    channel: Extract<Turn['channel'], 'messenger' | 'instagram'>;
     connectionId: string;
     identityId: string;
   };
@@ -157,14 +159,15 @@ export class AiAgentService {
     // A photo or voice note is read in the background; answering first would ignore what it says.
     if (burst.awaitingMedia) return retryAt(this.clock.now(), MEDIA_WAIT_MS);
     const earlier = await this.earlierMessages(storeId, conversationId, burst.messageIds);
+    const asked = declineWithQuestion(burst, candidate.rules.replyLanguage);
     const compose = {
       storeId,
       contactId: turn.contactId,
-      chat: replyToolChat(conversationId, candidate.target.channel, burst),
-      customerTexts: burst.texts,
+      chat: replyToolChat(conversationId, candidate.target.channel, asked),
+      customerTexts: asked.texts,
       rules: candidate.rules,
     };
-    const { reason, read, prepared } = await this.checkHandOver(compose, earlier, burst);
+    const { reason, read, prepared } = await this.checkHandOver(compose, earlier, asked);
     if (reason === 'busy') return retryAt(this.clock.now());
     if (reason)
       return this.stop(storeId, conversationId, candidate, { reason, texts: burst.texts });
@@ -173,7 +176,8 @@ export class AiAgentService {
     if (composed.kind === 'busy') return retryAt(this.clock.now());
     if (composed.kind === 'handover')
       return this.stop(storeId, conversationId, candidate, { ...composed, texts: burst.texts });
-    return this.send(storeId, conversationId, candidate, composed);
+    const reply = { ...composed, text: afterDecline(asked.decline, composed.text) };
+    return this.send(storeId, conversationId, candidate, reply);
   }
 
   // The reads for the reply run while the hand-over check waits for its model. They only read,
@@ -236,7 +240,7 @@ export class AiAgentService {
     const settings = await this.enabledSettings(storeId);
     if (!settings) return;
     const turn = await this.inbox.aiReplyTurn(storeId, id, lock);
-    if (!turn || turn.channel === 'whatsapp') return;
+    if (!turn || !isMetaChatChannel(turn.channel)) return;
     const { contactId, channel, connectionId, latest } = turn;
     if (!(await this.isAnswerable(storeId, turn, settings.testers))) return;
     if (!(await this.mayContact(storeId, contactId, channel))) return;

@@ -20,6 +20,8 @@ import { PaymentCallbacksService } from './payment-callbacks.service';
 import { buildPaymentDrivers, PAYMENT_DRIVERS } from './payment-drivers';
 import { PaymentsRepository } from './payments.repository';
 import { PaymentsService } from './payments.service';
+import { RefundsRepository } from './refunds.repository';
+import { RefundsService } from './refunds.service';
 
 @Module({
   imports: [
@@ -44,11 +46,14 @@ import { PaymentsService } from './payments.service';
     OrderPaymentLinksService,
     PaymentsRepository,
     PaymentsService,
+    RefundsRepository,
+    RefundsService,
   ],
   exports: [
     OrderPaymentLinksService,
     PaymentsRepository,
     PaymentsService,
+    RefundsService,
     PaymentCallbacksRepository,
     PaymentCallbacksService,
     PAYMENT_DRIVERS,

@@ -76,7 +76,7 @@ function ExtensionsHeader({ count }: { count: number | null }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Extensions</h1>
+        <h1 className="text-page font-bold tracking-tight">Extensions</h1>
         <p className="mt-1 text-sm text-text-muted">
           Turn on only what fits how you sell. Turned-off extensions are hidden from the menu, and
           your data is kept.

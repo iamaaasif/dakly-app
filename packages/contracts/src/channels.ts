@@ -1,9 +1,22 @@
 import { z } from 'zod';
 
-export const channelConnectionKinds = ['facebook_page', 'instagram', 'whatsapp'] as const;
+export const channelConnectionKinds = [
+  'facebook_page',
+  'instagram',
+  'whatsapp',
+  'website',
+] as const;
 export const channelConnectionStatuses = ['active', 'needs_reconnect', 'disconnected'] as const;
 // Chat channels. SMS is sent through Dakly's own SMS driver and is never a chat.
-export const chatChannels = ['messenger', 'instagram', 'whatsapp'] as const;
+export const chatChannels = ['messenger', 'instagram', 'whatsapp', 'website'] as const;
+
+// Meta chats are the only ones Dakly sends through a vendor; WhatsApp sending is not built and a
+// website visitor reads replies from the chat history (pushed by the socket in WSC-3).
+export function isMetaChatChannel(
+  channel: (typeof chatChannels)[number],
+): channel is 'messenger' | 'instagram' {
+  return channel === 'messenger' || channel === 'instagram';
+}
 export const smsSenderIdStatuses = ['requested', 'in_review', 'approved', 'rejected'] as const;
 
 const metaGrantIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{43}$/);
@@ -39,6 +52,8 @@ export type ChannelConnection = {
   status: (typeof channelConnectionStatuses)[number];
   // False while the channel is in practice mode: the AI answers only testers until Go live.
   isAiLive: boolean;
+  // Read from Meta daily; null until the first read and for WhatsApp.
+  followerCount: number | null;
   tokenExpiresAt: string | null;
   connectedAt: string;
   disconnectedAt: string | null;

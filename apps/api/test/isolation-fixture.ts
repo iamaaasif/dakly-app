@@ -237,6 +237,7 @@ export class IsolationFixture {
       'contact_identities',
       'meta_page_subscriptions',
       'channel_connections',
+      'customer_insights',
       'contact_merges',
       'contacts',
       'product_bulk_edits',
@@ -262,6 +263,7 @@ export class IsolationFixture {
       'files',
       'saved_replies',
       'brand_profiles',
+      'platform_interests',
       'usage_events',
       'ai_runs',
       'content_pieces',
@@ -271,6 +273,7 @@ export class IsolationFixture {
       'audit_log',
       'memberships',
       'roles',
+      'invoices',
       'subscriptions',
       'wallet_ledger',
     ])

@@ -13,6 +13,7 @@ export const channelLabels = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   email: 'Email',
+  website: 'Website',
 } as const;
 
 // The API sends a masked phone to members without See full phone numbers; show it as sent.
@@ -25,6 +26,7 @@ export const profileTabs = [
   { value: 'orders', label: 'Orders' },
   { value: 'activity', label: 'Activity timeline' },
   { value: 'campaigns', label: 'Campaign history' },
+  { value: 'addresses', label: 'Addresses' },
   { value: 'notes', label: 'Notes' },
   { value: 'marketing', label: 'Marketing preferences' },
 ] as const;
@@ -80,6 +82,7 @@ export const profileSourceLabels = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
   comment: 'Comment',
   order_link: 'Order link',
   manual: 'Added by hand',

@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0127_snapshot.json`: **116 tables, 1494 columns, 450 explicit indexes and 356 foreign keys**.
+Built from `packages/db/migrations/meta/0135_snapshot.json`: **118 tables, 1513 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -397,7 +397,7 @@ erDiagram
 
 ## Channels, customers and chats
 
-Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
+Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
 
 ```mermaid
 erDiagram
@@ -456,6 +456,9 @@ erDiagram
     stores ||..o{ contact_notes : "store_id"
     users |o..o{ contact_notes : "author_user_id"
     contacts ||..o{ contact_notes : "store_id, contact_id"
+    stores ||..o{ contact_addresses : "store_id"
+    bd_areas |o..o{ contact_addresses : "bd_area_id"
+    contacts ||..o{ contact_addresses : "store_id, contact_id"
     stores ||..o{ customer_insights : "store_id"
     users |o..o{ customer_insights : "hidden_by_user_id"
     stores ||..o{ conversations : "store_id"
@@ -519,6 +522,8 @@ erDiagram
         timestamp_with_time_zone token_expires_at "NULL; timestamp with time zone"
         text status "NOT NULL; text"
         boolean is_ai_live "NOT NULL; boolean"
+        integer follower_count "NULL; integer"
+        timestamp_with_time_zone follower_count_at "NULL; timestamp with time zone"
         text whatsapp_quality_rating "NULL; text"
         text whatsapp_messaging_tier "NULL; text"
         jsonb settings "NOT NULL; jsonb"
@@ -705,6 +710,18 @@ erDiagram
         text body "NOT NULL; text"
         uuid author_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    contact_addresses {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid contact_id FK "NOT NULL; uuid"
+        text label "NOT NULL; text"
+        text address_line "NOT NULL; text"
+        text district "NULL; text"
+        integer bd_area_id FK "NULL; integer"
+        boolean is_default "NOT NULL; boolean"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     customer_insights {
         uuid id PK "NOT NULL; uuid"
@@ -1531,6 +1548,8 @@ erDiagram
     channel_connections ||..o{ post_targets : "channel_connection_id"
     posts ||..o{ post_targets : "store_id, post_id"
     channel_connections ||..o{ post_targets : "store_id, channel_connection_id"
+    stores ||..o{ platform_interests : "store_id"
+    users ||..o{ platform_interests : "user_id"
     stores ||..o{ whatsapp_templates : "store_id"
     channel_connections ||..o{ whatsapp_templates : "channel_connection_id"
     channel_connections ||..o{ whatsapp_templates : "store_id, channel_connection_id"
@@ -1649,6 +1668,13 @@ erDiagram
         timestamp_with_time_zone next_metrics_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    platform_interests {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid user_id FK "NOT NULL; uuid"
+        text platform "NOT NULL; text"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     whatsapp_templates {
         uuid id PK "NOT NULL; uuid"
@@ -1811,6 +1837,8 @@ erDiagram
         text status "NOT NULL; text"
         text exit_reason "NULL; text"
         timestamp_with_time_zone wake_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone held_for_review_at "NULL; timestamp with time zone"
+        text review_approved_step_key "NULL; text"
         timestamp_with_time_zone claimed_at "NULL; timestamp with time zone"
         smallint attempts "NOT NULL; smallint"
         text last_error "NULL; text"
@@ -2314,6 +2342,9 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `social_comments_post_target_id_store_fk`                            | `social_comments(store_id, post_target_id)`               | `post_targets(store_id, id)`                | no action |
 | `social_comments_contact_id_store_fk`                                | `social_comments(store_id, contact_id)`                   | `contacts(store_id, id)`                    | no action |
 | `social_comments_conversation_id_store_fk`                           | `social_comments(store_id, conversation_id)`              | `conversations(store_id, id)`               | no action |
+| `contact_addresses_store_id_stores_id_fk`                            | `contact_addresses(store_id)`                             | `stores(id)`                                | no action |
+| `contact_addresses_bd_area_id_bd_areas_id_fk`                        | `contact_addresses(bd_area_id)`                           | `bd_areas(id)`                              | no action |
+| `contact_addresses_contact_id_store_fk`                              | `contact_addresses(store_id, contact_id)`                 | `contacts(store_id, id)`                    | cascade   |
 | `contact_memories_contact_id_contacts_id_fk`                         | `contact_memories(contact_id)`                            | `contacts(id)`                              | cascade   |
 | `contact_memories_store_id_stores_id_fk`                             | `contact_memories(store_id)`                              | `stores(id)`                                | no action |
 | `contact_memories_edited_by_user_id_users_id_fk`                     | `contact_memories(edited_by_user_id)`                     | `users(id)`                                 | no action |
@@ -2481,6 +2512,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `brand_profiles_updated_by_user_id_users_id_fk`                      | `brand_profiles(updated_by_user_id)`                      | `users(id)`                                 | no action |
 | `content_pieces_store_id_stores_id_fk`                               | `content_pieces(store_id)`                                | `stores(id)`                                | no action |
 | `content_pieces_created_by_user_id_users_id_fk`                      | `content_pieces(created_by_user_id)`                      | `users(id)`                                 | no action |
+| `platform_interests_store_id_stores_id_fk`                           | `platform_interests(store_id)`                            | `stores(id)`                                | no action |
+| `platform_interests_user_id_users_id_fk`                             | `platform_interests(user_id)`                             | `users(id)`                                 | no action |
 | `post_targets_store_id_stores_id_fk`                                 | `post_targets(store_id)`                                  | `stores(id)`                                | no action |
 | `post_targets_post_id_posts_id_fk`                                   | `post_targets(post_id)`                                   | `posts(id)`                                 | cascade   |
 | `post_targets_channel_connection_id_channel_connections_id_fk`       | `post_targets(channel_connection_id)`                     | `channel_connections(id)`                   | no action |

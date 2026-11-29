@@ -1,5 +1,6 @@
 import {
   ClipboardList,
+  Globe,
   Instagram,
   MessageCircle,
   MessageSquare,
@@ -29,6 +30,7 @@ const sourceStyles: Record<OrderSummary['source'], SourceStyle> = {
   messenger: { icon: MessageSquare, bgClass: 'bg-info-soft', textClass: 'text-facebook' },
   instagram: { icon: Instagram, bgClass: 'bg-danger-soft', textClass: 'text-instagram' },
   whatsapp: { icon: MessageCircle, bgClass: 'bg-success-soft', textClass: 'text-success' },
+  website: { icon: Globe, bgClass: 'bg-info-soft', textClass: 'text-info' },
   comment: { icon: MessageSquare, bgClass: 'bg-surface-muted', textClass: 'text-text-muted' },
   order_link: { icon: ShoppingBag, bgClass: 'bg-warning-soft', textClass: 'text-warning' },
   manual: { icon: Phone, bgClass: 'bg-surface-muted', textClass: 'text-text' },

@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import { cn } from '@dakly/ui/cn';
 
+import { toSettingsTab, type SettingsTab } from '../settings-tab';
 import { SettingsContent } from './settings-content';
 import { UrlLink } from '@/components/url-link';
 import { useSessionContext } from '@/lib/session-context';
@@ -15,16 +16,23 @@ type SettingsLink = { href: string; label: string; current?: boolean };
 export function SettingsScreen({
   tab: initialTab,
   sms,
+  notifications,
 }: {
-  tab: 'store' | 'sms';
+  tab: SettingsTab;
   sms?: ReactNode;
+  notifications?: ReactNode;
 }) {
-  const tab = useUrlQuery(initialTab, (raw) => (raw.tab === 'sms' ? 'sms' : 'store'));
+  const tab = useUrlQuery(initialTab, (raw) => toSettingsTab(raw.tab));
   const { data } = useSessionContext();
   const access = data?.currentStore;
   const account: SettingsLink[] = [
     { href: '/security?tab=profile', label: 'My profile' },
     { href: '/security?tab=two-step', label: 'Security' },
+    {
+      href: '/settings?tab=notifications',
+      label: 'Notifications',
+      current: tab === 'notifications',
+    },
     { href: '/team/ownership', label: 'Ownership transfer' },
     ...(access?.canApproveSupport
       ? [
@@ -40,12 +48,13 @@ export function SettingsScreen({
   const subtitle = {
     store: 'Your store details, shown on messages and invoices.',
     sms: 'Your store details and how Dakly sends SMS, WhatsApp and email for you.',
+    notifications: 'When and where Dakly tells you what needs attention.',
   }[tab];
 
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Store settings</h1>
+        <h1 className="text-page font-bold tracking-tight">Store settings</h1>
         <p className="mt-1 text-sm text-text-muted">{subtitle}</p>
       </div>
       <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
@@ -54,15 +63,18 @@ export function SettingsScreen({
           {access?.canViewStoreSettings ? <SettingsGroup heading="Store" links={store} /> : null}
         </nav>
         <div className="max-w-4xl">
-          <SettingsBody tab={tab} sms={sms} />
+          <SettingsBody tab={tab} sms={sms} notifications={notifications} />
         </div>
       </div>
     </main>
   );
 }
 
-function SettingsBody({ tab, sms }: { tab: 'store' | 'sms'; sms: ReactNode }) {
+function SettingsBody(props: { tab: SettingsTab; sms: ReactNode; notifications: ReactNode }) {
+  const { tab, sms, notifications } = props;
   const { data } = useSessionContext();
+  // Every member has notification choices, so this tab needs no store settings access.
+  if (tab === 'notifications') return notifications;
   const access = data?.currentStore;
   if (!access?.canViewStoreSettings)
     return <p role="status">Store details need Store settings access.</p>;

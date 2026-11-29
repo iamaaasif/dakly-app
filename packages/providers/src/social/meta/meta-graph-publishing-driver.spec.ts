@@ -210,6 +210,17 @@ describe('MetaGraphPublishingDriver', () => {
     expect(String(fetch.mock.calls[0]![0])).toContain('fields=permalink_url');
   });
 
+  it('reads the follower count of an account, or null when Meta gives none', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ followers_count: 12400, id: '1' }))
+      .mockResolvedValueOnce(Response.json({ id: '1' }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await driver.accountFollowers(account)).toBe(12400);
+    expect(await driver.accountFollowers(account)).toBeNull();
+    expect(String(fetch.mock.calls[0]![0])).toContain('fields=followers_count');
+  });
+
   it('reports a rate limit as retryable', async () => {
     vi.stubGlobal(
       'fetch',

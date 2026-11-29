@@ -197,6 +197,12 @@ SMS sender name (CHN-6)
 
 Emits `channel.connected`, `channel.needs_reconnect`, `channel.disconnected`.
 
+### Website chat
+
+A shop has at most one `website` connection. Its public site key is shown once when it is created or rotated; only the SHA-256 hash is stored, as the connection's `external_account_id`, and `settings` holds the allowed domains, the widget look and the last four characters of the key ([ADR 0014](../adr/0014-website-chat-public-site-key.md)). Owners and Admins use `GET`, `POST`, `PATCH /website-channel` and `POST /website-channel/rotate-key`; disconnect uses the existing `DELETE /channel-connections/:id`. Like every channel it starts in practice mode.
+
+Visitors call `POST /public/website-chat/session` with the site key. The API finds the shop from the key, checks that the `Origin` header is one of the shop's allowed domains (exact host or `*.host`), limits each address to 60 sessions per 10 minutes, and returns a signed visitor token (30 days) with the widget settings. The token carries the visitor, store and connection, and is the only credential for later calls. Local runs sign with a fixed key; production needs `WEBSITE_VISITOR_SIGNING_KEY`. Turnstile guards the first message, not the session.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).

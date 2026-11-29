@@ -41,6 +41,7 @@ export type SubscriptionUpdate = Partial<
     | 'status'
     | 'currentPeriodPricePoisha'
     | 'pendingPlanId'
+    | 'isCancellationScheduled'
     | 'pendingPricePoisha'
     | 'priceChangeNotifiedAt'
     | 'priceChangeStartsAt'
@@ -257,6 +258,34 @@ export class BillingRepository {
         .limit(1),
     );
     return row?.status;
+  }
+
+  async currentSubscription(storeId: string) {
+    const [row] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: subscriptions.id,
+          planId: subscriptions.planId,
+          pendingPlanName: pendingPlans.name,
+          planCode: plans.code,
+          planName: plans.name,
+          limits: plans.limits,
+          status: subscriptions.status,
+          billingCycle: subscriptions.billingCycle,
+          pricePoisha: subscriptions.currentPeriodPricePoisha,
+          trialEndsAt: subscriptions.trialEndsAt,
+          currentPeriodStart: subscriptions.currentPeriodStart,
+          currentPeriodEnd: subscriptions.currentPeriodEnd,
+          isCancellationScheduled: subscriptions.isCancellationScheduled,
+          renewalMethod: subscriptions.renewalMethod,
+        })
+        .from(subscriptions)
+        .innerJoin(plans, eq(plans.id, subscriptions.planId))
+        .leftJoin(pendingPlans, eq(pendingPlans.id, subscriptions.pendingPlanId))
+        .where(eq(subscriptions.storeId, storeId))
+        .limit(1),
+    );
+    return row ? { ...row, limits: planLimitsSchema.parse(row.limits) } : undefined;
   }
 
   async currentLimits(storeId: string): Promise<Record<string, number> | undefined> {

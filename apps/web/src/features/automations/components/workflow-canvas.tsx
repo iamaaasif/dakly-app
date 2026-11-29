@@ -23,7 +23,9 @@ import { WorkflowEditorHeader } from './workflow-editor-header';
 import { WorkflowPageHeader } from './workflow-page-header';
 import { WorkflowPalette } from './workflow-palette';
 import { WorkflowPublishDialog } from './workflow-publish-dialog';
+import { WorkflowReviewMenuItem } from './workflow-review-menu-item';
 import { WorkflowSettingsSheet } from './workflow-settings-sheet';
+import { WorkflowSplitResults } from './workflow-split-results';
 import { WorkflowStatsMenuItem, WorkflowStatsToggle } from './workflow-stats-toggle';
 import { WorkflowStepPanel } from './workflow-step-panel';
 import { WorkflowTriggerPanel } from './workflow-trigger-panel';
@@ -111,6 +113,7 @@ function useStats(id: string, showButton: boolean) {
   const query = useStepStats(id, on);
   return {
     stats: on ? query.data?.steps : undefined,
+    splits: on ? query.data?.splits : undefined,
     control: showButton && (
       <WorkflowStatsToggle
         on={on}
@@ -184,7 +187,7 @@ type ViewportProps = {
 
 function CanvasMain({ workflow, graph, layout, editing }: ViewportProps) {
   const recentEntries = useCanvasPreview(workflow);
-  const { stats, control } = useStats(workflow.id, !editing);
+  const { stats, splits, control } = useStats(workflow.id, !editing);
   return (
     <main className="relative flex-1">
       <WorkflowCanvasViewport
@@ -196,6 +199,7 @@ function CanvasMain({ workflow, graph, layout, editing }: ViewportProps) {
         stats={stats}
         extraControl={control}
       />
+      {splits && <WorkflowSplitResults graph={graph} splits={splits} />}
     </main>
   );
 }
@@ -237,7 +241,12 @@ function EditorTop({
         name={workflow.name}
         badge={<StatusBadge workflow={workflow} />}
         onOpenSettings={onOpenSettings}
-        statsItem={<WorkflowStatsMenuItem id={workflow.id} />}
+        menuItems={
+          <>
+            <WorkflowStatsMenuItem id={workflow.id} />
+            <WorkflowReviewMenuItem id={workflow.id} />
+          </>
+        }
         onRename={(name) =>
           rename.mutateAsync(name).then(
             () => true,

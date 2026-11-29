@@ -18,6 +18,7 @@ const channelMarks: Record<ConversationResponse['channel'], { label: string; col
   messenger: { label: 'Messenger', colour: 'bg-facebook' },
   instagram: { label: 'Instagram', colour: 'bg-instagram' },
   whatsapp: { label: 'WhatsApp', colour: 'bg-whatsapp' },
+  website: { label: 'Website', colour: 'bg-info' },
 };
 
 type ChatRowProps = {

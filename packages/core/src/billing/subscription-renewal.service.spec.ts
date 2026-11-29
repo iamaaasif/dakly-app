@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
 
 import type { StaffAlertsService } from '../admin/staff-alerts.service';
+import type { InvoicesService } from '../invoices/invoices.service';
 import type { PaymentsService } from '../payments/payments.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
@@ -36,6 +37,7 @@ function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number })
   const updates: SubscriptionUpdate[] = [];
   const events: DaklyEvent[] = [];
   const alerts: { id: string; text: string }[] = [];
+  const invoices: object[] = [];
   const service = new SubscriptionRenewalService(
     {
       lockForRenewal: async () => ({ ...base, ...row }),
@@ -57,8 +59,13 @@ function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number })
         return true;
       },
     } as unknown as StaffAlertsService,
+    {
+      issuePaidSubscriptionInvoice: async (_storeId: string, input: object) => {
+        invoices.push(input);
+      },
+    } as unknown as InvoicesService,
   );
-  return { service, updates, events, alerts };
+  return { service, updates, events, alerts, invoices };
 }
 
 describe('SubscriptionRenewalService.renew', () => {
@@ -148,9 +155,13 @@ describe('SubscriptionRenewalService.renew', () => {
 describe('SubscriptionRenewalService.applyPayment', () => {
   it('starts the next period and ends read-only mode', async () => {
     const now = new Date(due.getTime() + 9 * day);
-    const { service, updates, events } = setup({ status: 'read_only', pastDueSince: due }, now, {
-      amountPoisha: 349000,
-    });
+    const { service, updates, events, invoices } = setup(
+      { status: 'read_only', pastDueSince: due },
+      now,
+      {
+        amountPoisha: 401350,
+      },
+    );
     await service.applyPayment('store-id', 'intent-id');
     expect(updates[0]).toMatchObject({
       status: 'active',
@@ -161,11 +172,14 @@ describe('SubscriptionRenewalService.applyPayment', () => {
       lastPaymentIntentId: 'intent-id',
     });
     expect(events.map((event) => event.type)).toEqual(['subscription.renewed']);
+    expect(invoices).toEqual([
+      expect.objectContaining({ subtotalPoisha: 349000, vatPoisha: 52350, planId: 'growth' }),
+    ]);
   });
 
   it('keeps the period start on the due date when the plan is paid early', async () => {
     const { service, updates } = setup({}, new Date(due.getTime() - 2 * day), {
-      amountPoisha: 349000,
+      amountPoisha: 401350,
     });
     await service.applyPayment('store-id', 'intent-id');
     expect(updates[0]).toMatchObject({ currentPeriodStart: due });
@@ -173,7 +187,7 @@ describe('SubscriptionRenewalService.applyPayment', () => {
 
   it('applies the same payment once', async () => {
     const { service, updates } = setup({ lastPaymentIntentId: 'intent-id' }, due, {
-      amountPoisha: 349000,
+      amountPoisha: 401350,
     });
     await service.applyPayment('store-id', 'intent-id');
     expect(updates).toEqual([]);
@@ -191,12 +205,12 @@ describe('SubscriptionRenewalService.applyPayment', () => {
     expect(updates).toEqual([]);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.id).toBe('subscription-underpaid-intent-id');
-    expect(alerts[0]?.text).toContain('paid 100000 poisha, due 349000 poisha');
+    expect(alerts[0]?.text).toContain('paid 100000 poisha, due 401350 poisha');
   });
 
   it('charges the price of a scheduled plan change', async () => {
     const pendingPlan = { id: 'pro', monthlyPricePoisha: 699000, yearlyPricePoisha: 6990000 };
-    const { service, updates } = setup({ pendingPlan }, due, { amountPoisha: 699000 });
+    const { service, updates } = setup({ pendingPlan }, due, { amountPoisha: 804850 });
     await service.applyPayment('store-id', 'intent-id');
     expect(updates[0]).toMatchObject({
       planId: 'pro',
