@@ -47,6 +47,7 @@ const fixedPriceWords = [
   'ছাড় নেই',
   'komano jabe na',
   'স্থির',
+  'নির্দিষ্ট',
   'final',
   'চূড়ান্ত',
 ];

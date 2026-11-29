@@ -27,7 +27,9 @@ export class EvalMeter {
   }
 
   totals(label: string): MeterTotals | undefined {
-    return this.byLabel.get(label);
+    // A copy, so a total read before a call does not change when the call is recorded.
+    const totals = this.byLabel.get(label);
+    return totals && { ...totals };
   }
 
   get spentUsd() {
