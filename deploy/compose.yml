@@ -1,4 +1,4 @@
-# Runs on the staging Droplet from /opt/dakly. ops/deploy.sh sets DAKLY_TAG.
+# Runs on the staging and production Droplets as /opt/dakly/compose.yml. ops/deploy.sh sets DAKLY_TAG.
 # Postgres and Valkey are managed services; their URLs come from /opt/dakly/.env.
 x-app: &app
   env_file: .env

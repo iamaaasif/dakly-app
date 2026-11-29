@@ -81,6 +81,21 @@ describe('Customer address book', () => {
     ]);
   });
 
+  it('keeps one default when two first addresses are added at once', async () => {
+    const fresh = randomUUID();
+    await fixture.connection.pool.query(
+      "insert into contacts (id,store_id,name,source,kind) values ($1,$2,'নতুন','manual','customer')",
+      [fresh, fixture.a],
+    );
+    await Promise.all(
+      ['One', 'Two'].map((label) =>
+        addresses.add(fixture.a, fresh, access, { ...home, label, isDefault: true }),
+      ),
+    );
+    const list = await addresses.list(fixture.a, fresh, access);
+    expect(list.filter((row) => row.isDefault)).toHaveLength(1);
+  });
+
   it('refuses an unknown area, an eleventh address and another shop’s customer', async () => {
     await expect(
       addresses.add(fixture.a, contactId, access, {

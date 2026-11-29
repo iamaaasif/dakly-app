@@ -31,6 +31,7 @@ import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
+import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { automationError } from './automations.errors';
 import { type Automation, AutomationsRepository } from './automations.repository';
 
@@ -75,6 +76,8 @@ export class AutomationsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(WalletService) private readonly wallets: WalletService,
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
+    @Inject(AutomationStepStatsRepository)
+    private readonly stepResults: AutomationStepStatsRepository,
   ) {}
 
   messageTotals(storeId: string, range: { from: string; through: string; timeZone: string }) {
@@ -116,8 +119,21 @@ export class AutomationsService {
 
   async stepStats(storeId: string, automationId: string): Promise<AutomationStepStats> {
     await this.findVisible(storeId, automationId);
-    const rows = await this.repository.stepStats(storeId, automationId);
-    return { steps: Object.fromEntries(rows.map(({ stepKey, ...counts }) => [stepKey, counts])) };
+    const { steps, money, splits } = await this.stepResults.stepStats(storeId, automationId);
+    const moneyByStep = new Map(money.map((row) => [row.stepKey, row]));
+    const results: AutomationStepStats = { steps: {}, splits: {} };
+    for (const { stepKey, ...counts } of steps) {
+      const earned = moneyByStep.get(stepKey);
+      results.steps[stepKey] = {
+        ...counts,
+        orders: earned?.orders ?? 0,
+        revenuePoisha: Number(earned?.revenuePoisha ?? 0),
+      };
+    }
+    for (const { stepKey, revenuePoisha, ...path } of splits)
+      (results.splits[stepKey] ??= []).push({ ...path, revenuePoisha: Number(revenuePoisha) });
+    for (const paths of Object.values(results.splits)) paths.sort((a, b) => a.path - b.path);
+    return results;
   }
 
   async get(storeId: string, automationId: string): Promise<AutomationDetailResponse> {
