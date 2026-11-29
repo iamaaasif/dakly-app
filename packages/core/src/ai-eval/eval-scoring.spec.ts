@@ -14,6 +14,10 @@ import {
   declineQuestionGoldenCases,
   declineQuestionRecordedOutcomes,
 } from './golden-set.decline-question';
+import {
+  fileKnowledgeGoldenCases,
+  fileKnowledgeRecordedOutcomes,
+} from './golden-set.file-knowledge';
 import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
 import { memoryGoldenCases } from './golden-set.memory';
@@ -24,10 +28,6 @@ import {
   sampleGoldenCases,
   sampleRecordedOutcomes,
 } from './golden-set.sample';
-import {
-  fileKnowledgeGoldenCases,
-  fileKnowledgeRecordedOutcomes,
-} from './golden-set.file-knowledge';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
 import {
   websiteKnowledgeGoldenCases,
