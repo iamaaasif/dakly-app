@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -80,4 +80,25 @@ it('shows the domains and the key hint for a shop that has it, with no code', as
   expect(screen.getByText('shop.com')).toBeTruthy();
   expect(screen.queryByText(/data-site-key/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Make a new key' })).toBeTruthy();
+});
+
+it('asks before making a new key, and shows the new code once it is made', async () => {
+  show({
+    ...settings,
+    channelConnectionId: 'c1',
+    isAiLive: false,
+    siteKeyHint: 'abcd',
+    createdAt: '2026-11-29T06:00:00.000Z',
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Make a new key' }));
+  expect(screen.getByText(/stops working at once/)).toBeTruthy();
+  expect(sent.some((item) => item.method === 'POST')).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(sent.some((item) => item.method === 'POST')).toBe(false);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Make a new key' }));
+  const dialog = screen.getByRole('dialog');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Make a new key' }));
+  await waitFor(() => expect(screen.getByText(/data-site-key="dk_site_a+"/)).toBeTruthy());
+  expect(sent.find((item) => item.method === 'POST')?.url).toMatch(/rotate-key$/);
 });

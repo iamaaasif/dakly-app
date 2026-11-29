@@ -11,6 +11,7 @@ import {
   useUpdateWebsiteChannel,
   useWebsiteChannel,
 } from '../api/website-channel';
+import { NewKeyDialog } from './new-key-dialog';
 import { WebsiteChatDialog } from './website-chat-dialog';
 import { WebsiteSnippet } from './website-snippet';
 
@@ -20,6 +21,7 @@ export function WebsiteChatCard({ canEdit }: { canEdit: boolean }) {
   const update = useUpdateWebsiteChannel();
   const rotate = useRotateWebsiteKey();
   const [isEditing, setIsEditing] = useState(false);
+  const [isConfirmingKey, setIsConfirmingKey] = useState(false);
   // The key is in the answer to enable and rotate only; it is kept here until the page closes.
   const [issued, setIssued] = useState<WebsiteChannelWithKey>();
   if (!query.data) return null;
@@ -34,8 +36,22 @@ export function WebsiteChatCard({ canEdit }: { canEdit: boolean }) {
         <WebsiteChatDetails
           channel={channel ?? issued!}
           siteKey={issued?.siteKey}
-          onNewKey={canEdit ? () => rotate.mutateAsync().then(setIssued) : undefined}
-          isRotating={rotate.isPending}
+          onNewKey={canEdit ? () => setIsConfirmingKey(true) : undefined}
+        />
+      ) : null}
+      {isConfirmingKey ? (
+        <NewKeyDialog
+          isPending={rotate.isPending}
+          error={rotate.error}
+          onClose={() => setIsConfirmingKey(false)}
+          onConfirm={() =>
+            rotate.mutate(undefined, {
+              onSuccess: (created) => {
+                setIssued(created);
+                setIsConfirmingKey(false);
+              },
+            })
+          }
         />
       ) : null}
       {isEditing ? (
@@ -55,11 +71,10 @@ export function WebsiteChatCard({ canEdit }: { canEdit: boolean }) {
 type DetailsProps = {
   channel: WebsiteChannel;
   siteKey: string | undefined;
-  onNewKey: (() => Promise<unknown>) | undefined;
-  isRotating: boolean;
+  onNewKey: (() => void) | undefined;
 };
 
-function WebsiteChatDetails({ channel, siteKey, onNewKey, isRotating }: DetailsProps) {
+function WebsiteChatDetails({ channel, siteKey, onNewKey }: DetailsProps) {
   return (
     <div className="space-y-3 border-t border-border pt-4 text-sm">
       <p>
@@ -68,7 +83,7 @@ function WebsiteChatDetails({ channel, siteKey, onNewKey, isRotating }: DetailsP
       <p className="text-text-muted">Key ending in {channel.siteKeyHint}</p>
       {siteKey ? <WebsiteSnippet siteKey={siteKey} /> : null}
       {onNewKey ? (
-        <Button variant="secondary" loading={isRotating} onClick={() => void onNewKey()}>
+        <Button variant="secondary" onClick={onNewKey}>
           Make a new key
         </Button>
       ) : null}
