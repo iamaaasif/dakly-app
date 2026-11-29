@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0137_snapshot.json`: **118 tables, 1514 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0138_snapshot.json`: **118 tables, 1517 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -2140,6 +2140,9 @@ erDiagram
         uuid handled_by_staff_id FK "NULL; uuid"
         uuid file_id FK "NULL; uuid"
         text note "NULL; text"
+        text identity_evidence "NULL; text"
+        text retention_exception "NULL; text"
+        text completion_proof "NULL; text"
         timestamp_with_time_zone completed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
