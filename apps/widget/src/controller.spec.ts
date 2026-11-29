@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api, ApiFailure, Result } from './api';
 import { Controller } from './controller';
@@ -32,11 +32,18 @@ function memory() {
 
 const path = { current: '/' };
 
+// A real jsdom socket closes after its test ends and the controller then falls back to polling, so
+// every controller is closed after its test and the fake api can always answer a poll.
+const built: Controller[] = [];
+afterEach(() => {
+  for (const controller of built.splice(0)) controller.close();
+});
+
 function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
   const models: ViewModel[] = [];
   let id = 0;
   const controller = new Controller({
-    api: { token: undefined, ...api } as unknown as Api,
+    api: { token: undefined, poll: () => new Promise(() => {}), ...api } as unknown as Api,
     siteKey: 'dk_site_x',
     storage: new Storage('dk_site_x', store),
     socketUrl: 'ws://api/realtime/visitor',
@@ -48,6 +55,7 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
     solveBotCheck: async () => 'bot-token',
     onChange: (model) => models.push(model),
   });
+  built.push(controller);
   return { controller, models, store };
 }
 

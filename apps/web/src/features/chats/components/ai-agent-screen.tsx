@@ -14,7 +14,7 @@ import { AdsTab } from './ads-tab';
 import { AgentSettingsTab } from './agent-settings-tab';
 import { FeedbackTab } from './feedback-tab';
 import { GoLivePanel } from './go-live-panel';
-import { KnowledgeTab } from './knowledge-tab';
+import { AddKnowledgeLink, KnowledgeTab } from './knowledge-tab';
 import { TestAgentTab } from './test-agent-tab';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
@@ -38,6 +38,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
       <PageHeader
         title="AI Agent"
         description="Every order from Messenger, Instagram, WhatsApp and calls — from first question to money in hand."
+        actions={view.tab === 'knowledge' && canEdit ? <AddKnowledgeLink /> : null}
       />
       <Tabs
         value={view.tab}
@@ -63,7 +64,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
         </TabsContent>
         <TabsContent value="feedback">
           <FeedbackTab
-            filter={view.feedback ?? 'bad'}
+            filter={view.feedback ?? 'all'}
             canFix={Boolean(store?.canEditChats)}
             onFilterChange={(feedback) => router.replace(agentHref({ tab: 'feedback', feedback }))}
           />

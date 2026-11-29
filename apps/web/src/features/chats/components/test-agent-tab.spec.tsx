@@ -75,7 +75,7 @@ describe('Test the agent tab', () => {
     fireEvent.change(screen.getByLabelText('Customer message'), {
       target: { value: 'Showroom kothay?' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('House 12, Road 5, Dhanmondi.')).toBeTruthy();
     expect(screen.getByText('Answered from your answer: “Showroom kothay?”')).toBeTruthy();
     expect(JSON.parse(bodies[0]!)).toEqual({ question: 'Showroom kothay?' });
@@ -84,9 +84,9 @@ describe('Test the agent tab', () => {
   it('runs an example question with one click', async () => {
     stubAnswer({ kind: 'reply', text: 'Yes, M is in stock.', source: { kind: 'products' } });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kurti M size koto?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kurti te pocket ache?' }));
     await waitFor(() => expect(bodies.length).toBe(1));
-    expect(JSON.parse(bodies[0]!)).toEqual({ question: 'Kurti M size koto?' });
+    expect(JSON.parse(bodies[0]!)).toEqual({ question: 'Kurti te pocket ache?' });
     expect(await screen.findByText('Yes, M is in stock.')).toBeTruthy();
     expect(screen.getByText('Answered from Products and stock')).toBeTruthy();
   });
@@ -94,10 +94,10 @@ describe('Test the agent tab', () => {
   it('says when the agent would hand over and why', async () => {
     stubAnswer({ kind: 'handover', reason: 'refund' });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kapor ki cotton?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Is the fabric real cotton?' }));
     expect(
       await screen.findByText(
-        '(Dakly stops and calls your team: This is about a refund or exchange.)',
+        'Dakly stops and calls your team. This is about a refund or exchange.',
       ),
     ).toBeTruthy();
     expect(screen.getByText('Hand-off rule')).toBeTruthy();
@@ -106,7 +106,7 @@ describe('Test the agent tab', () => {
   it('says what Dakly does not know yet when nothing in Knowledge answers', async () => {
     stubAnswer({ kind: 'handover', reason: 'out_of_scope' });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kapor ki cotton?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Is the fabric real cotton?' }));
     expect(
       await screen.findByText('Dakly doesn’t know this yet, so it calls your team.'),
     ).toBeTruthy();
@@ -119,7 +119,7 @@ describe('Test the agent tab', () => {
       source: { kind: 'file', fileName: 'Size chart.pdf' },
     });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kurti M size koto?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kurti te pocket ache?' }));
     expect(await screen.findByText('Answered from Size chart.pdf')).toBeTruthy();
   });
 
@@ -130,7 +130,7 @@ describe('Test the agent tab', () => {
       source: { kind: 'website', url: 'https://urbantrend.com.bd/policy' },
     });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kurti M size koto?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kurti te pocket ache?' }));
     expect(
       await screen.findByText('Answered from your website link: https://urbantrend.com.bd/policy'),
     ).toBeTruthy();
@@ -154,9 +154,9 @@ describe('Test the agent tab', () => {
       ],
     );
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Showroom kothay?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Where is your showroom?' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Not right? Change the answer' }));
-    fireEvent.change(await screen.findByLabelText('Dakly replies'), {
+    fireEvent.change(await screen.findByLabelText('Add replies'), {
       target: { value: 'House 12, Road 5, Dhanmondi.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
@@ -169,12 +169,12 @@ describe('Test the agent tab', () => {
   it('teaches a new answer when Knowledge had none, with words picked from the question', async () => {
     stubAnswer({ kind: 'handover', reason: 'out_of_scope' });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Showroom kothay?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Where is your showroom?' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Teach Dakly the answer' }));
     expect(
       (await screen.findByLabelText('When a customer asks')) as HTMLInputElement,
-    ).toHaveProperty('value', 'Showroom kothay?');
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    ).toHaveProperty('value', 'Where is your showroom?');
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'House 12, Road 5, Dhanmondi.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
@@ -193,7 +193,7 @@ describe('Test the agent tab', () => {
     )!;
     expect(JSON.parse(created.body!)).toMatchObject({
       kind: 'policy',
-      question: 'Showroom kothay?',
+      question: 'Where is your showroom?',
       keywords: ['showroom', 'dokan'],
     });
   });
@@ -201,7 +201,7 @@ describe('Test the agent tab', () => {
   it('offers Change the answer under a hand-off rule or a product reply, and Teach only when nothing answers', async () => {
     stubAnswer({ kind: 'handover', reason: 'refund' });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Kapor ki cotton?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Is the fabric real cotton?' }));
     expect(
       await screen.findByRole('button', { name: 'Not right? Change the answer' }),
     ).toBeTruthy();
@@ -210,7 +210,7 @@ describe('Test the agent tab', () => {
 
   it('does not offer the test to someone who cannot edit settings', () => {
     show(false);
-    expect(screen.queryByRole('button', { name: 'Test' })).toBeNull();
+    expect(screen.queryByLabelText('Customer message')).toBeNull();
     expect(screen.getByText(/Only owners and admins/)).toBeTruthy();
   });
 });
