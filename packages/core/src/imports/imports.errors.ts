@@ -3,10 +3,6 @@ import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 // Features 03 and 05: a customer or product file holds at most 50,000 rows.
 
 const IMPORT_ERRORS = {
-  IMPORT_FILE_UNREADABLE: {
-    status: 400,
-    message: 'This file is not a readable CSV. Save it as CSV (UTF-8) and upload it again',
-  },
   IMPORT_FILE_CHANGED: {
     status: 409,
     message: 'The uploaded file changed after a batch was saved. Start a new import',

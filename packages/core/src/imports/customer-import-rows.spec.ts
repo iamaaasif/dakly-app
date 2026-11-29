@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { contactImportMappingSchema, createImportSchema } from '@dakly/contracts/contacts';
 
-import { decodeCsvFile } from './csv-records';
+import { decodeCsvFile } from '../platform/csv-records';
 import { readCustomerImportRows } from './customer-import-rows';
 
 const header = 'Name,Mobile,WhatsApp,Email,Area,Tags';

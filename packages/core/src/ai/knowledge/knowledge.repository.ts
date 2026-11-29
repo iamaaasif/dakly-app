@@ -14,6 +14,7 @@ import { TenantDatabase } from '../../platform/database/tenant-database';
 const columns = {
   id: knowledgeItems.id,
   kind: knowledgeItems.kind,
+  title: knowledgeItems.title,
   question: knowledgeItems.question,
   answer: knowledgeItems.answer,
   keywords: knowledgeItems.keywords,
@@ -74,6 +75,40 @@ export class KnowledgeRepository {
         .returning(columns),
     );
     return item!;
+  }
+
+  async count(storeId: string): Promise<number> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(knowledgeItems)
+        .where(eq(knowledgeItems.storeId, storeId)),
+    );
+    return row?.total ?? 0;
+  }
+
+  async createAnswers(
+    storeId: string,
+    userId: string,
+    answers: { title?: string; question: string; answer: string; keywords: string[] }[],
+    now: Date,
+  ): Promise<KnowledgeItem[]> {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .insert(knowledgeItems)
+        .values(
+          answers.map((answer) => ({
+            ...answer,
+            kind: 'policy' as const,
+            storeId,
+            status: 'processing' as const,
+            createdByUserId: userId,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+        .returning(columns),
+    );
   }
 
   list(storeId: string, query: ListKnowledgeItemsQuery): Promise<KnowledgeListItem[]> {

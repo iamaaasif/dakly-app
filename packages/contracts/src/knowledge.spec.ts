@@ -24,6 +24,15 @@ describe('knowledge item input', () => {
     });
   });
 
+  it('takes an optional trimmed title on create and change', () => {
+    expect(
+      createKnowledgeItemSchema.parse({ kind: 'policy', title: '  ডেলিভারি  ', answer: 'ঠিক আছে' }),
+    ).toMatchObject({ title: 'ডেলিভারি' });
+    expect(
+      changeKnowledgeItemSchema.safeParse({ title: 'x'.repeat(121), answer: 'a' }).success,
+    ).toBe(false);
+  });
+
   it.each([
     { kind: 'file', fileId, objectKey: 'stores/other/file' },
     { kind: 'policy', answer: 'ঢাকা ৬০ টাকা।', storeId: fileId },

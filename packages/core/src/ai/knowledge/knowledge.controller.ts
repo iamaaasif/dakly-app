@@ -15,12 +15,15 @@ import {
 import {
   changeKnowledgeItemSchema,
   createKnowledgeItemSchema,
+  importKnowledgeCsvSchema,
   knowledgeUploadSchema,
   polishKnowledgeAnswerSchema,
   suggestKnowledgeKeywordsSchema,
   listKnowledgeItemsQuerySchema,
   type ChangeKnowledgeItemInput,
   type CreateKnowledgeItemInput,
+  type ImportKnowledgeCsvInput,
+  type KnowledgeCsvImportResponse,
   type KnowledgeItemListResponse,
   type KnowledgeItemResponse,
   type KnowledgeUploadInput,
@@ -75,6 +78,16 @@ export class KnowledgeController {
     @Body(new ZodValidationPipe(knowledgeUploadSchema)) input: KnowledgeUploadInput,
   ): Promise<KnowledgeUploadResponse> {
     return this.knowledge.requestUpload(storeId, { kind: 'user', userId }, input);
+  }
+
+  @Post('csv')
+  @RequirePermission('storeSettings.edit')
+  importCsv(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(importKnowledgeCsvSchema)) input: ImportKnowledgeCsvInput,
+  ): Promise<KnowledgeCsvImportResponse> {
+    return this.knowledge.importCsv(storeId, { kind: 'user', userId }, input);
   }
 
   @Post()

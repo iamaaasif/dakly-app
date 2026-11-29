@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0140_snapshot.json`: **118 tables, 1519 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0141_snapshot.json`: **118 tables, 1520 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1419,6 +1419,7 @@ erDiagram
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
         text kind "NOT NULL; text"
+        text title "NULL; text"
         text question "NULL; text"
         text answer "NULL; text"
         text__ keywords "NOT NULL; text[]"

@@ -18,6 +18,8 @@ export const knowledgeAnswerSchema = z
   .min(1)
   .max(knowledgeAnswerMaxLength)
   .refine((text) => !text.includes('\u0000'), 'Remove the null character');
+// A short label for the list; the AI searches the question and answer, not the title.
+export const knowledgeTitleSchema = z.string().trim().min(1).max(120);
 export const knowledgeQuestionSchema = z.string().trim().min(1).max(500);
 // A few words customers use for this answer; the screen shows at most four.
 export const knowledgeKeywordsSchema = z.array(z.string().trim().min(1).max(40)).max(10);
@@ -32,6 +34,7 @@ export const knowledgeLinkSchema = z
 export const createKnowledgeItemSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('policy'),
+    title: knowledgeTitleSchema.optional(),
     question: knowledgeQuestionSchema.optional(),
     answer: knowledgeAnswerSchema,
     keywords: knowledgeKeywordsSchema.optional(),
@@ -42,6 +45,7 @@ export const createKnowledgeItemSchema = z.discriminatedUnion('kind', [
 
 export const changeKnowledgeItemSchema = z.union([
   z.strictObject({
+    title: knowledgeTitleSchema.optional(),
     question: knowledgeQuestionSchema.optional(),
     answer: knowledgeAnswerSchema,
     keywords: knowledgeKeywordsSchema.optional(),
@@ -63,6 +67,23 @@ export type SuggestKnowledgeKeywordsInput = z.infer<typeof suggestKnowledgeKeywo
 export type PolishedKnowledgeAnswerResponse = { answer: string };
 export type SuggestedKnowledgeKeywordsResponse = { keywords: string[] };
 
+// Add many questions and answers from one CSV. The text is read in the browser, so a file with or
+// without a byte order mark arrives the same way.
+export const knowledgeCsvMaxCharacters = 500_000;
+export const knowledgeCsvMaxRows = 200;
+export const knowledgeItemLimit = 500;
+export const importKnowledgeCsvSchema = z.strictObject({
+  csv: z.string().min(1).max(knowledgeCsvMaxCharacters),
+});
+export type ImportKnowledgeCsvInput = z.infer<typeof importKnowledgeCsvSchema>;
+export type KnowledgeCsvRowError = {
+  // The line in the file, counting the header as line 1.
+  row: number;
+  column: 'title' | 'question' | 'answer' | 'keywords';
+  message: string;
+};
+export type KnowledgeCsvImportResponse = { createdCount: number; errors: KnowledgeCsvRowError[] };
+
 export const listKnowledgeItemsQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -75,6 +96,7 @@ export type ListKnowledgeItemsQuery = z.infer<typeof listKnowledgeItemsQuerySche
 export type KnowledgeItemResponse = {
   id: string;
   kind: (typeof knowledgeKinds)[number];
+  title: string | null;
   question: string | null;
   answer: string | null;
   keywords: string[];
