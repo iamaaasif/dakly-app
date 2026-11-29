@@ -17,6 +17,7 @@ function item(overrides: Partial<KnowledgeItemResponse>): KnowledgeItemResponse 
   return {
     id: crypto.randomUUID(),
     kind: 'policy',
+    title: null,
     question: null,
     answer: 'Open 10 am to 10 pm.',
     keywords: [],

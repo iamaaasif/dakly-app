@@ -545,10 +545,21 @@ Knowledge supports typed policies and PDF or plain text files. Reads require
 `storeSettings.view` and changes require `storeSettings.edit`. Owner and Admin
 have edit access by default. Images and URLs are for later work.
 
-A policy has an optional `question` and up to 10 `keywords`. Every item returns
+A policy has an optional `title` (up to 120 characters, a list label that the AI
+does not search), an optional `question` and up to 10 `keywords`. Every item returns
 `timesUsed`, `sourceUrl` and, for a file, `fileName` (from `files.file_name`,
 which `POST /knowledge-items/uploads` requires). `GET /ai-agent/knowledge-summary`
 returns `productsCount` and `storeRulesCount` for the Knowledge tab.
+
+`POST /knowledge-items/csv` adds many answers at once. The body is `{ csv }` with
+the file text, up to 500,000 characters and 200 rows. The first row names the columns
+`question` and `answer`, and optionally `title` and `keywords` (separated by comma,
+semicolon, `|` or the Bangla comma). A leading byte order mark is ignored. Each good row
+becomes an answer and is queued for indexing; each bad row is skipped and returned as
+`{ row, column, message }` with the line number counting the header as line 1. The reply is
+`{ createdCount, errors }`. A file with the wrong header, no rows, too many rows or broken
+quoting is refused whole. A shop keeps at most 500 knowledge items; going past it returns
+`KNOWLEDGE_LIMIT_REACHED` and adds nothing.
 
 `POST /knowledge-items/uploads` creates a pending file and returns a signed
 PUT URL. Upload the file before creating or changing the knowledge item.
