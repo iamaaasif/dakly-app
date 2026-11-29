@@ -27,7 +27,7 @@ test('shows AI credits used and what they went on, photos and voice notes apart'
       'voice:e2e-m3:0',
     ])
       await query(
-        "insert into usage_events(store_id,unit,quantity,source,reference,period_start) select $1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+        "insert into usage_events(id,store_id,unit,quantity,source,reference,period_start) select gen_random_uuid(),$1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
         [shop, reference],
       );
     await context.addCookies([
