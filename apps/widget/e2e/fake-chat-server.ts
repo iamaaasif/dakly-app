@@ -11,6 +11,7 @@ type Message = { id: string; from: 'visitor' | 'shop'; text: string; createdAt: 
 export class FakeChatServer {
   readonly messages: Message[] = [];
   readonly received: string[] = [];
+  readonly phones: string[] = [];
   blocksSockets = false;
   private readonly sockets = new Set<WebSocket>();
   private readonly waiting = new Set<() => void>();
@@ -120,6 +121,10 @@ export class FakeChatServer {
       for (const socket of this.sockets)
         socket.send(JSON.stringify({ type: 'message', id: message.id, data: message }));
       return json({ stored: true });
+    }
+    if (route === 'phone') {
+      this.phones.push((body as { phone: string }).phone);
+      return json({ saved: true });
     }
     if (route === 'poll') return this.poll(body as { lastId?: string }, response);
     response.writeHead(404).end();

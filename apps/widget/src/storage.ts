@@ -33,6 +33,23 @@ export class Storage {
     }
   }
 
+  // Whether the visitor already gave a number or said no, so the ask never comes back.
+  isPhoneDone(): boolean {
+    try {
+      return this.backend?.getItem(`${this.name}:phone`) === 'done';
+    } catch {
+      return false;
+    }
+  }
+
+  markPhoneDone() {
+    try {
+      this.backend?.setItem(`${this.name}:phone`, 'done');
+    } catch {
+      // The ask may come back on the next page view; that is acceptable.
+    }
+  }
+
   private get name() {
     return `dakly-chat:${this.siteKey}`;
   }

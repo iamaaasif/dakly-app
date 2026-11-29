@@ -53,6 +53,10 @@ export class Api {
     return this.call<{ stored: boolean }>('messages', 'POST', { uploadIds: [], ...message });
   }
 
+  savePhone(phone: string) {
+    return this.call<{ saved: boolean }>('phone', 'POST', { phone });
+  }
+
   uploadSlot(input: WebsiteChatUploadInput) {
     return this.call<WebsiteChatUpload>('uploads', 'POST', input);
   }
