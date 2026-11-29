@@ -4433,6 +4433,56 @@ fixture('GET /billing/invoices/:invoiceId', async () => {
   await hidden(b, 'GET', url, id);
   expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
 });
+const scheduled = async (shop: Shop) =>
+  (
+    await f.admin.pool.query(
+      'select is_cancellation_scheduled as cancelled, pending_plan_id as pending from subscriptions where store_id=$1',
+      [shop.id],
+    )
+  ).rows[0];
+fixture('POST /billing/cancel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/billing/cancel', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: true });
+  expect(await scheduled(b)).toMatchObject({ cancelled: false });
+  expect((await f.request(a.member, 'POST', '/billing/cancel')).statusCode).toBe(403);
+});
+fixture('POST /billing/resume', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set is_cancellation_scheduled=true where store_id=any($1::uuid[])',
+    [[a.id, b.id]],
+  );
+  await success(a, 'POST', '/billing/resume', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: false });
+  expect(await scheduled(b)).toMatchObject({ cancelled: true });
+  expect((await f.request(a.member, 'POST', '/billing/resume')).statusCode).toBe(403);
+});
+fixture('POST /billing/plan-change', async () => {
+  const { a, b } = await pair();
+  const planId = randomUUID();
+  await f.admin.pool.query(
+    `insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Isolation change',100,1000,'{}',true)`,
+    [planId],
+  );
+  try {
+    await success(a, 'POST', '/billing/plan-change', 204, { planCode: planId });
+    expect(await scheduled(a)).toMatchObject({ pending: planId });
+    expect(await scheduled(b)).toMatchObject({ pending: null });
+    const missing = await f.request(a.owner, 'POST', '/billing/plan-change', {
+      planCode: 'no-such-plan',
+    });
+    expect(missing.statusCode, missing.body).toBe(404);
+    expect(
+      (await f.request(a.member, 'POST', '/billing/plan-change', { planCode: planId })).statusCode,
+    ).toBe(403);
+  } finally {
+    await f.admin.pool.query('update subscriptions set pending_plan_id=null where store_id=$1', [
+      a.id,
+    ]);
+    await f.admin.pool.query('delete from plans where id=$1', [planId]);
+  }
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],

@@ -53,6 +53,7 @@ export class PlanOverviewService {
       periodStart: subscription.currentPeriodStart.toISOString(),
       periodEnd: subscription.currentPeriodEnd.toISOString(),
       isCancellationScheduled: subscription.isCancellationScheduled,
+      pendingPlanName: subscription.pendingPlanName,
       renewalMethod: subscription.renewalMethod,
       usage: meters,
     };

@@ -41,6 +41,7 @@ export type SubscriptionUpdate = Partial<
     | 'status'
     | 'currentPeriodPricePoisha'
     | 'pendingPlanId'
+    | 'isCancellationScheduled'
     | 'pendingPricePoisha'
     | 'priceChangeNotifiedAt'
     | 'priceChangeStartsAt'
@@ -263,6 +264,9 @@ export class BillingRepository {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx
         .select({
+          id: subscriptions.id,
+          planId: subscriptions.planId,
+          pendingPlanName: pendingPlans.name,
           planCode: plans.code,
           planName: plans.name,
           limits: plans.limits,
@@ -277,6 +281,7 @@ export class BillingRepository {
         })
         .from(subscriptions)
         .innerJoin(plans, eq(plans.id, subscriptions.planId))
+        .leftJoin(pendingPlans, eq(pendingPlans.id, subscriptions.pendingPlanId))
         .where(eq(subscriptions.storeId, storeId))
         .limit(1),
     );

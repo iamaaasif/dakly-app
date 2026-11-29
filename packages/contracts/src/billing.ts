@@ -84,6 +84,8 @@ export type PlanOverview = {
   periodStart: string;
   periodEnd: string;
   isCancellationScheduled: boolean;
+  // The plan the next period starts with, when it is not the current one.
+  pendingPlanName: string | null;
   renewalMethod: (typeof renewalMethods)[number];
   usage: UsageMeter[];
 };
@@ -117,3 +119,6 @@ export type InvoiceDetail = InvoiceSummary & {
   billTo: InvoiceBillTo;
   vatRateBasisPoints: number;
 };
+
+export const changePlanSchema = z.strictObject({ planCode: z.string().trim().min(1).max(50) });
+export type ChangePlanInput = z.infer<typeof changePlanSchema>;
