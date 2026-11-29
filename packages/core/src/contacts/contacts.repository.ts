@@ -148,14 +148,16 @@ export class ContactsRepository {
     );
   }
 
-  findIdentities(storeId: string, contactId: string): Promise<ContactIdentityResponse[]> {
-    return this.database.forStore(storeId, (tx) =>
+  async findIdentities(storeId: string, contactId: string): Promise<ContactIdentityResponse[]> {
+    const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
           id: contactIdentities.id,
           channel: contactIdentities.channel,
           channelConnectionId: contactIdentities.channelConnectionId,
           profileName: contactIdentities.profileName,
+          firstSeenAt: contactIdentities.createdAt,
+          lastPageUrl: contactIdentities.lastPageUrl,
         })
         .from(contactIdentities)
         .where(
@@ -163,6 +165,7 @@ export class ContactsRepository {
         )
         .orderBy(contactIdentities.createdAt, contactIdentities.id),
     );
+    return rows.map((row) => ({ ...row, firstSeenAt: row.firstSeenAt.toISOString() }));
   }
 
   // Returns undefined when the phone already exists in this store.
