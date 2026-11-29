@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0139_snapshot.json`: **118 tables, 1518 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0140_snapshot.json`: **118 tables, 1519 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -528,6 +528,7 @@ erDiagram
         text whatsapp_quality_rating "NULL; text"
         text whatsapp_messaging_tier "NULL; text"
         jsonb settings "NOT NULL; jsonb"
+        timestamp_with_time_zone widget_seen_at "NULL; timestamp with time zone"
         uuid connected_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone connected_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone disconnected_at "NULL; timestamp with time zone"
@@ -622,8 +623,8 @@ erDiagram
         text channel "NOT NULL; text"
         text external_id "NOT NULL; text"
         text profile_name "NULL; text"
-        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         text last_page_url "NULL; text"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     consents {
         uuid id PK "NOT NULL; uuid"

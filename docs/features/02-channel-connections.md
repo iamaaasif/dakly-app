@@ -215,6 +215,8 @@ The widget may send the page address with a message (`pageUrl`, no query or frag
 
 The Integrations page has a Website chat card. A shop adds the chat with the domains it runs on, the first message, a message for when nobody is here, a colour and a side, and sees a preview of the window as it changes. The code to paste is shown once, when the key is made; later the card shows only the last characters of the key, and "Make a new key" replaces it after a confirmation that warns the chat on the site stops until the new code is pasted (the old key stops at once). Only roles that can edit store settings see the buttons.
 
+The card also says whether the code is installed. Every session start from an allowed domain saves `channel_connections.widget_seen_at`, at most once an hour, and the card shows "Installed" with the last time, or "Not installed yet" while it is empty, checking again every 10 seconds until it is set. A new key clears it, because the new code is on no page yet.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).
