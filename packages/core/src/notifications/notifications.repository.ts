@@ -39,6 +39,13 @@ const notificationColumns = {
   snoozedUntil: notifications.snoozedUntil,
   createdAt: notifications.createdAt,
 };
+export const unopenedPageSize = 500;
+export type UnopenedFixNow = Pick<
+  Notification,
+  'id' | 'title' | 'body' | 'actionUrl' | 'createdAt'
+> & {
+  userId: string;
+};
 const ofUser = (storeId: string, userId: string) =>
   and(eq(notifications.storeId, storeId), eq(notifications.userId, userId));
 
@@ -156,7 +163,8 @@ export class NotificationsRepository {
     return result.rows.map((row) => row.storeId);
   }
 
-  unopenedFixNow(storeId: string, from: Date, to: Date) {
+  // Pages by (createdAt, id) so cards that stay unalerted never hide newer ones behind them.
+  unopenedFixNow(storeId: string, from: Date, to: Date, after?: { createdAt: Date; id: string }) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -176,10 +184,13 @@ export class NotificationsRepository {
             isNull(notifications.escalatedAt),
             gte(notifications.createdAt, from),
             lte(notifications.createdAt, to),
+            after
+              ? sql`(${notifications.createdAt}, ${notifications.id}) > (${after.createdAt.toISOString()}::timestamptz, ${after.id}::uuid)`
+              : undefined,
           ),
         )
-        .orderBy(asc(notifications.createdAt))
-        .limit(500),
+        .orderBy(asc(notifications.createdAt), asc(notifications.id))
+        .limit(unopenedPageSize),
     );
   }
 

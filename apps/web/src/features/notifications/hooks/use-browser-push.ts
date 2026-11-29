@@ -6,12 +6,14 @@ import type {
   PushSubscriptionResponse,
 } from '@dakly/contracts/notifications';
 
+import { useSessionContext } from '@/lib/session-context';
 import { useStoreRequest } from '@/lib/store-request';
 
 export type BrowserPushState = 'checking' | 'unsupported' | 'blocked' | 'off' | 'on';
 
 const workerPath = '/push-worker.js';
-const idKey = 'dakly-push-subscription-id';
+// Kept per person: a second member on the same browser has not turned push on for themselves.
+const idKey = (userId: string) => `dakly-push-subscription-id:${userId}`;
 
 const isSupported = () =>
   typeof navigator !== 'undefined' &&
@@ -19,17 +21,17 @@ const isSupported = () =>
   typeof window !== 'undefined' &&
   'PushManager' in window;
 
-function readStoredId() {
+function readStoredId(userId: string) {
   try {
-    return localStorage.getItem(idKey);
+    return localStorage.getItem(idKey(userId));
   } catch {
     return null;
   }
 }
-function storeId(id: string | null) {
+function storeId(userId: string, id: string | null) {
   try {
-    if (id) localStorage.setItem(idKey, id);
-    else localStorage.removeItem(idKey);
+    if (id) localStorage.setItem(idKey(userId), id);
+    else localStorage.removeItem(idKey(userId));
   } catch {
     // Without storage the server still drops this device when the browser reports it gone.
   }
@@ -43,23 +45,32 @@ function keyBytes(base64Url: string) {
   return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
 }
 
+// A browser subscription this person has not saved belongs to whoever turned it on.
+async function currentState(userId: string): Promise<BrowserPushState> {
+  if (!isSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'blocked';
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(workerPath);
+    const subscription = await registration?.pushManager.getSubscription();
+    return subscription && readStoredId(userId) ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
 export function useBrowserPush() {
   const { request } = useStoreRequest();
+  const userId = useSessionContext().data?.user.id;
   const [state, setState] = useState<BrowserPushState>('checking');
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (!isSupported()) return setState('unsupported');
-    if (Notification.permission === 'denied') return setState('blocked');
-    void navigator.serviceWorker
-      .getRegistration(workerPath)
-      .then((registration) => registration?.pushManager.getSubscription())
-      .then((subscription) => setState(subscription ? 'on' : 'off'))
-      .catch(() => setState('off'));
-  }, []);
+    if (userId) void currentState(userId).then(setState);
+  }, [userId]);
 
   const turnOn = useCallback(async () => {
     setError(undefined);
+    if (!userId) return;
     try {
       const { publicKey } = await request<PushPublicKeyResponse>('/push-subscriptions/public-key');
       if (!publicKey) return setError('Push is not set up for Dakly yet.');
@@ -78,30 +89,31 @@ export function useBrowserPush() {
         method: 'POST',
         body: { endpoint, keys, userAgent: navigator.userAgent.slice(0, 512) },
       });
-      storeId(saved.id);
+      storeId(userId, saved.id);
       setState('on');
     } catch {
       setError('Could not turn on push here. Try again.');
     }
-  }, [request]);
+  }, [request, userId]);
 
   const turnOff = useCallback(async () => {
     setError(undefined);
+    if (!userId) return;
     try {
       const registration = await navigator.serviceWorker.getRegistration(workerPath);
       const subscription = await registration?.pushManager.getSubscription();
-      const id = readStoredId();
+      const id = readStoredId(userId);
       if (id)
         await request<void>(`/push-subscriptions/${id}`, { method: 'DELETE' }).catch(
           () => undefined,
         );
       await subscription?.unsubscribe();
-      storeId(null);
+      storeId(userId, null);
       setState('off');
     } catch {
       setError('Could not turn off push here. Try again.');
     }
-  }, [request]);
+  }, [request, userId]);
 
   return { state, error, turnOn, turnOff };
 }

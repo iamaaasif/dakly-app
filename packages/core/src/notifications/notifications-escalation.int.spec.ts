@@ -158,4 +158,36 @@ describe('unopened Fix now alerts', () => {
     ]);
     expect(left.rows.map((row) => row.id)).toEqual([kept]);
   });
+
+  it('reaches a due card even when over 500 older cards stay unalerted', async () => {
+    const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
+    const a = await shop({ fixNowAlertAfterMinutes: 15, fixNowAlertChannels: ['sms'] });
+    await admin.pool.query(
+      `insert into notifications(id,store_id,user_id,category,type,title,status,dedupe_key,created_at)
+       select gen_random_uuid(),$1,$2,'fix_now','test','old '||n,'new','old-'||n, now() - interval '5 hours' + make_interval(secs => n)
+       from generate_series(1,501) n`,
+      [a.storeId, a.userId],
+    );
+    const other = randomUUID();
+    userIds.push(other);
+    await admin.pool.query(
+      'insert into users(id,name,phone,phone_verified_at) values($1,$2,$3,now())',
+      [other, 'রহিম', `018${randomInt(10000000, 99999999)}`],
+    );
+    await admin.pool.query(
+      "insert into memberships(id,store_id,user_id,built_in_role,status,notification_preferences) values(gen_random_uuid(),$1,$2,'support_agent','active','{\"fixNowAlertAfterMinutes\":15}')",
+      [a.storeId, other],
+    );
+    await subscriptions.register(other, {
+      endpoint: `https://push.example/${randomUUID()}`,
+      keys: { p256dh: 'k', auth: 'a' },
+    });
+    await admin.pool.query(
+      `insert into notifications(id,store_id,user_id,category,type,title,status,dedupe_key,created_at)
+       values(gen_random_uuid(),$1,$2,'fix_now','test','newer','new','newer', now() - interval '1 hour')`,
+      [a.storeId, other],
+    );
+    await notifications.escalateUnopenedFixNow();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

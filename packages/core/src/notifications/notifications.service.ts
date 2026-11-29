@@ -17,7 +17,12 @@ import { OutboxService } from '../platform/outbox/outbox.service';
 import { MINUTE_MS } from '../platform/time';
 import { TeamService } from '../team/team.service';
 import { notificationError } from './notifications.errors';
-import { type Notification, NotificationsRepository } from './notifications.repository';
+import {
+  type Notification,
+  NotificationsRepository,
+  type UnopenedFixNow,
+  unopenedPageSize,
+} from './notifications.repository';
 import { PushSubscriptionsService } from './push-subscriptions.service';
 
 export type NotifyInput = {
@@ -135,22 +140,28 @@ export class NotificationsService {
     const newest = new Date(now.getTime() - fixNowAlertMinutes.min * MINUTE_MS);
     const oldest = new Date(now.getTime() - fixNowAlertMinutes.max * MINUTE_MS);
     for (const storeId of await this.repository.storesWithUnopenedFixNow(oldest, newest)) {
-      for (const card of await this.repository.unopenedFixNow(storeId, oldest, newest)) {
-        const preferences = await this.team.notificationPreferences(storeId, card.userId);
-        if (!preferences?.fixNowAlertChannels.includes('push')) continue;
-        if (
-          now.getTime() - card.createdAt.getTime() <
-          preferences.fixNowAlertAfterMinutes * MINUTE_MS
-        )
-          continue;
-        if (!(await this.repository.claimEscalation(storeId, card.id, now))) continue;
-        await this.push.sendToUser(card.userId, {
-          title: card.title,
-          body: card.body,
-          url: card.actionUrl,
-        });
+      let after: { createdAt: Date; id: string } | undefined;
+      for (;;) {
+        const page = await this.repository.unopenedFixNow(storeId, oldest, newest, after);
+        for (const card of page) await this.alertIfDue(storeId, card, now);
+        if (page.length < unopenedPageSize) break;
+        const last = page[page.length - 1]!;
+        after = { createdAt: last.createdAt, id: last.id };
       }
     }
+  }
+
+  private async alertIfDue(storeId: string, card: UnopenedFixNow, now: Date) {
+    const preferences = await this.team.notificationPreferences(storeId, card.userId);
+    if (!preferences?.fixNowAlertChannels.includes('push')) return;
+    if (now.getTime() - card.createdAt.getTime() < preferences.fixNowAlertAfterMinutes * MINUTE_MS)
+      return;
+    if (!(await this.repository.claimEscalation(storeId, card.id, now))) return;
+    await this.push.sendToUser(card.userId, {
+      title: card.title,
+      body: card.body,
+      url: card.actionUrl,
+    });
   }
 
   async wakeSnoozed() {
