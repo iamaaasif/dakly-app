@@ -24,6 +24,13 @@ header button { background: transparent; color: inherit; width: 36px; height: 36
 .bubble img { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; margin-bottom: 4px; }
 .attach { background: transparent; color: #4b5563; width: 44px; min-height: 44px; border-radius: 12px; display: grid; place-items: center; }
 .attach svg { width: 22px; height: 22px; }
+.phone { background: #fff; border-top: 1px solid #e5e7eb; padding: 10px 12px; font-size: 14px; }
+.phone[hidden], .phone form[hidden] { display: none; }
+.phone p { margin: 0 0 8px; }
+.phone form { display: flex; gap: 8px; border: 0; padding: 0; }
+.phone input { flex: 1; min-width: 0; border: 1px solid #d1d5db; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 16px; }
+.phone .save { background: var(--brand); color: var(--on-brand); border-radius: 10px; padding: 0 12px; min-height: 40px; font-weight: 600; }
+.phone .skip { background: transparent; color: #4b5563; padding: 0 8px; min-height: 40px; }
 .note.hours { align-self: flex-start; }
 .note { align-self: flex-end; font-size: 12px; color: #4b5563; }
 .typing { font-size: 13px; color: #4b5563; padding: 0 16px 6px; min-height: 20px; background: #f3f4f6; }

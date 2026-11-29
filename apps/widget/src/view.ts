@@ -13,7 +13,10 @@ export type Banner =
   | 'photoRefused'
   | 'photoFailed';
 
+export type PhoneAsk = 'none' | 'ask' | 'invalid' | 'thanks';
+
 export type ViewModel = {
+  phone: PhoneAsk;
   isOpen: boolean;
   messages: ChatMessage[];
   greeting: string;
@@ -29,6 +32,8 @@ export type ViewActions = {
   close: () => void;
   send: (text: string) => void;
   sendPhoto: (file: File) => void;
+  savePhone: (phone: string) => void;
+  skipPhone: () => void;
   retry: (clientId: string) => void;
 };
 
@@ -55,6 +60,10 @@ export class View {
   private readonly panel: HTMLElement;
   private readonly list: HTMLElement;
   private readonly typing: HTMLElement;
+  private readonly phoneBox: HTMLElement;
+  private phoneForm!: HTMLFormElement;
+  private phoneInput!: HTMLInputElement;
+  private phoneMessage!: HTMLElement;
   private readonly banner: HTMLElement;
   private input!: HTMLTextAreaElement;
   private sendButton!: HTMLButtonElement;
@@ -96,8 +105,35 @@ export class View {
     this.banner.hidden = true;
     this.banner.setAttribute('role', 'status');
     const form = this.buildForm(strings, actions);
-    this.panel.append(header, this.list, this.typing, this.banner, form);
+    this.phoneBox = this.buildPhoneBox(strings, actions);
+    this.panel.append(header, this.list, this.phoneBox, this.typing, this.banner, form);
     root.append(style, this.launcher, this.panel);
+  }
+
+  private buildPhoneBox(strings: Strings, actions: ViewActions) {
+    const box = document.createElement('div');
+    box.className = 'phone';
+    box.hidden = true;
+    this.phoneMessage = document.createElement('p');
+    this.phoneForm = document.createElement('form');
+    this.phoneInput = document.createElement('input');
+    this.phoneInput.type = 'tel';
+    this.phoneInput.inputMode = 'numeric';
+    this.phoneInput.autocomplete = 'tel';
+    this.phoneInput.placeholder = strings.phonePlaceholder;
+    this.phoneInput.setAttribute('aria-label', strings.phoneAsk);
+    const save = this.button('save', strings.phoneSave, strings.phoneSave);
+    save.type = 'submit';
+    const skip = this.button('skip', strings.phoneSkip, strings.phoneSkip);
+    skip.onclick = actions.skipPhone;
+    this.phoneForm.append(this.phoneInput, save, skip);
+    this.phoneForm.onsubmit = (event) => {
+      event.preventDefault();
+      const phone = this.phoneInput.value.trim();
+      if (phone) actions.savePhone(phone);
+    };
+    box.append(this.phoneMessage, this.phoneForm);
+    return box;
   }
 
   private buildForm(strings: Strings, actions: ViewActions) {
@@ -141,6 +177,10 @@ export class View {
     this.panel.hidden = !model.isOpen;
     this.banner.hidden = model.banner === 'none';
     if (model.banner !== 'none') this.banner.textContent = this.strings[bannerKey[model.banner]];
+    this.phoneBox.hidden = model.phone === 'none' || !model.isOpen;
+    this.phoneForm.hidden = model.phone === 'thanks';
+    const phoneKey = { ask: 'phoneAsk', invalid: 'phoneInvalid', thanks: 'phoneThanks' } as const;
+    if (model.phone !== 'none') this.phoneMessage.textContent = this.strings[phoneKey[model.phone]];
     this.typing.textContent = model.isTyping ? this.strings.typing : '';
     this.sendButton.disabled = model.banner === 'ended';
     if (!model.isOpen) return;

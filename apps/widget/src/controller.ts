@@ -8,7 +8,7 @@ import type { Api, ApiFailure } from './api';
 import { ChatState } from './chat-state';
 import type { Saved, Storage } from './storage';
 import { PollTransport, SocketTransport, type Transport, type TransportState } from './transport';
-import type { Banner, ViewModel } from './view';
+import type { Banner, PhoneAsk, ViewModel } from './view';
 
 // Settings and the token are reused for this long without asking the server; the window asks
 // again when it opens after that.
@@ -43,6 +43,7 @@ export class Controller {
   private transport?: Transport;
   private socket?: SocketTransport;
   private isOnline = true;
+  private phone: PhoneAsk = 'none';
   // Photos still waiting to go, so a failed one can be tried again without picking it again.
   private readonly photos = new Map<string, Blob>();
 
@@ -110,6 +111,27 @@ export class Controller {
     this.photos.set(clientId, file);
     this.emit();
     await this.deliver(clientId, '');
+  }
+
+  async savePhone(phone: string) {
+    const result = await this.deps.api.savePhone(phone);
+    if (result.ok) {
+      this.deps.storage.markPhoneDone();
+      this.phone = 'thanks';
+    } else if (result.failure.kind === 'invalid') {
+      this.phone = 'invalid';
+    } else {
+      // A dropped connection or a limit is not the visitor's mistake, so the number is not called wrong.
+      this.setBanner(this.bannerFor(result.failure));
+      return;
+    }
+    this.emit();
+  }
+
+  skipPhone() {
+    this.deps.storage.markPhoneDone();
+    this.phone = 'none';
+    this.emit();
   }
 
   retry(clientId: string) {
@@ -297,8 +319,16 @@ export class Controller {
     this.emit();
   }
 
+  // Asked once, and only after the shop's first reply. A visitor who saved or said no is not asked
+  // again, on this page or the next.
+  private phoneAsk(): PhoneAsk {
+    if (this.phone !== 'none') return this.phone;
+    return this.chat.hasShopReply && !this.deps.storage.isPhoneDone() ? 'ask' : 'none';
+  }
+
   private emit() {
     this.deps.onChange({
+      phone: this.phoneAsk(),
       isOpen: this.isOpen,
       messages: this.chat.messages,
       greeting: this.session?.widget.greeting ?? '',

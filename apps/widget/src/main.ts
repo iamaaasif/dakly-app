@@ -42,6 +42,8 @@ function boot() {
         close: () => controller.close(),
         send: (text) => void controller.send(text),
         sendPhoto: (file) => void controller.sendPhoto(file),
+        savePhone: (phone) => void controller.savePhone(phone),
+        skipPhone: () => controller.skipPhone(),
         retry: (clientId) => void controller.retry(clientId),
       },
     );

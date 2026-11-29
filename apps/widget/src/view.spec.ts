@@ -11,6 +11,8 @@ function build() {
     close: vi.fn(),
     send: vi.fn(),
     sendPhoto: vi.fn(),
+    savePhone: vi.fn(),
+    skipPhone: vi.fn(),
     retry: vi.fn(),
   };
   const view = new View(host, stringsFor('bn'), { color: '#1a7f5a', position: 'left' }, actions);
@@ -21,6 +23,7 @@ function build() {
 const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
   isOpen: true,
   messages: [],
+  phone: 'none',
   greeting: 'স্বাগতম',
   hoursMessage: '',
   lastSeenIndex: -1,
@@ -30,6 +33,18 @@ const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
 });
 
 describe('View', () => {
+  it('shows the phone ask and sends what the visitor typed', () => {
+    const { view, shadow, actions } = build();
+    view.render(model({ phone: 'ask' }));
+    const box = shadow.querySelector<HTMLElement>('.phone')!;
+    expect(box.hidden).toBe(false);
+    shadow.querySelector<HTMLInputElement>('.phone input')!.value = '01712345678';
+    shadow.querySelector<HTMLFormElement>('.phone form')!.requestSubmit();
+    expect(actions.savePhone).toHaveBeenCalledWith('01712345678');
+    view.render(model({ phone: 'thanks' }));
+    expect(shadow.querySelector<HTMLElement>('.phone form')!.hidden).toBe(true);
+  });
+
   it('shows the shop closed note under the greeting and a sent photo in the chat', () => {
     const { view, shadow } = build();
     view.render(

@@ -8,6 +8,7 @@ test.afterAll(() => server.stop());
 test.beforeEach(() => {
   server.messages.length = 0;
   server.received.length = 0;
+  server.phones.length = 0;
   server.blocksSockets = false;
 });
 
@@ -111,4 +112,22 @@ test('a hidden tab holds no socket and shows what it missed when it returns', as
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect(bubbles(page).filter({ hasText: 'অনুপস্থিত' })).toHaveCount(1, { timeout: 20_000 });
+});
+
+test('the phone number is asked only after the first reply, and saved from a slow phone', async ({
+  page,
+}) => {
+  await slow3g(page);
+  await openChat(page);
+  const ask = page.locator('#dakly-widget >> .phone');
+  await page.locator('#dakly-widget >> textarea').fill('দাম কত?');
+  await page.keyboard.press('Enter');
+  await expect(bubbles(page).filter({ hasText: 'দাম কত?' })).toHaveCount(1, { timeout: 20_000 });
+  await expect(ask).toBeHidden();
+  server.reply('৫০০ টাকা');
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  await page.locator('#dakly-widget >> .phone input').fill('01712345678');
+  await page.locator('#dakly-widget >> .phone .save').click();
+  await expect.poll(() => server.phones, { timeout: 20_000 }).toEqual(['01712345678']);
+  await expect(page.locator('#dakly-widget >> .phone form')).toBeHidden();
 });

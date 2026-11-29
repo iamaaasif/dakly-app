@@ -50,6 +50,15 @@ export class ChatState {
     this.messages.sort((a, b) => rank(a) - rank(b) || (a.id ?? '').localeCompare(b.id ?? ''));
   }
 
+  // True once the visitor has written and the shop (or its AI) has written back. The list order
+  // is not used: the visitor's own waiting message sorts after the shop's reply.
+  get hasShopReply(): boolean {
+    return (
+      this.messages.some((message) => message.from === 'visitor') &&
+      this.messages.some((message) => message.from === 'shop')
+    );
+  }
+
   addOwn(clientId: string, text: string, now: Date, photoUrl?: string) {
     this.messages.push({
       clientId,

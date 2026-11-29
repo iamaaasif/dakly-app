@@ -153,4 +153,72 @@ describe('Controller', () => {
     expect(models.at(-1)!).toMatchObject({ banner: 'photoFailed' });
     expect(models.at(-1)!.messages[0]!.status).toBe('failed');
   });
+
+  it('asks for a phone number only after the shop replies, saves it, and never asks again', async () => {
+    const savePhone = vi.fn(async () => ({ ok: true, value: { saved: true } }));
+    const history = vi.fn(async () => ({ ok: true, value: { messages: [] } }));
+    const { controller, models, store } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      send: async () => ({ ok: true, value: { stored: true } }),
+      history,
+      savePhone,
+    });
+    await controller.init();
+    await controller.send('price?');
+    expect(models.at(-1)!.phone).toBe('none');
+    controller.chat.receive({
+      id: 'm2',
+      from: 'shop',
+      text: '500 taka',
+      createdAt: '2026-11-29T06:00:01Z',
+    });
+    await controller.send('ok');
+    expect(models.at(-1)!.phone).toBe('ask');
+    await controller.savePhone('01712345678');
+    expect(savePhone).toHaveBeenCalledWith('01712345678');
+    expect(models.at(-1)!.phone).toBe('thanks');
+    const next = build(
+      {
+        startSession: async () => ({ ok: true, value: session() }),
+        send: async () => ({ ok: true, value: { stored: true } }),
+      },
+      store,
+    );
+    await next.controller.init();
+    next.controller.chat.receive({
+      id: 'm1',
+      from: 'visitor',
+      text: 'a',
+      createdAt: '2026-11-29T06:00:00Z',
+    });
+    next.controller.chat.receive({
+      id: 'm2',
+      from: 'shop',
+      text: 'b',
+      createdAt: '2026-11-29T06:00:01Z',
+    });
+    await next.controller.send('c');
+    expect(next.models.at(-1)!.phone).toBe('none');
+  });
+
+  it('asks again with a note when the number is refused', async () => {
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      savePhone: async () => fail('invalid'),
+    });
+    await controller.init();
+    await controller.savePhone('123');
+    expect(models.at(-1)!.phone).toBe('invalid');
+  });
+
+  it('does not call the number wrong when the save fails for another reason', async () => {
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      savePhone: async () => fail('rate_limited'),
+    });
+    await controller.init();
+    await controller.savePhone('01712345678');
+    expect(models.at(-1)!.phone).not.toBe('invalid');
+    expect(models.at(-1)!.banner).toBe('rate_limited');
+  });
 });
