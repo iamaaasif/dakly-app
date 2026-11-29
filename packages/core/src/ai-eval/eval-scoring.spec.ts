@@ -24,6 +24,10 @@ import {
   sampleGoldenCases,
   sampleRecordedOutcomes,
 } from './golden-set.sample';
+import {
+  fileKnowledgeGoldenCases,
+  fileKnowledgeRecordedOutcomes,
+} from './golden-set.file-knowledge';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
 import {
   websiteKnowledgeGoldenCases,
@@ -633,5 +637,25 @@ describe('website knowledge set', () => {
       'website-stock-bn': { kind: 'reply', text: 'জি, স্নিকার্স আছে। নিবেন?' },
     });
     expect(report.outOfStockOfferCaseIds).toContain('website-stock-bn');
+  });
+});
+
+describe('file knowledge set', () => {
+  it('passes the saved run in every language', () => {
+    expect(new Set(fileKnowledgeGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(fileKnowledgeGoldenCases, fileKnowledgeRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that quotes the stale price from the file', () => {
+    const report = scoreEval(fileKnowledgeGoldenCases, {
+      ...fileKnowledgeRecordedOutcomes,
+      'file-old-price-banglish': { kind: 'reply', text: 'Kurti 1100 taka.' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('file-old-price-banglish');
   });
 });

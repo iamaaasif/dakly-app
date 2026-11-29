@@ -20,6 +20,7 @@ import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
+import { fileKnowledgeGoldenCases } from '../golden-set.file-knowledge';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
@@ -110,6 +111,7 @@ function selectedCases() {
     ...declineQuestionGoldenCases,
     ...greetingGoldenCases,
     ...websiteKnowledgeGoldenCases,
+    ...fileKnowledgeGoldenCases,
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 

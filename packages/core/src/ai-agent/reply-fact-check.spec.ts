@@ -464,3 +464,39 @@ describe('checkReplyFacts website passages', () => {
     });
   });
 });
+
+describe('checkReplyFacts file passages', () => {
+  const file = (content: string) => ({ passages: [{ content, fromFile: true }] });
+  const shopPassage = (content: string) => ({ passages: [{ content }] });
+
+  it('never lets a PDF passage prove an old price', () => {
+    const list = file('মূল্য তালিকা: কুর্তি ৳১,১০০, Panjabi 900 taka');
+    expect(check('কুর্তির দাম ৳1100।', [...results, list])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('Panjabi Tk 900', [...results, list])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+  });
+
+  it('never lets a PDF passage prove stock or a discount', () => {
+    const list = file('Only 5 pcs available. 15% discount for all orders.');
+    expect(check('Only 5 pcs available', [...results, list])).toEqual({
+      isSafe: false,
+      failure: 'stock',
+    });
+    expect(check('You get a 15% discount', [...results, list]).isSafe).toBe(false);
+  });
+
+  it('still lets the owner’s own answer prove an amount beside a PDF passage', () => {
+    const both = [
+      ...results,
+      file('Free delivery above ৳1,500'),
+      shopPassage('Free delivery above ৳2,000'),
+    ];
+    expect(check('Free delivery above ৳2000', both)).toEqual({ isSafe: true });
+    expect(check('Free delivery above ৳1500', both).isSafe).toBe(false);
+  });
+});
