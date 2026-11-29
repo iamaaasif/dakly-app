@@ -5,7 +5,13 @@ import { Controller } from './controller';
 import { Storage } from './storage';
 import type { ViewModel } from './view';
 
-const widget = { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: 'right' } as const;
+const widget = {
+  color: '#1a7f5a',
+  greeting: 'Hi',
+  hoursMessage: '',
+  pageGreetings: [],
+  position: 'right',
+} as const;
 const session = (token = 't1') => ({
   visitorToken: token,
   expiresAt: '2026-12-29T00:00:00Z',
@@ -24,6 +30,8 @@ function memory() {
   };
 }
 
+const path = { current: '/' };
+
 function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
   const models: ViewModel[] = [];
   let id = 0;
@@ -36,6 +44,7 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
     newId: () => `client-${++id}`,
     previewUrl: () => 'blob:preview',
     language: 'en',
+    pathname: () => path.current,
     solveBotCheck: async () => 'bot-token',
     onChange: (model) => models.push(model),
   });
@@ -56,6 +65,25 @@ describe('Controller', () => {
     };
     expect((await modelFor(true)).hoursMessage).toBe('');
     expect((await modelFor(false)).hoursMessage).toBe('We reply from 10am');
+  });
+
+  it('greets by the page the visitor is on now', async () => {
+    const withRules = {
+      ...widget,
+      pageGreetings: [{ path: '/shoes', greeting: 'Looking for shoes?' }],
+    };
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: { ...session(), widget: withRules } }),
+      history: async () => ({ ok: true, value: { messages: [] } }),
+    });
+    await controller.init();
+    path.current = '/shoes';
+    await controller.open();
+    expect(models.at(-1)!.greeting).toBe('Looking for shoes?');
+    path.current = '/bags';
+    await controller.open();
+    expect(models.at(-1)!.greeting).toBe('Hi');
+    path.current = '/';
   });
 
   it('reuses a saved session without asking the server', async () => {

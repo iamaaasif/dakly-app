@@ -6,6 +6,7 @@ import type {
 
 import type { Api, ApiFailure } from './api';
 import { ChatState } from './chat-state';
+import { greetingForPage } from './page-greeting';
 import type { Saved, Storage } from './storage';
 import { PollTransport, SocketTransport, type Transport, type TransportState } from './transport';
 import type { Banner, CallbackState, PhoneAsk, ViewModel } from './view';
@@ -29,6 +30,8 @@ export type ControllerDeps = {
   now: () => number;
   newId: () => string;
   language: 'en' | 'bn';
+  // The page the visitor is on now, read when the window draws, so a page change is followed.
+  pathname: () => string;
   solveBotCheck: (siteKey: string) => Promise<string | undefined>;
   previewUrl: (file: Blob) => string;
   onChange: (model: ViewModel) => void;
@@ -389,7 +392,7 @@ export class Controller {
       callback: this.callback,
       isOpen: this.isOpen,
       messages: this.chat.messages,
-      greeting: this.session?.widget.greeting ?? '',
+      greeting: this.session ? greetingForPage(this.session.widget, this.deps.pathname()) : '',
       // Said only when nobody will answer; with the AI on, "we are closed" would be untrue.
       hoursMessage:
         this.session?.isAiLive === false ? (this.session.widget.hoursMessage ?? '') : '',

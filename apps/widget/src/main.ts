@@ -27,6 +27,7 @@ function boot() {
     newId: () => crypto.randomUUID(),
     previewUrl: (file) => URL.createObjectURL(file),
     language,
+    pathname: () => location.pathname,
     solveBotCheck,
     onChange: (model) => view?.render(model),
   });
