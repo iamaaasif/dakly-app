@@ -20,6 +20,7 @@ import type {
   PaymentDriver,
   PaymentMerchant,
   PaymentStatus,
+  RefundResult,
 } from '../payment-driver';
 
 const BASE_URLS = {
@@ -151,6 +152,11 @@ export class NagadPaymentDriver implements PaymentDriver {
       };
     }
     return { status: unpaidStatus(reply.status) };
+  }
+
+  // Nagad's merchant API has no refund call; the shop refunds in the Nagad panel and records it.
+  async refund(): Promise<RefundResult> {
+    return { status: 'unsupported' };
   }
 
   callbackReference(rawBody: Buffer): string | undefined {
