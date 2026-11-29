@@ -167,6 +167,12 @@ export const notifications = pgTable(
     index('notifications_store_id_snoozed_until_idx')
       .on(table.storeId, table.snoozedUntil)
       .where(sql`${table.status} = 'snoozed'`),
+    // The unopened Fix now sweep reads only cards still waiting for their first alert.
+    index('notifications_unopened_fix_now_idx')
+      .on(table.createdAt)
+      .where(
+        sql`${table.category} = 'fix_now' and ${table.status} = 'new' and ${table.escalatedAt} is null`,
+      ),
     check('notifications_category', isOneOf(table.category, notificationCategories)),
     check('notifications_status', isOneOf(table.status, notificationStatuses)),
   ],

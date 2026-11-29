@@ -50,6 +50,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
   ],
   exports: [
     ContactsService,
+    ContactListService,
     ContactTagsService,
     KhataCustomersService,
     ContactIdentitiesService,
