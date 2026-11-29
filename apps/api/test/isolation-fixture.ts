@@ -272,6 +272,7 @@ export class IsolationFixture {
       'audit_log',
       'memberships',
       'roles',
+      'invoices',
       'subscriptions',
       'wallet_ledger',
     ])

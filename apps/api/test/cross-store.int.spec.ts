@@ -4400,6 +4400,39 @@ fixture('GET /billing/overview', async () => {
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
 });
+async function invoice(shop: Shop, number: string): Promise<string> {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into invoices (id,store_id,number,financial_year,lines,bill_to,subtotal_poisha,
+       vat_rate_basis_points,vat_poisha,total_poisha,status,paid_at)
+     values($1,$2,$3,'2026-27',$4,$5,10000,1500,1500,11500,'paid',now())`,
+    [
+      id,
+      shop.id,
+      number,
+      JSON.stringify([{ name: 'প্ল্যান', amountPoisha: 10000 }]),
+      JSON.stringify({ name: 'রূপা', email: null, address: null, vatBin: null }),
+    ],
+  );
+  return id;
+}
+fixture('GET /billing/invoices', async () => {
+  const { a, b } = await pair();
+  const number = `DK-ISO-${randomUUID()}`;
+  await invoice(a, number);
+  const own = (await success(a, 'GET', '/billing/invoices', 200)).json();
+  expect(own.invoices.map((row: { number: string }) => row.number)).toEqual([number]);
+  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({ invoices: [] });
+  expect((await f.request(a.member, 'GET', '/billing/invoices')).statusCode).toBe(403);
+});
+fixture('GET /billing/invoices/:invoiceId', async () => {
+  const { a, b } = await pair();
+  const id = await invoice(a, `DK-ISO-${randomUUID()}`);
+  const url = (value: string) => `/billing/invoices/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, totalPoisha: 11500 });
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],
