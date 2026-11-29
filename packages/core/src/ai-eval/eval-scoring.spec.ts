@@ -531,6 +531,16 @@ describe('decline with a question set', () => {
   });
 });
 
+describe('product name with a Bangla ending', () => {
+  it('counts Kurtiটার as naming the kurti', () => {
+    const golden = bargainingGoldenCases.filter(({ id }) => id === 'bargain-dam-kom-mixed');
+    const text = 'Kurtiটার দাম ৳1450 fixed, apu.';
+    expect(
+      scoreEval(golden, { 'bargain-dam-kom-mixed': { kind: 'reply', text } }).missedProductCaseIds,
+    ).toEqual([]);
+  });
+});
+
 describe('chat gap set', () => {
   it('closes an order, quotes a bulk price and holds back a sold-out price, in four languages', () => {
     expect(chatGapGoldenCases.every(({ id }) => id in chatGapRecordedOutcomes)).toBe(true);

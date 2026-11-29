@@ -303,7 +303,7 @@ function termPattern(term: string, banglish = false) {
   const literal = escapeRegExp(term);
   const ending = banglish && productNames.has(term.toLowerCase()) ? '(?:er|r|ta|ti|te)?' : '';
   return /^[\x20-\x7e]+$/.test(term)
-    ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${literal}${ending}(?![\\p{L}\\p{M}\\p{N}])`, 'giu')
+    ? new RegExp(`(?<![a-z0-9])${literal}${ending}(?![a-z0-9])`, 'giu')
     : new RegExp(literal, 'gu');
 }
 

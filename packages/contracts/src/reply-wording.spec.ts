@@ -8,6 +8,7 @@ describe('offerWords refusal check', () => {
     'Sorry, free delivery is not available.',
     'free delivery dite parbo na, Dhaka-te 60 taka.',
     'ডিসকাউন্ট দেওয়া যাবে না, দাম ফিক্সড।',
+    'Delivery to Dhaka is ৳60, so free delivery isn’t available.',
   ])('treats "%s" as a refusal, not an offer', (reply) => {
     expect(offerWords(reply)).toEqual([]);
   });

@@ -37,12 +37,12 @@ import { customerConfirms } from './order-confirmation';
 import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
+import { MAX_REPLY_ROUNDS } from './reply-rounds';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
 import { type ToolScope, isOutOfStock, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
 import { refuseToolCall, type ShopRules, shopRulesBlock, toolHandover } from './shop-rules';
 
-const MAX_ROUNDS = 4;
 const REPLY_BUDGET_MS = 20_000;
 const HISTORY_LENGTH = 20;
 // The whole recent chat is read; the conversation window decides how much of it the model sees.
@@ -196,7 +196,7 @@ export class SalesAgentService {
     const context = await this.context({ input, history, inChat, candidates, ad, deliveryZones });
     const mode = replyMode(input, ready, suggestion);
     let transcript = rejectedBlock(rejected) + mode.opening;
-    for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
       const attempt = await this.ai.run(storeId, {
         tier: 'reply',
         purpose: mode.purpose,

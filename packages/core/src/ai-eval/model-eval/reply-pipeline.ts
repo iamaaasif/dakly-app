@@ -15,7 +15,7 @@ import {
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV19 } from '../../ai-agent/prompts/chat-reply.v19';
+import { chatReplyV20 } from '../../ai-agent/prompts/chat-reply.v20';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
@@ -24,6 +24,7 @@ import {
   factCheckFailedBlock,
   type FactCheckFailure,
 } from '../../ai-agent/reply-fact-check';
+import { MAX_REPLY_ROUNDS } from '../../ai-agent/reply-rounds';
 import { salesAgentToolsFor } from '../../ai-agent/sales-agent-tool-definitions';
 import { shopBlock } from '../../ai-agent/shop-block';
 import {
@@ -37,7 +38,6 @@ import { deliveryZones, evalPhotoKey, evalProducts, evalShop } from './eval-cata
 import type { EvalMeter } from './eval-meter';
 import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
 
-const MAX_ROUNDS = 4;
 const TIMEOUT_MS = 60_000;
 const MIN_SEARCH_LENGTH = 3;
 // The zones the agent puts in the shop block, without the flag only the delivery tool reads.
@@ -334,6 +334,8 @@ const replyOutcome = ({ text, toolResults }: { text: string; toolResults: object
 
 // The prompt blocks of a case, and the products its tools may see: the ad's own while the ad has any.
 function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: object[]) {
+  // The real agent hands the shop's delivery zones to the fact check too.
+  toolResults.push({ zones: evalShopZones });
   const inChat = evalProductsInChat(golden.shownProducts);
   if (inChat) toolResults.push(inChat);
   const ad = evalAdProducts(golden.adProducts);
@@ -356,7 +358,7 @@ function replyModelConfiguration(rules: ShopRules, question: string, history: Ru
     return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
   }
   const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
-  return { instructions: chatReplyV19.instructions, tools: salesAgentToolsFor(rules, canOffer) };
+  return { instructions: chatReplyV20.instructions, tools: salesAgentToolsFor(rules, canOffer) };
 }
 
 // One pass of the loop, with fixture tools instead of the database.
@@ -372,7 +374,7 @@ async function composeOnce(
   const rules = evalShopRules(golden);
   const configuration = replyModelConfiguration(rules, golden.question, history);
   let transcript = rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
-  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+  for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
     const result = await meteredRespond(
       driver,
       meter,

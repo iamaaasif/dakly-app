@@ -752,9 +752,9 @@ it('answers price and delivery from tool results, saves the run and sources, and
     runs: [
       { purpose: 'classify' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v19' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v20' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v19' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v20' },
     ],
     usage: [{ id: expect.any(String) }],
   });
@@ -908,10 +908,10 @@ it('hands over when the model calls hand_over', async () => {
   });
 });
 
-it('hands over when the model keeps calling tools past four rounds', async () => {
+it('hands over when the model keeps calling tools past six rounds', async () => {
   const active = await sellingShop();
   const message = await receive(active, 'price koto?');
-  scriptSequence(classified, ...Array.from({ length: 4 }, () => toolCalls(['get_my_orders', {}])));
+  scriptSequence(classified, ...Array.from({ length: 6 }, () => toolCalls(['get_my_orders', {}])));
   await agent.reply(active.storeId, message.conversation_id, message.id);
   expect(await observe(active)).toMatchObject({
     conversations: [{ status: 'needs_you', handover_reason: 'out_of_scope' }],
