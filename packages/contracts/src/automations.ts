@@ -62,9 +62,22 @@ export type AutomationTriggerPreview = {
   lastSevenDays: { people: number; atLeast: boolean };
 };
 
+export type AutomationSendResults = {
+  sent: number;
+  delivered: number;
+  read: number;
+  tapped: number;
+  // Orders whose last touch was this message, and what they paid.
+  orders: number;
+  revenuePoisha: number;
+};
+
 // Counts of people per step, over every version. Steps nobody reached are left out.
+// splits holds, per random split step, the results of the messages each path's people got
+// after the split, so the paths can be compared side by side.
 export type AutomationStepStats = {
-  steps: Record<string, { reached: number; sent: number; tapped: number }>;
+  steps: Record<string, { reached: number } & AutomationSendResults>;
+  splits: Record<string, ({ path: number; people: number } & AutomationSendResults)[]>;
 };
 
 export const automationListQuerySchema = z.strictObject({

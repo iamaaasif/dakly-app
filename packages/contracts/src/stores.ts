@@ -27,8 +27,14 @@ export const builtInRoles = ['owner', 'admin', 'marketer', 'support_agent'] as c
 export const membershipStatuses = ['invited', 'active', 'removed'] as const;
 
 // Per member, per store. Fix now cards go out as push or SMS when unopened (NOTIF-R2).
+export const fixNowAlertMinutes = { min: 15, max: 1440 } as const;
 export const notificationPreferencesSchema = z.strictObject({
-  fixNowAlertAfterMinutes: z.number().int().min(15).max(1440).default(120),
+  fixNowAlertAfterMinutes: z
+    .number()
+    .int()
+    .min(fixNowAlertMinutes.min)
+    .max(fixNowAlertMinutes.max)
+    .default(120),
   fixNowAlertChannels: z.array(z.enum(['push', 'sms'])).default(['push', 'sms']),
   digest: z.enum(['off', 'daily', 'weekly']).default('daily'),
 });

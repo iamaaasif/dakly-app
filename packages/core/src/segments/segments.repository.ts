@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, gt, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import type { SegmentListQuery, SegmentRules } from '@dakly/contracts/segments';
+import { bdAreas } from '@dakly/db/schema/areas';
 import { segments } from '@dakly/db/schema/contacts';
 
 import { isConstraintViolation } from '../platform/database/error-code';
@@ -29,6 +30,17 @@ const segmentColumns = {
 @Injectable()
 export class SegmentsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  // The courier area list is shared by every store, so this reads no shop data.
+  districtNames(storeId: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ name: bdAreas.name, nameBn: bdAreas.nameBn })
+        .from(bdAreas)
+        .where(eq(bdAreas.kind, 'district'))
+        .orderBy(asc(bdAreas.name)),
+    );
+  }
 
   list(storeId: string, query: SegmentListQuery): Promise<Segment[]> {
     return this.database.forStore(storeId, (tx) =>

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 
 import type {
   NotificationCategory,
@@ -147,6 +147,59 @@ export class NotificationsRepository {
       sql`select store_id as "storeId" from stores_with_snoozes_due(${asOf.toISOString()}::timestamptz)`,
     );
     return result.rows.map((row) => row.storeId);
+  }
+
+  async storesWithUnopenedFixNow(from: Date, to: Date): Promise<string[]> {
+    const result = await this.global.execute<{ storeId: string }>(
+      sql`select store_id as "storeId" from stores_with_unopened_fix_now(${from.toISOString()}::timestamptz, ${to.toISOString()}::timestamptz)`,
+    );
+    return result.rows.map((row) => row.storeId);
+  }
+
+  unopenedFixNow(storeId: string, from: Date, to: Date) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: notifications.id,
+          userId: notifications.userId,
+          title: notifications.title,
+          body: notifications.body,
+          actionUrl: notifications.actionUrl,
+          createdAt: notifications.createdAt,
+        })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.storeId, storeId),
+            eq(notifications.category, 'fix_now'),
+            eq(notifications.status, 'new'),
+            isNull(notifications.escalatedAt),
+            gte(notifications.createdAt, from),
+            lte(notifications.createdAt, to),
+          ),
+        )
+        .orderBy(asc(notifications.createdAt))
+        .limit(500),
+    );
+  }
+
+  // Two sweeps can overlap; only the one that sets the time may send the alert.
+  async claimEscalation(storeId: string, notificationId: string, at: Date): Promise<boolean> {
+    const rows = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(notifications)
+        .set({ escalatedAt: at })
+        .where(
+          and(
+            eq(notifications.storeId, storeId),
+            eq(notifications.id, notificationId),
+            eq(notifications.status, 'new'),
+            isNull(notifications.escalatedAt),
+          ),
+        )
+        .returning({ id: notifications.id }),
+    );
+    return rows.length > 0;
   }
 
   async wakeSnoozed(storeId: string, asOf: Date) {

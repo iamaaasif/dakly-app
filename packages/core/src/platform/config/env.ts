@@ -63,6 +63,13 @@ const envSchema = z.object({
   AI_DAILY_STORE_COST_CEILING_MICRO_USD: z.coerce.number().int().positive().optional(),
   // Taka per US dollar until staff set a rate; AI cost is shown in taka from it.
   AI_USD_TO_BDT_RATE: z.coerce.number().positive().default(122),
+  // Web push for staff browsers. Unset means no push is sent. Subject is a mailto: or https: URL.
+  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:\/\/)/)
+    .optional(),
   SLACK_BOT_TOKEN: z.string().min(1).optional(),
   SLACK_CHANNEL_ID: z
     .string()

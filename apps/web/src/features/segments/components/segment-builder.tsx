@@ -21,6 +21,7 @@ import { useCreateSegment } from '../api/create-segment';
 import { groupLooseConditions, newGroup } from '../segment-labels';
 import { LiveCount } from './live-count';
 import { SegmentConditions } from './segment-conditions';
+import { SuggestRulesCard } from './suggest-rules-card';
 import { formError } from '@/lib/form-error';
 
 type SegmentBuilderProps = {
@@ -75,26 +76,29 @@ export function SegmentBuilder({
           isPending={isPending}
         />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-          <Card className="min-w-0 space-y-5 p-4 sm:p-5">
-            {/* A disabled fieldset locks every control inside it, selects included. */}
-            <fieldset disabled={readOnly} className="min-w-0 space-y-5">
-              <FormField name="name" label="Segment name">
-                {(control) => (
-                  <Input
-                    {...control}
-                    {...form.register('name')}
-                    placeholder="e.g. Winback customers"
-                  />
-                )}
-              </FormField>
-              <SegmentConditions />
-            </fieldset>
-            {form.formState.errors.root ? (
-              <p role="alert" className="text-danger">
-                {form.formState.errors.root.message}
-              </p>
-            ) : null}
-          </Card>
+          <div className="min-w-0 space-y-4">
+            {readOnly ? null : <SuggestRulesCard />}
+            <Card className="min-w-0 space-y-5 p-4 sm:p-5">
+              {/* A disabled fieldset locks every control inside it, selects included. */}
+              <fieldset disabled={readOnly} className="min-w-0 space-y-5">
+                <FormField name="name" label="Segment name">
+                  {(control) => (
+                    <Input
+                      {...control}
+                      {...form.register('name')}
+                      placeholder="e.g. Winback customers"
+                    />
+                  )}
+                </FormField>
+                <SegmentConditions />
+              </fieldset>
+              {form.formState.errors.root ? (
+                <p role="alert" className="text-danger">
+                  {form.formState.errors.root.message}
+                </p>
+              ) : null}
+            </Card>
+          </div>
           <LiveCount />
         </div>
       </form>

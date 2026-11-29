@@ -86,6 +86,7 @@ describe('Worker job schedulers', () => {
       scheduler('staff-alert-relay'),
       scheduler('relay-outbox', 1000),
       scheduler('wake-snoozed-notifications'),
+      scheduler('escalate-unopened-fix-now', 60000),
       scheduler('recover-webhook-events', 60000),
     ];
     expect(transactional.schedulers).toEqual([...sweeps, ...sweeps]);

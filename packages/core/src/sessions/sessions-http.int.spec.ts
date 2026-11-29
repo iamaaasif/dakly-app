@@ -279,6 +279,7 @@ describe('Session boundary over Fastify and Postgres', () => {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewProducts: true,
       canEditProducts: false,
