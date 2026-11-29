@@ -46,6 +46,7 @@ export function KnowledgeAnswerForm({
   return (
     <Dialog
       title={id ? 'Edit answer' : 'Teach Dakly an answer'}
+      subtitle="Added by you"
       open
       closeDisabled={save.isPending}
       onClose={onDone}
