@@ -165,8 +165,8 @@ describe('Staff handling of data requests over Fastify and Postgres', () => {
   it('claims, then completes an export with the identity check and proof saved', async () => {
     const f = await fixture();
     const id = await request(f.storeId, 'store_export');
-    expect((await claim(f, id)).statusCode).toBe(201);
-    expect((await complete(f, id)).statusCode).toBe(201);
+    expect((await claim(f, id)).statusCode).toBe(204);
+    expect((await complete(f, id)).statusCode).toBe(204);
     expect(await status(id)).toMatchObject({
       status: 'done',
       handled_by_staff_id: f.staffId,
@@ -198,7 +198,7 @@ describe('Staff handling of data requests over Fastify and Postgres', () => {
     const f = await fixture();
     const id = await request(f.storeId, 'store_export');
     await claim(f, id);
-    expect((await act(f, id, 'reject', { reason })).statusCode).toBe(201);
+    expect((await act(f, id, 'reject', { reason })).statusCode).toBe(204);
     expect(await status(id)).toMatchObject({ status: 'rejected', note: reason });
   });
 
@@ -211,7 +211,7 @@ describe('Staff handling of data requests over Fastify and Postgres', () => {
     );
     const id = await request(f.storeId, 'contact_delete', contactId);
     await claim(f, id);
-    expect((await complete(f, id)).statusCode).toBe(201);
+    expect((await complete(f, id)).statusCode).toBe(204);
     const left = await database.pool.query('select 1 from contacts where id=$1', [contactId]);
     expect(left.rowCount).toBe(0);
     expect((await status(id)).status).toBe('done');
@@ -228,7 +228,7 @@ describe('Staff handling of data requests over Fastify and Postgres', () => {
     const admin = await fixture('super_admin');
     const id = await request(admin.storeId, 'store_delete');
     await claim(admin, id);
-    expect((await complete(admin, id)).statusCode).toBe(201);
+    expect((await complete(admin, id)).statusCode).toBe(204);
     expect(await storeStatus(admin.storeId)).toBe('closing');
     expect((await status(id)).status).toBe('done');
   });

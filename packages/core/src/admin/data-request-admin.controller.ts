@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  HttpCode,
   Get,
   Inject,
   Param,
@@ -41,6 +42,7 @@ export class DataRequestAdminController {
   }
 
   @Post(':requestId/claim')
+  @HttpCode(204)
   claim(
     @Req() request: StaffRequest,
     @Param('requestId', ParseUUIDPipe) requestId: string,
@@ -50,6 +52,7 @@ export class DataRequestAdminController {
   }
 
   @Post(':requestId/reject')
+  @HttpCode(204)
   reject(
     @Req() request: StaffRequest,
     @Param('requestId', ParseUUIDPipe) requestId: string,
@@ -59,6 +62,7 @@ export class DataRequestAdminController {
   }
 
   @Post(':requestId/complete')
+  @HttpCode(204)
   complete(
     @Req() request: StaffRequest,
     @Param('requestId', ParseUUIDPipe) requestId: string,
