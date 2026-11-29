@@ -9,9 +9,9 @@ import { ShopOverview } from './shop-overview';
 import { ShopStatus } from './shop-status';
 import { formatDate } from '@/lib/format-date';
 
-// AI and the danger zone add tabs here (ADM-5, ADM-7).
-// `refunds` is the refund panel, passed in by the page for roles that may use it.
-export function ShopDetailScreen({ storeId, refunds }: { storeId: string; refunds: ReactNode }) {
+// AI and the danger zone add tabs here (ADM-5, ADM-7). Role-gated panels are passed in by the page.
+type Props = { storeId: string; credits: ReactNode; refunds: ReactNode };
+export function ShopDetailScreen({ storeId, credits, refunds }: Props) {
   const { data: shop, error, isPending } = useShop(storeId);
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-4">
@@ -33,11 +33,13 @@ export function ShopDetailScreen({ storeId, refunds }: { storeId: string; refund
           <Tabs defaultValue="overview">
             <TabsList>
               <TabsTrigger value="overview">Overview</TabsTrigger>
+              {credits ? <TabsTrigger value="credits">Credits</TabsTrigger> : null}
               {refunds ? <TabsTrigger value="refunds">Refunds</TabsTrigger> : null}
             </TabsList>
             <TabsContent value="overview">
               <ShopOverview shop={shop} />
             </TabsContent>
+            {credits ? <TabsContent value="credits">{credits}</TabsContent> : null}
             {refunds ? <TabsContent value="refunds">{refunds}</TabsContent> : null}
           </Tabs>
         </>
