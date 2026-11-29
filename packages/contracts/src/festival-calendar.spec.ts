@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { upcomingFestivals } from './festival-calendar';
+import { festivalCalendar, upcomingFestivals } from './festival-calendar';
 
 describe('upcomingFestivals', () => {
-  it('lists festivals from today, soonest first, within the window', () => {
-    const found = upcomingFestivals('2026-12-10', 20, 5);
+  it('counts days from the given Dhaka day, soonest first, within the window', () => {
+    const found = upcomingFestivals('2026-11-29', 45, 5);
     expect(found.map(({ name, daysAway }) => [name, daysAway])).toEqual([
-      ['Victory Day', 6],
-      ['Winter season sale', 10],
-      ['Christmas', 15],
+      ['Victory Day', 17],
+      ['Christmas', 26],
     ]);
   });
 
@@ -17,11 +16,20 @@ describe('upcomingFestivals', () => {
     expect(found.map(({ name, daysAway }) => [name, daysAway])).toEqual([['Victory Day', 0]]);
   });
 
-  it('stops at the limit', () => {
-    expect(upcomingFestivals('2026-12-10', 400, 2)).toHaveLength(2);
+  it('reaches into the next year and stops at the limit', () => {
+    const found = upcomingFestivals('2026-12-20', 90, 2);
+    expect(found.map(({ name }) => name)).toEqual([
+      'Christmas',
+      'International Mother Language Day',
+    ]);
   });
 
   it('returns nothing when no festival is near', () => {
     expect(upcomingFestivals('2027-06-01', 30, 5)).toEqual([]);
+  });
+
+  it('keeps every date inside the year of its list', () => {
+    for (const { year, festivals } of festivalCalendar)
+      for (const { date } of festivals) expect(date.startsWith(`${year}-`)).toBe(true);
   });
 });

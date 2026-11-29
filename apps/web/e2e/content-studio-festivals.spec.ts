@@ -41,11 +41,11 @@ test('offers festivals that are coming up and fills the form from one', async ({
       sameSite: 'Lax',
     },
   ]);
-  await page.clock.setFixedTime(new Date('2026-12-10T10:00:00+06:00'));
+  await page.clock.setFixedTime(new Date('2026-11-29T10:00:00+06:00'));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/content-studio');
   const victory = page.getByRole('button', { name: /Victory Day/ });
-  await expect(victory).toContainText('in 6 days');
+  await expect(victory).toContainText('in 17 days');
   await capture(page, 'create');
   await victory.click();
   await expect(page.getByLabel(/Anything else Dakly should know/)).toHaveValue(
