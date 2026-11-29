@@ -55,25 +55,43 @@ function show() {
 
 const page = (items: NotificationResponse[]) => Response.json({ items, nextCursor: null });
 
-// jsdom has no EventSource; this one lets a test announce a message or drop the stream.
-class FakeEventSource extends EventTarget {
-  static readonly CLOSED = 2;
-  static opened: FakeEventSource[] = [];
-  readyState = 0;
+// jsdom has no server to talk to; this socket lets a test open the connection, announce a frame or
+// drop it.
+class FakeWebSocket {
+  static opened: FakeWebSocket[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((message: MessageEvent<string>) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  sent: string[] = [];
   constructor(readonly url: string) {
-    super();
-    FakeEventSource.opened.push(this);
+    FakeWebSocket.opened.push(this);
   }
 
-  close() {
-    this.readyState = FakeEventSource.CLOSED;
+  send(text: string) {
+    this.sent.push(text);
+  }
+
+  close() {}
+
+  // The server's answer once the client's resume arrives.
+  connect() {
+    this.onopen?.();
+    this.announce({ type: 'ready' });
+  }
+
+  announce(frame: object) {
+    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent<string>);
+  }
+
+  drop() {
+    this.onclose?.({ code: 1006 } as CloseEvent);
   }
 }
-const stream = () => FakeEventSource.opened.at(-1)!;
+const socket = () => FakeWebSocket.opened.at(-1)!;
 
 beforeEach(() => {
-  FakeEventSource.opened = [];
-  vi.stubGlobal('EventSource', FakeEventSource);
+  FakeWebSocket.opened = [];
+  vi.stubGlobal('WebSocket', FakeWebSocket);
   navigation.search = 'notifications=all';
   navigation.replaced = [];
 });
@@ -214,24 +232,29 @@ describe('Live notification updates', () => {
   const unreadRequests = (requests: { url: URL }[]) =>
     requests.filter(({ url }) => url.searchParams.get('status') === 'new').length;
 
-  it('shows a card the stream announces without a reload', async () => {
+  it('shows a card the socket announces without a reload', async () => {
     let isCreated = false;
     serve(() => page(isCreated ? [reconnect] : []));
     show();
     await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
-    expect(FakeEventSource.opened.map(({ url }) => url)).toEqual(['/api/events/stream']);
+    expect(FakeWebSocket.opened.map(({ url }) => url)).toEqual([
+      'ws://localhost:3000/api/realtime',
+    ]);
+    socket().connect();
+    expect(JSON.parse(socket().sent[0]!)).toEqual({ type: 'resume' });
     isCreated = true;
-    stream().dispatchEvent(new MessageEvent('notification', { data: JSON.stringify(reconnect) }));
+    socket().announce({ type: 'notification', id: reconnect.id, data: reconnect });
     await screen.findByRole('button', { name: 'Open notifications, 1 unread', hidden: true });
     expect(await screen.findByText('Reconnect your Facebook page')).toBeTruthy();
   });
 
-  it('reads the chats again when the stream signals an inbox change', async () => {
+  it('reads the chats again when the socket signals an inbox change', async () => {
     serve(() => page([]));
     const client = show();
     const refetch = vi.spyOn(client, 'invalidateQueries');
     const conversationId = crypto.randomUUID();
-    stream().dispatchEvent(new MessageEvent('inbox', { data: JSON.stringify({ conversationId }) }));
+    socket().connect();
+    socket().announce({ type: 'inbox', data: { conversationId } });
     // Only that chat's thread and the list are read, not every chats query.
     await waitFor(() => {
       const keys = refetch.mock.calls.map(([filters]) => filters?.queryKey);
@@ -244,34 +267,48 @@ describe('Live notification updates', () => {
     });
   });
 
-  it('polls every 15 seconds while the stream is down and stops once it is back', async () => {
+  it('polls every 15 seconds while the socket is down and stops once it is back', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    // No wait before the client reconnects, so real timers can carry the test on.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     const requests = serve(() => page([]));
     show();
     await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
+    socket().connect();
     vi.advanceTimersByTime(15_000);
     expect(unreadRequests(requests)).toBe(1);
-    stream().dispatchEvent(new Event('error'));
+    socket().drop();
     vi.advanceTimersByTime(15_000);
     await waitFor(() => expect(unreadRequests(requests)).toBe(2));
     vi.advanceTimersByTime(15_000);
     await waitFor(() => expect(unreadRequests(requests)).toBe(3));
-    stream().dispatchEvent(new Event('open'));
+    await waitFor(() => expect(FakeWebSocket.opened).toHaveLength(2));
+    socket().connect();
     await waitFor(() => expect(unreadRequests(requests)).toBe(4));
     vi.advanceTimersByTime(120_000);
     expect(unreadRequests(requests)).toBe(4);
-    expect(FakeEventSource.opened).toHaveLength(1);
   });
 
-  it('opens the stream again when the browser stops retrying it', async () => {
+  it('moves to the long-poll route after two upgrades that fail', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    serve(() => page([]));
+    // No wait before the client reconnects, so real timers can carry the test on.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    // The server holds every poll after the first, as it does when nothing has happened.
+    let polls = 0;
+    const requests = serve((url) => {
+      if (url.pathname !== '/api/realtime/poll') return page([]);
+      return polls++ === 0
+        ? Response.json({ pollId: crypto.randomUUID(), reset: false, frames: [] })
+        : new Promise<Response>(() => undefined);
+    });
     show();
     await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
-    stream().readyState = FakeEventSource.CLOSED;
-    stream().dispatchEvent(new Event('error'));
-    vi.advanceTimersByTime(15_000);
-    expect(FakeEventSource.opened).toHaveLength(2);
-    expect(FakeEventSource.opened[0]!.readyState).toBe(FakeEventSource.CLOSED);
+    socket().drop();
+    await vi.waitFor(() => expect(FakeWebSocket.opened).toHaveLength(2));
+    socket().drop();
+    await vi.waitFor(() =>
+      expect(requests.some(({ url }) => url.pathname === '/api/realtime/poll')).toBe(true),
+    );
+    expect(FakeWebSocket.opened).toHaveLength(2);
   });
 });
