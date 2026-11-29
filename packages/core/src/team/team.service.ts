@@ -2,6 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { UserStorePageQuery, UserStorePage } from '@dakly/contracts/sessions';
 import {
+  type NotificationPreferences,
+  notificationPreferencesSchema,
+} from '@dakly/contracts/stores';
+import {
   customRolePermissionsSchema,
   type StoreAccess,
   type PermissionArea,
@@ -47,6 +51,10 @@ export class TeamService {
     return canDo(access, 'attribution.window.edit');
   }
 
+  canCloseStore(access: StoreAccess): boolean {
+    return canDo(access, 'store.close');
+  }
+
   canEraseCustomers(access: StoreAccess): boolean {
     return canDo(access, 'customer.erase');
   }
@@ -74,6 +82,23 @@ export class TeamService {
   async accessFor(storeId: string, userId: string): Promise<StoreAccess | undefined> {
     const membership = await this.repository.findAccess(storeId, userId);
     return membership && toStoreAccess(membership);
+  }
+
+  // Stored values that predate a new field read back with its default.
+  async notificationPreferences(
+    storeId: string,
+    userId: string,
+  ): Promise<NotificationPreferences | undefined> {
+    const stored = await this.repository.findNotificationPreferences(storeId, userId);
+    return stored === undefined ? undefined : notificationPreferencesSchema.parse(stored);
+  }
+
+  saveNotificationPreferences(
+    storeId: string,
+    userId: string,
+    preferences: NotificationPreferences,
+  ): Promise<boolean> {
+    return this.repository.saveNotificationPreferences(storeId, userId, preferences);
   }
 
   async userIdsWithPermission(storeId: string, permission: Permission): Promise<string[]> {

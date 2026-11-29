@@ -43,6 +43,21 @@ describe('MetaGraphChannelDriver', () => {
     });
   });
 
+  it('shows the typing sign to a Messenger customer with a sender action', async () => {
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const request = new Request(url, init);
+      expect(url.pathname).toMatch(/\/123\/messages$/);
+      expect(await request.json()).toEqual({
+        recipient: { id: '999' },
+        sender_action: 'typing_on',
+      });
+      return Response.json({ recipient_id: '999' });
+    });
+    await expect(
+      driver.showTyping(pageCredentials, { channel: 'messenger', recipientExternalId: '999' }),
+    ).resolves.toBeUndefined();
+  });
+
   it('sends text with up to three postback buttons as a Messenger button template', async () => {
     vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
       expect(await new Request(url, init).json()).toEqual({
@@ -99,6 +114,31 @@ describe('MetaGraphChannelDriver', () => {
       {
         recipient: { id: '999' },
         message: { text: messengerReply.text, metadata: messengerReply.operationKey },
+        messaging_type: 'RESPONSE',
+      },
+    ]);
+  });
+
+  it('sends a photo with no text as one message that carries the key', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      bodies.push(await new Request(url, init).json());
+      return Response.json({ message_id: `m_${bodies.length}` });
+    });
+    await expect(
+      driver.send(pageCredentials, {
+        ...messengerReply,
+        text: '',
+        imageUrl: 'https://cdn.example.test/kurti.jpg',
+      }),
+    ).resolves.toEqual({ externalMessageId: 'm_1' });
+    expect(bodies).toEqual([
+      {
+        recipient: { id: '999' },
+        message: {
+          attachment: { type: 'image', payload: { url: 'https://cdn.example.test/kurti.jpg' } },
+          metadata: messengerReply.operationKey,
+        },
         messaging_type: 'RESPONSE',
       },
     ]);

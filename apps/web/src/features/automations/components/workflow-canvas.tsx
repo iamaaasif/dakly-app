@@ -14,7 +14,7 @@ import { useAutomation, useStepStats, useTriggerPreview } from '../api/automatio
 import { statusLabels } from '../automation-labels';
 import { useCanvasParam } from '../use-canvas-param';
 import { useWorkflowEditor } from '../use-workflow-editor';
-import { type CanvasLayout, layoutWorkflow } from '../workflow-canvas-layout';
+import { type CanvasLayout, layoutWorkflow, TRIGGER_KEY } from '../workflow-canvas-layout';
 import { checkWorkflow, type WorkflowCheck } from '../workflow-checks';
 import type { CanvasEditing } from './workflow-canvas-nodes';
 import { WorkflowCanvasViewport } from './workflow-canvas-viewport';
@@ -23,9 +23,12 @@ import { WorkflowEditorHeader } from './workflow-editor-header';
 import { WorkflowPageHeader } from './workflow-page-header';
 import { WorkflowPalette } from './workflow-palette';
 import { WorkflowPublishDialog } from './workflow-publish-dialog';
+import { WorkflowReviewMenuItem } from './workflow-review-menu-item';
 import { WorkflowSettingsSheet } from './workflow-settings-sheet';
-import { WorkflowStatsToggle } from './workflow-stats-toggle';
+import { WorkflowSplitResults } from './workflow-split-results';
+import { WorkflowStatsMenuItem, WorkflowStatsToggle } from './workflow-stats-toggle';
 import { WorkflowStepPanel } from './workflow-step-panel';
+import { WorkflowTriggerPanel } from './workflow-trigger-panel';
 import { useSessionContext } from '@/lib/session-context';
 
 export function WorkflowCanvas({ id }: { id: string }) {
@@ -47,6 +50,8 @@ type Refresh = ReturnType<typeof useAutomation>['refetch'];
 
 // Only these triggers have stored events to count.
 const countedTriggers = ['consent_given', 'tag_added', 'birthday'];
+
+const hasRecentEntries = (graph: AutomationGraph) => countedTriggers.includes(graph.trigger.key);
 
 function recentEntriesLabel(preview: ReturnType<typeof useTriggerPreview>) {
   if (preview.isError) return 'Could not load';
@@ -76,12 +81,10 @@ function EditorActions({
   workflow,
   editor,
   blocked,
-  onOpenSettings,
 }: {
   workflow: Workflow;
   editor: Editor;
   blocked: boolean;
-  onOpenSettings: () => void;
 }) {
   const draft = workflow.status === 'draft';
   const publishLabel = workflow.status === 'paused' ? 'Publish and enable' : 'Publish changes';
@@ -92,9 +95,6 @@ function EditorActions({
           Saved
         </p>
       )}
-      <Button variant="secondary" onClick={onOpenSettings}>
-        Workflow settings
-      </Button>
       {draft && <SaveDraftButton editor={editor} />}
       <Button
         disabled={editor.pending || blocked}
@@ -107,13 +107,14 @@ function EditorActions({
   );
 }
 
-function useStats(id: string) {
+function useStats(id: string, showButton: boolean) {
   const [value, setValue] = useCanvasParam('stats');
   const on = value === '1';
   const query = useStepStats(id, on);
   return {
     stats: on ? query.data?.steps : undefined,
-    control: (
+    splits: on ? query.data?.splits : undefined,
+    control: showButton && (
       <WorkflowStatsToggle
         on={on}
         failed={query.isError}
@@ -134,6 +135,8 @@ function StepPanelHost({
   stepKey: string | null;
   onClose: () => void;
 }) {
+  if (stepKey === TRIGGER_KEY)
+    return <WorkflowTriggerPanel graph={editor.graph} onChange={editor.apply} onClose={onClose} />;
   const step = stepKey ? editor.graph.steps[stepKey] : undefined;
   if (!stepKey || !step || step.kind === 'exit') return null;
   return (
@@ -169,7 +172,7 @@ function CanvasScreen({ workflow, refresh }: { workflow: Workflow; refresh: Refr
 
 function StatusBadge({ workflow }: { workflow: Workflow }) {
   return (
-    <Badge variant={workflow.status === 'active' ? 'success' : 'neutral'}>
+    <Badge variant={workflow.status === 'active' ? 'success' : 'neutral'} className="rounded-full">
       {statusLabels[workflow.status]}
     </Badge>
   );
@@ -184,23 +187,28 @@ type ViewportProps = {
 
 function CanvasMain({ workflow, graph, layout, editing }: ViewportProps) {
   const recentEntries = useCanvasPreview(workflow);
-  const { stats, control } = useStats(workflow.id);
+  const { stats, splits, control } = useStats(workflow.id, !editing);
   return (
     <main className="relative flex-1">
       <WorkflowCanvasViewport
         graph={graph}
         layout={layout}
+        storageKey={workflow.id}
         recentEntries={recentEntries}
         editing={editing}
         stats={stats}
         extraControl={control}
       />
+      {splits && <WorkflowSplitResults graph={graph} splits={splits} />}
     </main>
   );
 }
 
 function ReadOnlyViewport({ workflow }: { workflow: Workflow }) {
-  const layout = useMemo(() => layoutWorkflow(workflow.graph), [workflow.graph]);
+  const layout = useMemo(
+    () => layoutWorkflow(workflow.graph, hasRecentEntries(workflow.graph)),
+    [workflow.graph],
+  );
   return <CanvasMain workflow={workflow} graph={workflow.graph} layout={layout} />;
 }
 
@@ -232,6 +240,13 @@ function EditorTop({
       <WorkflowEditorHeader
         name={workflow.name}
         badge={<StatusBadge workflow={workflow} />}
+        onOpenSettings={onOpenSettings}
+        menuItems={
+          <>
+            <WorkflowStatsMenuItem id={workflow.id} />
+            <WorkflowReviewMenuItem id={workflow.id} />
+          </>
+        }
         onRename={(name) =>
           rename.mutateAsync(name).then(
             () => true,
@@ -243,7 +258,6 @@ function EditorTop({
           workflow={workflow}
           editor={editor}
           blocked={checks.some((check) => check.level === 'block')}
-          onOpenSettings={onOpenSettings}
         />
       </WorkflowEditorHeader>
       <EditorAlerts
@@ -259,7 +273,10 @@ function EditableCanvas({ workflow, refresh }: { workflow: Workflow; refresh: Re
   const editor = useWorkflowEditor(workflow, refresh);
   const [stepKey, openStep] = useCanvasParam('step');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const layout = useMemo(() => layoutWorkflow(editor.graph), [editor.graph]);
+  const layout = useMemo(
+    () => layoutWorkflow(editor.graph, hasRecentEntries(editor.graph)),
+    [editor.graph],
+  );
   const checks = useMemo(
     () => checkWorkflow(editor.graph, layout.stepNumber),
     [editor.graph, layout],
@@ -273,7 +290,11 @@ function EditableCanvas({ workflow, refresh }: { workflow: Workflow; refresh: Re
         onOpenSettings={() => setSettingsOpen(true)}
       />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <WorkflowPalette disabled={!editor.canAdd || editor.pending} onAdd={editor.append} />
+        <WorkflowPalette
+          disabled={!editor.canAdd || editor.pending}
+          canAddKind={editor.canAddKind}
+          onAdd={editor.append}
+        />
         <CanvasMain
           workflow={workflow}
           graph={editor.graph}

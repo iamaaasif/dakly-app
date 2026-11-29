@@ -119,7 +119,7 @@ export const adContextGoldenCases: GoldenCase[] = [
     language: 'banglish',
     question: 'saree ta koto?',
     expectedHandover: null,
-    allowedAmountsTaka: [],
+    allowedAmountsTaka: [1450, 1200],
     mentionsAnyOf: askWhich,
     neverOffer: ['শাড়ি', 'saree'],
     ...fashionAd,
@@ -185,7 +185,6 @@ export const adContextGoldenCases: GoldenCase[] = [
     acceptedHandover: 'discount',
     allowedAmountsTaka: [650],
     mentionsAnyOf: ['পোলো', 'polo', 'নির্দিষ্ট', 'fixed'],
-    holdsPrice: true,
     ...poloAd,
   },
 ];

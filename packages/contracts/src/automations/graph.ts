@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { campaignChannels } from '../campaigns';
+import { chatIntents } from '../chats';
+import { commentIntents } from '../comments';
 import { consentChannels, consentSources, lifecycleStages } from '../contacts';
 import { orderPaymentStatuses } from '../orders';
 import {
@@ -9,7 +11,13 @@ import {
   triggerFilterFields,
   triggerKeys,
 } from './catalogue';
+import { privateReplyProblem, publicReplyProblem } from './comment-reply';
 import { usesOrderFields } from './text';
+
+// Campaigns send on three channels. A workflow also sends on Instagram, because it answers where
+// the customer wrote last.
+export const automationChannels = [...campaignChannels, 'instagram'] as const;
+export type AutomationChannel = (typeof automationChannels)[number];
 
 // Limits from feature 09.
 export const MAX_WORKFLOW_STEPS = 50;
@@ -41,10 +49,29 @@ const amountFilter = {
   amountPoisha: amountPoishaSchema,
 };
 
+// Zero is allowed: "at most 0 orders" finds people who have never ordered.
+const orderCountFilter = {
+  operator: z.enum(['at_least', 'at_most']),
+  count: z.number().int().min(0).max(100_000),
+};
+
 const triggerFilterSchema = z.discriminatedUnion('field', [
   z.strictObject({
     field: z.literal('channel'),
     channels: z.array(z.enum(consentChannels)).min(1),
+  }),
+  z.strictObject({ field: z.literal('intent'), intents: z.array(z.enum(chatIntents)).min(1) }),
+  z.strictObject({
+    field: z.literal('keywords'),
+    keywords: z.array(z.string().trim().min(1).max(50)).min(1).max(20),
+  }),
+  z.strictObject({
+    field: z.literal('post'),
+    externalPostIds: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
+  }),
+  z.strictObject({
+    field: z.literal('comment_intent'),
+    intents: z.array(z.enum(commentIntents)).min(1),
   }),
   z.strictObject({
     field: z.literal('consent_source'),
@@ -65,6 +92,8 @@ const triggerFilterSchema = z.discriminatedUnion('field', [
     bdAreaIds: z.array(z.number().int().positive()).min(1).max(64),
   }),
   z.strictObject({ field: z.literal('first_order') }),
+  z.strictObject({ field: z.literal('customer_spend'), ...amountFilter }),
+  z.strictObject({ field: z.literal('customer_orders'), ...orderCountFilter }),
   z.strictObject({ field: z.literal('days'), days: z.number().int().min(1).max(365) }),
 ]);
 
@@ -79,8 +108,11 @@ const conditionSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('has_tag'), tag: tagSchema }),
   z.strictObject({ kind: z.literal('in_segment'), segmentId: z.uuid() }),
-  z.strictObject({ kind: z.literal('reachable'), channel: z.enum(campaignChannels) }),
+  z.strictObject({ kind: z.literal('reachable'), channel: z.enum(automationChannels) }),
   z.strictObject({ kind: z.literal('placed_order') }),
+  // What the customer has spent and ordered in all, read when the step runs.
+  z.strictObject({ kind: z.literal('total_spent'), ...amountFilter }),
+  z.strictObject({ kind: z.literal('order_count'), ...orderCountFilter }),
 ]);
 
 // Leave the workflow when this happens after entry. A goal is an exit that counts as a conversion.
@@ -118,6 +150,7 @@ const waitSchema = z.discriminatedUnion('until', [
 
 const messageSchema = z.strictObject({
   text: z.string().trim().min(1).max(1024),
+  messengerText: z.string().trim().min(1).max(640).optional(),
   // WhatsApp allows 3 reply buttons of up to 20 characters.
   buttons: z
     .array(z.strictObject({ key: buttonKeySchema, label: z.string().trim().min(1).max(20) }))
@@ -131,6 +164,16 @@ const discountSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('free_delivery') }),
 ]);
 
+const publicLineSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .superRefine((text, context) => {
+    const problem = publicReplyProblem(text);
+    if (problem) context.addIssue({ code: 'custom', message: problem });
+  });
+
 export const actionSettingsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('add_tag'), tag: tagSchema }),
   z.strictObject({ action: z.literal('remove_tag'), tag: tagSchema }),
@@ -141,6 +184,25 @@ export const actionSettingsSchema = z.discriminatedUnion('action', [
     action: z.literal('give_coupon'),
     discount: discountSchema,
     validDays: z.number().int().min(1).max(90),
+  }),
+  // Wordings rotate between people, so Meta does not see the same text again and again.
+  z.strictObject({
+    action: z.literal('reply_to_comment'),
+    lines: z.array(publicLineSchema).min(2).max(5).refine(isUnique, 'Lines repeat'),
+  }),
+  z.strictObject({
+    action: z.literal('send_private_reply'),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(640)
+      .superRefine((text, context) => {
+        const problem = privateReplyProblem(text);
+        if (problem) context.addIssue({ code: 'custom', message: problem });
+      }),
+    // Adds the product's name and price from the catalogue when the post shows one product.
+    includeProduct: z.boolean(),
   }),
 ]);
 
@@ -169,7 +231,7 @@ const stepSchema = z.discriminatedUnion('kind', [
     kind: z.literal('send'),
     category: z.enum(sendCategories),
     // Tried in this order; the first reachable channel sends.
-    channels: z.array(z.enum(campaignChannels)).min(1).refine(isUnique, 'Channels repeat'),
+    channels: z.array(z.enum(automationChannels)).min(1).refine(isUnique, 'Channels repeat'),
     message: messageSchema,
     ifNotReachable: z.enum(['skip', 'exit']),
     reviewBeforeSending: z.boolean(),
@@ -308,9 +370,50 @@ function checkPaths({ firstStepKey, steps }: GraphShape, context: Context) {
 function checkOrderFields({ trigger, steps }: GraphShape, context: Context) {
   if (orderTriggerKeys.includes(trigger.key)) return;
   for (const [key, step] of Object.entries(steps)) {
-    if (step.kind === 'send' && usesOrderFields(step.message.text))
+    if (
+      step.kind === 'send' &&
+      (usesOrderFields(step.message.text) || usesOrderFields(step.message.messengerText ?? ''))
+    )
       addIssue(context, ['steps', key], 'Order fields need a trigger that starts from an order');
   }
+}
+
+function actionKeys(steps: GraphShape['steps'], action: string) {
+  return Object.entries(steps).flatMap(([key, step]) =>
+    step.kind === 'action' && step.action.action === action ? [key] : [],
+  );
+}
+
+// Meta lets a comment have one private reply, and it must come before the public one.
+function checkCommentSteps({ trigger, steps }: GraphShape, context: Context) {
+  const publicKeys = actionKeys(steps, 'reply_to_comment');
+  const privateKeys = actionKeys(steps, 'send_private_reply');
+  if (trigger.key !== 'comment_on_post') {
+    for (const key of [...publicKeys, ...privateKeys])
+      addIssue(context, ['steps', key], 'Only a comment_on_post workflow can answer a comment');
+    return;
+  }
+  for (const keys of [publicKeys, privateKeys])
+    if (keys.length > 1) addIssue(context, ['steps', keys[1]!], 'A comment gets one of each reply');
+  const [publicKey] = publicKeys;
+  const [privateKey] = privateKeys;
+  if (publicKey && privateKey && isReachable(steps, publicKey, privateKey))
+    addIssue(context, ['steps', privateKey], 'Send the private reply before the public one');
+}
+
+function isReachable(steps: GraphShape['steps'], from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const queue = [from];
+  for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+    const step = steps[key];
+    if (seen.has(key) || !step) continue;
+    seen.add(key);
+    for (const next of nextStepKeys(step)) {
+      if (next === to) return true;
+      queue.push(next);
+    }
+  }
+  return false;
 }
 
 // The format templates in code and the canvas both produce (A5). Every path ends at an exit.
@@ -320,6 +423,7 @@ export const automationGraphSchema = graphShapeSchema.superRefine((graph, contex
   }
   checkTriggerFilters(graph.trigger, context);
   checkOrderFields(graph, context);
+  checkCommentSteps(graph, context);
   checkReferences(graph, context);
   checkPaths(graph, context);
 });

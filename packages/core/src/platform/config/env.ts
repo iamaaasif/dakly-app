@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { signUpCodeChannelSchema } from '@dakly/contracts/auth';
+
 import { redisUrlSchema } from '../queue/redis-connection';
 import { parseEncryptionConfiguration, type EncryptionConfiguration } from './encryption-config';
 import { trustedProxiesSchema } from './trusted-proxies';
@@ -11,6 +13,7 @@ const envSchema = z.object({
   // Test runs set their own, so a local worker never takes their jobs. BullMQ's default otherwise.
   QUEUE_PREFIX: z.string().min(1).default('bull'),
   EMAIL_DRIVER: z.enum(['smtp', 'sendgrid']).optional(),
+  SIGNUP_CODE_CHANNEL: signUpCodeChannelSchema,
   EMAIL_FROM: z.email().optional(),
   SENDGRID_API_KEY: z.string().min(1).optional(),
   BKASH_BILLING_MODE: z.enum(['live', 'sandbox']).optional(),
@@ -18,6 +21,10 @@ const envSchema = z.object({
   BKASH_BILLING_APP_SECRET: z.string().min(1).optional(),
   BKASH_BILLING_USERNAME: z.string().min(1).optional(),
   BKASH_BILLING_PASSWORD: z.string().min(1).optional(),
+  NAGAD_BILLING_MODE: z.enum(['live', 'sandbox']).optional(),
+  NAGAD_BILLING_MERCHANT_ID: z.string().min(1).optional(),
+  NAGAD_BILLING_PRIVATE_KEY: z.string().min(1).optional(),
+  NAGAD_BILLING_PUBLIC_KEY: z.string().min(1).optional(),
   GOOGLE_IDENTITY_DRIVER: z.enum(['fake', 'google']).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   META_CHANNEL_DRIVER: z.enum(['fake', 'graph']).optional(),
@@ -56,6 +63,13 @@ const envSchema = z.object({
   AI_DAILY_STORE_COST_CEILING_MICRO_USD: z.coerce.number().int().positive().optional(),
   // Taka per US dollar until staff set a rate; AI cost is shown in taka from it.
   AI_USD_TO_BDT_RATE: z.coerce.number().positive().default(122),
+  // Web push for staff browsers. Unset means no push is sent. Subject is a mailto: or https: URL.
+  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:\/\/)/)
+    .optional(),
   SLACK_BOT_TOKEN: z.string().min(1).optional(),
   SLACK_CHANNEL_ID: z
     .string()

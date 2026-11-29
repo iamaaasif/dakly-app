@@ -10,6 +10,8 @@ import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OrderReportingRepository } from './order-reporting.repository';
+import { OrderStageCountsRepository } from './order-stage-counts.repository';
+import { OrderStageCountsService } from './order-stage-counts.service';
 import { OrdersModule } from './orders.module';
 import { OrdersRepository } from './orders.repository';
 import { OrdersService } from './orders.service';
@@ -28,8 +30,8 @@ describe('OrdersService', () => {
     await fixture.connection.pool.query(
       `insert into orders (id, store_id, number, buyer_name, source, created_by_type,
         recipient_name, recipient_phone, recipient_address, recipient_district, stage, on_hold_reason,
-        items_subtotal_poisha, cod_amount_poisha)
-       values ($1,$2,$3,'রিনা','manual','user','করিম','01712458903','ধানমন্ডি','Dhaka',$4,case when $4='on_hold' then 'pre_order' end,50000,50000)`,
+        cancel_reason, items_subtotal_poisha, cod_amount_poisha)
+       values ($1,$2,$3,'রিনা','manual','user','করিম','01712458903','ধানমন্ডি','Dhaka',$4,case when $4='on_hold' then 'pre_order' end,case when $4='cancelled' then 'other' end,50000,50000)`,
       [id, storeId, number, stage],
     );
     return id;
@@ -98,6 +100,58 @@ describe('OrdersService', () => {
       alerts: page.alerts,
       nextCursor: null,
     });
+  });
+
+  it('lists oldest first on request, pages forward by order number, and never shows another shop', async () => {
+    await order(fixture.a, 3011, 'returned');
+    await order(fixture.a, 3012, 'returned');
+    await order(fixture.a, 3013, 'returned');
+    await order(fixture.b, 3014, 'returned');
+
+    const first = await service.list(fixture.a, { stage: 'returned', sort: 'oldest', limit: 2 });
+    expect(first.items.map(({ number }) => number)).toEqual([3011, 3012]);
+    expect(first.nextCursor).toBe(3012);
+    const second = await service.list(fixture.a, {
+      stage: 'returned',
+      sort: 'oldest',
+      limit: 2,
+      cursor: first.nextCursor!,
+    });
+    expect(second.items.map(({ number }) => number)).toEqual([3013]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it('marks each listed order as a first order, a repeat buyer or a best customer, per shop', async () => {
+    const phone = '01999000031';
+    const first = await order(fixture.a, 3031, 'returned');
+    const again = await order(fixture.a, 3032, 'returned');
+    const best = await order(fixture.a, 3033, 'returned');
+    const elsewhere = await order(fixture.b, 3034, 'returned');
+    await fixture.connection.pool.query(
+      'update orders set recipient_phone=$2 where id = any($1::uuid[])',
+      [[first, again, elsewhere], phone],
+    );
+    const contactId = randomUUID();
+    await fixture.connection.pool.query(
+      "insert into contacts(id,store_id,name,kind,source) values($1,$2,'রিনা','customer','manual')",
+      [contactId, fixture.a],
+    );
+    await fixture.connection.pool.query(
+      "insert into contact_stats(store_id,contact_id,lifecycle_stage) values($1,$2,'best')",
+      [fixture.a, contactId],
+    );
+    await fixture.connection.pool.query('update orders set buyer_contact_id=$2 where id=$1', [
+      best,
+      contactId,
+    ]);
+
+    const page = await service.list(fixture.a, { stage: 'returned', sort: 'oldest', limit: 50 });
+    const badges = Object.fromEntries(page.items.map((item) => [item.number, item.customerBadge]));
+    expect(badges[3031]).toBe('new');
+    expect(badges[3032]).toBe('repeat');
+    expect(badges[3033]).toBe('vip');
+    const other = await service.list(fixture.b, { stage: 'returned', limit: 50 });
+    expect(other.items.find(({ number }) => number === 3034)?.customerBadge).toBe('new');
   });
 
   it('reads the recipient snapshot separately from the buyer and hides a foreign order', async () => {
@@ -300,7 +354,7 @@ describe('OrdersService', () => {
     });
   });
 
-  it('groups held and partly delivered orders into their pipeline tabs and counts only this store', async () => {
+  it('lists held orders in their own tab, groups partly delivered ones with delivered, and counts only this store', async () => {
     const previous = (await service.list(fixture.a, { limit: 20 })).counts;
     const held = await order(fixture.a, 1100, 'on_hold');
     const delivered = await order(fixture.a, 1101, 'delivered');
@@ -308,20 +362,67 @@ describe('OrdersService', () => {
     await order(fixture.b, 1100, 'on_hold');
     await order(fixture.b, 1102, 'partially_delivered');
     const confirm = await service.list(fixture.a, { stage: 'to_confirm', limit: 20 });
-    expect(confirm.items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: held, stage: 'on_hold', totalPoisha: 50000 }),
-      ]),
-    );
+    expect(confirm.items.map(({ id }) => id)).not.toContain(held);
+    const onHold = await service.list(fixture.a, { stage: 'on_hold', limit: 20 });
+    expect(onHold.items.map(({ id }) => id)).toContain(held);
+    expect(onHold.items.every(({ stage }) => stage === 'on_hold')).toBe(true);
     const complete = await service.list(fixture.a, { stage: 'delivered', limit: 20 });
     expect(complete.items.map(({ id }) => id)).toEqual([partial, delivered]);
     expect(complete.counts).toMatchObject({
       delivered: previous.delivered + 2,
       partially_delivered: previous.partially_delivered + 1,
       on_hold: previous.on_hold + 1,
+      to_confirm: previous.to_confirm,
     });
-    expect(confirm.counts.to_confirm).toBe(previous.to_confirm + 1);
     expect(confirm.items).toHaveLength(confirm.counts.to_confirm);
+  });
+
+  it('counts and lists orders waiting for an advance, leaving out cancelled ones and other shops', async () => {
+    const stages = new OrderStageCountsService(
+      new OrdersRepository(fixture.tenant),
+      new OrderStageCountsRepository(fixture.tenant),
+    );
+    const before = await stages.awaitingAdvance(fixture.a);
+    const waiting = await order(fixture.a, 1300, 'to_confirm');
+    const held = await order(fixture.a, 1301, 'on_hold');
+    const cancelled = await order(fixture.a, 1302, 'cancelled');
+    const paid = await order(fixture.a, 1303, 'to_confirm');
+    const foreign = await order(fixture.b, 1300, 'to_confirm');
+    await fixture.connection.pool.query(
+      "update orders set payment_status = 'advance_requested' where id = any($1::uuid[])",
+      [[waiting, held, cancelled, foreign]],
+    );
+    await fixture.connection.pool.query(
+      "update orders set payment_status = 'advance_paid' where id = $1",
+      [paid],
+    );
+    expect(await stages.awaitingAdvance(fixture.a)).toBe(before + 2);
+    const pending = await service.list(fixture.a, {
+      paymentStatus: 'advance_requested',
+      limit: 20,
+    });
+    expect(pending.items.map(({ id }) => id)).toEqual([held, waiting]);
+  });
+
+  it('keeps orders waiting for an advance out of the To confirm count and list', async () => {
+    const before = await service.list(fixture.a, { stage: 'to_confirm', limit: 20 });
+    const plain = await order(fixture.a, 1310, 'to_confirm');
+    const waiting = await order(fixture.a, 1311, 'to_confirm');
+    const held = await order(fixture.a, 1312, 'on_hold');
+    await fixture.connection.pool.query(
+      "update orders set payment_status = 'advance_requested' where id = any($1::uuid[])",
+      [[waiting, held]],
+    );
+    const toConfirm = await service.list(fixture.a, { stage: 'to_confirm', limit: 20 });
+    expect(toConfirm.items.map(({ id }) => id)).toContain(plain);
+    expect(toConfirm.items.map(({ id }) => id)).not.toContain(waiting);
+    expect(toConfirm.counts.to_confirm).toBe(before.counts.to_confirm + 1);
+    expect(toConfirm.counts.on_hold).toBe(before.counts.on_hold + 1);
+    const pending = await service.list(fixture.a, {
+      paymentStatus: 'advance_requested',
+      limit: 20,
+    });
+    expect(pending.items.map(({ id }) => id)).toEqual(expect.arrayContaining([waiting, held]));
   });
 
   it('finds open order items only in the verified store on an owner connection', async () => {

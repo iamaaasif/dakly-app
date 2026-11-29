@@ -23,6 +23,20 @@ export type PaymentStatus =
       transactionId: string;
     };
 
+export type RefundInput = {
+  gatewayPaymentId: string;
+  gatewayTransactionId: string;
+  amountPoisha: number;
+  reason: string;
+};
+
+// A thrown error means the outcome is unknown; the caller keeps the amount reserved. `rejected`
+// is a confirmed refusal, and `unsupported` means the shop refunds in the gateway's own panel.
+export type RefundResult =
+  | { status: 'succeeded'; gatewayRefundId: string }
+  | { status: 'rejected'; reason: string }
+  | { status: 'unsupported' };
+
 // Prefix an account-local event id with the merchant namespace before returning it.
 export type PaymentCallback = ReturnType<typeof paymentCallbackSchema.parse>;
 
@@ -34,6 +48,7 @@ export type PaymentDriver = {
   readonly gateway: PaymentGateway;
   createPayment(input: CreatePaymentInput, merchant: PaymentMerchant): Promise<CreatePaymentResult>;
   getStatus(gatewayPaymentId: string, merchant: PaymentMerchant): Promise<PaymentStatus>;
+  refund(input: RefundInput, merchant: PaymentMerchant): Promise<RefundResult>;
   readonly callbackHeaders: readonly string[];
   callbackReference(rawBody: Buffer): string | undefined;
   verifyCallback(

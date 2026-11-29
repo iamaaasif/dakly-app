@@ -1,8 +1,9 @@
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, Printer } from 'lucide-react';
 import { useContext, useRef, useState, type RefObject } from 'react';
 
-import type { OrderDetail, OrderStageChange } from '@dakly/contracts/orders';
-import { Button } from '@dakly/ui/button';
+import type { OrderDetail, OrderStage, OrderStageChange } from '@dakly/contracts/orders';
+import { Button, buttonVariants } from '@dakly/ui/button';
+import { Dialog } from '@dakly/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +20,8 @@ import { orderSourceLabels } from '../order-labels';
 import { EditOrderDialog } from './edit-order-dialog';
 import { OrderDetails } from './order-details';
 import {
+  leavesDelivered,
+  reopensOrder,
   orderStageActions,
   stageActionLabels,
   type StageAction,
@@ -50,8 +53,7 @@ export function OrderDetailSheet({ id, onClose, restoreFocusTo }: OrderDetailShe
       onClose={onClose}
       restoreFocusTo={restoreFocusTo}
       footer={
-        order &&
-        (canConfirm || actions.length > 0 || editable) && (
+        order && (
           <OrderStageFooter {...{ order, transition, stage, canConfirm, actions, editable }} />
         )
       }
@@ -205,6 +207,99 @@ function ConfirmOrderButton({ disabled, onClick }: ConfirmOrderButtonProps) {
   );
 }
 
+function PrintInvoiceLink({ orderId }: { orderId: string }) {
+  return (
+    <a
+      href={`/orders/${orderId}/print#print`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={buttonVariants({ variant: 'secondary' })}
+    >
+      <Printer size={16} aria-hidden="true" />
+      Print invoice
+    </a>
+  );
+}
+
+const leftStageNames: Partial<Record<OrderStage, string>> = {
+  cancelled: 'Cancelled',
+  returned: 'Returned',
+};
+
+const keepLabels: Partial<Record<OrderStage, string>> = {
+  cancelled: 'Keep cancelled',
+  returned: 'Keep returned',
+};
+
+function leaveStageWarning(stage: OrderStage, label: string): string {
+  if (stage === 'cancelled')
+    return `${label} reserves the stock for this order again. It fails if there is not enough stock left.`;
+  if (stage === 'returned')
+    return `${label} takes the returned units off the shelf again and sets the payment back to what it was before the return. It fails if the units are gone.`;
+  return `${label} takes back the COD collected for this order and puts the stock count back to where it was before delivery.`;
+}
+
+type LeaveDeliveredDialogProps = {
+  order: OrderDetail;
+  action: StageAction;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+function LeaveDeliveredDialog({ order, action, onCancel, onConfirm }: LeaveDeliveredDialogProps) {
+  return (
+    <Dialog
+      title={`Move order #${order.number} out of ${leftStageNames[order.stage] ?? 'Delivered'}?`}
+      open
+      onClose={onCancel}
+    >
+      <p className="mb-4">{leaveStageWarning(order.stage, stageActionLabels[action])}</p>
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onCancel}>
+          {keepLabels[order.stage] ?? 'Keep delivered'}
+        </Button>
+        <Button onClick={onConfirm}>{stageActionLabels[action]}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+type StageDialogsProps = {
+  order: OrderDetail;
+  stage: RefObject<HTMLSpanElement | null>;
+  exitAction: StageAction | null;
+  activeDialog: StageFormAction | null;
+  onCancelExit: () => void;
+  onConfirmExit: () => void;
+  onCloseDialog: (open: boolean) => void;
+};
+
+function StageDialogs(props: StageDialogsProps) {
+  const { order, stage, exitAction, activeDialog } = props;
+  return (
+    <>
+      {exitAction && (
+        <LeaveDeliveredDialog
+          order={order}
+          action={exitAction}
+          onCancel={props.onCancelExit}
+          onConfirm={props.onConfirmExit}
+        />
+      )}
+      {activeDialog && (
+        <OrderStageDialog
+          key={activeDialog}
+          order={order}
+          action={activeDialog}
+          stage={stage}
+          open
+          onOpenChange={props.onCloseDialog}
+        />
+      )}
+    </>
+  );
+}
+
 type OrderStageFooterProps = {
   order: OrderDetail;
   transition: ReturnType<typeof useOrderStage>;
@@ -214,16 +309,33 @@ type OrderStageFooterProps = {
   editable: boolean;
 };
 
+function useStageActionState(order: OrderDetail, mutate: (change: OrderStageChange) => void) {
+  const [activeDialog, setActiveDialog] = useState<StageFormAction | null>(null);
+  const [exitAction, setExitAction] = useState<StageAction | null>(null);
+  const runAction = (a: StageAction) =>
+    a === 'to_confirm' || a === 'to_pack' || a === 'delivered'
+      ? mutate({ to: a })
+      : setActiveDialog(a);
+  // Leaving Delivered, Returned or Cancelled undoes the COD collection and the stock count, so staff confirm it first.
+  const handleAction = (a: StageAction) =>
+    (leavesDelivered(order.stage) || reopensOrder(order.stage)) && a !== 'cod' && a !== 'returned'
+      ? setExitAction(a)
+      : runAction(a);
+  const confirmExit = () => {
+    if (exitAction) runAction(exitAction);
+    setExitAction(null);
+  };
+  return { activeDialog, setActiveDialog, exitAction, setExitAction, handleAction, confirmExit };
+}
+
 function OrderStageFooter(props: OrderStageFooterProps) {
   const { order, transition, stage, canConfirm, actions, editable } = props;
-  const [activeDialog, setActiveDialog] = useState<StageFormAction | null>(null);
   const cancel = actions.find((a): a is 'cancelled' => a === 'cancelled');
   const other = actions.filter((a) => a !== 'cancelled');
   const secondary = canConfirm ? other : other.slice(1);
   const mutate = changeStage(transition, order.id, stage);
-
-  const handleAction = (a: StageAction) =>
-    a === 'to_confirm' || a === 'delivered' ? mutate({ to: a }) : setActiveDialog(a);
+  const { activeDialog, setActiveDialog, exitAction, setExitAction, handleAction, confirmExit } =
+    useStageActionState(order, mutate);
 
   const closeDialog = (open: boolean) => {
     if (open) return;
@@ -234,14 +346,17 @@ function OrderStageFooter(props: OrderStageFooterProps) {
   return (
     <div className="flex w-full flex-col gap-2">
       <OrderTransitionError error={transition.error} />
-      <div className="flex items-center justify-between gap-2">
-        {cancel && (
-          <CancelOrderButton
-            disabled={transition.isPending}
-            onClick={() => setActiveDialog(cancel)}
-          />
-        )}
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PrintInvoiceLink orderId={order.id} />
+          {cancel && (
+            <CancelOrderButton
+              disabled={transition.isPending}
+              onClick={() => setActiveDialog(cancel)}
+            />
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <SecondaryActionsMenu
             actions={secondary}
             disabled={transition.isPending}
@@ -261,16 +376,15 @@ function OrderStageFooter(props: OrderStageFooterProps) {
           />
         </div>
       </div>
-      {activeDialog && (
-        <OrderStageDialog
-          key={activeDialog}
-          order={order}
-          action={activeDialog}
-          stage={stage}
-          open
-          onOpenChange={closeDialog}
-        />
-      )}
+      <StageDialogs
+        order={order}
+        stage={stage}
+        exitAction={exitAction}
+        activeDialog={activeDialog}
+        onCancelExit={() => setExitAction(null)}
+        onConfirmExit={confirmExit}
+        onCloseDialog={closeDialog}
+      />
     </div>
   );
 }

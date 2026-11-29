@@ -5,6 +5,7 @@ import { AdminModule } from '@dakly/core/admin/admin.module';
 import { KnowledgeModule } from '@dakly/core/ai/knowledge/knowledge.module';
 import { AiAgentSettingsModule } from '@dakly/core/ai-agent/ai-agent-settings.module';
 import { AiPracticeModule } from '@dakly/core/ai-agent/ai-practice.module';
+import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
 import { AnalyticsOverviewModule } from '@dakly/core/analytics/analytics-overview.module';
 import { AssistantModule } from '@dakly/core/assistant/assistant.module';
 import { AuditLogModule } from '@dakly/core/audit/audit-log.module';
@@ -17,18 +18,23 @@ import { CommentsModule } from '@dakly/core/comments/comments.module';
 import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { ContactMergeModule } from '@dakly/core/contacts/contact-merge.module';
 import { ContactsModule } from '@dakly/core/contacts/contacts.module';
+import { CustomerInsightsModule } from '@dakly/core/contacts/customer-insights.module';
 import { ContentModule } from '@dakly/core/content/content.module';
+import { CustomerProfileModule } from '@dakly/core/customer-profile/customer-profile.module';
 import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
 import { DeliveryModule } from '@dakly/core/delivery/delivery.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { ImportsModule } from '@dakly/core/imports/imports.module';
+import { InvoicesModule } from '@dakly/core/invoices/invoices.module';
 import { KhataScansModule } from '@dakly/core/khata-scans/khata-scans.module';
 import { LinksModule } from '@dakly/core/links/links.module';
 import { AiReplyFeedbackModule } from '@dakly/core/messaging/ai-reply-feedback.module';
 import { InboxModule } from '@dakly/core/messaging/inbox.module';
 import { NotificationsModule } from '@dakly/core/notifications/notifications.module';
+import { OrderChatFillModule } from '@dakly/core/orders/order-chat-fill.module';
 import { OrdersModule } from '@dakly/core/orders/orders.module';
 import { PaymentsModule } from '@dakly/core/payments/payments.module';
+import { PlanOverviewModule } from '@dakly/core/plan-overview/plan-overview.module';
 import { DatabaseModule } from '@dakly/core/platform/database/database.module';
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
 import { ProductsModule } from '@dakly/core/products/products.module';
@@ -52,6 +58,7 @@ import { HealthController } from './health.controller';
     AuthModule,
     SessionsModule,
     ContactsModule,
+    CustomerProfileModule,
     ContactMergeModule,
     ContentModule,
     AnalyticsOverviewModule,
@@ -71,18 +78,23 @@ import { HealthController } from './health.controller';
     DueBookModule,
     ImportsModule,
     KhataScansModule,
+    OrderChatFillModule,
     AiAgentSettingsModule,
     AiPracticeModule,
+    ReplyToolsModule,
     KnowledgeModule,
     LinksModule,
     CommentsModule,
     InboxModule,
+    CustomerInsightsModule,
     SegmentsModule,
     AutomationsModule,
     CampaignsModule,
     StoresModule,
     SocialModule,
     NotificationsModule,
+    InvoicesModule,
+    PlanOverviewModule,
     WalletsModule,
     SmsSendersModule,
   ],

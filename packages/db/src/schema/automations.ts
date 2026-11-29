@@ -26,6 +26,7 @@ import { type AutomationGraph, sendCategories } from '@dakly/contracts/automatio
 import { recipientSkipReasons } from '@dakly/contracts/campaigns';
 
 import { users } from './auth';
+import { socialComments } from './chats';
 import { createdAt, id, isOneOf, poisha, timestamptz, updatedAt } from './columns';
 import { contacts } from './contacts';
 import { orders } from './orders';
@@ -145,10 +146,18 @@ export const automationRuns = pgTable(
     triggerKey: text('trigger_key').notNull(),
     // Set when an order started the run, so its messages can name the order.
     triggerOrderId: uuid('trigger_order_id').references(() => orders.id, { onDelete: 'set null' }),
+    // Set when a comment started the run, so its reply steps answer that comment.
+    triggerCommentId: uuid('trigger_comment_id').references(() => socialComments.id, {
+      onDelete: 'set null',
+    }),
     currentStepKey: text('current_step_key').notNull(),
     status: text('status', { enum: automationRunStatuses }).notNull().default('waiting'),
     exitReason: text('exit_reason', { enum: automationExitReasons }),
     wakeAt: timestamptz('wake_at'),
+    // Set while a send step with "Review before sending" waits for a person; wake_at stays empty.
+    heldForReviewAt: timestamptz('held_for_review_at'),
+    // The send step a person approved, so the runner sends it instead of holding it again.
+    reviewApprovedStepKey: text('review_approved_step_key'),
     claimedAt: timestamptz('claimed_at'),
     attempts: smallint('attempts').notNull().default(0),
     lastError: text('last_error'),
@@ -185,6 +194,9 @@ export const automationRuns = pgTable(
     index('automation_runs_due_idx')
       .on(table.wakeAt)
       .where(sql`${table.status} = 'waiting'`),
+    index('automation_runs_held_idx')
+      .on(table.storeId, table.automationId, table.heldForReviewAt)
+      .where(sql`${table.heldForReviewAt} is not null`),
     index('automation_runs_stale_claim_idx')
       .on(table.claimedAt)
       .where(sql`${table.status} = 'running'`),
@@ -205,7 +217,7 @@ export const automationRuns = pgTable(
     check('automation_runs_exit_reason', isOneOf(table.exitReason, automationExitReasons)),
     check(
       'automation_runs_waiting_has_wake',
-      sql`${table.status} <> 'waiting' or ${table.wakeAt} is not null`,
+      sql`${table.status} <> 'waiting' or ${table.wakeAt} is not null or ${table.heldForReviewAt} is not null`,
     ),
   ],
 );

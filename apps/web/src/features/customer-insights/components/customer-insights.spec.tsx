@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { CustomerInsightsResponse } from '@dakly/contracts/customer-insights';
+import type { SessionContext } from '@dakly/contracts/sessions';
+
+import { CustomerInsightsScreen } from './customer-insights-screen';
+import { sessionContextKey } from '@/lib/session-context';
+
+const urlPush = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/use-url-query', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useUrlRouter: () => ({ push: urlPush, replace: vi.fn() }),
+}));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  urlPush.mockReset();
+});
+
+const ready: CustomerInsightsResponse = {
+  source: 'all',
+  periodStart: '2026-08-31',
+  periodEnd: '2026-11-28',
+  ordersInPeriod: 240,
+  ready: true,
+  insights: [
+    {
+      id: '7d0f8a52-4c7e-4b8e-9a51-0e6f3f0b2c11',
+      kind: 'loyalty_steps',
+      figures: {
+        kind: 'loyalty_steps',
+        buyers: 100,
+        reachedSecond: 40,
+        reachedThird: 20,
+        reachedFifth: 5,
+      },
+      factText: '40 of 100 buyers ordered a second time.',
+      tipText: 'Message first-time buyers a week after delivery.',
+      builtAt: '2026-11-29T01:00:00Z',
+    },
+  ],
+};
+
+function serve(body: CustomerInsightsResponse, hideFails = false) {
+  const paths: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    paths.push(
+      `${init.method ?? 'GET'} ${new URL(url, 'http://web.test').pathname.replace(/^\/api/, '')}`,
+    );
+    if (init.method === 'POST' && hideFails)
+      return Response.json(
+        { code: 'INSIGHT_NOT_FOUND', message: 'That insight is gone.' },
+        { status: 404, headers: { 'x-session-context': 'verified' } },
+      );
+    return new Response(init.method === 'POST' ? null : JSON.stringify(body), {
+      status: init.method === 'POST' ? 204 : 200,
+      headers: { 'x-session-context': 'verified' },
+    });
+  });
+  return paths;
+}
+
+function show(source: 'all' | 'store' = 'all') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const context: SessionContext = {
+    user: { id: 'actor', name: 'Actor' },
+    currentStore: {
+      storeId: 'shop',
+      name: 'Shop',
+      canViewTeam: false,
+      canEditTeam: false,
+      canViewProducts: false,
+      canEditProducts: false,
+      canViewOrders: false,
+      canEditOrders: false,
+      canExportOrders: false,
+      canPrintShippingLabels: false,
+      canViewBilling: false,
+      canViewDueBook: false,
+      canEditDueBook: false,
+      canViewCampaigns: false,
+      canViewAnalytics: false,
+      canChangeAttributionWindow: false,
+      canEditCampaigns: false,
+      canViewSocial: false,
+      canEditSocial: false,
+      canViewAutomations: false,
+      canEditAutomations: false,
+      canViewCustomers: true,
+      canCreateCustomer: true,
+      canExportCustomers: true,
+      canViewChats: true,
+      canEditChats: true,
+      canViewSegments: true,
+      canEditSegments: true,
+      canApproveSupport: false,
+      canTransferOwnership: false,
+      canViewStoreSettings: false,
+      canEditStoreSettings: false,
+      canChangeExtensions: false,
+    },
+    contextTag: 'verified',
+    hasMemberships: true,
+  };
+  client.setQueryData(sessionContextKey, context);
+  return render(
+    <QueryClientProvider client={client}>
+      <CustomerInsightsScreen source={source} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('CustomerInsightsScreen', () => {
+  it('tells a small shop how many orders it needs', async () => {
+    serve({ ...ready, ready: false, ordersInPeriod: 12, insights: [] });
+    show();
+    expect(await screen.findByText('Insights appear after 100 orders')).toBeTruthy();
+    expect(screen.getByText('12 orders in the last 90 days so far.')).toBeTruthy();
+  });
+
+  it('shows the fact and tip and hides a card marked not useful', async () => {
+    const paths = serve(ready);
+    show();
+    expect(await screen.findByText('40 of 100 buyers ordered a second time.')).toBeTruthy();
+    expect(screen.getByText('Message first-time buyers a week after delivery.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Not useful' }));
+    expect(paths).toContain('POST /customer-insights/7d0f8a52-4c7e-4b8e-9a51-0e6f3f0b2c11/hide');
+    await waitFor(() =>
+      expect(screen.queryByText('40 of 100 buyers ordered a second time.')).toBeNull(),
+    );
+  });
+
+  it('writes the period as a date range', async () => {
+    serve(ready);
+    show();
+    expect(
+      await screen.findByText('240 orders, 31 Aug to 28 Nov 2026. Rebuilt every night.'),
+    ).toBeTruthy();
+  });
+
+  it('keeps the card and shows the error when Not useful fails', async () => {
+    serve(ready, true);
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Not useful' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not complete the request. Try again.',
+    );
+    expect(screen.getByText('40 of 100 buyers ordered a second time.')).toBeTruthy();
+  });
+
+  it('puts the chosen source in the address', async () => {
+    serve(ready);
+    show();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Store' }));
+    expect(urlPush).toHaveBeenCalledWith('?source=store');
+  });
+});
