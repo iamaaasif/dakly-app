@@ -1,4 +1,5 @@
 {
+  "ignoreIssues": { "apps/widget/src/*.ts": ["types"] },
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "ignore": ["scripts/lint-fixtures/**", "apps/web/public/push-worker.js"],
   "workspaces": {
@@ -13,6 +14,10 @@
     },
     "apps/web": {},
     "apps/admin": {},
+    "apps/widget": {
+      "entry": ["src/*.ts"],
+      "ignoreDependencies": ["ws", "@types/ws"]
+    },
     "packages/*": {
       "entry": ["src/**/*.ts"],
       "project": ["src/**/*.ts"]
