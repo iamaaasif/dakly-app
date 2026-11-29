@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PlanOverview, PlansResponse } from '@dakly/contracts/billing';
 import type { SessionContext } from '@dakly/contracts/sessions';
@@ -22,6 +22,7 @@ const overview: PlanOverview = {
   periodStart: '2026-11-01T00:00:00Z',
   periodEnd: '2026-12-01T00:00:00Z',
   isCancellationScheduled: false,
+  pendingPlanName: null,
   renewalMethod: 'bkash_agreement',
   usage: [
     { key: 'customers', used: 2_486, allowance: 10_000 },
@@ -50,14 +51,15 @@ const plans: PlansResponse = {
   ],
 };
 
-function show() {
+function show(record: (path: string, method: string) => void = () => undefined) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (path: string) =>
-      Response.json(path.endsWith('/plans') ? plans : overview, {
+    vi.fn(async (path: string, init?: RequestInit) => {
+      record(path, init?.method ?? 'GET');
+      return Response.json(path.endsWith('/plans') ? plans : overview, {
         headers: { 'x-session-context': 'verified' },
-      }),
-    ),
+      });
+    }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
@@ -73,6 +75,15 @@ function show() {
   );
 }
 
+beforeEach(() => {
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -84,6 +95,25 @@ describe('Plan and usage', () => {
     expect(await screen.findByText('৳3,490 a month + VAT')).toBeTruthy();
     expect(screen.getByText('৳4,013.50 on Dec 1, 2026')).toBeTruthy();
     expect(screen.getByText('bKash auto-pay')).toBeTruthy();
+  });
+
+  it('asks before cancelling and sends the change to the server', async () => {
+    const sent: { path: string; method: string }[] = [];
+    show((path, method) => sent.push({ path, method }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel plan' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Cancel your plan?' })).getByRole('button', {
+        name: 'Cancel plan',
+      }),
+    );
+    await waitFor(() =>
+      expect(sent).toContainEqual({ path: '/api/billing/cancel', method: 'POST' }),
+    );
+  });
+
+  it('offers a downgrade to a cheaper plan', async () => {
+    show();
+    expect(await screen.findByRole('button', { name: 'Downgrade to Free' })).toBeTruthy();
   });
 
   it('warns when a limit is reached and switches plan prices to yearly', async () => {
