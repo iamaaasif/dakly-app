@@ -22,4 +22,3 @@ export function agentHref(view: Partial<AgentView>) {
 }
 
 export const knowledgeNewHref = '/ai-agent/knowledge/new';
-export const knowledgeEditHref = (id: string) => `/ai-agent/knowledge/${id}`;

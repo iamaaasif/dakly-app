@@ -8,6 +8,7 @@ import {
   type KnowledgeItemResponse,
   type PolishedKnowledgeAnswerResponse,
   type SuggestedKnowledgeKeywordsResponse,
+  type KnowledgeSummaryResponse,
   type KnowledgeUploadResponse,
 } from '@dakly/contracts/knowledge';
 
@@ -26,6 +27,17 @@ export function useKnowledgeItems() {
     // Reading a file takes a few seconds; look again only while something is still being read.
     refetchInterval: (query) =>
       query.state.data?.items.some((item) => item.status === 'processing') ? 4000 : false,
+  });
+}
+
+export function useKnowledgeSummary() {
+  const { request, contextTag } = useStoreRequest();
+  return useQuery({
+    queryKey: aiAgentKeys.knowledgeSummary(contextTag),
+    enabled: Boolean(contextTag),
+    retry: false,
+    queryFn: ({ signal }) =>
+      request<KnowledgeSummaryResponse>('/ai-agent/knowledge-summary', { signal }),
   });
 }
 

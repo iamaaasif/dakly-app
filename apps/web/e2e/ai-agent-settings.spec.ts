@@ -168,7 +168,7 @@ test('shows practice mode, keeps the person informed during Go live and survives
   }
 });
 
-test('lists Knowledge, adds an answer and a link, and deletes one', async ({
+test('shows the Knowledge counts, answers and files, and adds an answer', async ({
   page,
   context,
   baseURL,
@@ -236,45 +236,65 @@ test('lists Knowledge, adds an answer and a link, and deletes one', async ({
     });
     await page.goto('/ai-agent');
     const drawer = page.getByRole('main');
-    await expect(drawer.getByText('Where is your showroom?')).toBeVisible();
+    await expect(drawer.getByText('Dhanmondi')).toBeVisible();
+    await expect(drawer.getByText('7 products')).toBeVisible();
+    await expect(drawer.getByText('6 rules')).toBeVisible();
+    await expect(drawer.getByText('2 answers')).toBeVisible();
+    await expect(drawer.getByText('2 sources')).toBeVisible();
+    await expect(drawer.getByText('Added by you · Used 41 times')).toBeVisible();
     await expect(drawer.getByText('Return policy.pdf')).toBeVisible();
     await expect(drawer.getByText('urbantrend.com.bd/policy')).toBeVisible();
-    await expect(drawer.getByText('Learned 41 facts')).toBeVisible();
     await capture(page, 'knowledge');
-    await drawer.getByLabel('Search knowledge').fill('showroom');
-    await expect(drawer.getByText('Can I pay cash on delivery?')).toBeHidden();
-    await drawer.getByLabel('Search knowledge').fill('');
-    await page.getByRole('link', { name: 'Add Knowledge' }).click();
-    await expect(page).toHaveURL(/\/ai-agent\/knowledge\/new/);
-    const form = page.getByRole('form', { name: 'Add knowledge' });
-    await page.getByRole('button', { name: 'Save' }).click();
+    await capture(page, 'knowledge-files', () =>
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await drawer.getByRole('button', { name: 'Add answer' }).click();
+    const form = page.getByRole('form', { name: 'Add answer' });
+    await form.getByRole('button', { name: 'Save answer' }).click();
     await expect(form.getByText('Write what customers ask.')).toBeVisible();
-    await form.getByLabel('Title').fill('Exchange');
     await form.getByLabel('When a customer asks').fill('Can I exchange a size?');
     await form.getByLabel('Add replies').fill('We exchange within 7 days.');
     await form.getByLabel('Also use it for these words').fill('exchange, size change');
     await capture(page, 'knowledge-add');
+    await form.getByRole('button', { name: 'Save answer' }).click();
+    await expect(drawer.getByText('We exchange within 7 days.')).toBeVisible();
+    await expect(drawer.getByText('size change')).toBeVisible();
+    await drawer.getByLabel('Search answers').fill('showroom');
+    await expect(drawer.getByText('We exchange within 7 days.')).toBeHidden();
+    await drawer.getByLabel('Search answers').fill('');
+    await drawer.getByRole('button', { name: 'Add a link' }).click();
+    const link = page.getByRole('form', { name: 'Add a website link' });
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(link.getByText('Paste the link to a page.')).toBeVisible();
+    await link.getByLabel('Page link').fill('urbantrend.com.bd/delivery');
+    await capture(page, 'knowledge-link');
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
+    await expect(drawer.getByLabel('Files and links').getByText('Reading…')).toBeVisible();
+    await capture(page, 'knowledge-link-added', () =>
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
+    );
+    await page.getByRole('link', { name: 'Add Knowledge' }).click();
+    await expect(page).toHaveURL(/\/ai-agent\/knowledge\/new/);
+    const added = page.getByRole('form', { name: 'Add knowledge' });
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(added.getByText('Write what customers ask.')).toBeVisible();
+    await added.getByLabel('Title').fill('Returns');
+    await added.getByLabel('When a customer asks').fill('Can I return a dress?');
+    await added.getByLabel('Add replies').fill('Return within 14 days.');
+    await added.getByLabel('Also use it for these words').fill('return, refund policy');
+    await capture(page, 'add-knowledge');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page).toHaveURL(/\/ai-agent$/);
-    await expect(drawer.getByText('Exchange', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Add Knowledge' }).click();
-    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
-    await page.getByRole('option', { name: 'Website URL' }).click();
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText('Paste the link to a page.')).toBeVisible();
-    await page.getByLabel('Page link').fill('urbantrend.com.bd/delivery');
-    await capture(page, 'knowledge-link');
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
-    await expect(drawer.getByText('Reading…').first()).toBeVisible();
-    await capture(page, 'knowledge-link-added');
-    await drawer.getByRole('button', { name: 'Delete Exchange' }).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(drawer.getByText('Exchange', { exact: true })).toBeHidden();
+    await expect(drawer.getByText('Return within 14 days.')).toBeVisible();
     await page.goto('/ai-agent/knowledge/new');
     await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
     await page.getByRole('option', { name: 'Upload PDF' }).click();
-    await capture(page, 'knowledge-add-pdf');
+    await capture(page, 'add-knowledge-pdf');
+    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
+    await page.getByRole('option', { name: 'Website URL' }).click();
+    await capture(page, 'add-knowledge-link');
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
     await database.pool.query('delete from knowledge_items where store_id = $1', [storeId]);

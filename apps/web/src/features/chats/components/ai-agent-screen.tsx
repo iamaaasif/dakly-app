@@ -10,11 +10,12 @@ import {
   type AgentView,
 } from '../agent-tabs';
 import { useLeaveGuard } from '../hooks/use-leave-guard';
+import { AddKnowledgeLink } from './add-knowledge-link';
 import { AdsTab } from './ads-tab';
 import { AgentSettingsTab } from './agent-settings-tab';
 import { FeedbackTab } from './feedback-tab';
 import { GoLivePanel } from './go-live-panel';
-import { AddKnowledgeLink, KnowledgeTab } from './knowledge-tab';
+import { KnowledgeTab } from './knowledge-tab';
 import { TestAgentTab } from './test-agent-tab';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
