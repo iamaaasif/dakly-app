@@ -68,21 +68,34 @@ function selectablePage(
 function responseError(status: number, payload: unknown, sending: boolean): MetaRequestError {
   const error = graphErrorSchema.safeParse(payload).data?.error;
   const code = error?.code ?? 0;
-  if (status === 401 || [190, 459].includes(code)) return new MetaRequestError('auth_error');
-  if (sending) return sendResponseError(code, error?.error_subcode);
-  return new MetaRequestError(permissionDenied(code) ? 'auth_error' : 'unavailable');
+  const graphError = error ? { code, subcode: error.error_subcode } : undefined;
+  if (status === 401 || [190, 459].includes(code))
+    return new MetaRequestError('auth_error', graphError);
+  if (sending) return sendResponseError(code, error?.error_subcode, graphError);
+  return new MetaRequestError(permissionDenied(code) ? 'auth_error' : 'unavailable', graphError);
 }
 
-function sendResponseError(code: number, subcode?: number): MetaRequestError {
+function sendResponseError(
+  code: number,
+  subcode: number | undefined,
+  graphError: { code: number; subcode?: number } | undefined,
+): MetaRequestError {
   if (
     (code === 10 && subcode === 2534077) ||
     (code === 200 && subcode === 2534041) ||
     (code === 100 && subcode === 2534013)
   )
-    return new MetaRequestError('auth_error');
+    return new MetaRequestError('auth_error', graphError);
   if (permissionDenied(code) || [100, 551, 10903, 10904].includes(code))
-    return new MetaRequestError('rejected');
-  return new MetaRequestError('unavailable');
+    return new MetaRequestError('rejected', graphError, rejectionReason(code, subcode));
+  return new MetaRequestError('unavailable', graphError);
+}
+
+// 2018278: outside the 24 hour window. 2018001 and 551: no such person, or one who cannot be reached.
+function rejectionReason(code: number, subcode?: number) {
+  if (code === 10 && subcode === 2018278) return 'window_closed';
+  if ((code === 100 && subcode === 2018001) || code === 551) return 'recipient_unreachable';
+  return undefined;
 }
 
 function permissionDenied(code: number): boolean {

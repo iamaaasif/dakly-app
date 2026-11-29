@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { messageAttachmentsSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
@@ -63,6 +63,8 @@ function humanAgentDeadline(
 
 @Injectable()
 export class ChannelDispatchService {
+  private readonly logger = new Logger(ChannelDispatchService.name);
+
   constructor(
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
@@ -167,8 +169,15 @@ export class ChannelDispatchService {
       if (error instanceof AppError && error.code === 'DECRYPTION_FAILED')
         return this.failed(storeId, pending, 'connection_unavailable');
       if (!(error instanceof MetaRequestError)) throw error;
-      if (error.code === 'auth_error' || error.code === 'rejected')
-        return this.failed(storeId, pending, error.code);
+      if (error.code === 'auth_error' || error.code === 'rejected') {
+        this.logger.warn({
+          message: 'Meta refused a message',
+          storeId,
+          metaCode: error.graphError?.code,
+          metaSubcode: error.graphError?.subcode,
+        });
+        return this.failed(storeId, pending, error.reason ?? error.code);
+      }
       // Without acceptance or rejection, the stored attempt stays pending for reconciliation.
       return { status: 'unconfirmed' };
     }
