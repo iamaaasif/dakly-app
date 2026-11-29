@@ -5,7 +5,13 @@ import { Controller } from './controller';
 import { Storage } from './storage';
 import type { ViewModel } from './view';
 
-const widget = { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: 'right' } as const;
+const widget = {
+  color: '#1a7f5a',
+  greeting: 'Hi',
+  hoursMessage: '',
+  pageGreetings: [],
+  position: 'right',
+} as const;
 const session = (token = 't1') => ({
   visitorToken: token,
   expiresAt: '2026-12-29T00:00:00Z',
@@ -24,6 +30,8 @@ function memory() {
   };
 }
 
+const path = { current: '/' };
+
 function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
   const models: ViewModel[] = [];
   let id = 0;
@@ -35,6 +43,8 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
     now: () => NOW,
     newId: () => `client-${++id}`,
     previewUrl: () => 'blob:preview',
+    language: 'en',
+    pathname: () => path.current,
     solveBotCheck: async () => 'bot-token',
     onChange: (model) => models.push(model),
   });
@@ -55,6 +65,25 @@ describe('Controller', () => {
     };
     expect((await modelFor(true)).hoursMessage).toBe('');
     expect((await modelFor(false)).hoursMessage).toBe('We reply from 10am');
+  });
+
+  it('greets by the page the visitor is on now', async () => {
+    const withRules = {
+      ...widget,
+      pageGreetings: [{ path: '/shoes', greeting: 'Looking for shoes?' }],
+    };
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: { ...session(), widget: withRules } }),
+      history: async () => ({ ok: true, value: { messages: [] } }),
+    });
+    await controller.init();
+    path.current = '/shoes';
+    await controller.open();
+    expect(models.at(-1)!.greeting).toBe('Looking for shoes?');
+    path.current = '/bags';
+    await controller.open();
+    expect(models.at(-1)!.greeting).toBe('Hi');
+    path.current = '/';
   });
 
   it('reuses a saved session without asking the server', async () => {
@@ -199,6 +228,41 @@ describe('Controller', () => {
     });
     await next.controller.send('c');
     expect(next.models.at(-1)!.phone).toBe('none');
+  });
+
+  it('sends a call-back request once, shows it in the chat and stops asking for a number', async () => {
+    const requestCallback = vi
+      .fn()
+      .mockResolvedValueOnce(fail('network'))
+      .mockResolvedValue({ ok: true, value: { stored: true } });
+    const history = vi.fn(async () => ({ ok: true, value: { messages: [] } }));
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      requestCallback,
+      history,
+    });
+    await controller.init();
+    controller.openCallback();
+    expect(models.at(-1)!.callback).toBe('form');
+    await controller.requestCallback('01712345678', 'after 5');
+    await controller.requestCallback('01712345678', 'after 5');
+    const [first, second] = requestCallback.mock.calls.map(([body]) => body);
+    expect(second.clientMessageId).toBe(first.clientMessageId);
+    expect(second).toMatchObject({ phone: '01712345678', note: 'after 5', language: 'en' });
+    expect(models.at(-1)!.callback).toBe('thanks');
+    // A later request is a new request.
+    await controller.requestCallback('01712345678', '');
+    expect(requestCallback.mock.calls[2]![0].clientMessageId).not.toBe(first.clientMessageId);
+  });
+
+  it('keeps the call-back form open with a note when the number is refused', async () => {
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      requestCallback: async () => fail('invalid'),
+    });
+    await controller.init();
+    await controller.requestCallback('123', '');
+    expect(models.at(-1)!.callback).toBe('invalid');
   });
 
   it('asks again with a note when the number is refused', async () => {

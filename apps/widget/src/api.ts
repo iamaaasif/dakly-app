@@ -63,6 +63,19 @@ export class Api {
     return this.call<{ saved: boolean }>('phone', 'POST', { phone });
   }
 
+  requestCallback(request: {
+    clientMessageId: string;
+    phone: string;
+    note: string;
+    language: 'en' | 'bn';
+    botCheckToken?: string;
+  }) {
+    return this.call<{ stored: boolean }>('callback', 'POST', {
+      pageUrl: currentPage(),
+      ...request,
+    });
+  }
+
   uploadSlot(input: WebsiteChatUploadInput) {
     return this.call<WebsiteChatUpload>('uploads', 'POST', input);
   }

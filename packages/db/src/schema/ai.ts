@@ -77,6 +77,7 @@ export const knowledgeItems = pgTable(
       .notNull()
       .references(() => stores.id),
     kind: text('kind', { enum: knowledgeKinds }).notNull(),
+    title: text('title'),
     question: text('question'),
     answer: text('answer'),
     keywords: text('keywords')

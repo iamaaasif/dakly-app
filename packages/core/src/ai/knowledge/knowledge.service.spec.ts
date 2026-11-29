@@ -68,9 +68,55 @@ describe('KnowledgeService', () => {
     ).rejects.toMatchObject({ code: 'KNOWLEDGE_FILE_NOT_FOUND' });
     expect(events).toEqual([]);
   });
+
+  describe('importCsv', () => {
+    const header = 'title,question,answer,keywords\n';
+
+    it('adds good rows, reports bad ones and queues one index job each', async () => {
+      const { service, events, created } = fixture();
+      const csv = `${header}ডেলিভারি,ঢাকায় চার্জ কত?,ঢাকায় ৬০ টাকা।,"চার্জ, delivery"\n,,answer only,\nশিরোনাম,প্রশ্ন,উত্তর,\n`;
+
+      await expect(service.importCsv(storeId, actor, { csv })).resolves.toEqual({
+        createdCount: 2,
+        errors: [{ row: 3, column: 'question', message: expect.stringContaining('question') }],
+      });
+      expect(created).toMatchObject([
+        { question: 'ঢাকায় চার্জ কত?', answer: 'ঢাকায় ৬০ টাকা।', keywords: ['চার্জ', 'delivery'] },
+        { question: 'প্রশ্ন', answer: 'উত্তর', keywords: [] },
+      ]);
+      expect(events).toHaveLength(2);
+    });
+
+    it('reads a file with a byte order mark the same as one without', async () => {
+      const { service, created } = fixture();
+      await service.importCsv(storeId, actor, {
+        csv: `\uFEFFquestion,answer\nকবে পাব?,দুই দিনে।\n`,
+      });
+      expect(created).toMatchObject([{ question: 'কবে পাব?', answer: 'দুই দিনে।' }]);
+    });
+
+    it('adds nothing when the shop is at its limit', async () => {
+      const { service, created } = fixture(499);
+      await expect(
+        service.importCsv(storeId, actor, { csv: 'question,answer\na,b\nc,d\n' }),
+      ).rejects.toMatchObject({ code: 'KNOWLEDGE_LIMIT_REACHED' });
+      expect(created).toEqual([]);
+    });
+
+    it.each([
+      ['no question column', 'answer\nx\n', 'KNOWLEDGE_CSV_COLUMNS_MISSING'],
+      ['no rows', 'question,answer\n\n', 'KNOWLEDGE_CSV_EMPTY'],
+      ['too many rows', `question,answer\n${'q,a\n'.repeat(201)}`, 'KNOWLEDGE_CSV_TOO_MANY_ROWS'],
+      ['a stray quote', 'question,answer\nq"x,a\n', 'IMPORT_FILE_UNREADABLE'],
+    ])('refuses a file with %s', async (_name, csv, code) => {
+      const { service } = fixture();
+      await expect(service.importCsv(storeId, actor, { csv })).rejects.toMatchObject({ code });
+    });
+  });
 });
 
-function fixture() {
+function fixture(existingCount = 0) {
+  const created: { question: string; answer: string }[] = [];
   const events: DaklyEvent[] = [];
   const files: object[] = [];
   const repository = {
@@ -89,6 +135,26 @@ function fixture() {
         createdAt: now,
         updatedAt: now,
       };
+    },
+    async count() {
+      return existingCount;
+    },
+    async createAnswers(
+      _storeId: string,
+      _userId: string,
+      answers: { question: string; answer: string }[],
+    ): Promise<KnowledgeItem[]> {
+      created.push(...answers);
+      return answers.map((answer, index) => ({
+        id: `00000000-0000-4000-8000-00000000000${index}`,
+        kind: 'policy',
+        answer: answer.answer,
+        fileId: null,
+        status: 'processing',
+        factsCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })) as KnowledgeItem[];
     },
     async createFile(_storeId: string, file: object) {
       files.push(file);
@@ -120,5 +186,5 @@ function fixture() {
   const service = new KnowledgeService(repository, outbox, transaction, { now: () => now }, {
     createUploadUrl: (key: string) => `https://files.test/${key}`,
   } as FileStorageDriver);
-  return { service, events, files };
+  return { service, events, files, created };
 }

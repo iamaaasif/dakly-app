@@ -3,12 +3,15 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   ChangeKnowledgeItemInput,
   CreateKnowledgeItemInput,
+  ImportKnowledgeCsvInput,
+  KnowledgeCsvImportResponse,
   KnowledgeItemListResponse,
   KnowledgeItemResponse,
   KnowledgeUploadInput,
   KnowledgeUploadResponse,
   ListKnowledgeItemsQuery,
 } from '@dakly/contracts/knowledge';
+import { knowledgeItemLimit } from '@dakly/contracts/knowledge';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { Clock } from '../../platform/clock';
@@ -16,6 +19,7 @@ import { newId } from '../../platform/database/new-id';
 import { StoreTransaction } from '../../platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '../../platform/file-storage/file-storage.provider';
 import { OutboxService } from '../../platform/outbox/outbox.service';
+import { readKnowledgeCsv } from './knowledge-csv-rows';
 import { knowledgeError } from './knowledge.errors';
 import {
   KnowledgeRepository,
@@ -59,11 +63,34 @@ export class KnowledgeService {
     input: CreateKnowledgeItemInput,
   ): Promise<KnowledgeItemResponse> {
     return this.transaction.run(storeId, async () => {
+      await this.requireRoom(storeId, 1);
       const file = input.kind === 'file' ? await this.requireFile(storeId, input.fileId) : null;
       const now = this.clock.now();
       const item = await this.repository.create(storeId, actor.userId, input, now);
       await this.requestIndex(storeId, item);
       return toResponse({ ...item, fileName: file?.fileName ?? null });
+    });
+  }
+
+  // Rows with a problem are reported and skipped; the good rows are added. A file whose header or
+  // size is wrong is refused whole.
+  async importCsv(
+    storeId: string,
+    actor: UserActor,
+    input: ImportKnowledgeCsvInput,
+  ): Promise<KnowledgeCsvImportResponse> {
+    const { answers, errors } = readKnowledgeCsv(input.csv.replace(/^\uFEFF/, ''));
+    if (!answers.length) return { createdCount: 0, errors };
+    return this.transaction.run(storeId, async () => {
+      await this.requireRoom(storeId, answers.length);
+      const items = await this.repository.createAnswers(
+        storeId,
+        actor.userId,
+        answers.map(({ value }) => value),
+        this.clock.now(),
+      );
+      for (const item of items) await this.requestIndex(storeId, item);
+      return { createdCount: items.length, errors };
     });
   }
 
@@ -102,6 +129,11 @@ export class KnowledgeService {
     if (!(await this.repository.remove(storeId, itemId))) {
       throw knowledgeError('KNOWLEDGE_ITEM_NOT_FOUND');
     }
+  }
+
+  private async requireRoom(storeId: string, adding: number): Promise<void> {
+    if ((await this.repository.count(storeId)) + adding > knowledgeItemLimit)
+      throw knowledgeError('KNOWLEDGE_LIMIT_REACHED');
   }
 
   private async requireFile(storeId: string, fileId: string) {
