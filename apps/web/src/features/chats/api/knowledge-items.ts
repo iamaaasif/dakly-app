@@ -64,6 +64,19 @@ export function useSaveKnowledgeAnswer() {
   });
 }
 
+export function useSaveKnowledgeLink() {
+  const { request } = useStoreRequest();
+  const refresh = useRefreshKnowledge();
+  return useMutation({
+    mutationFn: (url: string) =>
+      request<KnowledgeItemResponse>('/knowledge-items', {
+        method: 'POST',
+        body: { kind: 'url', url },
+      }),
+    onSuccess: refresh,
+  });
+}
+
 export function useDeleteKnowledgeItem() {
   const { request } = useStoreRequest();
   const refresh = useRefreshKnowledge();

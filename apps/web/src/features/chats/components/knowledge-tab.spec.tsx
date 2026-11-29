@@ -119,6 +119,51 @@ describe('Knowledge tab', () => {
     expect(screen.getByText('https://urbantrend.com.bd/policy')).toBeTruthy();
   });
 
+  it('adds a website link and sends it with the scheme', async () => {
+    stubApi([]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(await screen.findByText('Paste the link to a page.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Page link'), {
+      target: { value: 'urbantrend.com.bd/delivery' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'POST')?.body).toBe(
+        JSON.stringify({ kind: 'url', url: 'https://urbantrend.com.bd/delivery' }),
+      ),
+    );
+  });
+
+  it('refuses a link that is not a web address', async () => {
+    stubApi([]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a link' }));
+    fireEvent.change(screen.getByLabelText('Page link'), {
+      target: { value: 'ftp://files.example' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(await screen.findByText('Paste a web link, such as https://yourshop.com')).toBeTruthy();
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('says why a page could not be read', async () => {
+    stubApi([
+      item({
+        kind: 'url',
+        answer: null,
+        sourceUrl: 'https://urbantrend.com.bd/private',
+        status: 'failed',
+        failureReason:
+          'Dakly could not read this page. Check that the link opens without signing in, then add it again.',
+      }),
+    ]);
+    show();
+    expect(await screen.findByText(/could not read this page/)).toBeTruthy();
+  });
+
   it('finds answers by their words', async () => {
     stubApi([
       item({ answer: 'Showroom is in Dhanmondi.' }),

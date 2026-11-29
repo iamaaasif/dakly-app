@@ -7052,7 +7052,12 @@ describe('every production shop route isolates its data', () => {
     // The worker indexes after commit; here the same service runs inline.
     const ai = app.get(AiService, { strict: false });
     const repository = app.get(KnowledgeRepository, { strict: false });
-    const indexer = new KnowledgeIndexService(repository, undefined as never, ai);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      undefined as never,
+      ai,
+      undefined as never,
+    );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',
       [shop.id],
