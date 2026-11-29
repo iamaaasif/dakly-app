@@ -4,11 +4,20 @@ import type { NotificationResponse } from './notifications';
 
 // The socket's frames, as ADR 0013 describes them. A notification frame carries the row id so a
 // reconnecting client can ask for what it missed; an inbox frame is only a signal and has no id.
-export type RealtimeServerFrame =
-  | { type: 'ready' }
-  | { type: 'heartbeat' }
-  | { type: 'notification'; id: string; data: NotificationResponse }
-  | { type: 'inbox'; data: { conversationId: string } };
+// The browser parses what it receives, so a frame from a newer server never breaks an older tab.
+export const realtimeServerFrameSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ready') }),
+  z.object({ type: z.literal('heartbeat') }),
+  z.object({
+    type: z.literal('notification'),
+    id: z.uuid(),
+    data: z.custom<NotificationResponse>(
+      (value) => typeof value === 'object' && value !== null && 'id' in value,
+    ),
+  }),
+  z.object({ type: z.literal('inbox'), data: z.object({ conversationId: z.uuid() }) }),
+]);
+export type RealtimeServerFrame = z.infer<typeof realtimeServerFrameSchema>;
 
 export const realtimeClientFrameSchema = z.strictObject({
   type: z.literal('resume'),
