@@ -63,6 +63,22 @@ export const getProductTool = {
   },
 } satisfies AiToolDefinition;
 
+export const quoteQuantityTool = {
+  name: 'quote_quantity',
+  description:
+    'Price of several pieces of one variant, without delivery. Use it when the customer asks what 2, 3 or more pieces cost; state the total only as this result gives it. It changes no price: the unit price is the catalogue price.',
+  aliases: ['৩টা নিলে কত', '3 ta nile koto', 'total koto', 'how much for 3'],
+  input: z.strictObject({
+    productId: z.uuid(),
+    variantId: z.uuid(),
+    quantity: z.int().min(1).max(20),
+  }),
+  units: {
+    unitPriceTaka: 'taka, converted from poisha',
+    totalTaka: 'taka for all pieces without delivery, converted from poisha',
+  },
+} satisfies AiToolDefinition;
+
 export const offerLowerPriceTool = {
   name: 'offer_lower_price',
   description:
@@ -236,6 +252,7 @@ export const salesAgentTools = [
   searchProductsTool,
   browseProductsTool,
   getProductTool,
+  quoteQuantityTool,
   offerLowerPriceTool,
   getDeliveryChargeTool,
   searchKnowledgeTool,

@@ -29,7 +29,7 @@ import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { ProductsService } from '../products/products.service';
 import { TeamService } from '../team/team.service';
 import { UsageService } from '../usage/usage.service';
-import { contentPieceNotFound, contentWriteError } from './content.errors';
+import { contentPieceNotFound, contentWriteError, writingFailure } from './content.errors';
 import { ContentRepository } from './content.repository';
 import { contentWritingV2 } from './prompts/content-writing.v2';
 
@@ -306,18 +306,4 @@ function validOptions(
     const supportedNumbers = rules.supportedNumbers;
     return !supportedNumbers || validProductNumbers(text, supportedNumbers, rules.pricePoisha);
   });
-}
-
-function writingFailure(code: string) {
-  switch (code) {
-    case 'AI_OUTPUT_MISMATCH':
-      return contentWriteError('CONTENT_INVALID');
-    case 'USAGE_ALLOWANCE_EXCEEDED':
-      return contentWriteError('CONTENT_CREDITS_UNAVAILABLE');
-    case 'LLM_TIMEOUT':
-    case 'LLM_ABORTED':
-      return contentWriteError('CONTENT_TIMEOUT');
-    default:
-      return contentWriteError('CONTENT_UNAVAILABLE');
-  }
 }

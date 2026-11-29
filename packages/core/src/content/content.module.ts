@@ -8,6 +8,7 @@ import { TeamModule } from '../team/team.module';
 import { UsageModule } from '../usage/usage.module';
 import { BrandProfileController } from './brand-profile.controller';
 import { ContentPiecesController } from './content-pieces.controller';
+import { ContentWeeklyPlanService } from './content-weekly-plan.service';
 import { ContentRepository } from './content.repository';
 import { ContentService } from './content.service';
 import { ProductDescriptionController } from './product-description.controller';
@@ -15,6 +16,6 @@ import { ProductDescriptionController } from './product-description.controller';
 @Module({
   imports: [AiModule, AuditModule, ClockModule, ProductsModule, TeamModule, UsageModule],
   controllers: [BrandProfileController, ContentPiecesController, ProductDescriptionController],
-  providers: [ContentRepository, ContentService],
+  providers: [ContentRepository, ContentService, ContentWeeklyPlanService],
 })
 export class ContentModule {}

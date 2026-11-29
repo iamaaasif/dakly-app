@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0135_snapshot.json`: **118 tables, 1513 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0137_snapshot.json`: **118 tables, 1514 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -85,6 +85,7 @@ erDiagram
         text status "NOT NULL; text"
         text suspended_reason "NULL; text"
         timestamp_with_time_zone delete_after "NULL; timestamp with time zone"
+        timestamp_with_time_zone purged_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }

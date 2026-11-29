@@ -27,6 +27,7 @@ import {
   type ContentCredits,
   type ContentWriteInput,
   type ContentWriteResult,
+  type WeeklyPlan,
 } from '@dakly/contracts/content-writing';
 import type { StoreAccess } from '@dakly/contracts/team';
 
@@ -35,11 +36,15 @@ import { CurrentAccess } from '../platform/tenancy/current-access.decorator';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { ContentWeeklyPlanService } from './content-weekly-plan.service';
 import { ContentService } from './content.service';
 
 @Controller('content-pieces')
 export class ContentPiecesController {
-  constructor(@Inject(ContentService) private readonly content: ContentService) {}
+  constructor(
+    @Inject(ContentService) private readonly content: ContentService,
+    @Inject(ContentWeeklyPlanService) private readonly weeklyPlans: ContentWeeklyPlanService,
+  ) {}
 
   @Get()
   @RequirePermission('social.view')
@@ -84,6 +89,16 @@ export class ContentPiecesController {
     @Body(new ZodValidationPipe(contentWriteRequestSchema)) input: ContentWriteInput,
   ): Promise<ContentWriteResult> {
     return this.content.write(storeId, access, input);
+  }
+
+  @Post('weekly-plan')
+  @HttpCode(200)
+  @RequirePermission('social.edit')
+  weeklyPlan(
+    @CurrentStore() storeId: string,
+    @CurrentAccess() access: StoreAccess,
+  ): Promise<WeeklyPlan> {
+    return this.weeklyPlans.plan(storeId, access);
   }
 
   @Patch(':contentPieceId')

@@ -127,6 +127,7 @@ function show(child: ReactNode) {
       canEditSegments: true,
       canApproveSupport: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
