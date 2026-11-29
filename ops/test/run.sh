@@ -31,7 +31,7 @@ STUB
 cat >"$bin/sleep" <<'STUB'
 #!/usr/bin/env bash
 STUB
-# aws keeps a bucket in $WORK/bucket: cp to or from "-", ls and rm.
+# aws keeps a bucket in $WORK/bucket: cp from a file or "-" and to "-", ls and rm.
 cat >"$bin/aws" <<'STUB'
 #!/usr/bin/env bash
 args=("$@"); i=0
@@ -39,7 +39,10 @@ args=("$@"); i=0
 cmd="${args[$i]}"; shift_to=$((i + 1))
 path() { echo "$WORK/bucket/${1#s3://*/}"; }
 case "$cmd" in
-  cp) if [ "${args[$shift_to]}" = - ]; then cat >"$(path "${args[$((shift_to + 1))]}")"; else cat "$(path "${args[$shift_to]}")"; fi ;;
+  cp) src="${args[$shift_to]}"; dest="${args[$((shift_to + 1))]}"
+      if [ "$src" = - ]; then cat >"$(path "$dest")"
+      elif [[ "$src" == s3://* ]]; then cat "$(path "$src")"
+      else cat "$src" >"$(path "$dest")"; fi ;;
   ls) for f in "$WORK/bucket/postgres/"*; do echo "2026-01-01 00:00:00 1 $(basename "$f")"; done ;;
   rm) rm "$(path "${args[$shift_to]}")" ;;
 esac
@@ -47,6 +50,7 @@ STUB
 cat >"$bin/pg_dump" <<'STUB'
 #!/usr/bin/env bash
 echo "dump of $*"
+[ -z "${FAIL_DUMP:-}" ] || { echo "partial" ; exit 1; }
 STUB
 cat >"$bin/pg_restore" <<'STUB'
 #!/usr/bin/env bash
@@ -73,6 +77,12 @@ FAIL_MIGRATE=1 HEALTHY_TAGS="a b d" "$ops/deploy.sh" d >/dev/null 2>&1 && status
 check "failed migration exits non-zero" "1" "$status"
 check "failed migration restarts nothing" "0" "$(grep -c ' up ' "$work/docker.log" || true)"
 
+# Rollback to a that is not healthy must bring b back.
+HEALTHY_TAGS="b" "$ops/rollback.sh" >/dev/null 2>&1 && status=0 || status=$?
+check "unhealthy rollback exits non-zero" "1" "$status"
+check "unhealthy rollback keeps current tag" "b" "$(cat "$work/dakly/state/current-tag")"
+check "unhealthy rollback puts b back" "b" "$(tail -n 1 "$work/docker.log" | cut -d' ' -f1)"
+
 HEALTHY_TAGS="a b" "$ops/rollback.sh" >/dev/null
 check "rollback current tag" "a" "$(cat "$work/dakly/state/current-tag")"
 check "rollback previous tag" "b" "$(cat "$work/dakly/state/previous-tag")"
@@ -85,6 +95,11 @@ touch "$work/bucket/postgres/dakly-20260101T000000Z.dump.age" "$work/bucket/post
 BACKUP_NOW="2026-02-20 03:00:00 UTC" "$ops/backup-postgres.sh" >/dev/null
 check "old backup deleted" "no" "$([ -e "$work/bucket/postgres/dakly-20260101T000000Z.dump.age" ] && echo yes || echo no)"
 check "recent backup kept" "yes" "$([ -e "$work/bucket/postgres/dakly-20260210T000000Z.dump.age" ] && echo yes || echo no)"
+
+before="$(ls "$work/bucket/postgres" | wc -l)"
+FAIL_DUMP=1 BACKUP_NOW="2026-02-21 03:00:00 UTC" "$ops/backup-postgres.sh" >/dev/null 2>&1 && status=0 || status=$?
+check "failed dump exits non-zero" "yes" "$([ "$status" -ne 0 ] && echo yes || echo no)"
+check "failed dump leaves no new object" "$before" "$(ls "$work/bucket/postgres" | wc -l)"
 
 "$ops/restore-postgres.sh" latest postgres://restore-host/restore >/dev/null
 check "restore returns the dumped bytes" "dump of --format=custom --no-owner postgres://admin/prod" "$(cat "$work/restored.txt")"

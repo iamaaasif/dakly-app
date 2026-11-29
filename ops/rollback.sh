@@ -30,5 +30,12 @@ for ((i = 1; i <= attempts; i++)); do
   fi
   sleep 2
 done
+
 echo "$previous did not become healthy" >&2
+if [ -n "$current" ]; then
+  DAKLY_TAG="$current"
+  docker compose -f "$dir/compose.yml" --project-directory "$dir" up -d api worker web
+  echo "$(date -u +%FT%TZ) rollback to $previous failed, restored $current" >>"$state/deploys.log"
+  echo "restored $current" >&2
+fi
 exit 1

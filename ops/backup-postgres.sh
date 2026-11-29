@@ -13,10 +13,13 @@ s3=(aws s3 --endpoint-url "$BACKUP_ENDPOINT")
 stamp="$(date -u -d "$now" +%Y%m%dT%H%M%SZ)"
 key="postgres/dakly-$stamp.dump.age"
 
-# pipefail makes a failed pg_dump fail the upload, so no empty file is kept as a backup.
+# Dump to a temp file first. A pipe straight into the upload would store a truncated
+# dump under the newest name when pg_dump fails midway, and restore picks the newest.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 pg_dump --format=custom --no-owner "$DATABASE_ADMIN_URL" \
-  | age --recipient "$BACKUP_AGE_RECIPIENT" \
-  | "${s3[@]}" cp - "s3://$BACKUP_BUCKET/$key"
+  | age --recipient "$BACKUP_AGE_RECIPIENT" >"$work/dump.age"
+"${s3[@]}" cp "$work/dump.age" "s3://$BACKUP_BUCKET/$key"
 echo "uploaded $key"
 
 # Key names carry the UTC time, so a string compare finds the old ones.
