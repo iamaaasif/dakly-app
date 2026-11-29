@@ -9,8 +9,8 @@ import { Button } from '@dakly/ui/button';
 import { QueryError } from '@dakly/ui/query-error';
 
 import { useOrderShippingLabels } from '../api/get-order-shipping-labels';
-import { OrderPrintSession, usePrintWhenReady } from './order-print';
 import { OrderShippingLabel } from './order-shipping-label';
+import { PrintSession, usePrintWhenReady } from '@/components/print-session';
 import { useSessionContext } from '@/lib/session-context';
 
 const loadingMessage = 'Loading shipping labels…';
@@ -20,13 +20,13 @@ export function OrderShippingLabelsScreen({ orderIds }: LabelBatchProps) {
   const { data } = useSessionContext();
   const store = data?.currentStore;
   return (
-    <OrderPrintSession loadingMessage={loadingMessage}>
+    <PrintSession loadingMessage={loadingMessage}>
       {store?.canViewOrders && !store.canPrintShippingLabels ? (
         <p className="p-6">{shippingLabelsPhoneRequired}</p>
       ) : (
         <VerifiedShippingLabels orderIds={orderIds} />
       )}
-    </OrderPrintSession>
+    </PrintSession>
   );
 }
 

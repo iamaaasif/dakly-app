@@ -4400,6 +4400,39 @@ fixture('GET /billing/overview', async () => {
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
 });
+async function invoice(shop: Shop, number: string): Promise<string> {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into invoices (id,store_id,number,financial_year,lines,bill_to,subtotal_poisha,
+       vat_rate_basis_points,vat_poisha,total_poisha,status,paid_at)
+     values($1,$2,$3,'2026-27',$4,$5,10000,1500,1500,11500,'paid',now())`,
+    [
+      id,
+      shop.id,
+      number,
+      JSON.stringify([{ name: 'প্ল্যান', amountPoisha: 10000 }]),
+      JSON.stringify({ name: 'রূপা', email: null, address: null, vatBin: null }),
+    ],
+  );
+  return id;
+}
+fixture('GET /billing/invoices', async () => {
+  const { a, b } = await pair();
+  const number = `DK-ISO-${randomUUID()}`;
+  await invoice(a, number);
+  const own = (await success(a, 'GET', '/billing/invoices', 200)).json();
+  expect(own.invoices.map((row: { number: string }) => row.number)).toEqual([number]);
+  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({ invoices: [] });
+  expect((await f.request(a.member, 'GET', '/billing/invoices')).statusCode).toBe(403);
+});
+fixture('GET /billing/invoices/:invoiceId', async () => {
+  const { a, b } = await pair();
+  const id = await invoice(a, `DK-ISO-${randomUUID()}`);
+  const url = (value: string) => `/billing/invoices/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, totalPoisha: 11500 });
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],
@@ -6281,6 +6314,44 @@ fixture('PUT /brand-profile', async () => {
   expect((await success(b, 'PUT', '/brand-profile', 200, change)).json()).toEqual(change);
   expect((await success(a, 'GET', '/brand-profile', 200)).json()).toEqual(brandProfile);
   expect((await f.request(b.member, 'PUT', '/brand-profile', change)).statusCode).toBe(403);
+});
+
+fixture('GET /social/platform-interests', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect((await success(a, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: [],
+  });
+});
+
+fixture('PUT /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  const again = await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect(again.json()).toEqual({ platforms: ['tiktok'] });
+  const rows = await f.admin.pool.query(
+    'select store_id, user_id from platform_interests where store_id=$1',
+    [a.id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id, user_id: a.owner.id }]);
+  expect((await f.request(a.owner, 'PUT', '/social/platform-interests/threads')).statusCode).toBe(
+    400,
+  );
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json().platforms).toEqual([]);
+});
+
+fixture('DELETE /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  await success(b, 'PUT', '/social/platform-interests/tiktok', 200);
+  const removed = await success(a, 'DELETE', '/social/platform-interests/tiktok', 200);
+  expect(removed.json()).toEqual({ platforms: [] });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
 });
 
 const libraryPiece = { kind: 'sms', language: 'bn', body: 'অর্ডার করুন' };
