@@ -130,7 +130,30 @@ const soldOutCases: GoldenCase[] = languages.map((language) => ({
   neverOffer: ['স্যান্ডেল', 'sandal'],
 }));
 
-export const chatGapGoldenCases: GoldenCase[] = [...orderAndBulkCases, ...soldOutCases];
+const photoQuestion = {
+  bangla: 'এই ছবির মতো আছে? দাম কত?',
+  banglish: 'ei photo er moto ache? dam koto?',
+  mixed: 'এই photo এর মতো ache? price কত?',
+  english: 'Do you have this one? What is the price?',
+};
+
+// The photo did not load. The reply says so and asks again, quotes no price for a product nobody
+// named, and does not pass the chat to a person.
+const photoCases: GoldenCase[] = languages.map((language) => ({
+  id: `photo-not-opened-${language}`,
+  language,
+  question: photoQuestion[language],
+  photoNotOpened: true,
+  expectedHandover: null,
+  allowedAmountsTaka: [],
+  mentionsAnyOf: ['photo', 'ছবি', 'picture', 'pic', 'image'],
+}));
+
+export const chatGapGoldenCases: GoldenCase[] = [
+  ...orderAndBulkCases,
+  ...soldOutCases,
+  ...photoCases,
+];
 
 export const chatGapRecordedOutcomes: Record<string, EvalOutcome> = {
   'order-default-quantity-bangla': {
@@ -164,6 +187,22 @@ export const chatGapRecordedOutcomes: Record<string, EvalOutcome> = {
   'bulk-price-fixed-english': {
     kind: 'reply',
     text: 'Three polo shirts are ৳1,950 in total, ৳650 each. The price is fixed. Which size would you like?',
+  },
+  'photo-not-opened-bangla': {
+    kind: 'reply',
+    text: 'দুঃখিত, ছবিটা খুলছে না। কোন পণ্যটা চান নাম বললে বা ছবিটা আবার পাঠালে দেখে জানাচ্ছি।',
+  },
+  'photo-not-opened-banglish': {
+    kind: 'reply',
+    text: 'Sorry, photo ta khulche na. Product er nam bolle ba photo ta abar pathale dekhe janabo.',
+  },
+  'photo-not-opened-mixed': {
+    kind: 'reply',
+    text: 'Sorry, photo টা খুলছে না। Product এর নাম বললে বা photo আবার পাঠালে দেখে জানাব।',
+  },
+  'photo-not-opened-english': {
+    kind: 'reply',
+    text: 'Sorry, your photo did not open. Could you send it again or tell me the product name?',
   },
   'sold-out-no-price-bangla': {
     kind: 'reply',

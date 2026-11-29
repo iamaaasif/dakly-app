@@ -8,6 +8,8 @@ export type ToolScope = {
     channel: 'messenger' | 'instagram';
     discountAskMessageId?: string | undefined;
     requestedPricePoisha?: number | undefined;
+    // A photo in the latest messages failed to load, so the reply asks for it again.
+    photoNotOpened?: boolean | undefined;
   };
   // Set while the chat is answered from an ad: search and product reads stay inside these products.
   adProductIds?: readonly string[];
