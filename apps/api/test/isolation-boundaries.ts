@@ -8,6 +8,9 @@ const groups = [
     routes: [
       'OPTIONS /public/website-chat/session',
       'POST /public/website-chat/session',
+      'OPTIONS /public/website-chat/messages',
+      'POST /public/website-chat/messages',
+      'GET /public/website-chat/messages',
     ],
   },
   {

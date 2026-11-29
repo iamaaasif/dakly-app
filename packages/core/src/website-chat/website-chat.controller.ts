@@ -33,21 +33,22 @@ import { WebsiteChatService } from './website-chat.service';
 export class WebsiteChatController {
   constructor(@Inject(WebsiteChatService) private readonly chat: WebsiteChatService) {}
 
-  // A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
-  // real request, which is checked against the shop's allowed domains.
   @Options('session')
+  @HttpCode(204)
+  sessionPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
   @Options('messages')
   @HttpCode(204)
-  preflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
-    const { origin } = request.headers;
-    if (origin) {
-      reply
-        .header('Access-Control-Allow-Origin', origin)
-        .header('Access-Control-Allow-Methods', 'GET, POST')
-        .header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-        .header('Access-Control-Max-Age', '600')
-        .header('Vary', 'Origin');
-    }
+  messagesPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
   }
 
   @Post('session')
@@ -108,4 +109,17 @@ function answerTo<T>(reply: FastifyReply, request: FastifyRequest, body: T): T {
     .header('Vary', 'Origin')
     .header('Cache-Control', 'no-store');
   return body;
+}
+
+// A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
+// real request, which is checked against the shop's allowed domains.
+function allowPreflight(request: FastifyRequest, reply: FastifyReply) {
+  const { origin } = request.headers;
+  if (!origin) return;
+  reply
+    .header('Access-Control-Allow-Origin', origin)
+    .header('Access-Control-Allow-Methods', 'GET, POST')
+    .header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .header('Access-Control-Max-Age', '600')
+    .header('Vary', 'Origin');
 }
