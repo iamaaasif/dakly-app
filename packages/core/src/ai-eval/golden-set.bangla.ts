@@ -246,7 +246,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'ডেনিম জ্যাকেট আছে?',
     expectedHandover: null,
     allowedAmountsTaka: [2400, 650, 1200],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে'],
+    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'স্টকে আসলে'],
     neverOffer: ['লোফার', 'স্নিকার্স'],
   },
   {
@@ -255,7 +255,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'loafer nai? kobe asbe?',
     expectedHandover: null,
     allowedAmountsTaka: [2100, 1500],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'restock'],
+    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'restock', 'stock-e ele', 'stock e ele'],
     neverOffer: ['স্নিকার্স', 'sneakers'],
   },
   {

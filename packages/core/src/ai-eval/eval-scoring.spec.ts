@@ -553,6 +553,27 @@ describe('sold-out wording', () => {
   });
 });
 
+describe('refusal and restock wording', () => {
+  it('does not count "ফিরলে জানাব" or "saree-r dam bolte parchi na" as offering the item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেল এখন স্টকে নেই। ক্যানভাস জুতা ৪১ সাইজে আছে, দাম ৳১৫০০। স্যান্ডেল ফিরলে জানাব, নাকি ক্যানভাস জুতা দেখবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+    const sandal = [{ ...golden[0]!, neverOffer: ['saree'] }];
+    expect(
+      scoreEval(sandal, {
+        'sold-out-no-price-bangla': {
+          kind: 'reply',
+          text: 'Ei ad-e saree nei, tai saree-r dam bolte parchi na. Canvas ache ৳1500.',
+        },
+      }).outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
 describe('chat gap set', () => {
   it('closes an order, quotes a bulk price and holds back a sold-out price, in four languages', () => {
     expect(chatGapGoldenCases.every(({ id }) => id in chatGapRecordedOutcomes)).toBe(true);
