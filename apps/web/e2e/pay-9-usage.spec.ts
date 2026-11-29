@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -17,7 +18,16 @@ test('shows AI credits used and what they went on, photos and voice notes apart'
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const [shop] = fixture.storeIds;
   const query = (sql: string, values: unknown[]) => database.pool.query(sql, values);
+  const plan = randomUUID();
   try {
+    await query(
+      "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Usage page',0,0,$2,false)",
+      [plan, { ai_conversation: 10, ai_content: 5, ai_ask: 5, ai_scan: 5 }],
+    );
+    await query(
+      "insert into subscriptions(id,store_id,plan_id,status,current_period_price_poisha,current_period_start,current_period_end) values(gen_random_uuid(),$1,$2,'active',0,now() - interval '3 days',now() + interval '27 days')",
+      [shop, plan],
+    );
     for (const reference of [
       'ai-window:e2e-c1:2026-11-20T04:00:00Z',
       'ai-window:e2e-c2:2026-11-21T04:00:00Z',
@@ -63,6 +73,8 @@ test('shows AI credits used and what they went on, photos and voice notes apart'
     await expect(page).toHaveURL(/\/billing$/);
   } finally {
     await query("delete from usage_events where store_id=$1 and reference like '%e2e-%'", [shop]);
+    await query('delete from subscriptions where store_id=$1', [shop]);
+    await query('delete from plans where id=$1', [plan]);
     await database.pool.end();
   }
 });
