@@ -897,6 +897,13 @@
       "when": 1795853461810,
       "tag": "0127_post_target_permalink",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1795915631380,
+      "tag": "0128_contact_addresses",
+      "breakpoints": true
     }
   ]
 }

@@ -2066,6 +2066,55 @@ fixture('POST /contacts/:contactId/notes', async () => {
   );
   expect(rows.rows).toEqual([{ id: own.json().id, store_id: a.id }]);
 });
+fixture('GET /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  await success(a, 'GET', `/contacts/${id}/addresses`, 200);
+  await hidden(b, 'GET', (value) => `/contacts/${value}/addresses`, id);
+});
+const address = { label: 'Home', addressLine: 'বাড়ি ১২, মিরপুর', district: 'Dhaka', bdAreaId: null };
+fixture('POST /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const own = await success(a, 'POST', `/contacts/${id}/addresses`, 201, address);
+  expect(own.json()).toMatchObject({ label: 'Home', isDefault: true });
+  await hidden(
+    b,
+    'POST',
+    (value) => `/contacts/${value}/addresses`,
+    id,
+    () => address,
+  );
+  const rows = await f.admin.pool.query(
+    'select store_id from contact_addresses where contact_id=$1',
+    [id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id }]);
+});
+fixture('PATCH /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await success(a, 'PATCH', `/contacts/${id}/addresses/${saved}`, 200, { label: 'Office' });
+  await hidden(
+    b,
+    'PATCH',
+    (value) => `/contacts/${value}/addresses/${saved}`,
+    id,
+    () => ({ label: 'x' }),
+  );
+  const rows = await f.admin.pool.query('select label from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([{ label: 'Office' }]);
+});
+fixture('DELETE /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await hidden(b, 'DELETE', (value) => `/contacts/${value}/addresses/${saved}`, id);
+  await success(a, 'DELETE', `/contacts/${id}/addresses/${saved}`, 204);
+  const rows = await f.admin.pool.query('select 1 from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([]);
+});
 fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
   const { a, b } = await pair(),
     id = await contact(a);
