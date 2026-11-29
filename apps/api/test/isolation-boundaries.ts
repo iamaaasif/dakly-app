@@ -110,8 +110,14 @@ const groups = [
   {
     evidence: 'admin/refund.int.spec.ts',
     boundary:
-      'audited staff refunds of billing payments, read and written inside the store named in the path; another shop payment is refused',
-    routes: ['GET /admin/stores/:storeId/refunds/payments', 'POST /admin/stores/:storeId/refunds'],
+      'audited staff refunds of billing payments, manual records and pending settlement, read and written inside the store named in the path; another shop payment is refused',
+    routes: [
+      'GET /admin/stores/:storeId/refunds/payments',
+      'POST /admin/stores/:storeId/refunds',
+      'POST /admin/stores/:storeId/refunds/record',
+      'GET /admin/stores/:storeId/refunds/pending',
+      'POST /admin/stores/:storeId/refunds/:refundId/resolve',
+    ],
   },
   {
     evidence: 'admin/shops.int.spec.ts',

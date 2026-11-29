@@ -10,14 +10,21 @@ import { Checkbox } from '@dakly/ui/checkbox';
 import { Input } from '@dakly/ui/input';
 
 import { useIssueRefund } from '../api/refunds';
-import { refundFormSchema, takaTextToPoisha, type RefundFormValues } from './refund-form-schema';
+import {
+  manualRefundFormSchema,
+  refundFormSchema,
+  takaTextToPoisha,
+  type RefundFormValues,
+} from './refund-form-schema';
 
 function ConfirmField({
   form,
   gateway,
+  isManual,
 }: {
   form: UseFormReturn<RefundFormValues>;
   gateway: string;
+  isManual: boolean;
 }) {
   return (
     <Controller
@@ -30,8 +37,10 @@ function ConfirmField({
             onCheckedChange={(checked) => field.onChange(checked === true ? true : undefined)}
           />
           <span>
-            Send this refund to {gateway} now. It is recorded in staff and shop history and cannot
-            be undone.
+            {isManual
+              ? `I refunded this in the ${gateway} merchant panel.`
+              : `Send this refund to ${gateway} now.`}{' '}
+            It is recorded in staff and shop history and cannot be undone.
           </span>
         </label>
       )}
@@ -42,7 +51,7 @@ function ConfirmField({
 function RefundResult({ result }: { result: RefundResponse }) {
   return (
     <p role="status">
-      {result.status === 'succeeded'
+      {result.status === 'succeeded' || result.status === 'recorded_manually'
         ? `Refunded ${formatMoney(result.amountPoisha)}.`
         : 'The gateway did not answer. The amount stays reserved until reconciliation checks it.'}
     </p>
@@ -50,12 +59,13 @@ function RefundResult({ result }: { result: RefundResponse }) {
 }
 
 export function RefundForm({ storeId, payment }: { storeId: string; payment: RefundablePayment }) {
-  const issue = useIssueRefund(storeId);
+  const isManual = payment.gateway === 'nagad';
+  const issue = useIssueRefund(storeId, isManual);
   // One key per attempt: a double click or a retry returns the first refund, never a second one.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<RefundFormValues>({
-    resolver: zodResolver(refundFormSchema),
-    defaultValues: { amount: '', reason: '' },
+    resolver: zodResolver(isManual ? manualRefundFormSchema : refundFormSchema),
+    defaultValues: { amount: '', reason: '', gatewayReference: '' },
   });
   const submit = form.handleSubmit((values) =>
     issue.mutate(
@@ -65,6 +75,7 @@ export function RefundForm({ storeId, payment }: { storeId: string; payment: Ref
         reason: values.reason,
         idempotencyKey,
         confirmed: true,
+        ...(isManual ? { gatewayReference: values.gatewayReference } : {}),
       },
       {
         onSuccess: () => {
@@ -83,14 +94,20 @@ export function RefundForm({ storeId, payment }: { storeId: string; payment: Ref
       <Input id={`${id}-amount`} inputMode="decimal" {...form.register('amount')} />
       <label htmlFor={`${id}-reason`}>Reason (10–1000 characters)</label>
       <Input id={`${id}-reason`} {...form.register('reason')} />
-      <ConfirmField form={form} gateway={payment.gateway} />
+      {isManual ? (
+        <>
+          <label htmlFor={`${id}-reference`}>Reference from the {payment.gateway} panel</label>
+          <Input id={`${id}-reference`} {...form.register('gatewayReference')} />
+        </>
+      ) : null}
+      <ConfirmField form={form} gateway={payment.gateway} isManual={isManual} />
       {Object.entries(form.formState.errors).map(([name, error]) => (
         <p role="alert" key={name} className="text-danger">
           {error.message}
         </p>
       ))}
       <Button type="submit" variant="danger" loading={issue.isPending}>
-        Refund
+        {isManual ? 'Record refund' : 'Refund'}
       </Button>
       {issue.error ? (
         <p role="alert" className="text-danger">
