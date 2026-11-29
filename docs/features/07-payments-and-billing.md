@@ -476,6 +476,8 @@ Release and charge rows reference the reservation (`reference_type` `wallet_rese
 
 A staff credit is an `adjustment`, not a `top_up`: nothing was paid, so the top-up refund rule (PAY-R16) does not apply to it. Until PAY-8 sells SMS packs and WhatsApp top-ups, support and Super admin staff credit a shop from the admin app (P4, D28) with `POST /admin/stores/:storeId/wallet-credits/preview` and then `POST /admin/stores/:storeId/wallet-credits`. This follows the ADM-6 risky action pattern: a reason of 10 to 1000 characters, a signed effect naming the shop, wallet and quantity that expires in five minutes, then one store transaction that rechecks the staff member, writes the staff audit row and the shop audit row, and only then appends the ledger row. If either audit write fails, nothing changes. A retried confirmation returns the first credit.
 
+In the admin app, support and Super admin staff open a shop and use the **Credits** tab: choose the wallet, enter a count (SMS) or whole taka (WhatsApp), give the reason, review the effect and confirm. Other roles do not see the tab.
+
 The shop reads its balances with `GET /wallets`, which needs `billing.view`: Owner and Admin have it, and a custom role can be given it. The response is `{ smsCredits, whatsappPoisha }`.
 
 Issued invoice document fields are immutable through application grants. Only `status` and `paid_at` can change; bill-to, lines, totals, tax, number and issue time require a separate credit note rather than an edit.
