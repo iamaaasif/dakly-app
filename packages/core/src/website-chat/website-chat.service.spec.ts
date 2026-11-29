@@ -80,6 +80,7 @@ describe('website chat session', () => {
         service.startSession({ siteKey: `dk_site_${'b'.repeat(32)}` }, 'https://shop.com', 'ip'),
       ),
     ).toBe('WEBSITE_CHAT_NOT_FOUND');
+    expect(seen).toEqual([]);
   });
 
   it('keeps the visitor for a returning token and ignores a token from another shop', async () => {
