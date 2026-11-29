@@ -18,7 +18,7 @@ import { StoresService } from '../stores/stores.service';
 import { contactError } from './contacts.errors';
 import { insightModelInput, isGroundedInFigures } from './customer-insight-sentences';
 import { CustomerInsightsRepository, type InsightWindow } from './customer-insights.repository';
-import { customerInsight } from './prompts/customer-insight.v1';
+import { customerInsight } from './prompts/customer-insight.v2';
 
 const sentencesSchema = z.object({
   fact: z.string().trim().min(1).max(300),

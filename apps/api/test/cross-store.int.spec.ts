@@ -5037,6 +5037,7 @@ fixture('GET /channel-connections', async () => {
         connectedAt: expect.any(String),
         disconnectedAt: null,
         isAiLive: false,
+        followerCount: null,
       },
     ],
   });

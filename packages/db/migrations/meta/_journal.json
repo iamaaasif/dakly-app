@@ -925,6 +925,13 @@
       "when": 1795922291179,
       "tag": "0131_platform_interests",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1795923165410,
+      "tag": "0132_connection_follower_counts",
+      "breakpoints": true
     }
   ]
 }

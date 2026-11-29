@@ -7,6 +7,7 @@ import type { SocialAccount } from '../api/get-social-accounts';
 import { accountTypeLabels } from '../social-labels';
 import { NetworkIcon } from './network-icon';
 import { NotifyMeButton } from './notify-me-button';
+import { pluralize } from '@/lib/pluralize';
 
 type ConnectedChannelsProps = {
   accounts: SocialAccount[];
@@ -75,7 +76,10 @@ function AccountRow({ account, canConnect, onReconnect }: AccountRowProps) {
       <NetworkIcon kind={account.kind} />
       <div className="min-w-40 flex-1">
         <p className="font-semibold break-words">{account.displayName}</p>
-        <p className="text-sm text-text-muted">{accountTypeLabels[account.kind]}</p>
+        <p className="text-sm text-text-muted">
+          {accountTypeLabels[account.kind]}
+          {account.followerCount !== null && ` · ${pluralize(account.followerCount, 'follower')}`}
+        </p>
       </div>
       {account.status === 'needs_reconnect' ? (
         <>

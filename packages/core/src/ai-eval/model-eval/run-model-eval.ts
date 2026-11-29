@@ -30,6 +30,7 @@ import {
   reportOptionsFromPhoto,
   reportOptionsFromTitle,
   reportReply,
+  reportSegmentRules,
   reportSuggest,
   reportTranscribe,
   reportVision,
@@ -48,6 +49,7 @@ const jobs = [
   'embed',
   'memory',
   'suggest',
+  'segments',
   'longchat',
 ] as const;
 type Job = (typeof jobs)[number];
@@ -64,6 +66,7 @@ const defaultModels: Record<Job, string[]> = {
   embed: ['text-embedding-3-small', 'text-embedding-3-large'],
   memory: chatModels,
   suggest: ['gpt-6.1-terra', 'gpt-6-luna'],
+  segments: ['gpt-6-luna'],
   longchat: ['gpt-6-luna', 'gpt-6.1-terra'],
 };
 // The reply job takes its hand-over decisions from one fast model, so every reply model is
@@ -133,6 +136,7 @@ async function main() {
     embed: () => reportEmbed(context, modelsFor('embed')),
     memory: () => reportMemory(context, modelsFor('memory')),
     suggest: () => reportSuggest(context, modelsFor('suggest')),
+    segments: () => reportSegmentRules(context, modelsFor('segments')),
     longchat: () =>
       reportLongChats(
         { ...context, cases: longChatGoldenCases },
