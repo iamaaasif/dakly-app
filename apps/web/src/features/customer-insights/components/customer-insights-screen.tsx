@@ -1,0 +1,147 @@
+'use client';
+import { Lightbulb } from 'lucide-react';
+import Link from 'next/link';
+
+import { customerInsightSources } from '@dakly/contracts/contacts';
+import {
+  MIN_INSIGHT_ORDERS,
+  type CustomerInsightResponse,
+  type CustomerInsightsResponse,
+} from '@dakly/contracts/customer-insights';
+import { formatCount } from '@dakly/contracts/money';
+import { Button } from '@dakly/ui/button';
+import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
+import { PageHeader } from '@dakly/ui/page-header';
+import { QueryError } from '@dakly/ui/query-error';
+import { Skeleton } from '@dakly/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
+
+import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
+import { InsightFiguresList, insightTitles } from './insight-figures';
+import { formatDateSmart } from '@/lib/format-date';
+import { useUrlRouter } from '@/lib/use-url-query';
+
+type Source = (typeof customerInsightSources)[number];
+
+const sourceLabels: Record<Source, string> = {
+  all: 'All',
+  shopify: 'Shopify',
+  facebook: 'Facebook',
+  store: 'Store',
+};
+
+export function CustomerInsightsScreen({ source }: { source: Source }) {
+  const router = useUrlRouter();
+  const insights = useCustomerInsights(source);
+  return (
+    <main className="mx-auto max-w-7xl space-y-5 p-4 md:p-8">
+      <PageHeader
+        title="Customer insights"
+        description="What your orders say about who comes back, when, and from where."
+        actions={
+          <Link href="/customers" className="text-sm font-medium text-action hover:underline">
+            All customers
+          </Link>
+        }
+      />
+      <Tabs
+        value={source}
+        onValueChange={(next) =>
+          router.push(next === 'all' ? '/customers/insights' : `?source=${next}`)
+        }
+      >
+        <TabsList aria-label="Where the orders came from">
+          {customerInsightSources.map((value) => (
+            <TabsTrigger key={value} value={value}>
+              {sourceLabels[value]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {insights.error ? (
+        <QueryError
+          message={insights.error.message}
+          onRetry={() => void insights.refetch()}
+          retryLabel="Retry"
+        />
+      ) : null}
+      {insights.isPending ? <InsightsSkeleton /> : null}
+      {insights.data ? <InsightsResults data={insights.data} source={source} /> : null}
+    </main>
+  );
+}
+
+function InsightsResults({ data, source }: { data: CustomerInsightsResponse; source: Source }) {
+  if (!data.ready)
+    return (
+      <EmptyState
+        icon={Lightbulb}
+        title={`Insights appear after ${MIN_INSIGHT_ORDERS} orders`}
+        description={`${formatCount(data.ordersInPeriod)} orders in the last 90 days so far.`}
+        className="py-20"
+      />
+    );
+  return (
+    <>
+      <p className="text-sm text-text-muted">
+        {formatCount(data.ordersInPeriod)} orders from {data.periodStart} to {data.periodEnd}.
+        Rebuilt every night.
+      </p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data.insights.map((insight) => (
+          <InsightCard key={insight.id} insight={insight} source={source} />
+        ))}
+      </div>
+      {!data.insights.length ? (
+        <p role="status" className="py-10 text-center text-sm text-text-muted">
+          The cards appear after tonight's update.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function InsightCard({ insight, source }: { insight: CustomerInsightResponse; source: Source }) {
+  const hide = useHideInsight(source);
+  return (
+    <Card className="space-y-3 p-4 sm:p-5">
+      <h2 className="text-md font-semibold">{insightTitles[insight.kind]}</h2>
+      {insight.factText ? (
+        <p>
+          <span className="mr-1.5 text-xs font-semibold text-text-muted">FACT</span>
+          {insight.factText}
+        </p>
+      ) : null}
+      {insight.tipText ? (
+        <p>
+          <span className="mr-1.5 text-xs font-semibold text-ai">AI TIP</span>
+          {insight.tipText}
+        </p>
+      ) : null}
+      <InsightFiguresList figures={insight.figures} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-text-muted">Updated {formatDateSmart(insight.builtAt)}</span>
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={hide.isPending}
+          onClick={() => hide.mutate(insight.id)}
+        >
+          Not useful
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function InsightsSkeleton() {
+  return (
+    <div role="status" className="grid gap-4 lg:grid-cols-2">
+      <p className="sr-only">Loading insights</p>
+      {Array.from({ length: 4 }, (_, index) => (
+        <Skeleton key={index} className="h-56 w-full" />
+      ))}
+    </div>
+  );
+}
