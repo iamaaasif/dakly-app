@@ -14,6 +14,9 @@ function build() {
     savePhone: vi.fn(),
     skipPhone: vi.fn(),
     retry: vi.fn(),
+    openCallback: vi.fn(),
+    closeCallback: vi.fn(),
+    requestCallback: vi.fn(),
   };
   const view = new View(host, stringsFor('bn'), { color: '#1a7f5a', position: 'left' }, actions);
   const shadow = host.shadowRoot!;
@@ -24,6 +27,7 @@ const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
   isOpen: true,
   messages: [],
   phone: 'none',
+  callback: 'closed',
   greeting: 'স্বাগতম',
   hoursMessage: '',
   lastSeenIndex: -1,
@@ -43,6 +47,22 @@ describe('View', () => {
     expect(actions.savePhone).toHaveBeenCalledWith('01712345678');
     view.render(model({ phone: 'thanks' }));
     expect(shadow.querySelector<HTMLElement>('.phone form')!.hidden).toBe(true);
+  });
+
+  it('opens the call-back form from the header and sends the number and the note', () => {
+    const { view, shadow, actions } = build();
+    view.render(model());
+    expect(shadow.querySelector<HTMLElement>('.callback')!.hidden).toBe(true);
+    shadow.querySelector<HTMLButtonElement>('header .call')!.click();
+    expect(actions.openCallback).toHaveBeenCalledOnce();
+    view.render(model({ callback: 'form' }));
+    expect(shadow.querySelector<HTMLElement>('.callback')!.hidden).toBe(false);
+    shadow.querySelector<HTMLInputElement>('.callback input')!.value = '01712345678';
+    shadow.querySelector<HTMLInputElement>('.callback input:nth-of-type(2)')!.value = 'বিকেলে';
+    shadow.querySelector<HTMLFormElement>('.callback form')!.requestSubmit();
+    expect(actions.requestCallback).toHaveBeenCalledWith('01712345678', 'বিকেলে');
+    view.render(model({ callback: 'thanks' }));
+    expect(shadow.querySelector<HTMLElement>('.callback form')!.hidden).toBe(true);
   });
 
   it('shows the shop closed note under the greeting and a sent photo in the chat', () => {

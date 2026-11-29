@@ -35,11 +35,6 @@ const abilityRows = [
   ],
   ['confirmOrders', 'Confirm orders', 'Marks the order confirmed when the customer says yes'],
   [
-    'suggestAddOns',
-    'Suggest add-ons',
-    'After the order is confirmed, offers up to two in-stock products from the same category at their shop price',
-  ],
-  [
     'courierUpdates',
     'Courier updates',
     'Tells customers when the parcel is shipped and out for delivery',
@@ -50,12 +45,17 @@ const abilityRows = [
     'Answer post comments',
     'Replies under the comment and sends the price in Messenger',
   ],
+  [
+    'suggestAddOns',
+    'Suggest add-ons',
+    'After the order is confirmed, offers up to two in-stock products from the same category at their shop price',
+  ],
 ] as const;
 
 const handoverRows = [
-  ['damagedOrWrong', 'Damaged, wrong or fake product', 'Sends a holding reply and calls you'],
-  ['refundsAndExchanges', 'Refunds and exchanges', 'Sends a holding reply and calls you'],
-  ['specialRequests', 'Special requests', 'Custom or bulk orders go to you'],
+  ['damagedOrWrong', 'Complaints', 'Damaged, wrong or fake product'],
+  ['refundsAndExchanges', 'Refunds and exchanges', 'Size change, return or money back'],
+  ['specialRequests', 'Special requests', 'Custom orders, bulk orders, anything unusual'],
   [
     'discounts',
     'Discount requests',
@@ -70,8 +70,8 @@ const followUps = [
 ] as const;
 
 const returnChoices = [
-  { value: '60', label: 'After 1 hour' },
-  { value: '1440', label: 'After 24 hours' },
+  { value: '60', label: '1 hour' },
+  { value: '1440', label: '24 hours' },
   { value: 'never', label: 'Until I hand it back' },
 ] as const;
 const returnMinutes = { '60': 60, '1440': 1440, never: null } as const;
@@ -83,13 +83,20 @@ const cardStyles = [
 
 const dirty = { shouldDirty: true } as const;
 const sectionLabel = 'mt-6 mb-2 text-xs font-medium tracking-wide text-text-muted uppercase';
+const card = 'rounded-lg bg-surface p-4 md:p-6';
 
 export function AgentSettingsFields({ form, disabled }: SectionProps) {
   return (
-    <div>
-      <ReplySection form={form} disabled={disabled} />
-      <AbilitySection form={form} disabled={disabled} />
-      <HandoverSection form={form} disabled={disabled} />
+    <div className="space-y-4">
+      <section className={card}>
+        <ReplySection form={form} disabled={disabled} />
+      </section>
+      <section className={card}>
+        <AbilitySection form={form} disabled={disabled} />
+      </section>
+      <section className={card}>
+        <HandoverSection form={form} disabled={disabled} />
+      </section>
     </div>
   );
 }
@@ -128,7 +135,9 @@ function AbilitySection({ form, disabled }: SectionProps) {
   const abilities = form.watch('abilities');
   return (
     <>
-      <h3 className={sectionLabel}>What Dakly does by itself</h3>
+      <h3 className="mb-2 text-xs font-medium tracking-wide text-text-muted uppercase">
+        What Dakly does by itself
+      </h3>
       {abilityRows.map(([name, title, description]) => (
         <AbilitySwitchRow
           key={name}
@@ -176,7 +185,12 @@ function HandoverSection({ form, disabled }: SectionProps) {
   const returnChoice: ReturnChoice = minutes === null ? 'never' : (String(minutes) as ReturnChoice);
   return (
     <>
-      <h3 className={sectionLabel}>Hand to me</h3>
+      <h3 className="mb-1 text-xs font-medium tracking-wide text-text-muted uppercase">
+        When to call your team
+      </h3>
+      <p className="mb-2 text-sm text-text-muted">
+        Dakly stops replying, tells you why, and the chat moves to “Needs you”.
+      </p>
       {handoverRows.map(([name, title, description]) => (
         <AbilitySwitchRow
           key={name}
@@ -188,9 +202,9 @@ function HandoverSection({ form, disabled }: SectionProps) {
           onChange={(on) => form.setValue(`handoverRules.${name}`, on, dirty)}
         />
       ))}
-      <h3 className={sectionLabel}>Return chat to AI</h3>
+      <h3 className="mt-4 mb-2 font-semibold">Give the chat back to AI after</h3>
       <SegmentedChoice
-        label="Return chat to AI"
+        label="Give the chat back to AI after"
         value={returnChoice}
         options={returnChoices}
         disabled={disabled}

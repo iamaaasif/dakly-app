@@ -14,12 +14,14 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  websiteChatCallbackInputSchema,
   websiteChatHistoryQuerySchema,
   websiteChatPhoneInputSchema,
   websiteChatPollInputSchema,
   websiteChatSendInputSchema,
   websiteChatSessionInputSchema,
   websiteChatUploadInputSchema,
+  type WebsiteChatCallbackInput,
   type WebsiteChatHistoryQuery,
   type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
@@ -101,6 +103,33 @@ export class WebsiteChatController {
   ) {
     await this.chat.savePhone(bearer(authorization), request.headers.origin, input, request.ip);
     return answerTo(reply, request, { saved: true });
+  }
+
+  @Options('callback')
+  @HttpCode(204)
+  callbackPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('callback')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async callback(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatCallbackInputSchema)) input: WebsiteChatCallbackInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.requestCallback(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
   }
 
   @Options('poll')

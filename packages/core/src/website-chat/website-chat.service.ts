@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   VISITOR_REPLAY_LIMIT,
   type VisitorServerFrame,
+  type WebsiteChatCallbackInput,
   type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
   type WebsiteChatUpload,
@@ -42,6 +43,13 @@ const MESSAGES_PER_IP_PER_MINUTE = 120;
 const MESSAGES_PER_STORE_PER_MINUTE = 600;
 // Inside Cloudflare's 100 second limit, like the staff poll.
 const POLL_HOLD_MS = 25_000;
+
+const CALLBACK_LABEL = { en: 'Call-back request', bn: 'কল ব্যাকের অনুরোধ' } as const;
+
+function callbackMessage({ language, phone, note }: WebsiteChatCallbackInput) {
+  const first = `${CALLBACK_LABEL[language]}: ${phone}`;
+  return note ? `${first}\n${note}` : first;
+}
 
 @Injectable()
 export class WebsiteChatService {
@@ -103,10 +111,7 @@ export class WebsiteChatService {
   ): Promise<{ stored: boolean }> {
     const { identity } = await this.authenticate(token, origin);
     const { visitorId, storeId, channelConnectionId } = identity;
-    await this.limit(`website-chat:ip:${ip}`, MESSAGES_PER_IP_PER_MINUTE, 60);
-    await this.limit(`website-chat:visitor:${visitorId}`, MESSAGES_PER_VISITOR_PER_MINUTE, 60);
-    await this.limit(`website-chat:store:${storeId}`, MESSAGES_PER_STORE_PER_MINUTE, 60);
-    await this.requireBotCheck(visitorId, input.botCheckToken, ip);
+    await this.admitMessage(identity, input.botCheckToken, ip);
     const photos = await this.uploads.claim(identity, input.uploadIds);
     const outcome = await this.messaging.receive(
       storeId,
@@ -120,6 +125,34 @@ export class WebsiteChatService {
       },
       this.clock.now(),
     );
+    return { stored: outcome === 'stored' };
+  }
+
+  // Same limits and bot check as a message, because it is one: the visitor's request is stored in
+  // the chat for staff to see.
+  async requestCallback(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatCallbackInput,
+    ip: string,
+  ): Promise<{ stored: boolean }> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.admitMessage(identity, input.botCheckToken, ip);
+    const { storeId, channelConnectionId, visitorId } = identity;
+    const outcome = await this.messaging.receive(
+      storeId,
+      {
+        channelConnectionId,
+        visitorId,
+        clientMessageId: input.clientMessageId,
+        text: callbackMessage(input),
+        photos: [],
+        pageUrl: input.pageUrl,
+      },
+      this.clock.now(),
+    );
+    // The profile exists once the message is stored, so the number can go to it.
+    await this.messaging.savePhone(storeId, { channelConnectionId, visitorId, phone: input.phone });
     return { stored: outcome === 'stored' };
   }
 
@@ -252,6 +285,18 @@ export class WebsiteChatService {
     if (!isAllowedOrigin(origin, site.allowedDomains))
       throw chatError('WEBSITE_CHAT_ORIGIN_NOT_ALLOWED');
     return { identity };
+  }
+
+  private async admitMessage(
+    identity: VisitorIdentity,
+    botCheckToken: string | undefined,
+    ip: string,
+  ) {
+    const { visitorId, storeId } = identity;
+    await this.limit(`website-chat:ip:${ip}`, MESSAGES_PER_IP_PER_MINUTE, 60);
+    await this.limit(`website-chat:visitor:${visitorId}`, MESSAGES_PER_VISITOR_PER_MINUTE, 60);
+    await this.limit(`website-chat:store:${storeId}`, MESSAGES_PER_STORE_PER_MINUTE, 60);
+    await this.requireBotCheck(visitorId, botCheckToken, ip);
   }
 
   private async requireBotCheck(visitorId: string, botCheckToken: string | undefined, ip: string) {

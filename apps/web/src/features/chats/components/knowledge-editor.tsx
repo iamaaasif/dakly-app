@@ -16,15 +16,12 @@ import {
 import { Button, buttonVariants } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
-import { QueryError } from '@dakly/ui/query-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
-import { Skeleton } from '@dakly/ui/skeleton';
 import { useToast } from '@dakly/ui/toast';
 
 import { agentHref } from '../agent-tabs';
 import {
   useImportKnowledgeCsv,
-  useKnowledgeItems,
   useSaveKnowledgeAnswer,
   useSaveKnowledgeLink,
   useUploadKnowledgeFile,
@@ -46,11 +43,10 @@ const typeLabels: Record<KnowledgeType, string> = {
 const formId = 'knowledge-form';
 const megabytes = knowledgeFileBytes / (1024 * 1024);
 
-function EditorBody({ id, type, setType, saving, onSaving }: EditorBodyProps) {
+function EditorBody({ type, setType, saving, onSaving }: EditorBodyProps) {
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
   if (!canEdit)
     return <p className="text-text-muted">Only owners and admins can change Knowledge.</p>;
-  if (id) return <EditExisting id={id} onSaving={onSaving} />;
   return (
     <KnowledgeForm
       key={type}
@@ -62,28 +58,14 @@ function EditorBody({ id, type, setType, saving, onSaving }: EditorBodyProps) {
   );
 }
 
-function EditExisting({ id, onSaving }: { id: string; onSaving: (saving: boolean) => void }) {
-  const items = useKnowledgeItems();
-  if (items.isPending) return <Skeleton className="h-96 w-full" />;
-  if (items.isError)
-    return <QueryError message={items.error.message} onRetry={() => void items.refetch()} />;
-  const item = items.data.items.find((each) => each.id === id);
-  if (!item) return <p role="alert">This knowledge was not found.</p>;
-  return (
-    <KnowledgeForm key={item.id} type="answer" item={item} onSaving={onSaving} typeSelect={null} />
-  );
-}
-
 type EditorBodyProps = {
-  id: string | null;
   type: KnowledgeType;
   setType: (type: KnowledgeType) => void;
   saving: boolean;
   onSaving: (saving: boolean) => void;
 };
 
-// With an id the page edits that answer; without one it adds new knowledge of any type.
-export function KnowledgeEditor({ id }: { id: string | null }) {
+export function KnowledgeEditor() {
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
   const [type, setType] = useState<KnowledgeType>('answer');
   const [saving, setSaving] = useState(false);
@@ -97,9 +79,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         >
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         </Link>
-        <h1 className="flex-1 text-lg font-semibold">
-          {id ? 'Edit Knowledge' : 'Add new Knowledge'}
-        </h1>
+        <h1 className="flex-1 text-lg font-semibold">Add new Knowledge</h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
           className={buttonVariants({ variant: 'secondary' })}
@@ -112,7 +92,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
       </header>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <section className="rounded-lg border border-border bg-surface p-4">
-          <EditorBody {...{ id, type, setType, saving, onSaving: setSaving }} />
+          <EditorBody {...{ type, setType, saving, onSaving: setSaving }} />
         </section>
         <LiveTest />
       </div>
@@ -192,15 +172,13 @@ function RootError() {
   ) : null;
 }
 
-const answerEditorSchema = answerSchema;
-
 function AnswerForm({
   item,
   onSaving,
   typeSelect,
 }: Pick<KnowledgeFormProps, 'item' | 'onSaving' | 'typeSelect'>) {
   const form = useForm({
-    resolver: zodResolver(answerEditorSchema),
+    resolver: zodResolver(answerSchema),
     defaultValues: {
       title: item?.title ?? '',
       question: item?.question ?? '',
@@ -379,6 +357,13 @@ function FileForm({
   );
 }
 
+const csvProblemLines = {
+  title: 'Keep the title under 120 characters.',
+  question: 'Write the question.',
+  answer: 'Write the answer.',
+  keywords: 'Use at most 10 keywords.',
+} as const;
+
 function ImportResult({
   result,
   onDone,
@@ -394,7 +379,7 @@ function ImportResult({
       <ul className="list-disc pl-5 text-sm">
         {result.errors.map((problem) => (
           <li key={`${problem.row}-${problem.column}`}>
-            Row {problem.row}, {problem.column}: {problem.message}
+            Row {problem.row}: {csvProblemLines[problem.column]}
           </li>
         ))}
       </ul>

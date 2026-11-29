@@ -50,7 +50,7 @@ function stubApi(items: KnowledgeItemResponse[]) {
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-function show(id: string | null = null, canEdit = true) {
+function show(canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     user: { id: 'member', name: 'Member' },
@@ -58,7 +58,7 @@ function show(id: string | null = null, canEdit = true) {
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
-  return render(<KnowledgeEditor id={id} />, {
+  return render(<KnowledgeEditor />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
         <ToastProvider>{children}</ToastProvider>
@@ -127,20 +127,6 @@ describe('Knowledge editor', () => {
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
-  it('opens an answer for change and sends the change to that item', async () => {
-    const target = item({ title: 'Showroom', question: 'Showroom kothay?', answer: 'Old.' });
-    stubApi([target]);
-    show(target.id);
-    const reply = await screen.findByLabelText(/Add replies/);
-    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Showroom');
-    fireEvent.change(reply, { target: { value: 'New.' } });
-    fireEvent.submit(screen.getByRole('form', { name: 'Add knowledge' }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/ai-agent'));
-    const change = calls.find((call) => call.method === 'PATCH');
-    expect(change?.path.endsWith(target.id)).toBe(true);
-    expect(JSON.parse(change?.body ?? '{}').answer).toBe('New.');
-  });
-
   it('adds a website link and sends it with the scheme', async () => {
     stubApi([]);
     show();
@@ -185,7 +171,7 @@ describe('Knowledge editor', () => {
     const file = new File(['question,answer\nA,B\nC,'], 'qa.csv', { type: 'text/csv' });
     fireEvent.change(screen.getByLabelText('Choose a CSV file'), { target: { files: [file] } });
     fireEvent.submit(screen.getByRole('form', { name: 'Add knowledge' }));
-    expect(await screen.findByText(/Row 3, answer: Write an answer./)).toBeTruthy();
+    expect(await screen.findByText(/Row 3: Write the answer./)).toBeTruthy();
     expect(screen.getByText(/Added 1\./)).toBeTruthy();
     expect(push).not.toHaveBeenCalled();
   });
@@ -210,7 +196,7 @@ describe('Knowledge editor', () => {
 
   it('keeps the form from someone who cannot change Knowledge', async () => {
     stubApi([]);
-    show(null, false);
+    show(false);
     expect(screen.getByText('Only owners and admins can change Knowledge.')).toBeTruthy();
   });
 });

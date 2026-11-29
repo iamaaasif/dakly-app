@@ -9,7 +9,7 @@ import { ChatState } from './chat-state';
 import { greetingForPage } from './page-greeting';
 import type { Saved, Storage } from './storage';
 import { PollTransport, SocketTransport, type Transport, type TransportState } from './transport';
-import type { Banner, PhoneAsk, ViewModel } from './view';
+import type { Banner, CallbackState, PhoneAsk, ViewModel } from './view';
 
 // Settings and the token are reused for this long without asking the server; the window asks
 // again when it opens after that.
@@ -29,6 +29,7 @@ export type ControllerDeps = {
   socketUrl: string;
   now: () => number;
   newId: () => string;
+  language: 'en' | 'bn';
   // The page the visitor is on now, read when the window draws, so a page change is followed.
   pathname: () => string;
   solveBotCheck: (siteKey: string) => Promise<string | undefined>;
@@ -47,6 +48,9 @@ export class Controller {
   private socket?: SocketTransport;
   private isOnline = true;
   private phone: PhoneAsk = 'none';
+  private callback: CallbackState = 'closed';
+  // Kept until the request is stored, so a retry after a dropped connection stores it once.
+  private callbackId?: string;
   // Photos still waiting to go, so a failed one can be tried again without picking it again.
   private readonly photos = new Map<string, Blob>();
 
@@ -98,6 +102,7 @@ export class Controller {
   }
 
   async send(text: string) {
+    if (this.callback === 'thanks') this.callback = 'closed';
     const clientId = this.deps.newId();
     this.chat.addOwn(clientId, text, new Date(this.deps.now()));
     this.emit();
@@ -129,6 +134,58 @@ export class Controller {
       return;
     }
     this.emit();
+  }
+
+  openCallback() {
+    this.callback = 'form';
+    this.emit();
+  }
+
+  closeCallback() {
+    this.callback = 'closed';
+    this.emit();
+  }
+
+  async requestCallback(
+    phone: string,
+    note: string,
+    attempt: { botCheckToken?: string; refreshed?: boolean } = {},
+  ): Promise<void> {
+    this.callbackId ??= this.deps.newId();
+    const result = await this.deps.api.requestCallback({
+      clientMessageId: this.callbackId,
+      phone,
+      note,
+      language: this.deps.language,
+      botCheckToken: attempt.botCheckToken,
+    });
+    if (result.ok) {
+      this.callbackId = undefined;
+      this.callback = 'thanks';
+      this.deps.storage.markPhoneDone();
+      await this.loadHistory();
+      return this.emit();
+    }
+    return this.onCallbackFailure(phone, note, result.failure, attempt);
+  }
+
+  private async onCallbackFailure(
+    phone: string,
+    note: string,
+    failure: ApiFailure,
+    attempt: { botCheckToken?: string; refreshed?: boolean },
+  ): Promise<void> {
+    if (failure.kind === 'unauthorized' && !attempt.refreshed && (await this.refreshSession()))
+      return this.requestCallback(phone, note, { refreshed: true });
+    if (failure.kind === 'bot_check' && !attempt.botCheckToken) {
+      const botCheckToken = await this.botCheckToken();
+      if (botCheckToken) return this.requestCallback(phone, note, { botCheckToken });
+    }
+    if (failure.kind === 'invalid') {
+      this.callback = 'invalid';
+      return this.emit();
+    }
+    this.setBanner(this.bannerFor(failure));
   }
 
   skipPhone() {
@@ -332,6 +389,7 @@ export class Controller {
   private emit() {
     this.deps.onChange({
       phone: this.phoneAsk(),
+      callback: this.callback,
       isOpen: this.isOpen,
       messages: this.chat.messages,
       greeting: this.session ? greetingForPage(this.session.widget, this.deps.pathname()) : '',
