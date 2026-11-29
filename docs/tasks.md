@@ -406,4 +406,4 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 | WSC-5 | Widget script: shadow DOM chat, Bangla and English, mobile sheet, history, slow network            | In review | WSC-3         | #805, #804 | Parts a1 (core) and a2 (screen); b follows        |
 | WSC-6 | Install screen in the Integrations card: code to paste, domains, look and preview                  | In review | WSC-1, CHN-5  | #813       | Screenshots still to add                          |
 | WSC-7 | Visitor card in the customer panel: first seen and last page                                       | In review | WSC-2, CHAT-3 | TBD        | Call-back requests follow separately              |
-| WSC-8 | Installed check on the install screen: the card shows when the widget last loaded                  | In review | WSC-6         | TBD        | No design for this line; matches the card's text  |
+| WSC-8 | Installed check on the install screen: the card shows when the widget last loaded                  | In review | WSC-6         | #818       | No design for this line; matches the card's text  |
