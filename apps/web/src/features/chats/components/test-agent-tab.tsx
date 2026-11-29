@@ -114,8 +114,8 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
           </Button>
         </div>
         <p className="text-text-muted">
-          Type a question or try the following examples to see how Dakly responds. Feel free, test
-          questions do not count toward the Dakly’s conversations limit.
+          Type a question or try one of these examples to see how Dakly responds. Test questions do
+          not count toward your AI conversations.
         </p>
         <div className="flex flex-wrap gap-2">
           {examples.map((example) => (
