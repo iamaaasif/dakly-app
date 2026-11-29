@@ -7,9 +7,9 @@ import { Button, buttonVariants } from '@dakly/ui/button';
 import { useToast } from '@dakly/ui/toast';
 
 import { formValues } from '../agent-settings-values';
+import { agentHref } from '../agent-tabs';
 import { useAiBlockers, type AiBlocker } from '../ai-blockers';
 import { useAgentSettings, useAgentUsage, useSaveAgentSettings } from '../api/agent-settings';
-import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { useSessionContext } from '@/lib/session-context';
 
 function limitMessage(usage: AgentUsageResponse | undefined) {
@@ -23,7 +23,7 @@ const practiceMessage =
 const autoReplyMessage =
   'The AI auto-reply switch is off, so no customer gets an answer from Dakly AI.';
 
-export function AiNotLiveBanner({ query }: { query: ChatScreenQuery }) {
+export function AiNotLiveBanner() {
   const blockers = useAiBlockers();
   const usage = useAgentUsage();
   const canChangeSettings = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
@@ -47,7 +47,7 @@ export function AiNotLiveBanner({ query }: { query: ChatScreenQuery }) {
         {blockers.map((blocker) => (
           <li key={blocker} className="space-y-1.5">
             <p>{messages[blocker]}</p>
-            {canChangeSettings ? <Fix blocker={blocker} query={query} /> : null}
+            {canChangeSettings ? <Fix blocker={blocker} /> : null}
           </li>
         ))}
       </ul>
@@ -55,12 +55,12 @@ export function AiNotLiveBanner({ query }: { query: ChatScreenQuery }) {
   );
 }
 
-function Fix({ blocker, query }: { blocker: AiBlocker; query: ChatScreenQuery }) {
+function Fix({ blocker }: { blocker: AiBlocker }) {
   if (blocker === 'plan_limit') return null;
   if (blocker === 'auto_reply_off') return <TurnOnAutoReply />;
   return (
     <Link
-      href={chatsHref({ ...query, agent: 'settings' })}
+      href={agentHref({ tab: 'settings' })}
       className={buttonVariants({ variant: 'secondary', size: 'sm' })}
     >
       Go live
