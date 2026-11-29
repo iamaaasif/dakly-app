@@ -101,10 +101,8 @@ export function KnowledgeTable({
       {deleting.length > 0 ? (
         <DeleteDialog
           items={deleting}
-          onDone={() => {
-            setSelected(selected.filter((id) => !deleting.some((item) => item.id === id)));
-            setDeleting([]);
-          }}
+          onDeleted={(ids) => setSelected((all) => all.filter((id) => !ids.includes(id)))}
+          onDone={() => setDeleting([])}
         />
       ) : null}
     </section>
@@ -316,26 +314,63 @@ function KnowledgeRow({ item, canEdit, checked, onCheck, onDelete }: KnowledgeRo
   );
 }
 
-function DeleteDialog({ items, onDone }: { items: KnowledgeItemResponse[]; onDone: () => void }) {
+type DeleteFailure = { item: KnowledgeItemResponse; message: string };
+
+type DeleteDialogProps = {
+  items: KnowledgeItemResponse[];
+  onDeleted: (ids: string[]) => void;
+  onDone: () => void;
+};
+
+// A delete that fails keeps the dialog open and says which items stayed and why.
+function DeleteDialog({ items, onDeleted, onDone }: DeleteDialogProps) {
   const remove = useDeleteKnowledgeItem();
+  const [left, setLeft] = useState(items);
+  const [failures, setFailures] = useState<DeleteFailure[]>([]);
   const confirm = async () => {
-    for (const item of items) await remove.mutateAsync(item.id).catch(() => undefined);
-    onDone();
+    const failed: DeleteFailure[] = [];
+    const deleted: string[] = [];
+    for (const item of left) {
+      try {
+        await remove.mutateAsync(item.id);
+        deleted.push(item.id);
+      } catch (error) {
+        failed.push({ item, message: error instanceof Error ? error.message : 'It did not work.' });
+      }
+    }
+    onDeleted(deleted);
+    if (failed.length === 0) return onDone();
+    setLeft(failed.map((failure) => failure.item));
+    setFailures(failed);
   };
   return (
     <Dialog
-      title={items.length === 1 ? 'Delete this knowledge?' : `Delete ${items.length} items?`}
+      title={left.length === 1 ? 'Delete this knowledge?' : `Delete ${left.length} items?`}
       open
       closeDisabled={remove.isPending}
       onClose={onDone}
     >
-      <p>Dakly will forget what it learned from {items.length === 1 ? 'it' : 'them'}.</p>
+      <p>Dakly will forget what it learned from {left.length === 1 ? 'it' : 'them'}.</p>
+      {failures.length > 0 ? (
+        <div role="alert" className="space-y-1 text-danger">
+          <p className="font-medium">
+            {failures.length} of {items.length} could not be deleted:
+          </p>
+          <ul className="list-disc pl-5 text-sm">
+            {failures.map((failure) => (
+              <li key={failure.item.id}>
+                {knowledgeTitle(failure.item)}: {failure.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="flex justify-end gap-2 border-t border-border pt-4">
         <Button variant="secondary" onClick={onDone} disabled={remove.isPending}>
-          Keep it
+          {failures.length > 0 ? 'Close' : 'Keep it'}
         </Button>
         <Button variant="danger" loading={remove.isPending} onClick={() => void confirm()}>
-          Delete
+          {failures.length > 0 ? 'Try again' : 'Delete'}
         </Button>
       </div>
     </Dialog>

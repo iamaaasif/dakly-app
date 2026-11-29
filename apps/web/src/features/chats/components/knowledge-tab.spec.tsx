@@ -164,6 +164,43 @@ describe('Knowledge tab', () => {
     await waitFor(() => expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2));
   });
 
+  it('keeps every item when the shop holds more than 100, following the cursor', async () => {
+    const all = Array.from({ length: 250 }, (_, index) =>
+      item({ question: `Question ${String(index).padStart(3, '0')}` }),
+    );
+    vi.stubGlobal('fetch', async (path: string) => {
+      calls.push({ path });
+      const after = new URL(path, 'http://x').searchParams.get('cursor');
+      const start = after ? all.findIndex((each) => each.id === after) + 1 : 0;
+      const items = all.slice(start, start + 100);
+      const last = items.at(-1);
+      const nextCursor = start + 100 < all.length && last ? last.id : null;
+      return Response.json({ items, nextCursor }, { headers });
+    });
+    show();
+    expect(await screen.findByText('Page 1 of 25')).toBeTruthy();
+    expect(screen.getByText('Showing 10 items of 250')).toBeTruthy();
+    expect(calls).toHaveLength(3);
+  });
+
+  it('keeps the dialog open and says which item could not be deleted', async () => {
+    const kept = item({ question: 'Stuck answer?' });
+    vi.stubGlobal('fetch', async (_path: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE')
+        return Response.json(
+          { error: { code: 'KNOWLEDGE_BUSY', message: 'Dakly is busy, try again.' } },
+          { status: 409, headers },
+        );
+      return Response.json({ items: [kept], nextCursor: null }, { headers });
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Stuck answer?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('1 of 1 could not be deleted:')).toBeTruthy();
+    expect(screen.getByText('Stuck answer?: Dakly is busy, try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
   it('hides edit, delete and the add button from someone who can only view', async () => {
     stubApi([item({ question: 'Can you gift wrap?' })]);
     show(false);
