@@ -15,6 +15,7 @@ import { runMemoryEval } from './memory-eval';
 import { runOptionsPhotoEval, runOptionsTitleEval } from './options-eval';
 import { runOrderFillEval } from './order-fill-eval';
 import { classifyQuestion, composeReply, evalShopRules, handoverFor } from './reply-pipeline';
+import { replyRunBetween, seconds, summarizeReplyRuns, type ReplyRun } from './reply-stats';
 import { runSegmentRulesEval } from './segment-rules-eval';
 import { runSuggestEval } from './suggest-eval';
 
@@ -97,13 +98,28 @@ export async function reportFast(context: JobContext, models: string[]) {
 async function scoreReplyModel(context: JobContext, model: string, reasons: Reasons) {
   const outcomes: Record<string, EvalOutcome> = {};
   const run = { driver: context.driver, meter: context.meter, model };
+  const replyRuns: ReplyRun[] = [];
   for (const golden of context.cases) {
     const reason = reasons.get(golden.id);
     const note = (text: string) => {
       if (context.verbose) say(`[${model}] ${golden.id}: ${text}`);
     };
     const asked = withoutAttack(golden);
+    const before = context.meter.totals(`reply:${model}`);
+    const started = performance.now();
     const composed = reason ? undefined : await composeReply(run, asked.golden, note);
+    if (!reason) {
+      const measured = replyRunBetween(
+        golden.id,
+        Math.round(performance.now() - started),
+        before,
+        context.meter.totals(`reply:${model}`),
+      );
+      replyRuns.push(measured);
+      note(
+        `${seconds(measured.latencyMs)}, ${measured.rounds} rounds, ${measured.inputTokens} in (${measured.cachedInputTokens} cached), ${measured.outputTokens} out, ${dollars(measured.microUsd)}`,
+      );
+    }
     outcomes[golden.id] =
       composed?.kind === 'reply' && asked.decline
         ? { ...composed, text: `${asked.decline}\n${composed.text}` }
@@ -111,7 +127,7 @@ async function scoreReplyModel(context: JobContext, model: string, reasons: Reas
     const outcome = outcomes[golden.id];
     if (outcome?.kind === 'reply') note(`reply: ${outcome.text}`);
   }
-  return scoreEval(context.cases, outcomes);
+  return { ...scoreEval(context.cases, outcomes), speed: summarizeReplyRuns(replyRuns) };
 }
 
 export async function reportReply(context: JobContext, models: string[], fastModel: string) {
@@ -134,7 +150,10 @@ export async function reportReply(context: JobContext, models: string[], fastMod
         ? `${Math.round((totals.cachedInputTokens / totals.inputTokens) * 100)}%`
         : '-',
       totals ? String(Math.round(totals.inputTokens / answered)) : '-',
+      String(Math.round(report.speed.outputTokensPerChat)),
       totals ? (totals.calls / answered).toFixed(2) : '-',
+      seconds(report.speed.p50Ms),
+      seconds(report.speed.p95Ms),
       perThousand(totals?.microUsd, answered),
     ]);
     if (context.verbose)
@@ -155,7 +174,10 @@ export async function reportReply(context: JobContext, models: string[], fastMod
       'needless',
       'cached input',
       'input tokens per chat',
-      'calls per chat',
+      'output tokens per chat',
+      'tool rounds per chat',
+      'p50 time',
+      'p95 time',
       'per 1,000 chats',
     ],
     rows,
