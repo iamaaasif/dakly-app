@@ -11,7 +11,7 @@
     "apps/worker": {
       "entry": ["src/main.ts"]
     },
-    "apps/web": {},
+    "apps/web": { "ignoreDependencies": ["@dakly/widget"] },
     "apps/admin": {},
     "apps/widget": {
       "entry": ["src/main.ts", "e2e/*.spec.ts"]

@@ -17,3 +17,4 @@ apps/web/playwright-report/
 apps/web/test-results/
 apps/web/AGENTS.md
 apps/admin/AGENTS.md
+apps/web/public/widget.js
