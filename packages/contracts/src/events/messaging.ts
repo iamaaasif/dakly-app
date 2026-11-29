@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { trackedLinkSourceTypes } from '../campaigns';
 import { chatChannels } from '../channels';
-import { handoverReasons } from '../chats';
+import { chatIntents, handoverReasons } from '../chats';
 
 const messagePayloadSchema = z.strictObject({
   messageId: z.uuid(),
@@ -30,6 +30,20 @@ export const messageReceivedEventSchema = z.strictObject({
   payload: messagePayloadSchema,
 });
 
+// One per burst of customer messages, whether or not the AI agent reads the chat. Events carry no
+// message text, so a consumer that needs the words reads the burst's messages by id, newest first.
+export const messageBurstReceivedEventSchema = z.strictObject({
+  type: z.literal('message.burst_received'),
+  storeId: z.uuid(),
+  occurredAt: z.iso.datetime(),
+  payload: messagePayloadSchema.omit({ messageId: true }).extend({
+    // Null when the classifier did not read the burst: AI replies off, a chat with a person, or
+    // a message the AI stopped on before classifying.
+    intent: z.enum(chatIntents).nullable(),
+    messageIds: z.array(z.uuid()).min(1).max(50),
+  }),
+});
+
 // The payload string is what the shop attached to the button; the consumer decides what it means.
 export const messagePostbackReceivedEventSchema = z.strictObject({
   type: z.literal('message.postback_received'),
@@ -37,6 +51,11 @@ export const messagePostbackReceivedEventSchema = z.strictObject({
   occurredAt: z.iso.datetime(),
   payload: messagePayloadSchema.omit({ messageId: true }).extend({
     postback: z.string().min(1).max(1000),
+    identityId: z.uuid().optional(),
+    tapKey: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/u)
+      .optional(),
   }),
 });
 

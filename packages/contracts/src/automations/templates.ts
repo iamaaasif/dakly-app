@@ -1,6 +1,10 @@
-import { type campaignChannels } from '../campaigns';
 import { type AutomationPrerequisite } from './catalogue';
-import { type AutomationGraph, type AutomationStep, type sendCategories } from './graph';
+import {
+  type AutomationChannel,
+  type AutomationGraph,
+  type AutomationStep,
+  type sendCategories,
+} from './graph';
 
 // Library types in feature 09. AUTO-R2 ranks transactional, then abandoned, then welcome.
 export const templateCategories = [
@@ -37,13 +41,27 @@ const end: AutomationStep = { kind: 'exit' };
 
 function send(
   category: (typeof sendCategories)[number],
-  channels: readonly (typeof campaignChannels)[number][],
+  channels: readonly AutomationChannel[],
   text: string,
   next: string,
-): AutomationStep {
+): Extract<AutomationStep, { kind: 'send' }> {
   const message = { text, buttons: [] };
   const settings = { ifNotReachable: 'skip', reviewBeforeSending: false } as const;
   return { kind: 'send', category, channels: [...channels], message, next, ...settings };
+}
+
+function confirmOrderSend(text: string, messengerText: string, next: string): AutomationStep {
+  return {
+    ...send('transactional', ['messenger', 'sms'], text, next),
+    message: {
+      text,
+      messengerText,
+      buttons: [
+        { key: 'confirm', label: 'Confirm order' },
+        { key: 'cancel', label: 'Cancel order' },
+      ],
+    },
+  };
 }
 
 function wait(minutes: number, next: string): AutomationStep {
@@ -162,10 +180,10 @@ export const automationTemplates = {
     },
   },
   // Runs on every new COD order, and leaves as soon as the order is confirmed or cancelled, so an
-  // order saved as confirmed gets no message. Messenger buttons come with their own task.
+  // order saved as confirmed gets no message.
   cod_order_confirmation: {
     name: 'COD order confirmation',
-    description: 'Ask the customer to confirm or cancel a cash on delivery order with a link.',
+    description: 'Ask the customer to confirm or cancel a cash on delivery order.',
     libraryGoal: 'build_trust',
     category: 'transactional',
     needs: ['orders'],
@@ -180,17 +198,15 @@ export const automationTemplates = {
       exitConditions: [{ kind: 'order_confirmed' }, { kind: 'order_cancelled' }],
       firstStepKey: 'ask',
       steps: {
-        ask: send(
-          'transactional',
-          ['sms'],
+        ask: confirmOrderSend(
           '{first_name}, আপনার অর্ডার #{order_number} ({order_total}) পেয়েছি। নিশ্চিত বা বাতিল করুন: {confirm_link}',
+          'আপনার অর্ডার #{order_number} ({order_total}) পেয়েছি। নিশ্চিত বা বাতিল করতে নিচের বোতাম চাপুন।',
           'wait',
         ),
         wait: wait(6 * HOUR, 'remind'),
-        remind: send(
-          'transactional',
-          ['sms'],
+        remind: confirmOrderSend(
           '{first_name}, অর্ডার #{order_number} এখনো নিশ্চিত হয়নি। নিশ্চিত বা বাতিল করুন: {confirm_link}',
+          'অর্ডার #{order_number} এখনো নিশ্চিত হয়নি। নিশ্চিত বা বাতিল করতে নিচের বোতাম চাপুন।',
           'end',
         ),
         end,
@@ -267,6 +283,121 @@ export const automationTemplates = {
           'marketing',
           MARKETING_CHANNELS,
           '{first_name}, আপনার অর্ডার #{order_number} বাতিল হয়েছে। কোনো সমস্যা হয়ে থাকলে আমাদের জানান, আমরা সাহায্য করব।',
+          'end',
+        ),
+        end,
+      },
+    },
+  },
+  // Prices go only in the private reply and come from the catalogue, so the public lines hold no
+  // number, price or link. They also do not say a DM or a price was sent, because the private reply
+  // can be skipped. The private reply is first because Meta allows one per comment.
+  comment_to_dm_price: {
+    name: 'Comment to DM: price on request',
+    description: 'Answer a price comment in the inbox and say so under the post.',
+    libraryGoal: 'convert_subscribers',
+    category: 'welcome',
+    needs: ['channels'],
+    graph: {
+      trigger: {
+        key: 'comment_on_post',
+        filters: [
+          {
+            field: 'keywords',
+            keywords: ['price', 'dam', 'dam koto', 'rate', 'pp', 'দাম', 'দাম কত', 'প্রাইস'],
+          },
+        ],
+      },
+      reEntry: { rule: 'once' },
+      workflowFilters: [],
+      goal: { kind: 'placed_order' },
+      exitConditions: [],
+      firstStepKey: 'private',
+      steps: {
+        private: {
+          kind: 'action',
+          action: {
+            action: 'send_private_reply',
+            text: 'আসসালামু আলাইকুম! আপনার প্রশ্নের জন্য ধন্যবাদ। দাম আর ডিটেইল নিচে দিলাম, অর্ডার করতে চাইলে এখানেই জানান।',
+            includeProduct: true,
+          },
+          next: 'public',
+        },
+        public: {
+          kind: 'action',
+          action: {
+            action: 'reply_to_comment',
+            lines: ['আপনাকে ইনবক্সে জানাচ্ছি', 'Inbox e janacchi', 'We will message you'],
+          },
+          next: 'end',
+        },
+        end,
+      },
+    },
+  },
+  // Messenger and Instagram allow a free-form message for 24 hours after the customer's last one.
+  price_question_in_chat: {
+    name: 'Price question in chat',
+    description: 'Tag shoppers who ask a price and check in if they go quiet.',
+    libraryGoal: 'recover_sales',
+    category: 'abandoned',
+    needs: ['channels'],
+    graph: {
+      trigger: {
+        key: 'message_received',
+        filters: [
+          { field: 'channel', channels: ['messenger', 'instagram'] },
+          { field: 'intent', intents: ['price'] },
+        ],
+      },
+      reEntry: DEFAULT_RE_ENTRY,
+      workflowFilters: [],
+      goal: { kind: 'placed_order' },
+      exitConditions: [{ kind: 'replied' }],
+      firstStepKey: 'tag',
+      steps: {
+        tag: { kind: 'action', action: { action: 'add_tag', tag: 'asked_price' }, next: 'wait' },
+        wait: wait(3 * HOUR, 'follow_up'),
+        follow_up: send(
+          'marketing',
+          ['messenger', 'instagram'],
+          '{first_name}, দামের বিষয়ে আর কিছু জানতে চান? পছন্দ হলে এখানেই অর্ডার করতে পারেন।',
+          'end',
+        ),
+        end,
+      },
+    },
+  },
+  order_intent_follow_up: {
+    name: 'Order intent follow-up',
+    description: 'Tell the team when a shopper wants to order, then check in.',
+    libraryGoal: 'recover_sales',
+    category: 'abandoned',
+    needs: ['channels'],
+    graph: {
+      trigger: {
+        key: 'message_received',
+        filters: [
+          { field: 'channel', channels: ['messenger', 'instagram'] },
+          { field: 'intent', intents: ['order'] },
+        ],
+      },
+      reEntry: DEFAULT_RE_ENTRY,
+      workflowFilters: [],
+      goal: { kind: 'placed_order' },
+      exitConditions: [{ kind: 'replied' }],
+      firstStepKey: 'notify',
+      steps: {
+        notify: {
+          kind: 'action',
+          action: { action: 'notify_team', text: 'A customer wants to order. Check the chat.' },
+          next: 'wait',
+        },
+        wait: wait(HOUR, 'follow_up'),
+        follow_up: send(
+          'marketing',
+          ['messenger', 'instagram'],
+          '{first_name}, অর্ডারটা কনফার্ম করতে নাম, ফোন নম্বর আর ঠিকানা পাঠিয়ে দিন।',
           'end',
         ),
         end,

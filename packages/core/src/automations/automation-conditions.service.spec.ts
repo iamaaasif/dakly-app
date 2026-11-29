@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import type { ContactsService } from '../contacts/contacts.service';
+import type { MessagingService } from '../messaging/messaging.service';
 import type { OrderReportingService } from '../orders/order-reporting.service';
 import type { SegmentsService } from '../segments/segments.service';
 import type { SendPolicyService } from '../sending/send-policy.service';
@@ -14,7 +15,7 @@ const graph = automationTemplates.cod_order_confirmation.graph;
 const reminder = graph.steps.remind as SendStep;
 const at = new Date('2026-11-20T10:00:00.000Z');
 
-function conditions(progress: OrderProgress | undefined) {
+function conditions(progress: OrderProgress | undefined, staffReplied = false) {
   const orders = { progress: async () => progress } as unknown as OrderReportingService;
   const unused = {} as never;
   const contacts = { findTags: async () => [] } as unknown as ContactsService;
@@ -22,6 +23,10 @@ function conditions(progress: OrderProgress | undefined) {
   return new AutomationConditionsService(
     unused as SegmentsService,
     unused as SendPolicyService,
+    {
+      latestChatRoute: async () => undefined,
+      hasStaffReplySince: async () => staffReplied,
+    } as unknown as MessagingService,
     contacts,
     orders,
     repository,
@@ -32,6 +37,7 @@ function facts(orderId: string | null): RunFacts {
   return {
     graph,
     automationId: 'a',
+    templateKey: 'cod_order_confirmation',
     storeId: 's',
     runId: 'r',
     contactId: 'c',
@@ -39,6 +45,7 @@ function facts(orderId: string | null): RunFacts {
     tappedStepKeys: [],
     wakeAt: null,
     orderId,
+    enteredAt: at,
   };
 }
 
@@ -84,5 +91,80 @@ describe('COD confirmation exits', () => {
     const onHold = { isConfirmed: false, isCancelled: false, isAwaitingConfirmation: false };
     const plain = { ...reminder, message: { text: 'ধন্যবাদ {first_name}', buttons: [] } };
     expect(await conditions(onHold).refreshExitReason(facts('o'), plain, at)).toBeUndefined();
+  });
+
+  it('holds a message with COD buttons even when the fallback link was removed', async () => {
+    const onHold = { isConfirmed: false, isCancelled: false, isAwaitingConfirmation: false };
+    const step = {
+      ...reminder,
+      message: { ...reminder.message, text: 'অর্ডারটি এখনো নিশ্চিত হয়নি।' },
+    };
+    expect(await conditions(onHold).refreshExitReason(facts('o'), step, at)).toBe(
+      'order_not_awaiting_confirmation',
+    );
+  });
+});
+
+describe('customer total conditions', () => {
+  async function pick(
+    condition: Parameters<AutomationConditionsService['firstHoldingPath']>[0][number]['condition'],
+    totals: { ordersCount: number; netSpendPoisha: number },
+  ) {
+    const orders = { buyerTotals: async () => totals } as unknown as OrderReportingService;
+    const unused = {} as never;
+    const service = new AutomationConditionsService(unused, unused, unused, unused, orders, unused);
+    return service.firstHoldingPath([{ condition, next: 'yes' }], facts(null), at);
+  }
+
+  const vip = { ordersCount: 6, netSpendPoisha: 1_500_000 };
+
+  it('holds when the customer has spent at least the amount', async () => {
+    const atLeast = { kind: 'total_spent', operator: 'at_least', amountPoisha: 1_500_000 } as const;
+    expect(await pick(atLeast, vip)).toEqual({ outcome: 'path_1', next: 'yes' });
+    expect(await pick({ ...atLeast, amountPoisha: 1_500_001 }, vip)).toBeUndefined();
+  });
+
+  it('holds when the customer has spent at most the amount', async () => {
+    const atMost = { kind: 'total_spent', operator: 'at_most', amountPoisha: 1_499_999 } as const;
+    expect(await pick(atMost, vip)).toBeUndefined();
+    expect(await pick({ ...atMost, amountPoisha: 1_500_000 }, vip)).toEqual({
+      outcome: 'path_1',
+      next: 'yes',
+    });
+  });
+
+  it('compares the number of orders', async () => {
+    expect(await pick({ kind: 'order_count', operator: 'at_least', count: 6 }, vip)).toBeDefined();
+    expect(
+      await pick({ kind: 'order_count', operator: 'at_least', count: 7 }, vip),
+    ).toBeUndefined();
+    expect(await pick({ kind: 'order_count', operator: 'at_most', count: 0 }, vip)).toBeUndefined();
+  });
+});
+
+describe('staff reply exit', () => {
+  const messageGraph: RunFacts['graph'] = {
+    ...graph,
+    trigger: { key: 'message_received', filters: [] },
+    exitConditions: [],
+  };
+  const chatFacts = { ...facts(null), graph: messageGraph };
+
+  it('ends a message run before its reply when a person already answered the chat', async () => {
+    expect(await conditions(undefined, true).refreshExitReason(chatFacts, reminder, at)).toBe(
+      'staff_replied',
+    );
+  });
+
+  it('sends the reply when nobody answered', async () => {
+    expect(
+      await conditions(undefined, false).refreshExitReason(chatFacts, reminder, at),
+    ).toBeUndefined();
+  });
+
+  it('does not read staff replies for a run that did not start from a message', async () => {
+    expect(
+      await conditions(undefined, true).refreshExitReason(facts(null), reminder, at),
+    ).toBeUndefined();
   });
 });

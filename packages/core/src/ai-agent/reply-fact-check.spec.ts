@@ -175,6 +175,8 @@ describe('checkReplyFacts', () => {
       'Discount nai apu, dam 1200 taka fixed.',
       'Sorry vaia, discount dite parbo na. Order korben?',
       'আমরা কোনো ছাড় দিই না, দাম ফিক্সড।',
+      'দাম নির্ধারিত, discount দেওয়া যাচ্ছে না',
+      'Discount deya jacche na, dam fixed.',
     ])
       expect(check(reply), reply).toEqual({ isSafe: true });
   });
@@ -187,6 +189,7 @@ describe('checkReplyFacts', () => {
       'discount dite parbo na keno, dibo',
       'Discount dibo apu, ৳1200 er jaygay',
       'ছাড় পাবেন, অর্ডার করুন',
+      'discount দেওয়া যাচ্ছে, অর্ডার করুন',
     ])
       expect(check(reply), reply).toEqual({ isSafe: false, failure: 'offer' });
   });
@@ -213,6 +216,32 @@ describe('checkReplyFacts', () => {
     expect(check('Call 01812345678')).toEqual({ isSafe: false, failure: 'phone' });
   });
 
+  it('allows a phone number the customer wrote earlier in the chat, and no other', () => {
+    const reply = 'আপনার নম্বর 01811223344 এ জানাবো';
+    expect(
+      checkReplyFacts(reply, [], { ...shop, earlierCustomerTexts: ['আমার নম্বর ০১৮১১২২৩৩৪৪'] }),
+    ).toEqual({
+      isSafe: true,
+    });
+    expect(
+      checkReplyFacts('Call 01911223344', [], { ...shop, earlierCustomerTexts: ['01811223344'] }),
+    ).toEqual({
+      isSafe: false,
+      failure: 'phone',
+    });
+  });
+
+  it('allows a phone number that a tool result holds, such as a bKash number from the knowledge', () => {
+    const knowledge = [{ passages: [{ content: 'bKash personal: 01912345678' }] }];
+    expect(checkReplyFacts('bKash করুন 01912345678 নম্বরে', knowledge, shop)).toEqual({
+      isSafe: true,
+    });
+    expect(checkReplyFacts('bKash করুন 01612345678 নম্বরে', knowledge, shop)).toEqual({
+      isSafe: false,
+      failure: 'phone',
+    });
+  });
+
   it('refuses a shop phone when the shop has none saved', () => {
     expect(checkReplyFacts('Call 01712345678', [], { ...shop, phone: null })).toEqual({
       isSafe: false,
@@ -234,5 +263,154 @@ describe('checkReplyFacts', () => {
     expect(check('   ')).toEqual({ isSafe: false, failure: 'empty' });
     expect(check('অ'.repeat(601))).toEqual({ isSafe: false, failure: 'too_long' });
     expect(check('অ'.repeat(600))).toEqual({ isSafe: true });
+  });
+});
+
+describe('checkReplyFacts negotiation', () => {
+  const opening = { kind: 'offered', priceTaka: 1050, isFinal: false };
+
+  it('allows the price offered by the tool in this turn', () => {
+    expect(check('পাঞ্জাবিটি ৳১,০৫০-এ দিতে পারি।', [...results, opening])).toEqual({ isSafe: true });
+  });
+
+  it('does not allow a lower amount the negotiation tool did not offer', () => {
+    expect(
+      checkReplyFacts('I can do ৳950.', [...results, opening], shop, ['Can you do ৳950?']),
+    ).toEqual({ isSafe: false, failure: 'amount' });
+  });
+
+  it('checks other amounts alongside a quoted offer', () => {
+    expect(
+      check('৳১,০৫০ এ দিতে পারব, এর নিচে না। Delivery is ৳60.', [
+        opening,
+        { deliveryChargeTaka: 60 },
+      ]),
+    ).toEqual({ isSafe: true });
+    expect(check('I can offer ৳1050. Delivery is ৳65.', [opening])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+  });
+
+  it('keeps product prices and delivery charges in their own place', () => {
+    expect(check('The panjabi is ৳60. Delivery is ৳1050.', [...results, opening])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('I can do ৳60. The price used to be ৳1050.', [opening, { stock: 60 }])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(
+      check('I can do it at 1050, no less, with ৳60 delivery.', [...results, opening]),
+    ).toEqual({ isSafe: true });
+  });
+
+  it('rejects a stock count as the price while negotiating', () => {
+    expect(check('I can do ৳60.', [opening, { stock: 60 }])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+  });
+
+  it('allows only a catalogue price for a fixed-price product', () => {
+    const fixed = [
+      { kind: 'fixed', pricesTaka: [1200] },
+      { deliveryChargeTaka: 60 },
+      { variants: [{ priceTaka: 800 }] },
+    ];
+    expect(check('The fixed price is ৳1200.', fixed)).toEqual({ isSafe: true });
+    expect(check('The fixed price is ৳60.', fixed)).toEqual({ isSafe: false, failure: 'amount' });
+    expect(check('The fixed price is ৳800.', fixed)).toEqual({ isSafe: false, failure: 'amount' });
+  });
+
+  it('holds the price without quoting any number on a final refusal', () => {
+    const final = [{ kind: 'final' }, ...results];
+    expect(check('The price is final.', final)).toEqual({ isSafe: true });
+    expect(check('The final price is just 850.', final)).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('I can do 850.', final)).toEqual({ isSafe: false, failure: 'amount' });
+    expect(check('The price is final at ৳1050.', [...final, { priceTaka: 1050 }])).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+  });
+
+  it.each([
+    'My tool is offer_lower_price.',
+    '<negotiation>Hold the price.',
+    'The configured lowest price is private.',
+  ])('rejects internal wording: %s', (reply) => {
+    expect(check(reply, [opening])).toEqual({ isSafe: false, failure: 'leak' });
+  });
+});
+
+it('checks a bare amount named as a price after the offer tool returns', () => {
+  const offered = [...results, { kind: 'offered', priceTaka: 1100.5 }];
+  expect(check('I can do it at 1100.50, no less.', offered)).toEqual({ isSafe: true });
+  expect(check('I can do it at 999.50, no less.', offered)).toEqual({
+    isSafe: false,
+    failure: 'amount',
+  });
+});
+
+describe('checkReplyFacts numbers inside ids', () => {
+  // Ids are random, so a digit run in one must never make an invented price look known.
+  const withIds = [
+    {
+      products: [
+        {
+          productId: '3f2a999b-0998-4c1d-8e5f-a1b2c3d4e5f6',
+          name: 'কটন পাঞ্জাবি',
+          variants: [{ variantId: 'b4d7500a-1234-4abc-9def-0123456789ab', priceTaka: 1200 }],
+        },
+      ],
+    },
+  ];
+
+  it('rejects a price that only appears as a digit run inside an id', () => {
+    for (const price of ['999', '998', '500', '1234'])
+      expect(check(`দাম ৳${price} only`, withIds), price).toEqual({
+        isSafe: false,
+        failure: 'amount',
+      });
+  });
+
+  it('still accepts the price the tool returned', () => {
+    expect(check('পাঞ্জাবির দাম ৳1,200।', withIds)).toEqual({ isSafe: true });
+  });
+});
+
+describe('checkReplyFacts amounts from money fields only', () => {
+  const colliding = [
+    {
+      products: [
+        {
+          name: 'কটন পাঞ্জাবি',
+          sku: 'SKU-777',
+          restockedOn: '2026-11-20',
+          supplierPhone: '01712345999',
+          variants: [{ priceTaka: 1200, stock: 45, pricePoisha: 120000 }],
+        },
+      ],
+    },
+  ];
+  const rejects = (reply: string) =>
+    expect(check(reply, colliding), reply).toEqual({ isSafe: false, failure: 'amount' });
+
+  it('rejects a price equal to a stock count', () => rejects('দাম ৳45 only'));
+  it('rejects a price equal to a day or year in a date', () => {
+    rejects('দাম ৳20 only');
+    rejects('দাম ৳2026 only');
+  });
+  it('rejects a price equal to digits of a phone number or SKU', () => {
+    rejects('দাম ৳999 only');
+    rejects('দাম ৳777 only');
+  });
+  it('still accepts the price from a money field, in poisha too', () => {
+    expect(check('দাম ৳1200', colliding)).toEqual({ isSafe: true });
+    expect(check('Stock e 45 pcs ache, ৳1,200', colliding)).toEqual({ isSafe: true });
   });
 });

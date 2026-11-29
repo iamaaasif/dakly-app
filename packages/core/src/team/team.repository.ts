@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, type SQL, sql } from 'drizzle-orm';
 
 import type { UserStore, UserStorePageQuery } from '@dakly/contracts/sessions';
+import type { NotificationPreferences } from '@dakly/contracts/stores';
 import type { Database } from '@dakly/db/client';
 import { stores } from '@dakly/db/schema/stores';
 import { memberships, roles } from '@dakly/db/schema/team';
@@ -48,6 +49,44 @@ export class TeamRepository {
       this.selectActiveAccess(tx, storeId, eq(memberships.userId, userId)).limit(1),
     );
     return rows[0];
+  }
+
+  async findNotificationPreferences(storeId: string, userId: string): Promise<unknown> {
+    const [row] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({ preferences: memberships.notificationPreferences })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.storeId, storeId),
+            eq(memberships.userId, userId),
+            eq(memberships.status, 'active'),
+          ),
+        )
+        .limit(1),
+    );
+    return row?.preferences;
+  }
+
+  async saveNotificationPreferences(
+    storeId: string,
+    userId: string,
+    preferences: NotificationPreferences,
+  ): Promise<boolean> {
+    const rows = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .update(memberships)
+        .set({ notificationPreferences: preferences })
+        .where(
+          and(
+            eq(memberships.storeId, storeId),
+            eq(memberships.userId, userId),
+            eq(memberships.status, 'active'),
+          ),
+        )
+        .returning({ id: memberships.id }),
+    );
+    return rows.length > 0;
   }
 
   findActiveAccess(storeId: string) {
@@ -109,10 +148,10 @@ export class TeamRepository {
   }
 
   async storesFor(userId: string, query: UserStorePageQuery): Promise<UserStore[]> {
-    const result = await this.database.execute<UserStore>(
-      sql`
+    const result = await this.account.forUser(userId, (tx) =>
+      tx.execute<UserStore>(sql`
         select store_id as "storeId", store_name as name
-        from user_store_page(${userId}::uuid, ${query.after ?? null}::uuid, ${query.limit + 1})`,
+        from user_store_page(${userId}::uuid, ${query.after ?? null}::uuid, ${query.limit + 1})`),
     );
     return result.rows;
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ChatProduct } from '../products/products.service';
-import { describeAlternatives } from './sales-agent-tools.service';
+import { describeAlternatives } from './product-match-results';
 
 const variant = (id: string, available: number) => ({
   id,
@@ -15,6 +15,7 @@ const polo: ChatProduct = {
   id: 'polo',
   name: 'Polo',
   isStockTracked: true,
+  stockStatus: 'in_stock',
   description: null,
   category: 'men',
   variants: [variant('M', 5), variant('L', 0), variant('XL', -2)],
@@ -28,5 +29,29 @@ describe('describeAlternatives', () => {
     };
     expect(result.inStockSizes.map(({ variantId }) => variantId)).toEqual(['M']);
     expect(result.soldOutVariants.map(({ variantId }) => variantId)).toEqual(['L', 'XL']);
+  });
+
+  it('never offers an untracked product the owner marked out of stock', () => {
+    const scarf: ChatProduct = {
+      ...polo,
+      isStockTracked: false,
+      stockStatus: 'out_of_stock',
+      variants: [variant('One size', 0)],
+    };
+    const result = describeAlternatives(scarf, [], () => ({})) as {
+      inStockSizes: unknown[];
+      soldOutVariants: { variantId: string }[];
+    };
+    expect(result.inStockSizes).toEqual([]);
+    expect(result.soldOutVariants.map(({ variantId }) => variantId)).toEqual(['One size']);
+  });
+
+  it('does not offer a tracked product with no stock', () => {
+    const result = describeAlternatives(
+      { ...polo, variants: [variant('M', 0)] },
+      [],
+      () => ({}),
+    ) as { inStockSizes: unknown[] };
+    expect(result.inStockSizes).toEqual([]);
   });
 });

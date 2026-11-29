@@ -25,7 +25,10 @@ const context: SessionContext = {
     canEditProducts: true,
     canViewOrders: false,
     canEditOrders: false,
+    canExportOrders: false,
+    canPrintShippingLabels: false,
     canViewDueBook: false,
+    canViewBilling: false,
     canEditDueBook: false,
     canViewCampaigns: false,
     canViewAnalytics: false,
@@ -52,7 +55,10 @@ const context: SessionContext = {
   },
 };
 const empty: ProductResponse = {
+  source: 'manual',
+  code: null,
   ...createProductSchema.parse({ name: 'Silk scarf', pricePoisha: 45000 }),
+  version: 1,
   id: productId,
   category: null,
   brand: null,
