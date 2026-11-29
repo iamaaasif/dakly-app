@@ -27,6 +27,7 @@ import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/htt
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
+import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -5017,6 +5018,53 @@ fixture('PUT /posts/queue-slots', async () => {
     [b.id, own],
   );
   expect(audit.rows).toEqual([{ action: 'post.slots_saved' }]);
+});
+
+const websiteSettings = {
+  allowedDomains: ['shop.example.com'],
+  widget: { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: 'right' },
+};
+
+fixture('POST /website-channel', async () => {
+  const { a, b } = await pair();
+  const own = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  expect(own.siteKey).toMatch(/^dk_site_/);
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+  await success(a, 'POST', '/website-channel', 409, websiteSettings);
+});
+
+fixture('GET /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  const own = (await success(a, 'GET', '/website-channel', 200)).json().channel;
+  expect(own.allowedDomains).toEqual(['shop.example.com']);
+  expect(own.siteKey).toBeUndefined();
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+});
+
+fixture('PATCH /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const changed = { ...websiteSettings, allowedDomains: ['b.example.com'] };
+  await success(b, 'PATCH', '/website-channel', 200, changed);
+  expect((await success(a, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'shop.example.com',
+  ]);
+  expect((await success(b, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'b.example.com',
+  ]);
+});
+
+fixture('POST /website-channel/rotate-key', async () => {
+  const { a, b } = await pair();
+  const first = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const rotated = (await success(b, 'POST', '/website-channel/rotate-key', 200)).json();
+  expect(rotated.siteKey).not.toBe(first.siteKey);
+  const channels = app.get(WebsiteChannelService);
+  expect(await channels.resolveSiteKey(first.siteKey)).toMatchObject({ storeId: a.id });
+  expect(await channels.resolveSiteKey(rotated.siteKey)).toMatchObject({ storeId: b.id });
 });
 
 fixture('GET /channel-connections', async () => {
