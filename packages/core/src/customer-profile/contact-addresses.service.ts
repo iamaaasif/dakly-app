@@ -47,6 +47,7 @@ export class ContactAddressesService {
     await this.contacts.getById(storeId, contactId, access);
     await this.checkArea(storeId, input.bdAreaId);
     return this.transaction.run(storeId, async () => {
+      await this.addresses.lockContact(storeId, contactId);
       const existing = await this.addresses.count(storeId, contactId);
       if (existing >= MAX_CONTACT_ADDRESSES) throw customerProfileError('CUSTOMER_ADDRESS_LIMIT');
       // The first address is the default, so an order always has one to offer.
@@ -67,6 +68,7 @@ export class ContactAddressesService {
     await this.contacts.getById(storeId, contactId, access);
     if (input.bdAreaId !== undefined) await this.checkArea(storeId, input.bdAreaId);
     return this.transaction.run(storeId, async () => {
+      await this.addresses.lockContact(storeId, contactId);
       if (input.isDefault) await this.addresses.clearDefault(storeId, contactId, addressId);
       const row = await this.addresses.update(storeId, contactId, addressId, input);
       if (!row) throw customerProfileError('CUSTOMER_ADDRESS_NOT_FOUND');
