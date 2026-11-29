@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { stringsFor } from './strings';
+import { View, type ViewModel } from './view';
+
+function build() {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const actions = { open: vi.fn(), close: vi.fn(), send: vi.fn(), retry: vi.fn() };
+  const view = new View(host, stringsFor('bn'), { color: '#1a7f5a', position: 'left' }, actions);
+  const shadow = host.shadowRoot!;
+  return { view, shadow, host, actions };
+}
+
+const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
+  isOpen: true,
+  messages: [],
+  greeting: 'স্বাগতম',
+  lastSeenIndex: -1,
+  isTyping: false,
+  banner: 'none',
+  ...overrides,
+});
+
+describe('View', () => {
+  it('shows message text as text, never as markup', () => {
+    const { view, shadow } = build();
+    view.render(
+      model({
+        messages: [
+          {
+            id: 'a',
+            from: 'shop',
+            text: '<img src=x onerror=alert(1)>',
+            createdAt: '',
+            status: 'sent',
+          },
+        ],
+      }),
+    );
+    expect(shadow.querySelector('img')).toBeNull();
+    expect(shadow.querySelector('.bubble.shop:last-of-type')!.textContent).toBe(
+      '<img src=x onerror=alert(1)>',
+    );
+  });
+
+  it('starts closed with only the launcher, then swaps to the panel', () => {
+    const { view, shadow, host } = build();
+    expect(host.dataset.position).toBe('left');
+    view.render(model({ isOpen: false }));
+    expect(shadow.querySelector<HTMLElement>('.launcher')!.hidden).toBe(false);
+    expect(shadow.querySelector<HTMLElement>('.panel')!.hidden).toBe(true);
+    view.render(model());
+    expect(shadow.querySelector<HTMLElement>('.panel')!.hidden).toBe(false);
+    expect(shadow.querySelector('.bubble.shop')!.textContent).toBe('স্বাগতম');
+  });
+
+  it('sends on Enter, keeps Shift+Enter for a new line, and ignores an empty message', () => {
+    const { view, shadow, actions } = build();
+    view.render(model());
+    const input = shadow.querySelector('textarea')!;
+    input.value = '  ';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(actions.send).not.toHaveBeenCalled();
+    input.value = 'দাম কত?';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true }));
+    expect(actions.send).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(actions.send).toHaveBeenCalledWith('দাম কত?');
+    expect(input.value).toBe('');
+  });
+
+  it('offers a retry on a message that was not sent, and shows seen and typing', () => {
+    const { view, shadow, actions } = build();
+    view.render(
+      model({
+        isTyping: true,
+        lastSeenIndex: 0,
+        messages: [
+          { id: 'a', from: 'visitor', text: 'one', createdAt: '', status: 'sent' },
+          { clientId: 'c1', from: 'visitor', text: 'two', createdAt: '', status: 'failed' },
+        ],
+      }),
+    );
+    expect(shadow.querySelector('.typing')!.textContent).toBe(stringsFor('bn').typing);
+    expect(shadow.textContent).toContain(stringsFor('bn').seen);
+    shadow.querySelector<HTMLElement>('.bubble.failed')!.click();
+    expect(actions.retry).toHaveBeenCalledWith('c1');
+  });
+});
