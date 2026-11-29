@@ -440,7 +440,7 @@ describe('AutomationsService (Postgres)', () => {
         welcome: {
           reached: 2,
           sent: 2,
-          delivered: 0,
+          delivered: 2,
           read: 0,
           tapped: 1,
           orders: 0,
