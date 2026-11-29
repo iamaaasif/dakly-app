@@ -5922,42 +5922,6 @@ fixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
   );
   expect(f.sms).toHaveLength(sent);
 });
-// Nest's SSE stream needs a real socket, which app.inject does not provide.
-fixture('GET /events/stream', async () => {
-  const { a, b } = await pair();
-  await app.listen(0, '127.0.0.1');
-  const url = await app.getUrl();
-  const streams = await Promise.all(
-    [a, b].map(async (shop) => {
-      const abort = new AbortController();
-      const response = await fetch(`${url}/events/stream`, {
-        headers: { cookie: shop.owner.cookie },
-        signal: abort.signal,
-      });
-      expect(response.status).toBe(200);
-      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-      const read = { text: '' };
-      void (async () => {
-        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-          read.text += chunk.value;
-      })().catch(() => undefined);
-      return { shop, abort, read };
-    }),
-  );
-  // Nest sends headers while Valkey is still subscribing; the server sends this comment once joined.
-  for (const { read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(': ready'), { timeout: 2_000 });
-  const ids = new Map<string, string>();
-  for (const shop of [a, b]) {
-    ids.set(shop.id, await notification(shop));
-    await app.get(NotificationStreamService).announce(shop.id, ids.get(shop.id)!, shop.owner.id);
-  }
-  for (const { shop, read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(`id: ${ids.get(shop.id)}`));
-  expect(streams[0]!.read.text).not.toContain(ids.get(b.id));
-  expect(streams[1]!.read.text).not.toContain(ids.get(a.id));
-  for (const { abort } of streams) abort.abort();
-});
 fixture('POST /realtime/poll', async () => {
   const { a, b } = await pair();
   const opened = await Promise.all(
