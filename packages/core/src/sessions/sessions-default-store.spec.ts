@@ -54,7 +54,10 @@ function build({ lastUsed, canUseLastUsed }: { lastUsed?: string; canUseLastUsed
 describe('default shop on sign-in', () => {
   it('starts a new session on the shop used last', async () => {
     const { service } = build({ lastUsed: stores.lastUsed, canUseLastUsed: true });
-    const { session } = (await service.create('user-1', { isRemembered: false })) as {
+    const { session } = (await service.create('user-1', {
+      isRemembered: false,
+      selectStore: 'last_used',
+    })) as {
       session: Session;
     };
     expect(session.activeStoreId).toBe(stores.lastUsed);
@@ -62,21 +65,27 @@ describe('default shop on sign-in', () => {
 
   it('falls back to the first shop when the last one is no longer accessible', async () => {
     const { service } = build({ lastUsed: stores.lastUsed, canUseLastUsed: false });
-    const { session } = (await service.create('user-1', { isRemembered: false })) as {
+    const { session } = (await service.create('user-1', {
+      isRemembered: false,
+      selectStore: 'last_used',
+    })) as {
       session: Session;
     };
     expect(session.activeStoreId).toBe(stores.first);
   });
 
-  it('gives an existing session without a shop the first shop and saves it', async () => {
-    const { service, repository } = build({ canUseLastUsed: false });
-    const session = await service.resolve('token');
-    expect(session?.activeStoreId).toBe(stores.first);
-    expect(repository.setActiveStore).toHaveBeenCalledWith(
-      'user-1',
-      'session-1',
-      stores.first,
-      now,
-    );
+  it('uses the first shop when asked to, even if another was used last', async () => {
+    const { service } = build({ lastUsed: stores.lastUsed, canUseLastUsed: true });
+    const { session } = await service.create('user-1', {
+      isRemembered: false,
+      selectStore: 'first',
+    });
+    expect(session.activeStoreId).toBe(stores.first);
+  });
+
+  it('starts without a shop unless a rule is given', async () => {
+    const { service } = build({ lastUsed: stores.lastUsed, canUseLastUsed: true });
+    const { session } = await service.create('user-1', { isRemembered: false });
+    expect(session.activeStoreId).toBeNull();
   });
 });

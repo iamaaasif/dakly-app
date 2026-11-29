@@ -124,7 +124,7 @@ export class SessionsService {
 
   async create(
     userId: string,
-    input: CreateSessionInput,
+    { selectStore, ...input }: CreateSessionInput & { selectStore?: 'first' | 'last_used' },
   ): Promise<{ token: string; session: Session }> {
     const token = randomBytes(32).toString('base64url');
     const now = this.clock.now();
@@ -133,7 +133,7 @@ export class SessionsService {
       input,
       now,
       expiresAt: new Date(now.getTime() + lifetimeMilliseconds(input.isRemembered)),
-      activeStoreId: await this.defaultStoreId(userId),
+      activeStoreId: selectStore ? await this.startingStoreId(userId, selectStore) : undefined,
     });
     return { token, session };
   }
@@ -142,15 +142,6 @@ export class SessionsService {
     const session = await this.repository.findByTokenHash(hashToken(token), this.clock.now());
     const now = this.clock.now();
     if (!session || session.expiresAt.getTime() <= now.getTime()) return undefined;
-    if (!session.activeStoreId) {
-      // Sessions made before a shop existed, or before this rule, still land on a shop.
-      const storeId = await this.defaultStoreId(session.userId);
-      if (
-        storeId &&
-        (await this.repository.setActiveStore(session.userId, session.id, storeId, now))
-      )
-        session.activeStoreId = storeId;
-    }
     if (session.lastSeenAt.getTime() <= now.getTime() - TOUCH_INTERVAL) {
       await this.repository.touch(session.userId, session.id, {
         lifetimeMilliseconds: lifetimeMilliseconds(session.isRemembered),
@@ -187,10 +178,13 @@ export class SessionsService {
       throw new AppError('AUTH_REQUIRED', PLATFORM_ERRORS.AUTH_REQUIRED);
   }
 
-  // The shop used last, or the first shop when none was used or access was lost. It reads the
-  // user's own shop list, which works inside the sign-in transaction; a shop-scoped check would not.
-  private async defaultStoreId(userId: string): Promise<string | undefined> {
-    const lastUsed = await this.repository.lastUsedStoreId(userId);
+  // Only a session that is being created picks a shop. A later request never fills one in, so a
+  // removed member or a support session is not moved to a shop nobody chose for it.
+  // It reads the user's own shop list, which works inside the sign-in transaction; a shop-scoped
+  // access check would not.
+  private async startingStoreId(userId: string, rule: 'first' | 'last_used') {
+    const lastUsed =
+      rule === 'last_used' ? await this.repository.lastUsedStoreId(userId) : undefined;
     const { items } = await this.team.storesFor(userId, { limit: 100 });
     return items.find((store) => store.storeId === lastUsed)?.storeId ?? items[0]?.storeId;
   }
