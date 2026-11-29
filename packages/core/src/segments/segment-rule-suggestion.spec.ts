@@ -50,7 +50,7 @@ describe('segment rules from a sentence', () => {
           { field: 'tag', operator: 'is_any_of', values: ['wholesale'] },
         ],
       }),
-      'vip customers',
+      'vip tag wala customers',
       districts,
     );
     expect(result).toEqual({
@@ -136,7 +136,7 @@ describe('segment rules from a sentence', () => {
     expect(result.rules?.conditions).toEqual([
       { field: 'district', operator: 'is_any_of', values: ['Dhaka'] },
     ]);
-    expect(result.unusedParts).toEqual(['10000']);
+    expect(result.unusedParts).toEqual(['the amount spent']);
   });
 
   it('gives no rules when nothing can be used, and passes on what the model could not express', () => {
@@ -159,6 +159,68 @@ describe('segment rules from a sentence', () => {
     );
     expect(result.rules?.conditions).toEqual([
       { field: 'district', operator: 'is_none_of', values: ['Barisal'] },
+    ]);
+  });
+
+  it('does not turn a place the owner named into a tag', () => {
+    const result = buildSegmentRules(
+      answer({ conditions: [{ field: 'tag', operator: 'is_any_of', values: ['Mars'] }] }),
+      'Mars er customer ra',
+      districts,
+    );
+    expect(result.rules).toBeNull();
+    expect(result.unusedParts).toEqual(['Mars']);
+  });
+
+  it('keeps a quoted tag', () => {
+    const result = buildSegmentRules(
+      answer({ conditions: [{ field: 'tag', operator: 'is_any_of', values: ['Eid'] }] }),
+      'jader "Eid" lekha',
+      districts,
+    );
+    expect(result.rules?.conditions).toEqual([
+      { field: 'tag', operator: 'is_any_of', values: ['Eid'] },
+    ]);
+  });
+
+  it.each([
+    ['3 ta er beshi order', 3, 4],
+    ['২ বারের বেশি অর্ডার', 2, 3],
+  ])('reads "more than" in "%s" as one above the number written', (sentence, written, stored) => {
+    const result = buildSegmentRules(
+      answer({ conditions: [{ field: 'order_count', operator: 'more_than', count: written }] }),
+      sentence,
+      districts,
+    );
+    expect(result.rules?.conditions).toEqual([
+      { field: 'order_count', operator: 'at_least', count: stored },
+    ]);
+  });
+
+  it('reads a Bangla "more than ৫০০০ taka" as one poisha above 5000 taka', () => {
+    const result = buildSegmentRules(
+      answer({ conditions: [{ field: 'total_spent', operator: 'more_than', amountTaka: 5000 }] }),
+      'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে',
+      districts,
+    );
+    expect(result.rules?.conditions).toEqual([
+      { field: 'total_spent', operator: 'at_least', amountPoisha: 500_001 },
+    ]);
+  });
+
+  it('reads "fewer than" as one below, and drops it when nothing can be fewer', () => {
+    const result = buildSegmentRules(
+      answer({
+        conditions: [
+          { field: 'order_count', operator: 'less_than', count: 3 },
+          { field: 'order_count', operator: 'less_than', count: 0 },
+        ],
+      }),
+      '3 tar kom order',
+      districts,
+    );
+    expect(result.rules?.conditions).toEqual([
+      { field: 'order_count', operator: 'at_most', count: 2 },
     ]);
   });
 });
