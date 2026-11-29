@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
+import type { ContentPiece } from '@dakly/contracts/content';
+
 import { campaignKeys } from './campaigns-key';
 import { useStoreRequest } from '@/lib/store-request';
 
@@ -10,6 +12,6 @@ export function useStartingText(pieceId: string | undefined) {
     queryKey: campaignKeys.startingText(contextTag, pieceId),
     enabled: Boolean(contextTag && pieceId),
     queryFn: async ({ signal }) =>
-      (await request<{ body: string }>(`/content-pieces/${pieceId}`, { signal })).body,
+      (await request<ContentPiece>(`/content-pieces/${pieceId}`, { signal })).body,
   });
 }
