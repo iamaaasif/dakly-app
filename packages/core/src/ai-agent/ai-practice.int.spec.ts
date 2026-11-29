@@ -185,7 +185,7 @@ it('answers a test question without saving a message or spending a unit', async 
 // The model asks Knowledge a question, so the reply names what it found.
 async function askKnowledge(storeId: string, itemId: string) {
   vi.spyOn(KnowledgeSearchService.prototype, 'search').mockResolvedValue([
-    { itemId, content: 'Two days', fromWebsite: false },
+    { itemId, content: 'Two days', fromWebsite: false, fromFile: false },
   ]);
   const toolCalls = [
     { id: 'call-1', name: 'search_knowledge', argumentsJson: '{"question":"delivery"}' },

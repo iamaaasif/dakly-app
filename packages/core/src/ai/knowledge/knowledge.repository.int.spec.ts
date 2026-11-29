@@ -476,6 +476,7 @@ describe('KnowledgeRepository', () => {
       [link.id]: true,
       [own.id]: false,
     });
+    expect(hits.some((hit) => hit.fromFile)).toBe(false);
     await expect(
       repository.search(fixture.b, { query: 'kurti', embedding, model: 'web', limit: 10 }),
     ).resolves.toEqual([]);
