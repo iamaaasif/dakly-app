@@ -1803,6 +1803,70 @@ fixture('POST /knowledge-items/uploads', async () => {
   );
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
+fixture('POST /knowledge-items/polish', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/polish';
+  const draft = { question: 'ঢাকায় ডেলিভারি কত?', answer: 'ঢাকায় ডেলিভারি ৬০ টাকা' };
+  expect((await f.request(b.member, 'POST', url, draft)).statusCode).toBe(403);
+  await success(b, 'POST', url, 400, { answer: '   ' });
+  // Without content credits a polish is refused before any model call.
+  await success(b, 'POST', url, 409, draft);
+  const plan = await f.admin.pool.query<{ limits: object }>(
+    'select limits from plans where id=$1',
+    [f.plan],
+  );
+  await allowContentCredits();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।' },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, draft)).json()).toEqual({
+      answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।',
+    });
+    const charged = await f.admin.pool.query<{ reference: string }>(
+      "select reference from usage_events where store_id=$1 and unit='ai_content'",
+      [b.id],
+    );
+    expect(charged.rows.map(({ reference }) => reference)).toEqual([
+      expect.stringMatching(/^polish:/),
+    ]);
+  } finally {
+    // The plan is shared by every route test; later ones expect it without content credits.
+    await f.admin.pool.query('update plans set limits=$2 where id=$1', [
+      f.plan,
+      plan.rows[0]!.limits,
+    ]);
+    respond.mockRestore();
+  }
+});
+fixture('POST /knowledge-items/keywords', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/keywords';
+  expect(
+    (await f.request(b.member, 'POST', url, { question: 'Showroom kothay?' })).statusCode,
+  ).toBe(403);
+  await success(b, 'POST', url, 400, {});
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { keywords: ['Showroom', 'শোরুম', 'dokan kothay', 'Showroom'] },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, { question: 'Showroom kothay?' })).json()).toEqual({
+      keywords: ['showroom', 'শোরুম', 'dokan kothay'],
+    });
+  } finally {
+    respond.mockRestore();
+  }
+});
 fixture('GET /knowledge-items', async () => {
   const { a, b } = await pair();
   const first = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
@@ -3384,6 +3448,24 @@ fixture('POST /store/closure', async () => {
   expect(wrong.statusCode, wrong.body).toBe(422);
   await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
   expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
+});
+fixture('GET /data-requests', async () => {
+  const { a, b } = await pair();
+  const created = await success(a, 'POST', '/data-requests', 201, { kind: 'store_export' });
+  const own = (await success(a, 'GET', '/data-requests', 200)).json().requests;
+  expect(own.map((request: { id: string }) => request.id)).toEqual([created.json().id]);
+  expect((await success(b, 'GET', '/data-requests', 200)).json().requests).toEqual([]);
+});
+fixture('POST /data-requests', async () => {
+  const { a, b } = await pair();
+  // The other shop's customer cannot be named in a request.
+  const stranger = await f.request(a.owner, 'POST', '/data-requests', {
+    kind: 'contact_delete',
+    contactId: randomUUID(),
+  });
+  expect(stranger.statusCode, stranger.body).toBe(404);
+  await success(a, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+  await success(b, 'POST', '/data-requests', 201, { kind: 'store_delete' });
 });
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
@@ -7034,7 +7116,12 @@ describe('every production shop route isolates its data', () => {
     // The worker indexes after commit; here the same service runs inline.
     const ai = app.get(AiService, { strict: false });
     const repository = app.get(KnowledgeRepository, { strict: false });
-    const indexer = new KnowledgeIndexService(repository, undefined as never, ai);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      undefined as never,
+      ai,
+      undefined as never,
+    );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',
       [shop.id],

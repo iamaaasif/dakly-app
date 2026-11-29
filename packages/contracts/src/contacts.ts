@@ -367,6 +367,10 @@ export type ContactIdentityResponse = {
   channel: (typeof chatChannels)[number];
   channelConnectionId: string;
   profileName: string | null;
+  // The first message from this person on this channel arrived at this time.
+  firstSeenAt: string;
+  // Website chat only: the page they last wrote from.
+  lastPageUrl: string | null;
 };
 
 export type ContactDetailResponse = ContactResponse & { identities: ContactIdentityResponse[] };

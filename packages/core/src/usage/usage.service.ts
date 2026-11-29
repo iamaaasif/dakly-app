@@ -30,6 +30,12 @@ const otherUnitTypes: Partial<Record<UsageUnit, AiUsageType>> = {
   ai_ask: 'ask',
   ai_scan: 'khata_scan',
 };
+// Answer polish is also paid from the free reply drafts, so it counts under either unit.
+function usageType(unit: UsageUnit, kind: string): AiUsageType | undefined {
+  if (kind === 'polish') return 'answer_polish';
+  if (unit === 'ai_conversation') return chatKinds[kind] ?? 'other';
+  return otherUnitTypes[unit];
+}
 const PURGE_BATCH = 5000;
 const thresholdPercents = [80, 100] as const;
 
@@ -67,7 +73,7 @@ export class UsageService {
     const rows = await this.repository.periodTotalsByKind(storeId, period);
     const totals = new Map<AiUsageType, number>();
     for (const { unit, kind, total } of rows) {
-      const type = unit === 'ai_conversation' ? (chatKinds[kind] ?? 'other') : otherUnitTypes[unit];
+      const type = usageType(unit, kind);
       if (type) totals.set(type, (totals.get(type) ?? 0) + total);
     }
     return {

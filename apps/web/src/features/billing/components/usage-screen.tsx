@@ -20,6 +20,7 @@ const typeLabels: Record<AiUsageType, string> = {
   voice: 'Voice notes read',
   ad_photo: 'Ad photos read',
   content: 'AI content drafts',
+  answer_polish: 'Answers polished',
   ask: 'Ask Dakly AI answers',
   khata_scan: 'Khata pages read',
   other: 'Other',

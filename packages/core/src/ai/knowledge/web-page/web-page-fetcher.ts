@@ -1,5 +1,7 @@
 import { isIP } from 'node:net';
 
+import { Injectable } from '@nestjs/common';
+
 import { extractPageText } from './page-text';
 import { isPublicAddress } from './public-address';
 import { webPageTransport, type PageHop, type WebPageTransport } from './web-page-transport';
@@ -127,5 +129,12 @@ function decode(bytes: Uint8Array, contentType: string | null): string {
     return new TextDecoder(label).decode(bytes);
   } catch {
     return new TextDecoder('utf-8').decode(bytes);
+  }
+}
+
+@Injectable()
+export class WebPageFetcher {
+  fetch(link: string): Promise<WebPageResult> {
+    return fetchWebPage(link);
   }
 }

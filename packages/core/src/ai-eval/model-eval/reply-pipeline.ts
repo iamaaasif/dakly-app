@@ -137,6 +137,7 @@ type ReplyCase = Pick<
   | 'negotiation'
   | 'draftsOrder'
   | 'photoNotOpened'
+  | 'websitePassage'
 >;
 
 function replyContext({
@@ -234,7 +235,10 @@ function answerToolCalls({
   note: Note;
   shop: {
     rules: ShopRules;
-    golden: Pick<ReplyCase, 'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder'>;
+    golden: Pick<
+      ReplyCase,
+      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage'
+    >;
   };
   onlyProductIds: readonly string[] | undefined;
 }) {
@@ -245,17 +249,21 @@ function answerToolCalls({
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
     const result =
       refusal?.result ??
-      runFixtureTool(
+      withWebsitePassage(
         call.name,
-        call.argumentsJson,
-        {
-          draftedOrder: golden.draftedOrder,
-          suggestAddOns: rules.suggestAddOns,
-          negotiation: golden.negotiation,
-          draftsOrder: golden.draftsOrder,
-          customerText: golden.question,
-        },
-        onlyProductIds,
+        runFixtureTool(
+          call.name,
+          call.argumentsJson,
+          {
+            draftedOrder: golden.draftedOrder,
+            suggestAddOns: rules.suggestAddOns,
+            negotiation: golden.negotiation,
+            draftsOrder: golden.draftsOrder,
+            customerText: golden.question,
+          },
+          onlyProductIds,
+        ),
+        golden.websitePassage,
       );
     if (call.name === 'hand_over' && 'reason' in result) {
       note(`hand_over ${String(result.reason)}`);
@@ -265,6 +273,16 @@ function answerToolCalls({
     answered.push({ name: call.name, result });
   }
   return { answered };
+}
+
+// A knowledge search finds the shop's website text too, marked as the real tool marks it.
+function withWebsitePassage(name: string, result: object, content: string | undefined): object {
+  if (name !== 'search_knowledge' || !content || !('passages' in result)) return result;
+  const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
+  return {
+    ...result,
+    passages: [...passages, { itemId: 'website-page', content, fromWebsite: true }],
+  };
 }
 
 // The photo match for a photo's text, else a search of what the customer wrote, as the real agent does.

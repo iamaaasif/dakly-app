@@ -20,7 +20,14 @@ export class KnowledgeSearchService {
 
   async describe(storeId: string, itemId: string) {
     const item = await this.repository.find(storeId, itemId);
-    return item && { kind: item.kind, question: item.question, fileName: item.fileName };
+    return (
+      item && {
+        kind: item.kind,
+        question: item.question,
+        fileName: item.fileName,
+        sourceUrl: item.sourceUrl,
+      }
+    );
   }
 
   async search(storeId: string, query: string, limit: number): Promise<KnowledgeHit[]> {

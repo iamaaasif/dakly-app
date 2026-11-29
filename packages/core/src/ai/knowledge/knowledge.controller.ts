@@ -16,6 +16,8 @@ import {
   changeKnowledgeItemSchema,
   createKnowledgeItemSchema,
   knowledgeUploadSchema,
+  polishKnowledgeAnswerSchema,
+  suggestKnowledgeKeywordsSchema,
   listKnowledgeItemsQuerySchema,
   type ChangeKnowledgeItemInput,
   type CreateKnowledgeItemInput,
@@ -24,17 +26,46 @@ import {
   type KnowledgeUploadInput,
   type KnowledgeUploadResponse,
   type ListKnowledgeItemsQuery,
+  type PolishedKnowledgeAnswerResponse,
+  type PolishKnowledgeAnswerInput,
+  type SuggestedKnowledgeKeywordsResponse,
+  type SuggestKnowledgeKeywordsInput,
 } from '@dakly/contracts/knowledge';
 
 import { RequirePermission } from '../../platform/tenancy/access.decorators';
 import { CurrentStore } from '../../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../../platform/validation/zod-validation.pipe';
+import { KnowledgeAssistService } from './knowledge-assist.service';
 import { KnowledgeService } from './knowledge.service';
 
 @Controller('knowledge-items')
 export class KnowledgeController {
-  constructor(@Inject(KnowledgeService) private readonly knowledge: KnowledgeService) {}
+  constructor(
+    @Inject(KnowledgeService) private readonly knowledge: KnowledgeService,
+    @Inject(KnowledgeAssistService) private readonly assist: KnowledgeAssistService,
+  ) {}
+
+  @Post('polish')
+  @HttpCode(200)
+  @RequirePermission('storeSettings.edit')
+  polish(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(polishKnowledgeAnswerSchema)) input: PolishKnowledgeAnswerInput,
+  ): Promise<PolishedKnowledgeAnswerResponse> {
+    return this.assist.polish(storeId, input);
+  }
+
+  @Post('keywords')
+  @HttpCode(200)
+  @RequirePermission('storeSettings.edit')
+  suggestKeywords(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(suggestKnowledgeKeywordsSchema))
+    input: SuggestKnowledgeKeywordsInput,
+  ): Promise<SuggestedKnowledgeKeywordsResponse> {
+    return this.assist.suggestKeywords(storeId, input);
+  }
 
   @Post('uploads')
   @RequirePermission('storeSettings.edit')

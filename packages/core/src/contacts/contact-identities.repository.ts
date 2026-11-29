@@ -143,6 +143,26 @@ export class ContactIdentitiesRepository {
     });
   }
 
+  // The page of the visitor's latest message. Call inside the transaction that stored it.
+  recordVisitorPage(
+    storeId: string,
+    { connectionId, externalId }: InboundIdentity,
+    pageUrl: string,
+  ) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contactIdentities)
+        .set({ lastPageUrl: pageUrl })
+        .where(
+          and(
+            eq(contactIdentities.storeId, storeId),
+            eq(contactIdentities.channelConnectionId, connectionId),
+            eq(contactIdentities.externalId, externalId),
+          ),
+        ),
+    );
+  }
+
   createInboundIdentity(storeId: string, input: InboundIdentity, now: Date) {
     return this.database.forStore(storeId, async (tx) => {
       const contactId = newId();

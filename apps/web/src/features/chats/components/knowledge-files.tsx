@@ -1,4 +1,4 @@
-import { FileText, Link as LinkIcon, Upload, X } from 'lucide-react';
+import { FileText, Link as LinkIcon, Plus, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { knowledgeFileBytes, type KnowledgeItemResponse } from '@dakly/contracts/knowledge';
@@ -6,11 +6,13 @@ import { Button } from '@dakly/ui/button';
 
 import { useDeleteKnowledgeItem, useUploadKnowledgeFile } from '../api/knowledge-items';
 import { KnowledgeItemStatus } from './knowledge-item-status';
+import { KnowledgeLinkForm } from './knowledge-link-form';
 
 type KnowledgeFilesProps = { files: KnowledgeItemResponse[]; canEdit: boolean };
 
 export function KnowledgeFiles({ files, canEdit }: KnowledgeFilesProps) {
   const picker = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
   const upload = useUploadKnowledgeFile();
   const remove = useDeleteKnowledgeItem();
   return (
@@ -20,20 +22,18 @@ export function KnowledgeFiles({ files, canEdit }: KnowledgeFilesProps) {
           Files and links
         </h3>
         {canEdit ? (
-          <Button
-            variant="secondary"
-            loading={upload.isPending}
-            onClick={() => picker.current?.click()}
-          >
-            <Upload aria-hidden="true" size={16} strokeWidth={1.75} />
-            Upload a file
-          </Button>
+          <AddButtons
+            onAddLink={() => setAdding(true)}
+            onUpload={() => picker.current?.click()}
+            uploading={upload.isPending}
+          />
         ) : null}
       </div>
       <p className="text-sm text-text-muted">
-        Upload a size chart, return policy or price list. Dakly reads it and uses it in replies. PDF
-        or text, up to {knowledgeFileBytes / (1024 * 1024)} MB.
+        Upload a size chart or return policy, or add a link to a page on your website. Dakly reads
+        it and uses it in replies. PDF or text, up to {knowledgeFileBytes / (1024 * 1024)} MB.
       </p>
+      {adding ? <KnowledgeLinkForm onDone={() => setAdding(false)} /> : null}
       <input
         ref={picker}
         type="file"
@@ -65,6 +65,23 @@ export function KnowledgeFiles({ files, canEdit }: KnowledgeFilesProps) {
   );
 }
 
+type AddButtonsProps = { onAddLink: () => void; onUpload: () => void; uploading: boolean };
+
+function AddButtons({ onAddLink, onUpload, uploading }: AddButtonsProps) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="secondary" onClick={onAddLink}>
+        <Plus aria-hidden="true" size={16} strokeWidth={1.75} />
+        Add a link
+      </Button>
+      <Button variant="secondary" loading={uploading} onClick={onUpload}>
+        <Upload aria-hidden="true" size={16} strokeWidth={1.75} />
+        Upload a file
+      </Button>
+    </div>
+  );
+}
+
 type FileRowProps = {
   item: KnowledgeItemResponse;
   canEdit: boolean;
@@ -87,7 +104,7 @@ function FileRow({ item, canEdit, onRemove }: FileRowProps) {
         <Button
           variant="secondary"
           className="min-h-8 min-w-8 border-0 bg-transparent p-0 text-text-muted"
-          aria-label="Delete file"
+          aria-label={item.kind === 'url' ? 'Delete link' : 'Delete file'}
           onClick={() => setConfirming(true)}
         >
           <X aria-hidden="true" size={16} strokeWidth={1.75} />
@@ -95,9 +112,11 @@ function FileRow({ item, canEdit, onRemove }: FileRowProps) {
       ) : null}
       {confirming ? (
         <div role="alert" className="flex w-full flex-wrap items-center gap-3">
-          <span>Dakly will forget what it learned from this file.</span>
+          <span>
+            Dakly will forget what it learned from this {item.kind === 'url' ? 'link' : 'file'}.
+          </span>
           <Button variant="danger" onClick={() => onRemove(item.id)}>
-            Delete file
+            {item.kind === 'url' ? 'Delete link' : 'Delete file'}
           </Button>
           <Button variant="secondary" onClick={() => setConfirming(false)}>
             Keep it
