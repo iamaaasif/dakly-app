@@ -197,6 +197,10 @@ SMS sender name (CHN-6)
 
 Emits `channel.connected`, `channel.needs_reconnect`, `channel.disconnected`.
 
+### Website chat
+
+A shop has at most one `website` connection. Its public site key is shown once when it is created or rotated; only the SHA-256 hash is stored, as the connection's `external_account_id`, and `settings` holds the allowed domains, the widget look and the last four characters of the key ([ADR 0014](../adr/0014-website-chat-public-site-key.md)). Owners and Admins use `GET`, `POST`, `PATCH /website-channel` and `POST /website-channel/rotate-key`; disconnect uses the existing `DELETE /channel-connections/:id`. Like every channel it starts in practice mode.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).

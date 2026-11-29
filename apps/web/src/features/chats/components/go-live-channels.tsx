@@ -6,6 +6,7 @@ export const channelNames = {
   facebook_page: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
 };
 
 type GoLiveChannelsProps = {
