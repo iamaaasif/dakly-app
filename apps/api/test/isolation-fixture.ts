@@ -237,6 +237,7 @@ export class IsolationFixture {
       'contact_identities',
       'meta_page_subscriptions',
       'channel_connections',
+      'customer_insights',
       'contact_merges',
       'contacts',
       'product_bulk_edits',

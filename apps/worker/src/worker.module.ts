@@ -48,6 +48,7 @@ import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-rout
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
 import { ContactErasureModule } from '@dakly/core/contacts/contact-erasure.module';
 import { ContactStatsRepairModule } from '@dakly/core/contacts/contact-stats-repair.module';
+import { CustomerInsightsRepairModule } from '@dakly/core/contacts/customer-insights-repair.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { SendBakiNoticeOnDueAdded } from '@dakly/core/due-book/jobs/send-baki-notice-on-due-added.job';
 import { SendDueReminderOnRequested } from '@dakly/core/due-book/jobs/send-due-reminder-on-requested.job';
@@ -68,6 +69,7 @@ import { CopyMessageAttachmentsJob } from '@dakly/core/messaging/jobs/copy-messa
 import { FetchContactProfileJob } from '@dakly/core/messaging/jobs/fetch-contact-profile.job';
 import { SendMessageJob } from '@dakly/core/messaging/jobs/send-message.job';
 import { MessagingModule } from '@dakly/core/messaging/messaging.module';
+import { EscalateUnopenedFixNowJob } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
 import { StreamInboxOnHandedOver } from '@dakly/core/notifications/jobs/stream-inbox-on-handed-over.job';
 import { StreamInboxOnMessageDelivered } from '@dakly/core/notifications/jobs/stream-inbox-on-message-delivered.job';
 import { StreamInboxOnMessageFailed } from '@dakly/core/notifications/jobs/stream-inbox-on-message-failed.job';
@@ -145,6 +147,7 @@ import { JobSchedulers } from './job-schedulers';
     StreamInboxOnMessageRead,
     StreamInboxOnMessageFailed,
     WakeSnoozedNotificationsJob,
+    EscalateUnopenedFixNowJob,
     WakeDueRunsJob,
     RecordAutomationBirthdaysJob,
     StartAutomationOnBirthday,
@@ -209,6 +212,7 @@ import { JobSchedulers } from './job-schedulers';
     ProductPhotoTagsModule,
     KhataScansModule,
     ContactStatsRepairModule,
+    CustomerInsightsRepairModule,
     ContactErasureModule,
     AnalyticsModule,
     BillingJobsModule,
