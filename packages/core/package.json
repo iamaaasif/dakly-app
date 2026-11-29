@@ -39,12 +39,14 @@
     "sharp": "^0.35.5",
     "unpdf": "1.9.1",
     "write-excel-file": "4.1.1",
+    "ws": "8.23.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
     "@nestjs/platform-fastify": "^11.2.9",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.15.0",
+    "@types/ws": "8.18.1",
     "pg": "^8.16.0",
     "read-excel-file": "9.3.10",
     "vitest": "^4.0.0"

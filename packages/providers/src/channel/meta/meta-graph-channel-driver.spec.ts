@@ -249,6 +249,21 @@ describe('MetaGraphChannelDriver', () => {
     );
     await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
       code: 'rejected',
+      reason: 'window_closed',
+      graphError: { code: 10, subcode: 2018278 },
+    });
+  });
+
+  it.each([
+    [100, 2018001],
+    [551, undefined],
+  ])('reports an unreachable recipient for Graph error %s/%s', async (code, error_subcode) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ error: { code, error_subcode } }, { status: 400 }),
+    );
+    await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
+      code: 'rejected',
+      reason: 'recipient_unreachable',
     });
   });
 

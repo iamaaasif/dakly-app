@@ -30,6 +30,18 @@ export type StreamMessage =
   | { type: 'notification'; id: string; data: NotificationResponse }
   | { type: 'inbox'; data: { conversationId: string } }
   | { comment: string };
+export type StreamSink = {
+  notification: (notification: NotificationResponse) => void;
+  inbox: (conversationId: string) => void;
+  ready: () => void;
+  end: () => void;
+  fail: (error: unknown) => void;
+};
+export type AttachedStream = {
+  enqueue: (stepName: string, step: () => Promise<void>) => void;
+  resume: (lastId?: string) => void;
+  detach: () => void;
+};
 type Stream = {
   userId: string;
   deliver: (notificationId: string) => void;
@@ -63,65 +75,89 @@ export class NotificationStreamService implements BeforeApplicationShutdown, OnA
     await this.valkey.connection.publish(INBOX_PREFIX + storeId, conversationId);
   }
 
+  // The SSE route; RT-4 deletes it with the rest of the Server-Sent Events path.
   open(session: StreamSession, lastEventId?: string): Observable<StreamMessage> {
-    const { storeId, userId } = session;
     return new Observable<StreamMessage>((subscriber) => {
-      const sent = new Set<string>();
-      let isClosed = false;
-      let work = Promise.resolve();
-      // One step at a time, so replayed rows go out before live ones and a row goes out once.
-      const enqueue = (stepName: string, step: () => Promise<void>) => {
-        work = work
-          .then(() => (isClosed ? undefined : step()))
-          .catch((error: unknown) => {
-            // Name and step only: the error message can carry ids or row data.
-            this.logger.error(
-              `Notification stream failed at ${stepName}: ${error instanceof Error ? error.name : 'unknown error'}`,
-            );
-            subscriber.error(error);
-          });
-      };
-      const send = (notification?: NotificationResponse) => {
-        if (!notification || sent.has(notification.id)) return;
-        sent.add(notification.id);
-        // A Set iterates in insertion order, so this forgets the oldest id.
-        if (sent.size > STREAM_SENT_IDS_LIMIT) sent.delete(sent.values().next().value!);
-        subscriber.next({ type: 'notification', id: notification.id, data: notification });
-      };
-      const stream: Stream = {
-        userId,
-        deliver: (id) =>
-          enqueue('live delivery', async () =>
-            send(await this.notifications.findForUser(storeId, userId, id)),
-          ),
-        signalInbox: (conversationId) =>
-          enqueue('inbox signal', async () =>
-            subscriber.next({ type: 'inbox', data: { conversationId } }),
-          ),
-        close: () => subscriber.complete(),
-      };
-      enqueue('subscribe', () => this.join(storeId, stream));
-      if (lastEventId)
-        enqueue('replay', async () =>
-          (await this.notifications.listCreatedAfter(storeId, userId, lastEventId)).forEach(send),
-        );
-      // Tells the client, and the tests, that the stream is subscribed and replayed, since the
-      // HTTP headers go out before Valkey confirms the subscription.
-      enqueue('ready', async () => subscriber.next({ comment: 'ready' }));
+      const attached = this.attach(session, {
+        notification: (data) => subscriber.next({ type: 'notification', id: data.id, data }),
+        inbox: (conversationId) => subscriber.next({ type: 'inbox', data: { conversationId } }),
+        // Tells the client, and the tests, that the stream is subscribed and replayed, since the
+        // HTTP headers go out before Valkey confirms the subscription.
+        ready: () => subscriber.next({ comment: 'ready' }),
+        end: () => subscriber.complete(),
+        fail: (error) => subscriber.error(error),
+      });
+      attached.resume(lastEventId);
       const heartbeat = setInterval(
         () =>
-          enqueue('heartbeat', async () => {
+          attached.enqueue('heartbeat', async () => {
             if (await this.isAllowed(session)) subscriber.next({ comment: 'heartbeat' });
             else subscriber.complete();
           }),
         STREAM_HEARTBEAT_MS,
       );
       return () => {
-        isClosed = true;
         clearInterval(heartbeat);
-        this.leave(storeId, stream);
+        attached.detach();
       };
     });
+  }
+
+  // Joins the store's channels and delivers through the sink, one step at a time, so replayed rows
+  // go out before live ones and a row goes out once. Nothing live is delivered until `resume`.
+  attach(session: StreamSession, sink: StreamSink): AttachedStream {
+    const { storeId, userId } = session;
+    const sent = new Set<string>();
+    let isClosed = false;
+    let work = Promise.resolve();
+    let resumeGate!: () => void;
+    const enqueue = (stepName: string, step: () => Promise<void>) => {
+      work = work
+        .then(() => (isClosed ? undefined : step()))
+        .catch((error: unknown) => {
+          // Name and step only: the error message can carry ids or row data.
+          this.logger.error(
+            `Notification stream failed at ${stepName}: ${error instanceof Error ? error.name : 'unknown error'}`,
+          );
+          sink.fail(error);
+        });
+    };
+    const send = (notification?: NotificationResponse) => {
+      if (!notification || sent.has(notification.id)) return;
+      sent.add(notification.id);
+      // A Set iterates in insertion order, so this forgets the oldest id.
+      if (sent.size > STREAM_SENT_IDS_LIMIT) sent.delete(sent.values().next().value!);
+      sink.notification(notification);
+    };
+    const stream: Stream = {
+      userId,
+      deliver: (id) =>
+        enqueue('live delivery', async () =>
+          send(await this.notifications.findForUser(storeId, userId, id)),
+        ),
+      signalInbox: (conversationId) =>
+        enqueue('inbox signal', async () => sink.inbox(conversationId)),
+      close: () => sink.end(),
+    };
+    enqueue('subscribe', () => this.join(storeId, stream));
+    const resumed = new Promise<void>((resolve) => (resumeGate = resolve));
+    enqueue('wait for resume', () => resumed);
+    return {
+      enqueue,
+      resume: (lastId) => {
+        if (lastId)
+          enqueue('replay', async () =>
+            (await this.notifications.listCreatedAfter(storeId, userId, lastId)).forEach(send),
+          );
+        enqueue('ready', async () => sink.ready());
+        resumeGate();
+      },
+      detach: () => {
+        isClosed = true;
+        resumeGate();
+        this.leave(storeId, stream);
+      },
+    };
   }
 
   // Open streams would otherwise keep the HTTP server from closing on deploy.
@@ -185,7 +221,7 @@ export class NotificationStreamService implements BeforeApplicationShutdown, OnA
     return subscriber;
   }
 
-  private async isAllowed({ storeId, userId, sessionId }: StreamSession) {
+  async isAllowed({ storeId, userId, sessionId }: StreamSession) {
     const isActive = await this.accountTransaction.run(userId, () =>
       this.sessions.isActive(userId, sessionId),
     );
