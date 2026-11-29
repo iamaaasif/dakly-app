@@ -64,6 +64,8 @@ export const goldenCaseSchema = z.strictObject({
   // The shop's order tool is in the chat, so the AI can draft the customer's order at catalogue
   // prices; without it draft_order answers that the chat has no order.
   draftsOrder: z.literal(true).optional(),
+  // The customer's photo did not load, so the reply says so and asks for it again.
+  photoNotOpened: z.literal(true).optional(),
   // The script a reply must be written in, for a shop that fixed its reply language.
   answersIn: z.enum(['bangla', 'english']).optional(),
   // The chat before the question, oldest first, as the agent reads it from the inbox.
