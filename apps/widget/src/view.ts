@@ -3,12 +3,22 @@ import { readableOn } from './contrast';
 import type { Strings } from './strings';
 import { styles } from './styles';
 
-export type Banner = 'none' | 'offline' | 'reconnecting' | 'ended' | 'bot_check' | 'rate_limited';
+export type Banner =
+  | 'none'
+  | 'offline'
+  | 'reconnecting'
+  | 'ended'
+  | 'bot_check'
+  | 'rate_limited'
+  | 'photoRefused'
+  | 'photoFailed';
 
 export type ViewModel = {
   isOpen: boolean;
   messages: ChatMessage[];
   greeting: string;
+  // Shown under the greeting while the shop is closed, when the shop wrote one.
+  hoursMessage: string;
   lastSeenIndex: number;
   isTyping: boolean;
   banner: Banner;
@@ -18,6 +28,7 @@ export type ViewActions = {
   open: () => void;
   close: () => void;
   send: (text: string) => void;
+  sendPhoto: (file: File) => void;
   retry: (clientId: string) => void;
 };
 
@@ -27,10 +38,15 @@ const bannerKey = {
   ended: 'ended',
   bot_check: 'botCheck',
   rate_limited: 'rateLimited',
+  photoRefused: 'photoRefused',
+  photoFailed: 'photoFailed',
 } as const;
 
 const CHAT_ICON =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
+
+const ATTACH_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 
 // Plain DOM, and message text only ever goes in through textContent, so a message can never
 // become markup on the shop's page.
@@ -40,8 +56,8 @@ export class View {
   private readonly list: HTMLElement;
   private readonly typing: HTMLElement;
   private readonly banner: HTMLElement;
-  private readonly input: HTMLTextAreaElement;
-  private readonly sendButton: HTMLButtonElement;
+  private input!: HTMLTextAreaElement;
+  private sendButton!: HTMLButtonElement;
   private lastRendered = 0;
 
   constructor(
@@ -79,6 +95,12 @@ export class View {
     this.banner.className = 'banner';
     this.banner.hidden = true;
     this.banner.setAttribute('role', 'status');
+    const form = this.buildForm(strings, actions);
+    this.panel.append(header, this.list, this.typing, this.banner, form);
+    root.append(style, this.launcher, this.panel);
+  }
+
+  private buildForm(strings: Strings, actions: ViewActions) {
     const form = document.createElement('form');
     this.input = document.createElement('textarea');
     this.input.rows = 1;
@@ -87,7 +109,18 @@ export class View {
     this.input.maxLength = 2000;
     this.sendButton = this.button('send', strings.send, strings.send);
     this.sendButton.type = 'submit';
-    form.append(this.input, this.sendButton);
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.accept = 'image/jpeg,image/png,image/webp';
+    file.hidden = true;
+    file.onchange = () => {
+      const chosen = file.files?.[0];
+      file.value = '';
+      if (chosen) actions.sendPhoto(chosen);
+    };
+    const attach = this.button('attach', strings.attach, ATTACH_ICON);
+    attach.onclick = () => file.click();
+    form.append(attach, this.input, this.sendButton, file);
     form.onsubmit = (event) => {
       event.preventDefault();
       this.submit();
@@ -100,8 +133,7 @@ export class View {
         this.submit();
       }
     };
-    this.panel.append(header, this.list, this.typing, this.banner, form);
-    root.append(style, this.launcher, this.panel);
+    return form;
   }
 
   render(model: ViewModel) {
@@ -126,8 +158,15 @@ export class View {
   private bubbles(model: ViewModel): HTMLElement[] {
     const nodes: HTMLElement[] = [];
     if (model.greeting) nodes.push(this.bubble('shop', model.greeting));
+    if (model.hoursMessage) nodes.push(this.note(model.hoursMessage, 'hours'));
     model.messages.forEach((message, index) => {
       const node = this.bubble(message.from, message.text);
+      if (message.photoUrl) {
+        const image = document.createElement('img');
+        image.src = message.photoUrl;
+        image.alt = this.strings.photo;
+        node.prepend(image);
+      }
       if (message.status === 'sending') node.classList.add('sending');
       if (message.status === 'failed' && message.clientId) {
         node.classList.add('failed');
@@ -152,9 +191,9 @@ export class View {
     return node;
   }
 
-  private note(text: string) {
+  private note(text: string, extra = '') {
     const node = document.createElement('div');
-    node.className = 'note';
+    node.className = `note ${extra}`.trim();
     node.textContent = text;
     return node;
   }

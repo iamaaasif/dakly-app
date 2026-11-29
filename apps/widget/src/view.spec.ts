@@ -6,7 +6,13 @@ import { View, type ViewModel } from './view';
 function build() {
   const host = document.createElement('div');
   document.body.append(host);
-  const actions = { open: vi.fn(), close: vi.fn(), send: vi.fn(), retry: vi.fn() };
+  const actions = {
+    open: vi.fn(),
+    close: vi.fn(),
+    send: vi.fn(),
+    sendPhoto: vi.fn(),
+    retry: vi.fn(),
+  };
   const view = new View(host, stringsFor('bn'), { color: '#1a7f5a', position: 'left' }, actions);
   const shadow = host.shadowRoot!;
   return { view, shadow, host, actions };
@@ -16,6 +22,7 @@ const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
   isOpen: true,
   messages: [],
   greeting: 'স্বাগতম',
+  hoursMessage: '',
   lastSeenIndex: -1,
   isTyping: false,
   banner: 'none',
@@ -23,6 +30,27 @@ const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
 });
 
 describe('View', () => {
+  it('shows the shop closed note under the greeting and a sent photo in the chat', () => {
+    const { view, shadow } = build();
+    view.render(
+      model({
+        hoursMessage: 'We reply from 10am',
+        messages: [
+          {
+            clientId: 'c',
+            from: 'visitor',
+            text: '',
+            photoUrl: 'blob:x',
+            createdAt: '2026-11-29T06:00:00Z',
+            status: 'sent',
+          },
+        ],
+      }),
+    );
+    expect(shadow.querySelector('.note.hours')?.textContent).toBe('We reply from 10am');
+    expect(shadow.querySelector('.bubble.visitor img')?.getAttribute('src')).toBe('blob:x');
+  });
+
   it('shows message text as text, never as markup', () => {
     const { view, shadow } = build();
     view.render(

@@ -1,4 +1,8 @@
-import type { VisitorServerFrame, WebsiteChatSession } from '@dakly/contracts/website-chat';
+import type {
+  VisitorServerFrame,
+  WebsiteChatSession,
+  WebsiteChatUploadInput,
+} from '@dakly/contracts/website-chat';
 
 import type { Api, ApiFailure } from './api';
 import { ChatState } from './chat-state';
@@ -12,6 +16,11 @@ const FRESH_MS = 60 * 60 * 1000;
 // A token with less than a day left is replaced before it can end in the middle of a chat.
 const TOKEN_MIN_LEFT_MS = 24 * 60 * 60 * 1000;
 
+const PHOTO_TYPES: string[] = ['image/jpeg', 'image/png', 'image/webp'];
+const isPhotoType = (type: string): type is WebsiteChatUploadInput['contentType'] =>
+  PHOTO_TYPES.includes(type);
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
 export type ControllerDeps = {
   api: Api;
   siteKey: string;
@@ -20,6 +29,7 @@ export type ControllerDeps = {
   now: () => number;
   newId: () => string;
   solveBotCheck: (siteKey: string) => Promise<string | undefined>;
+  previewUrl: (file: Blob) => string;
   onChange: (model: ViewModel) => void;
 };
 
@@ -33,6 +43,8 @@ export class Controller {
   private transport?: Transport;
   private socket?: SocketTransport;
   private isOnline = true;
+  // Photos still waiting to go, so a failed one can be tried again without picking it again.
+  private readonly photos = new Map<string, Blob>();
 
   constructor(private readonly deps: ControllerDeps) {}
 
@@ -88,6 +100,18 @@ export class Controller {
     await this.deliver(clientId, text);
   }
 
+  // A photo the visitor chose. A wrong type or size is refused here with a message, before any
+  // request; the server checks again.
+  async sendPhoto(file: Blob) {
+    if (!isPhotoType(file.type) || file.size < 1 || file.size > PHOTO_MAX_BYTES)
+      return this.setBanner('photoRefused');
+    const clientId = this.deps.newId();
+    this.chat.addOwn(clientId, '', new Date(this.deps.now()), this.deps.previewUrl(file));
+    this.photos.set(clientId, file);
+    this.emit();
+    await this.deliver(clientId, '');
+  }
+
   retry(clientId: string) {
     const message = this.chat.messages.find((item) => item.clientId === clientId && !item.id);
     if (!message) return;
@@ -97,19 +121,63 @@ export class Controller {
   }
 
   private async deliver(clientId: string, text: string, botCheckToken?: string): Promise<void> {
-    const result = await this.deps.api.send({ clientMessageId: clientId, text, botCheckToken });
+    const uploadIds = await this.uploadIdsFor(clientId);
+    if (!uploadIds) return this.failPhoto(clientId);
+    const result = await this.deps.api.send({
+      clientMessageId: clientId,
+      text,
+      uploadIds,
+      botCheckToken,
+    });
     if (result.ok) {
+      this.photos.delete(clientId);
       this.chat.mark(clientId, 'sent');
       if (this.banner === 'bot_check' || this.banner === 'rate_limited') this.banner = 'none';
       return this.emit();
     }
-    const { kind } = result.failure;
-    if (kind === 'unauthorized' && (await this.refreshSession()))
+    return this.onSendFailure(clientId, text, result.failure, botCheckToken);
+  }
+
+  private async onSendFailure(
+    clientId: string,
+    text: string,
+    failure: ApiFailure,
+    botCheckToken?: string,
+  ): Promise<void> {
+    if (failure.kind === 'unauthorized' && (await this.refreshSession()))
       return this.deliver(clientId, text);
-    const token = kind === 'bot_check' && !botCheckToken ? await this.botCheckToken() : undefined;
+    const token =
+      failure.kind === 'bot_check' && !botCheckToken ? await this.botCheckToken() : undefined;
     if (token) return this.deliver(clientId, text, token);
     this.chat.mark(clientId, 'failed');
-    this.setBanner(this.bannerFor(result.failure));
+    this.setBanner(this.bannerFor(failure));
+  }
+
+  // No photo means no upload ids; a photo that cannot be uploaded gives undefined.
+  private async uploadIdsFor(clientId: string): Promise<string[] | undefined> {
+    const photo = this.photos.get(clientId);
+    if (!photo) return [];
+    const uploadId = await this.upload(photo, clientId);
+    return uploadId ? [uploadId] : undefined;
+  }
+
+  // The same upload id is kept across a retry of the send itself, so the photo is stored once.
+  private readonly uploaded = new Map<string, string>();
+
+  private async upload(photo: Blob, clientId: string): Promise<string | undefined> {
+    const known = this.uploaded.get(clientId);
+    if (known) return known;
+    if (!isPhotoType(photo.type)) return undefined;
+    const slot = await this.deps.api.uploadSlot({ contentType: photo.type, sizeBytes: photo.size });
+    if (!slot.ok) return undefined;
+    if (!(await this.deps.api.putPhoto(slot.value.uploadUrl, photo))) return undefined;
+    this.uploaded.set(clientId, slot.value.uploadId);
+    return slot.value.uploadId;
+  }
+
+  private failPhoto(clientId: string) {
+    this.chat.mark(clientId, 'failed');
+    this.setBanner(this.isOnline ? 'photoFailed' : 'offline');
   }
 
   private botCheckToken() {
@@ -141,6 +209,7 @@ export class Controller {
       expiresAt: session.expiresAt,
       botCheckSiteKey: session.botCheckSiteKey,
       widget: session.widget,
+      isAiLive: session.isAiLive,
       savedAt: this.deps.now(),
     };
     this.deps.api.token = saved.token;
@@ -233,6 +302,9 @@ export class Controller {
       isOpen: this.isOpen,
       messages: this.chat.messages,
       greeting: this.session?.widget.greeting ?? '',
+      // Said only when nobody will answer; with the AI on, "we are closed" would be untrue.
+      hoursMessage:
+        this.session?.isAiLive === false ? (this.session.widget.hoursMessage ?? '') : '',
       lastSeenIndex: this.chat.lastSeenIndex,
       isTyping: this.isTyping,
       banner: this.banner,

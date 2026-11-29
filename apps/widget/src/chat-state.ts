@@ -4,6 +4,8 @@ export type ChatMessage = {
   clientId?: string;
   from: 'visitor' | 'shop';
   text: string;
+  // A blob link to the photo this visitor just sent; it lives only in this window.
+  photoUrl?: string;
   createdAt: string;
   status: 'sending' | 'sent' | 'failed';
 };
@@ -48,11 +50,12 @@ export class ChatState {
     this.messages.sort((a, b) => rank(a) - rank(b) || (a.id ?? '').localeCompare(b.id ?? ''));
   }
 
-  addOwn(clientId: string, text: string, now: Date) {
+  addOwn(clientId: string, text: string, now: Date, photoUrl?: string) {
     this.messages.push({
       clientId,
       from: 'visitor',
       text,
+      photoUrl,
       createdAt: now.toISOString(),
       status: 'sending',
     });
