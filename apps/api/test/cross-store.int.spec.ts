@@ -1811,6 +1811,10 @@ fixture('POST /knowledge-items/polish', async () => {
   await success(b, 'POST', url, 400, { answer: '   ' });
   // Without content credits a polish is refused before any model call.
   await success(b, 'POST', url, 409, draft);
+  const plan = await f.admin.pool.query<{ limits: object }>(
+    'select limits from plans where id=$1',
+    [f.plan],
+  );
   await allowContentCredits();
   const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
   const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
@@ -1832,6 +1836,11 @@ fixture('POST /knowledge-items/polish', async () => {
       expect.stringMatching(/^polish:/),
     ]);
   } finally {
+    // The plan is shared by every route test; later ones expect it without content credits.
+    await f.admin.pool.query('update plans set limits=$2 where id=$1', [
+      f.plan,
+      plan.rows[0]!.limits,
+    ]);
     respond.mockRestore();
   }
 });
