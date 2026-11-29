@@ -17,7 +17,7 @@ type Props = {
   badge: ReactNode;
   onRename: (name: string) => Promise<boolean>;
   onOpenSettings: () => void;
-  statsItem: ReactNode;
+  menuItems: ReactNode;
   children: ReactNode;
 };
 
@@ -57,7 +57,7 @@ export function WorkflowEditorHeader({
   badge,
   onRename,
   onOpenSettings,
-  statsItem,
+  menuItems,
   children,
 }: Props) {
   const [renaming, setRenaming] = useState(false);
@@ -94,7 +94,7 @@ export function WorkflowEditorHeader({
                   Rename workflow
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onOpenSettings}>Workflow settings</DropdownMenuItem>
-                {statsItem}
+                {menuItems}
               </DropdownMenuContent>
             </DropdownMenu>
           </>
