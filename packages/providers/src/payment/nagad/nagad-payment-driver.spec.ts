@@ -191,4 +191,8 @@ describe('NagadPaymentDriver', () => {
       new NagadPaymentDriver({}, fakeNagad().request).createPayment(input, { flow: 'billing' }),
     ).rejects.toThrow('Nagad billing account is not configured');
   });
+
+  it('leaves refunds to the merchant panel', async () => {
+    expect(await new NagadPaymentDriver().refund()).toEqual({ status: 'unsupported' });
+  });
 });
