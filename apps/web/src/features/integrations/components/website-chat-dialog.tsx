@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FormProvider, useForm, useFormContext } from 'react-hook-form';
+import { FormProvider, useForm, useFormContext, type UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 
 import {
@@ -18,11 +18,30 @@ import { WebsiteChatPreview } from './website-chat-preview';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
 import { formError } from '@/lib/form-error';
 
-// Domains are typed one a line; the contracts schema checks the list when the form is sent.
-const form = websiteWidgetSettingsSchema.extend({
+type PageGreeting = WebsiteChannelSettings['widget']['pageGreetings'][number];
+
+// Domains and page greetings are typed one a line; the contracts schema checks the lists when the
+// form is sent.
+const form = websiteWidgetSettingsSchema.omit({ pageGreetings: true }).extend({
   domains: z.string().trim().min(1, 'Add a domain'),
+  pageGreetings: z.string(),
 });
 type Form = z.infer<typeof form>;
+
+// A line is the page, a space, then the message: "/shoes Looking for shoes?".
+const pageGreetingLines = (lines: PageGreeting[]) =>
+  lines.map((line) => `${line.path} ${line.greeting}`).join('\n');
+
+function parsePageGreetings(text: string): PageGreeting[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [path = '', ...words] = line.split(/\s+/);
+      return { path, greeting: words.join(' ') };
+    });
+}
 
 const toSettings = (values: Form) =>
   websiteChannelSettingsSchema.safeParse({
@@ -31,9 +50,22 @@ const toSettings = (values: Form) =>
       color: values.color,
       greeting: values.greeting,
       hoursMessage: values.hoursMessage,
+      pageGreetings: parsePageGreetings(values.pageGreetings),
       position: values.position,
     },
   });
+
+const defaultValuesFor = (current: WebsiteChannel | null): Form => ({
+  ...(current?.widget ?? websiteWidgetDefaults),
+  pageGreetings: pageGreetingLines(current?.widget.pageGreetings ?? []),
+  domains: current?.allowedDomains.join('\n') ?? '',
+});
+
+function reportInvalid(setError: UseFormSetError<Form>, error: z.ZodError) {
+  const issue = error.issues[0];
+  const field = issue?.path.includes('pageGreetings') ? 'pageGreetings' : 'domains';
+  setError(field, { message: issue?.message });
+}
 
 type WebsiteChatDialogProps = {
   current: WebsiteChannel | null;
@@ -44,10 +76,7 @@ type WebsiteChatDialogProps = {
 export function WebsiteChatDialog({ current, onSave, onClose }: WebsiteChatDialogProps) {
   const methods = useForm<Form>({
     resolver: zodResolver(form),
-    defaultValues: {
-      ...(current?.widget ?? websiteWidgetDefaults),
-      domains: current?.allowedDomains.join('\n') ?? '',
-    },
+    defaultValues: defaultValuesFor(current),
   });
   const [color, greeting, hoursMessage, position] = methods.watch([
     'color',
@@ -58,7 +87,7 @@ export function WebsiteChatDialog({ current, onSave, onClose }: WebsiteChatDialo
   const submit = async (values: Form) => {
     const parsed = toSettings(values);
     if (!parsed.success) {
-      methods.setError('domains', { message: parsed.error.issues[0]?.message });
+      reportInvalid(methods.setError, parsed.error);
       return;
     }
     try {
@@ -115,6 +144,14 @@ function WebsiteChatFields() {
       </FormField>
       <FormField name="greeting" label="First message">
         {(control) => <Input {...control} {...register('greeting')} />}
+      </FormField>
+      <FormField
+        name="pageGreetings"
+        label="First message by page"
+        optional
+        hint="One a line: the page, a space, then the message, such as /shoes Looking for shoes? End a page with /* to cover every page below it, such as /shop/*. Other pages show the first message above."
+      >
+        {(control) => <Textarea {...control} {...register('pageGreetings')} rows={3} />}
       </FormField>
       <FormField
         name="hoursMessage"

@@ -102,3 +102,44 @@ it('asks before making a new key, and shows the new code once it is made', async
   await waitFor(() => expect(screen.getByText(/data-site-key="dk_site_a+"/)).toBeTruthy());
   expect(sent.find((item) => item.method === 'POST')?.url).toMatch(/rotate-key$/);
 });
+
+it('saves the first message for a page and shows it again when editing', async () => {
+  show({
+    ...settings,
+    channelConnectionId: 'c1',
+    isAiLive: false,
+    siteKeyHint: 'abcd',
+    createdAt: '2026-11-29T06:00:00.000Z',
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  await userEvent.type(
+    screen.getByLabelText(/First message by page/),
+    '/shoes Looking for shoes?{enter}/shop/* Ask us anything',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(sent.some((item) => item.method === 'PATCH')).toBe(true));
+  const patch = sent.find((item) => item.method === 'PATCH');
+  expect(patch?.body).toMatchObject({
+    widget: {
+      pageGreetings: [
+        { path: '/shoes', greeting: 'Looking for shoes?' },
+        { path: '/shop/*', greeting: 'Ask us anything' },
+      ],
+    },
+  });
+});
+
+it('refuses a page without a leading slash and keeps the dialog open', async () => {
+  show({
+    ...settings,
+    channelConnectionId: 'c1',
+    isAiLive: false,
+    siteKeyHint: 'abcd',
+    createdAt: '2026-11-29T06:00:00.000Z',
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  await userEvent.type(screen.getByLabelText(/First message by page/), 'shoes Hello');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText(/Start with \//)).toBeTruthy();
+  expect(sent.some((item) => item.method === 'PATCH')).toBe(false);
+});
