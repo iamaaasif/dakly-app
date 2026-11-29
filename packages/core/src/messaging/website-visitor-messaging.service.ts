@@ -30,10 +30,11 @@ export class WebsiteVisitorMessagingService {
       clientMessageId: string;
       text: string;
       photos: { objectKey: string; contentType: string; sizeBytes: number }[];
+      pageUrl?: string;
     },
     now: Date,
   ) {
-    const { channelConnectionId, visitorId, clientMessageId, text, photos } = input;
+    const { channelConnectionId, visitorId, clientMessageId, text, photos, pageUrl } = input;
     return this.transaction.run(storeId, async () => {
       await this.connections.requireActive(storeId, channelConnectionId);
       const identity = JSON.stringify([channelConnectionId, clientMessageId]);
