@@ -24,10 +24,11 @@ export class WebsiteVisitorMessagingService {
       visitorId: string;
       clientMessageId: string;
       text: string;
+      photos: { objectKey: string; contentType: string; sizeBytes: number }[];
     },
     now: Date,
   ) {
-    const { channelConnectionId, visitorId, clientMessageId, text } = input;
+    const { channelConnectionId, visitorId, clientMessageId, text, photos } = input;
     return this.transaction.run(storeId, async () => {
       await this.connections.requireActive(storeId, channelConnectionId);
       const identity = JSON.stringify([channelConnectionId, clientMessageId]);
@@ -40,8 +41,9 @@ export class WebsiteVisitorMessagingService {
           externalAccountId: channelConnectionId,
           externalSenderId: visitorId,
           externalMessageId: clientMessageId,
-          content: text,
+          content: text || null,
           attachments: [],
+          storedImages: photos,
           sentAt: now,
           receivedAt: now,
         },

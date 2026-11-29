@@ -20,13 +20,23 @@ export type WebsiteChatSession = {
   widget: WebsiteChannelSettings['widget'];
 };
 
-export const websiteChatSendInputSchema = z.strictObject({
-  // The widget makes it once per message, so a retry after a dropped connection stores one message.
-  clientMessageId: z.uuid(),
-  text: z.string().trim().min(1).max(2000),
-  // Needed until the visitor has passed the bot check once.
-  botCheckToken: z.string().min(1).max(4096).optional(),
-});
+export const WEBSITE_CHAT_MAX_PHOTOS = 3;
+export const WEBSITE_CHAT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const WEBSITE_CHAT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+export const websiteChatSendInputSchema = z
+  .strictObject({
+    // The widget makes it once per message, so a retry after a dropped connection stores one message.
+    clientMessageId: z.uuid(),
+    text: z.string().trim().max(2000).default(''),
+    // Photos the visitor uploaded first, such as a payment screenshot.
+    uploadIds: z.array(z.uuid()).max(WEBSITE_CHAT_MAX_PHOTOS).default([]),
+    // Needed until the visitor has passed the bot check once.
+    botCheckToken: z.string().min(1).max(4096).optional(),
+  })
+  .refine(({ text, uploadIds }) => text.length > 0 || uploadIds.length > 0, {
+    message: 'Write a message or add a photo',
+  });
 
 export type WebsiteChatSendInput = z.infer<typeof websiteChatSendInputSchema>;
 
@@ -84,3 +94,12 @@ export const visitorClientFrameSchema = z.strictObject({
 export const websiteChatPollInputSchema = z.strictObject({ lastId: z.uuid().optional() });
 export type WebsiteChatPollInput = z.infer<typeof websiteChatPollInputSchema>;
 export type WebsiteChatPollResponse = { frames: VisitorServerFrame[] };
+
+// A visitor asks for a place to put one photo; the answer is a link good for one PUT of exactly
+// this type and size.
+export const websiteChatUploadInputSchema = z.strictObject({
+  contentType: z.enum(WEBSITE_CHAT_PHOTO_TYPES),
+  sizeBytes: z.number().int().min(1).max(WEBSITE_CHAT_PHOTO_MAX_BYTES),
+});
+export type WebsiteChatUploadInput = z.infer<typeof websiteChatUploadInputSchema>;
+export type WebsiteChatUpload = { uploadId: string; uploadUrl: string; expiresInSeconds: number };

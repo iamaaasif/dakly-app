@@ -70,7 +70,7 @@ async function visitor() {
     chat.sendMessage(
       token,
       ORIGIN,
-      { clientMessageId: randomUUID(), text, botCheckToken: 'fake-bot-check-pass' },
+      { clientMessageId: randomUUID(), text, uploadIds: [], botCheckToken: 'fake-bot-check-pass' },
       'ip',
     );
   await say('দাম কত?');

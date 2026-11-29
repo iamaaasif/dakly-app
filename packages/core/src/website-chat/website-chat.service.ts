@@ -4,6 +4,8 @@ import {
   VISITOR_REPLAY_LIMIT,
   type VisitorServerFrame,
   type WebsiteChatPollInput,
+  type WebsiteChatUpload,
+  type WebsiteChatUploadInput,
   type WebsiteChatPollResponse,
   type WebsiteChatHistory,
   WebsiteChatHistoryQuery,
@@ -19,13 +21,13 @@ import { RateLimiter } from '../platform/cache/rate-limiter';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
-import { AppError } from '../platform/errors/app-error';
 import { VisitorStreamService, type VisitorSignal } from '../visitor-stream/visitor-stream.service';
 import { WebsiteChannelService } from '../website-channel/website-channel.service';
 import { isAllowedOrigin } from './allowed-origin';
 import { VisitorTokens, type VisitorIdentity } from './visitor-tokens';
 import { WEBSITE_BOT_CHECK_DRIVER } from './website-chat-provider';
-import { WEBSITE_CHAT_ERRORS } from './website-chat.errors';
+import { chatError } from './website-chat.errors';
+import { WebsiteVisitorUploadsService } from './website-visitor-uploads.service';
 
 // A shop office or a school shares one address, so this is generous; it stops a script that opens
 // thousands of visitors, not a busy site.
@@ -40,10 +42,6 @@ const MESSAGES_PER_STORE_PER_MINUTE = 600;
 // Inside Cloudflare's 100 second limit, like the staff poll.
 const POLL_HOLD_MS = 25_000;
 
-function chatError(code: keyof typeof WEBSITE_CHAT_ERRORS) {
-  return new AppError(code, WEBSITE_CHAT_ERRORS[code]);
-}
-
 @Injectable()
 export class WebsiteChatService {
   constructor(
@@ -56,6 +54,7 @@ export class WebsiteChatService {
     @Inject(WebsiteVisitorHistoryService) private readonly history: WebsiteVisitorHistoryService,
     @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
     @Inject(VisitorStreamService) private readonly stream: VisitorStreamService,
+    @Inject(WebsiteVisitorUploadsService) private readonly uploads: WebsiteVisitorUploadsService,
     @Inject(WEBSITE_BOT_CHECK_DRIVER) private readonly botCheck: BotCheckDriver | null,
   ) {}
 
@@ -105,6 +104,7 @@ export class WebsiteChatService {
     await this.limit(`website-chat:visitor:${visitorId}`, MESSAGES_PER_VISITOR_PER_MINUTE, 60);
     await this.limit(`website-chat:store:${storeId}`, MESSAGES_PER_STORE_PER_MINUTE, 60);
     await this.requireBotCheck(visitorId, input.botCheckToken, ip);
+    const photos = await this.uploads.claim(identity, input.uploadIds);
     const outcome = await this.messaging.receive(
       storeId,
       {
@@ -112,10 +112,22 @@ export class WebsiteChatService {
         visitorId,
         clientMessageId: input.clientMessageId,
         text: input.text,
+        photos,
       },
       this.clock.now(),
     );
     return { stored: outcome === 'stored' };
+  }
+
+  async startUpload(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatUploadInput,
+    ip: string,
+  ): Promise<WebsiteChatUpload> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:upload-ip:${ip}`, 60, 3600);
+    return this.uploads.presign(identity, input);
   }
 
   async messages(

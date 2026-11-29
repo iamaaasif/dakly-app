@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 
+import { WebsiteVisitorMessagingService } from '../messaging/website-visitor-messaging.service';
 import { DatabaseModule } from '../platform/database/database.module';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
@@ -74,7 +75,7 @@ const send = (
   chat.sendMessage(
     token,
     'https://shop.com',
-    { clientMessageId, text, botCheckToken: 'fake-bot-check-pass' },
+    { clientMessageId, text, uploadIds: [], botCheckToken: 'fake-bot-check-pass' },
     'ip',
   );
 
@@ -136,7 +137,12 @@ it('refuses a missing token, a disallowed site and a visitor with no bot check',
       () => 'ok',
       (error: unknown) => (error instanceof AppError ? error.code : 'other'),
     );
-  const body = { clientMessageId: randomUUID(), text: 'hi', botCheckToken: 'fake-bot-check-pass' };
+  const body = {
+    clientMessageId: randomUUID(),
+    text: 'hi',
+    uploadIds: [],
+    botCheckToken: 'fake-bot-check-pass',
+  };
   expect(await code(a.chat.sendMessage(undefined, 'https://shop.com', body, 'ip'))).toBe(
     'WEBSITE_CHAT_TOKEN_INVALID',
   );
@@ -144,7 +150,7 @@ it('refuses a missing token, a disallowed site and a visitor with no bot check',
     'WEBSITE_CHAT_ORIGIN_NOT_ALLOWED',
   );
   const fresh = await a.chat.startSession({ siteKey: a.siteKey }, 'https://shop.com', 'ip');
-  const noCheck = { clientMessageId: body.clientMessageId, text: body.text };
+  const noCheck = { clientMessageId: body.clientMessageId, text: body.text, uploadIds: [] };
   expect(
     await code(a.chat.sendMessage(fresh.visitorToken, 'https://shop.com', noCheck, 'ip')),
   ).toBe('WEBSITE_CHAT_BOT_CHECK_FAILED');
@@ -159,4 +165,42 @@ it('stops a visitor token when the channel is disconnected', async () => {
   await expect(send(a.chat, a.token, 'hello')).rejects.toMatchObject({
     code: 'WEBSITE_CHAT_NOT_FOUND',
   });
+});
+
+it('stores a visitor photo as an already stored attachment and asks for it to be read', async () => {
+  const a = await shop();
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
+  const photo = {
+    objectKey: `stores/${a.storeId}/website-chat/x/y`,
+    contentType: 'image/png',
+    sizeBytes: 10,
+  };
+  const outcome = await app.get(WebsiteVisitorMessagingService).receive(
+    a.storeId,
+    {
+      channelConnectionId: identity.channelConnectionId,
+      visitorId: identity.visitorId,
+      clientMessageId: randomUUID(),
+      text: '',
+      photos: [photo],
+    },
+    new Date(),
+  );
+  expect(outcome).toBe('stored');
+  const { rows } = await admin.pool.query(
+    `select m.kind, m.body, m.attachments, c.last_message_preview,
+            (select count(*)::int from outbox_events o
+              where o.store_id = m.store_id and o.type = 'message.attachments_requested') as requested
+       from messages m join conversations c on c.id = m.conversation_id where m.store_id = $1`,
+    [a.storeId],
+  );
+  expect(rows).toEqual([
+    {
+      kind: 'image',
+      body: null,
+      attachments: [{ kind: 'image', status: 'stored', ...photo }],
+      last_message_preview: 'Photo',
+      requested: 1,
+    },
+  ]);
 });
