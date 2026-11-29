@@ -31,7 +31,11 @@ function show() {
     return Response.json(puts.at(-1) ?? stored, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(sessionContextKey, { contextTag: 'verified', currentStore: {} });
+  client.setQueryData(sessionContextKey, {
+    contextTag: 'verified',
+    user: { id: 'user-1', name: 'করিম' },
+    currentStore: {},
+  });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
