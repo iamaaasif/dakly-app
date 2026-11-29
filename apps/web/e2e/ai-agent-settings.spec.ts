@@ -469,7 +469,11 @@ test('shows the rated replies in the Feedback tab and filters them', async ({
     await page.goto('/ai-agent?tab=feedback');
     const drawer = page.getByRole('main');
     await expect(drawer.getByText('Habib Rahman')).toBeVisible();
+    await expect(drawer.getByText('Sadia Islam')).toBeVisible();
     await expect(drawer.getByText('60%')).toBeVisible();
+    await capture(page, 'feedback-all');
+    await drawer.getByRole('button', { name: 'Bad answers' }).click();
+    await expect(page).toHaveURL(/feedback=bad/);
     await expect(drawer.getByText('Sadia Islam')).toBeHidden();
     await expect(drawer.getByText('Learned', { exact: true })).toBeVisible();
     await capture(page, 'feedback');
