@@ -18,3 +18,7 @@ export const REALTIME_MAILBOX_IDLE_MS = 60_000;
 // Frames that arrive together go out in one response.
 export const REALTIME_POLL_COALESCE_MS = 20;
 export const REALTIME_MAILBOX_MAX_FRAMES = 200;
+// Website visitors: a chat window is one socket, and a shop's visitors share one pool. The upgrade
+// limit per address is the same as for staff, since a school or an office shares one address.
+export const REALTIME_MAX_SOCKETS_PER_VISITOR = 3;
+export const REALTIME_MAX_VISITOR_SOCKETS_PER_STORE = 2000;

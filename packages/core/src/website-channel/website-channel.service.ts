@@ -127,6 +127,12 @@ export class WebsiteChannelService {
     return row ? { storeId, ...toChannel(row) } : null;
   }
 
+  // For a visitor token: the connection must still exist, so disconnecting turns tokens off.
+  async resolveConnection(storeId: string, channelConnectionId: string) {
+    const row = await this.repository.findById(storeId, channelConnectionId);
+    return row ? { storeId, ...toChannel(row) } : null;
+  }
+
   private async requireChannel(storeId: string) {
     const row = await this.repository.find(storeId);
     if (!row) throw websiteError('WEBSITE_CHANNEL_NOT_FOUND');

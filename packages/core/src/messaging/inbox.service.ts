@@ -30,6 +30,7 @@ import { TeamService } from '../team/team.service';
 import { InboxShownProductsRepository } from './inbox-shown-products.repository';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ConversationRow = NonNullable<Awaited<ReturnType<InboxRepository['find']>>>;
 type MessageRow = Awaited<ReturnType<InboxRepository['messages']>>[number];
@@ -50,6 +51,7 @@ export class InboxService {
     @Inject(ChatOrdersService) private readonly chatOrders: ChatOrdersService,
     @Inject(InboxShownProductsRepository)
     private readonly shownProducts: InboxShownProductsRepository,
+    @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
   ) {}
 
   async list(storeId: string, query: ConversationListQuery, access: StoreAccess, actor: UserActor) {
@@ -178,6 +180,7 @@ export class InboxService {
     await this.find(storeId, id);
     const row = await this.repository.markRead(storeId, id);
     if (!row) throw messagingError('CONVERSATION_NOT_FOUND');
+    if (row.channel === 'website') await this.visitors.chatSeen(storeId, id);
     return conversationResponse(row);
   }
 

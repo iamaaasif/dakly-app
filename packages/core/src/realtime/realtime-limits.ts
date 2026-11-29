@@ -7,9 +7,17 @@ import {
 const MINUTE_MS = 60_000;
 
 export type SocketOwner = { storeId: string; userId: string };
+type SocketCaps = { perUser: number; perStore: number };
 
 // Counters for upgrade attempts and open sockets. No I/O, so the gateway tests it directly.
 export class RealtimeLimits {
+  constructor(
+    private readonly caps: SocketCaps = {
+      perUser: REALTIME_MAX_SOCKETS_PER_USER,
+      perStore: REALTIME_MAX_SOCKETS_PER_STORE,
+    },
+  ) {}
+
   private readonly attempts = new Map<string, number[]>();
   private readonly perUser = new Map<string, number>();
   private readonly perStore = new Map<string, number>();
@@ -35,8 +43,8 @@ export class RealtimeLimits {
 
   // Reserves a place for the socket, or returns false when the user or the store is full.
   reserve({ storeId, userId }: SocketOwner): boolean {
-    if ((this.perUser.get(userId) ?? 0) >= REALTIME_MAX_SOCKETS_PER_USER) return false;
-    if ((this.perStore.get(storeId) ?? 0) >= REALTIME_MAX_SOCKETS_PER_STORE) return false;
+    if ((this.perUser.get(userId) ?? 0) >= this.caps.perUser) return false;
+    if ((this.perStore.get(storeId) ?? 0) >= this.caps.perStore) return false;
     this.perUser.set(userId, (this.perUser.get(userId) ?? 0) + 1);
     this.perStore.set(storeId, (this.perStore.get(storeId) ?? 0) + 1);
     return true;
