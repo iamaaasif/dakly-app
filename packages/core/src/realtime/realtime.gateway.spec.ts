@@ -15,6 +15,7 @@ import type {
 import { resetEnvForTests } from '../platform/config/env';
 import type { SessionsService } from '../sessions/sessions.service';
 import type { TeamService } from '../team/team.service';
+import { RealtimeLimits } from './realtime-limits';
 import { REALTIME_MAX_SOCKETS_PER_USER } from './realtime.config';
 import { RealtimeGateway } from './realtime.gateway';
 
@@ -73,6 +74,7 @@ beforeEach(async () => {
     stream,
     sessions,
     team,
+    new RealtimeLimits(),
   );
   gateway.onApplicationBootstrap();
 });

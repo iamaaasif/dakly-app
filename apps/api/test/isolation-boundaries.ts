@@ -129,6 +129,7 @@ const groups = [
       'POST /admin/stores/:storeId/refunds/record',
       'GET /admin/stores/:storeId/refunds/pending',
       'POST /admin/stores/:storeId/refunds/:refundId/resolve',
+      'GET /admin/reconciliation/refunds',
     ],
   },
   {
