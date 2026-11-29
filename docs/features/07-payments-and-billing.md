@@ -464,6 +464,10 @@ Refund reservations serialize on the common payment intent, not on the individua
 
 Wallet writers take a transaction-scoped advisory lock for `(store_id, wallet)`, read the greatest `revision`, then insert the next revision and its resulting balance in the same transaction. Revision starts at 1 and is unique within the wallet; balance reads order by revision, never transaction-start `created_at`. A retried idempotency key returns its existing entry without allocating a revision or changing balance. Legacy rows receive a one-time deterministic revision in migration; this cannot recover historical lock order that was never recorded. The refund protocol still needs implementation and concurrency tests.
 
+### Staff refunds of billing payments (ADM-4)
+
+`RefundsService` in `payments/` reserves and settles refunds of Dakly's own billing payments; `AdminRefundService` in `admin/` wraps it with the staff checks and audit rows. Reserving follows the protocol above: lock the intent row, check the idempotency key, add the amount to `reserved_refund_poisha` and insert the refund as `pending`. After the commit the driver's `refund` is called with no transaction open. `succeeded` moves the amount from reserved to refunded and sets the payment `partially_refunded` or `refunded`; a refusal or an unsupported gateway releases it and the refund is `failed`; a thrown gateway error changes nothing and the refund stays `pending`. Each step writes a `payment_events` row. Refunds of shop payments (flow B), the shop's 2-step approval and `recorded_manually` refunds are PAY-6.
+
 ### Wallets (PAY-11)
 
 `WalletService` in `wallets/` serves the two messaging wallets, `sms_credits` (a count) and `whatsapp_poisha` (poisha). AI top-ups (`ai_conversations`) stay with the usage allowance (P2), and wallets never call `UsageService`. Every write takes an idempotency key, unique per store: the same key again returns the first entry and writes nothing.
