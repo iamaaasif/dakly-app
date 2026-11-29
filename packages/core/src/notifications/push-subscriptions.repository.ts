@@ -39,6 +39,31 @@ export class PushSubscriptionsRepository {
     });
   }
 
+  findForUser(userId: string) {
+    return this.account.forUser(userId, (tx) =>
+      tx
+        .select({
+          id: pushSubscriptions.id,
+          endpoint: pushSubscriptions.endpoint,
+          p256dh: pushSubscriptions.p256dh,
+          auth: pushSubscriptions.auth,
+        })
+        .from(pushSubscriptions)
+        .where(eq(pushSubscriptions.userId, userId)),
+    );
+  }
+
+  async recordSuccess(userId: string, pushSubscriptionId: string): Promise<void> {
+    await this.account.forUser(userId, (tx) =>
+      tx
+        .update(pushSubscriptions)
+        .set({ lastSuccessfulPushAt: sql`now()` })
+        .where(
+          and(eq(pushSubscriptions.id, pushSubscriptionId), eq(pushSubscriptions.userId, userId)),
+        ),
+    );
+  }
+
   async remove(userId: string, pushSubscriptionId: string): Promise<boolean> {
     const rows = await this.account.forUser(userId, (tx) =>
       tx

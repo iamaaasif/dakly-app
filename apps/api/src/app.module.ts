@@ -18,6 +18,7 @@ import { CommentsModule } from '@dakly/core/comments/comments.module';
 import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { ContactMergeModule } from '@dakly/core/contacts/contact-merge.module';
 import { ContactsModule } from '@dakly/core/contacts/contacts.module';
+import { CustomerInsightsModule } from '@dakly/core/contacts/customer-insights.module';
 import { ContentModule } from '@dakly/core/content/content.module';
 import { CustomerProfileModule } from '@dakly/core/customer-profile/customer-profile.module';
 import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
@@ -32,6 +33,7 @@ import { NotificationsModule } from '@dakly/core/notifications/notifications.mod
 import { OrderChatFillModule } from '@dakly/core/orders/order-chat-fill.module';
 import { OrdersModule } from '@dakly/core/orders/orders.module';
 import { PaymentsModule } from '@dakly/core/payments/payments.module';
+import { PlanOverviewModule } from '@dakly/core/plan-overview/plan-overview.module';
 import { DatabaseModule } from '@dakly/core/platform/database/database.module';
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
 import { ProductsModule } from '@dakly/core/products/products.module';
@@ -83,12 +85,14 @@ import { HealthController } from './health.controller';
     LinksModule,
     CommentsModule,
     InboxModule,
+    CustomerInsightsModule,
     SegmentsModule,
     AutomationsModule,
     CampaignsModule,
     StoresModule,
     SocialModule,
     NotificationsModule,
+    PlanOverviewModule,
     WalletsModule,
     SmsSendersModule,
   ],
