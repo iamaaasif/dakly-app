@@ -65,7 +65,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
         </TabsContent>
         <TabsContent value="feedback">
           <FeedbackTab
-            filter={view.feedback ?? 'bad'}
+            filter={view.feedback ?? 'all'}
             canFix={Boolean(store?.canEditChats)}
             onFilterChange={(feedback) => router.replace(agentHref({ tab: 'feedback', feedback }))}
           />
