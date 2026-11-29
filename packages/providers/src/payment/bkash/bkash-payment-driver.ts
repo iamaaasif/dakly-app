@@ -9,6 +9,8 @@ import type {
   PaymentDriver,
   PaymentMerchant,
   PaymentStatus,
+  RefundInput,
+  RefundResult,
 } from '../payment-driver';
 
 const BASE_URLS = {
@@ -39,6 +41,12 @@ const createReplySchema = z.object({
   statusCode: z.string(),
   paymentID: z.string().optional(),
   bkashURL: z.string().optional(),
+});
+const refundReplySchema = z.object({
+  statusCode: z.string().optional(),
+  statusMessage: z.string().optional(),
+  transactionStatus: z.string().optional(),
+  refundTrxId: z.string().optional(),
 });
 const paymentReplySchema = z.object({
   statusCode: z.string().optional(),
@@ -101,6 +109,25 @@ export class BkashPaymentDriver implements PaymentDriver {
     const paidAfterQuery = paidStatus(queried);
     if (paidAfterQuery) return paidAfterQuery;
     return { status: unpaidStatus(queried.transactionStatus) };
+  }
+
+  // A refused refund answers 200 with a non-success code; only a transport failure is unknown.
+  async refund(input: RefundInput, merchant: PaymentMerchant): Promise<RefundResult> {
+    const account = this.account(merchant);
+    const reply = refundReplySchema.parse(
+      await this.call(account, 'payment/refund', {
+        paymentId: input.gatewayPaymentId,
+        trxId: input.gatewayTransactionId,
+        amount: formatTaka(input.amountPoisha),
+        sku: 'refund',
+        reason: input.reason.slice(0, 255),
+      }),
+    );
+    if (reply.statusCode === SUCCESS_CODE && reply.transactionStatus === 'Completed') {
+      if (!reply.refundTrxId) throw gatewayError('bKash refund had no transaction id');
+      return { status: 'succeeded', gatewayRefundId: reply.refundTrxId };
+    }
+    return { status: 'rejected', reason: reply.statusMessage ?? 'bKash refused the refund' };
   }
 
   callbackReference(rawBody: Buffer): string | undefined {

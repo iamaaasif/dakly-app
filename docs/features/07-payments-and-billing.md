@@ -107,7 +107,7 @@ The golden rule: **the browser redirect and the callback are only hints.** A pay
 
 #### Nagad Online Payment (driver built)
 
-`packages/providers/src/payment/nagad/`. Initialise, complete and verify follow the published SDK shapes, with RSA encryption and signatures both ways and a reply signature check. Shop credentials are Merchant ID, merchant private key and Nagad public key (PEM or bare base64). Dakly's own account comes from `NAGAD_BILLING_*`. The shapes are unconfirmed until a merchant sandbox is available; Nagad's order id length limit also needs checking against our merchant references.
+`packages/providers/src/payment/nagad/`. Initialise, complete and verify follow the published SDK shapes, with RSA encryption and signatures both ways and a reply signature check. Shop credentials are Merchant ID, merchant private key and Nagad public key (PEM or bare base64). Dakly's own account comes from `NAGAD_BILLING_*`. The shapes are unconfirmed until a merchant sandbox is available; Nagad's order id length limit also needs checking against our merchant references. Its `refund` returns `unsupported` because Nagad's merchant API has no refund call; the shop refunds in the Nagad panel and the refund is recorded manually.
 
 #### bKash Tokenized Checkout
 
@@ -407,7 +407,7 @@ sandbox payments are excluded from this settlement match.
 - `getStatus` calls Execute first, because that captures the money after the customer approves. If Execute errors, times out or is refused, it calls Query. Only a `Completed` reply with `0000`, a trxID, currency, invoice and a parseable amount counts as paid.
 - Amounts go to bKash as taka with two decimals, built from poisha with integer maths.
 - bKash does not sign its redirect. The web layer forwards `paymentID`, `status` and the merchant reference as JSON; the driver only reads the reference and builds the event id. The callback is a hint and the status check decides.
-- Agreements (auto-renew), refunds and Cancel Agreement are not built yet; PAY-7 and PAY-6 add them.
+- `refund` posts to `payment/refund` with the payment id, trxID and amount in taka. A refusal comes back as `rejected` with bKash's message; a transport failure throws, so the caller keeps the amount reserved. Agreements (auto-renew) and Cancel Agreement are not built yet; PAY-7 adds them.
 
 ### Order payment links (PAY-6, part 1)
 

@@ -191,4 +191,62 @@ describe('BkashPaymentDriver', () => {
     expect(driver.callbackReference(Buffer.from('not json'))).toBeUndefined();
     expect(driver.verifyCallback(Buffer.from('{}'), {}, shop)).toBeUndefined();
   });
+
+  it('refunds a captured payment and returns the gateway refund id', async () => {
+    const { request, calls } = scripted({
+      'token/grant': [fixture('token-grant')],
+      'payment/refund': [fixture('refund-completed')],
+    });
+    const result = await new BkashPaymentDriver({}, request).refund(
+      {
+        gatewayPaymentId: 'TR0011abc',
+        gatewayTransactionId: 'BK1234XYZ',
+        amountPoisha: 5000,
+        reason: 'Duplicate payment',
+      },
+      shop,
+    );
+    expect(result).toEqual({ status: 'succeeded', gatewayRefundId: 'BKRF5678' });
+    expect(calls[1]!.body).toMatchObject({
+      paymentId: 'TR0011abc',
+      trxId: 'BK1234XYZ',
+      amount: '50.00',
+      reason: 'Duplicate payment',
+    });
+  });
+
+  it('reports a refused refund with the reason bKash gave', async () => {
+    const { request } = scripted({
+      'token/grant': [fixture('token-grant')],
+      'payment/refund': [fixture('refund-refused')],
+    });
+    const result = await new BkashPaymentDriver({}, request).refund(
+      {
+        gatewayPaymentId: 'TR0011abc',
+        gatewayTransactionId: 'BK1234XYZ',
+        amountPoisha: 5000,
+        reason: 'Late request',
+      },
+      shop,
+    );
+    expect(result).toEqual({
+      status: 'rejected',
+      reason: 'The refund window for this transaction has closed',
+    });
+  });
+
+  it('treats a gateway failure as an unknown outcome, not a refusal', async () => {
+    const { request } = scripted({ 'token/grant': [fixture('token-grant')] });
+    await expect(
+      new BkashPaymentDriver({}, request).refund(
+        {
+          gatewayPaymentId: 'TR0011abc',
+          gatewayTransactionId: 'BK1234XYZ',
+          amountPoisha: 5000,
+          reason: 'x',
+        },
+        shop,
+      ),
+    ).rejects.toMatchObject({ code: 'PAYMENT_GATEWAY_FAILED' });
+  });
 });
