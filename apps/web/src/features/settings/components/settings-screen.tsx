@@ -40,6 +40,7 @@ export function SettingsScreen({
           { href: '/activity', label: 'Activity log' },
         ]
       : []),
+    ...(access?.canCloseStore ? [{ href: '/settings/closure', label: 'Close business' }] : []),
   ];
   const store: SettingsLink[] = [
     { href: '/settings?tab=store', label: 'Store information', current: tab === 'store' },

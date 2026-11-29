@@ -51,6 +51,7 @@ function show(child: ReactNode, edit = false) {
       canEditSegments: false,
       canApproveSupport: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,

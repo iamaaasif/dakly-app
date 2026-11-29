@@ -58,6 +58,8 @@ export const stores = pgTable(
     status: text('status', { enum: storeStatuses }).notNull().default('active'),
     suspendedReason: text('suspended_reason'),
     deleteAfter: timestamptz('delete_after'),
+    // Set when the purge has deleted the shop's data and blanked this row (ACC-12).
+    purgedAt: timestamptz('purged_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
