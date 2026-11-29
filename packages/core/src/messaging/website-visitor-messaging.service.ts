@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
+import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { hashToken } from '../platform/crypto/token-hash';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
