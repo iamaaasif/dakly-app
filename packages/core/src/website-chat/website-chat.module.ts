@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { MessagingModule } from '../messaging/messaging.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { WebsiteChannelModule } from '../website-channel/website-channel.module';
@@ -9,7 +10,7 @@ import { WebsiteChatController } from './website-chat.controller';
 import { WebsiteChatService } from './website-chat.service';
 
 @Module({
-  imports: [CacheModule, ClockModule, WebsiteChannelModule],
+  imports: [CacheModule, ClockModule, MessagingModule, WebsiteChannelModule],
   controllers: [WebsiteChatController],
   providers: [
     { provide: WEBSITE_BOT_CHECK_DRIVER, useFactory: () => createWebsiteBotCheckDriver() },

@@ -16,6 +16,9 @@ import { ChannelReceiptsService } from './channel-receipts.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
+import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
+import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
+import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
 
 @Module({
   imports: [
@@ -37,7 +40,16 @@ import { OutboundMessagingRepository } from './outbound-messaging.repository';
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
     ChannelReceiptsService,
+    WebsiteVisitorHistoryRepository,
+    WebsiteVisitorHistoryService,
+    WebsiteVisitorMessagingService,
   ],
-  exports: [MessagingService, ChannelDispatchService, ChannelReceiptsService],
+  exports: [
+    MessagingService,
+    WebsiteVisitorMessagingService,
+    ChannelDispatchService,
+    ChannelReceiptsService,
+    WebsiteVisitorHistoryService,
+  ],
 })
 export class MessagingModule {}

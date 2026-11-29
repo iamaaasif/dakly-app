@@ -175,7 +175,8 @@ export class MessagingService {
     });
   }
 
-  private async storeInbound(
+  // The caller holds the store transaction and has already found the connection.
+  async storeInbound(
     storeId: string,
     input: InboundMessageInput,
     delivery: { id: string; channel: (typeof chatChannels)[number]; idempotencyKey: string },

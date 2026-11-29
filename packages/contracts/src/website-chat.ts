@@ -19,3 +19,30 @@ export type WebsiteChatSession = {
   botCheckSiteKey: string | null;
   widget: WebsiteChannelSettings['widget'];
 };
+
+export const websiteChatSendInputSchema = z.strictObject({
+  // The widget makes it once per message, so a retry after a dropped connection stores one message.
+  clientMessageId: z.uuid(),
+  text: z.string().trim().min(1).max(2000),
+  // Needed until the visitor has passed the bot check once.
+  botCheckToken: z.string().min(1).max(4096).optional(),
+});
+
+export type WebsiteChatSendInput = z.infer<typeof websiteChatSendInputSchema>;
+
+export const websiteChatHistoryQuerySchema = z.strictObject({
+  // The id of the last message the widget already has; message ids sort by time.
+  after: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type WebsiteChatHistoryQuery = z.infer<typeof websiteChatHistoryQuerySchema>;
+
+export type WebsiteChatMessage = {
+  id: string;
+  from: 'visitor' | 'shop';
+  text: string;
+  createdAt: string;
+};
+
+export type WebsiteChatHistory = { messages: WebsiteChatMessage[] };

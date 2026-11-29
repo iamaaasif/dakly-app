@@ -1,8 +1,24 @@
-import { Body, Controller, HttpCode, Inject, Options, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Options,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  websiteChatHistoryQuerySchema,
+  websiteChatSendInputSchema,
   websiteChatSessionInputSchema,
+  type WebsiteChatHistoryQuery,
+  type WebsiteChatSendInput,
   type WebsiteChatSessionInput,
 } from '@dakly/contracts/website-chat';
 
@@ -20,6 +36,7 @@ export class WebsiteChatController {
   // A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
   // real request, which is checked against the shop's allowed domains.
   @Options('session')
+  @Options('messages')
   @HttpCode(204)
   preflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const { origin } = request.headers;
@@ -42,11 +59,53 @@ export class WebsiteChatController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const session = await this.chat.startSession(input, request.headers.origin, request.ip);
-    // Reaching here means the origin is one of the shop's allowed domains.
-    reply
-      .header('Access-Control-Allow-Origin', request.headers.origin)
-      .header('Vary', 'Origin')
-      .header('Cache-Control', 'no-store');
-    return session;
+    return answerTo(reply, request, session);
   }
+
+  @Post('messages')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async send(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatSendInputSchema)) input: WebsiteChatSendInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.sendMessage(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Get('messages')
+  async history(
+    @Headers('authorization') authorization: string | undefined,
+    @Query(new ZodValidationPipe(websiteChatHistoryQuerySchema)) query: WebsiteChatHistoryQuery,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.messages(
+      bearer(authorization),
+      request.headers.origin,
+      query,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+}
+
+function bearer(authorization: string | undefined) {
+  return authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+}
+
+// Reaching here means the origin is one of the shop's allowed domains.
+function answerTo<T>(reply: FastifyReply, request: FastifyRequest, body: T): T {
+  reply
+    .header('Access-Control-Allow-Origin', request.headers.origin)
+    .header('Vary', 'Origin')
+    .header('Cache-Control', 'no-store');
+  return body;
 }
