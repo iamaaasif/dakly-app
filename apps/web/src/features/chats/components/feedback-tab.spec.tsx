@@ -130,7 +130,7 @@ describe('Feedback tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Write the right answer' }));
     const question = screen.getByLabelText('When a customer asks') as HTMLInputElement;
     expect(question.value).toBe('Panjabi er kapor ki?');
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'আমাদের পাঞ্জাবি ১০০% কটন।' },
     });
     fireEvent.change(screen.getByLabelText(/Also use it for these words/), {
