@@ -78,6 +78,7 @@ export const aiUsageTypes = [
   'voice',
   'ad_photo',
   'content',
+  'answer_polish',
   'ask',
   'khata_scan',
   'other',

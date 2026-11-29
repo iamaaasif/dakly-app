@@ -1,10 +1,15 @@
+import { Sparkles } from 'lucide-react';
 import { useFormContext } from 'react-hook-form';
 import { z } from 'zod';
 
 import { knowledgeAnswerMaxLength } from '@dakly/contracts/knowledge';
+import { Button } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { Textarea } from '@dakly/ui/textarea';
+import { useToast } from '@dakly/ui/toast';
+
+import { usePolishKnowledgeAnswer } from '../api/knowledge-items';
 
 // The server accepts an answer without a question; the form asks for both, and holds the
 // keywords as one comma separated line.
@@ -43,7 +48,7 @@ export function AnswerFields() {
           />
         )}
       </FormField>
-      <FormField name="answer" label="Dakly replies">
+      <FormField name="answer" label="Dakly replies" action={<PolishButton />}>
         {(control) => (
           <Textarea
             {...control}
@@ -56,7 +61,7 @@ export function AnswerFields() {
       <FormField
         name="keywords"
         label="Also use it for these words"
-        hint="Optional · separate with commas."
+        hint="Optional · separate with commas. Dakly picks words from the question if you leave this empty."
       >
         {(control) => (
           <Input
@@ -67,5 +72,35 @@ export function AnswerFields() {
         )}
       </FormField>
     </>
+  );
+}
+
+// Puts the polished reply in the box for the owner to read; nothing is saved yet.
+function PolishButton() {
+  const { getValues, setValue, watch } = useFormContext<AnswerFormValues>();
+  const polish = usePolishKnowledgeAnswer();
+  const toast = useToast();
+  const polishAnswer = () =>
+    polish.mutate(
+      { question: getValues('question').trim(), answer: getValues('answer').trim() },
+      {
+        onSuccess: ({ answer }) => {
+          setValue('answer', answer, { shouldDirty: true });
+          toast('Dakly polished the answer.');
+        },
+        onError: (error) => toast(error.message),
+      },
+    );
+  return (
+    <Button
+      variant="secondary"
+      className="min-h-8 px-3 py-1 text-sm"
+      loading={polish.isPending}
+      disabled={!watch('answer').trim()}
+      onClick={polishAnswer}
+    >
+      <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
+      Polish with AI
+    </Button>
   );
 }

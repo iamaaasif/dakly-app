@@ -104,6 +104,7 @@ export class FakeChatServer {
         visitorToken: 'visitor-token',
         expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
         botCheckSiteKey: null,
+        isAiLive: true,
         widget: {
           color: '#1a7f5a',
           greeting: 'আসসালামু আলাইকুম, কীভাবে সাহায্য করতে পারি?',

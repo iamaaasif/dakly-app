@@ -96,6 +96,7 @@ export function browserFixture(databaseUrl, mailpitUrl, environment, accessKey) 
               'due_entries',
               'contacts',
               'sms_sender_ids',
+              'channel_connections',
               'files',
               'audit_log',
               'notifications',

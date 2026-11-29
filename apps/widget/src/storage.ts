@@ -1,6 +1,7 @@
 import type { WebsiteChatSession } from '@dakly/contracts/website-chat';
 
 export type Saved = {
+  isAiLive: boolean;
   token: string;
   expiresAt: string;
   botCheckSiteKey: string | null;

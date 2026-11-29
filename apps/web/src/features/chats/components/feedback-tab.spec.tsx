@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AiFeedbackResponse } from '@dakly/contracts/ai-feedback';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { FeedbackTab } from './feedback-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -60,7 +61,9 @@ function show(filter: 'needs_fixing' | 'bad' | 'good' | 'all', response = feedba
   } as SessionContext);
   render(<FeedbackTab filter={filter} canFix={canFix} onFilterChange={onFilterChange} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
     ),
   });
   return onFilterChange;

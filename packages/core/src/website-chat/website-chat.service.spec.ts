@@ -54,6 +54,7 @@ describe('website chat session', () => {
     const { service, tokens } = build();
     const session = await service.startSession({ siteKey: key }, 'https://shop.com', '1.1.1.1');
     expect(session.widget.greeting).toBe('Hi');
+    expect(session.isAiLive).toBe(false);
     expect(await tokens.verify(session.visitorToken, now)).toMatchObject({
       storeId: 'store-1',
       channelConnectionId: 'conn-1',

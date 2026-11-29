@@ -19,6 +19,8 @@ export type WebsiteChatSession = {
   // Null where the bot check is off (local runs); the first message then needs no token.
   botCheckSiteKey: string | null;
   widget: WebsiteChannelSettings['widget'];
+  // Whether the AI answers visitors now. The widget shows the shop's "nobody is here" note only when it does not.
+  isAiLive: boolean;
 };
 
 export const WEBSITE_CHAT_MAX_PHOTOS = 3;
