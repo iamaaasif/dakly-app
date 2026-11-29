@@ -176,3 +176,9 @@ export type AttributionSettingsResponse = {
   rebuilding: boolean;
   processedOrders: number | null;
 };
+
+// Closing the business: the Owner types the store name, and data is deleted 30 days later (ACC-R7).
+export const closeStoreSchema = z.strictObject({ storeName: z.string().trim().min(1).max(100) });
+export type CloseStoreInput = z.infer<typeof closeStoreSchema>;
+export type StoreClosureResponse =
+  { status: 'active'; deleteAfter: null } | { status: 'closing'; deleteAfter: string };
