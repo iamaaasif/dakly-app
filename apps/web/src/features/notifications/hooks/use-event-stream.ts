@@ -77,17 +77,12 @@ export function useEventStream() {
       if (event.type === 'disconnected') poll ??= setInterval(refresh, POLL_WHILE_DOWN_MS);
       if (event.type === 'ended') stopPolling();
       // Inbox signals are not replayed, so a connection that was down reads everything again. A
-      // first connection has no id to replay from, so it reads the notifications and the chat list
-      // and counts again, for anything that arrived since the page's first read. The open thread
-      // is left alone, because reading it again at page load moves its scroll position.
+      // first connection has no id to replay from, so it reads only the notifications again. Reading
+      // the chat list there made the open thread's scroll jump about one page load in fifteen.
       if (event.type === 'connected') {
         stopPolling();
         if (event.isReconnect) refresh();
-        else {
-          void client.invalidateQueries({ queryKey: notificationsKeys.all });
-          for (const part of ['list', 'counts'])
-            void client.invalidateQueries({ queryKey: ['chats', contextTag, part] });
-        }
+        else void client.invalidateQueries({ queryKey: notificationsKeys.all });
       }
       if (event.type === 'reset') refresh();
     });
