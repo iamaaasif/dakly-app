@@ -96,6 +96,19 @@ export const createHandPickedSegmentSchema = z.strictObject({
 });
 export const handPickedChangeSchema = z.strictObject({ contactIds: bulkContactIds });
 export const segmentPreviewSchema = z.strictObject({ rules: segmentRulesSchema });
+// "Customers who spent over 5000 taka in Dhaka": the sentence goes to the model, which may only
+// answer with the conditions the compiler understands.
+export const MAX_SEGMENT_SENTENCE_LENGTH = 300;
+export const suggestSegmentRulesSchema = z.strictObject({
+  sentence: z.string().trim().min(3).max(MAX_SEGMENT_SENTENCE_LENGTH),
+});
+export type SuggestSegmentRulesInput = z.infer<typeof suggestSegmentRulesSchema>;
+export type SuggestSegmentRulesResponse = {
+  // Null when no part of the sentence could be used.
+  rules: SegmentRules | null;
+  // The parts of the sentence no condition could express, in the owner's own words.
+  unusedParts: string[];
+};
 export const segmentStatuses = ['all', 'active', 'archived'] as const;
 export const segmentListQuerySchema = z.strictObject({
   status: z.enum(segmentStatuses).default('all'),

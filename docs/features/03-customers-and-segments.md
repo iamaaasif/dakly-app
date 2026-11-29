@@ -24,6 +24,8 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 
 ## Built so far
 
+AI segment rules (CUS-13, third part): `POST /segments/suggest-rules` takes a sentence (Bangla, English, Banglish or mixed, up to 300 characters) and returns `{ rules, unusedParts }`; the owner reviews the rules with the usual preview count before saving. The fast AI tier maps the words to the existing conditions only (tag, district, source, kind, total spent, order count, consent), with the 64 district names as the allowed list. Code then checks the answer: a district must be a real district (English or Bangla name), a spend or order count must be a number the owner wrote (digits in either script, with hazar, k and lakh read as 1000 and 100000; a number written only in words is left unused), money is turned from taka to poisha in code, and an unusable part goes to `unusedParts`. It returns 503 `SEGMENT_SUGGESTION_UNAVAILABLE` when the model is paused or fails. The tests cover the checking with Bangla, Banglish and mixed sentences using scripted model answers; they do not call a live model, so a run with the real model is still to do. The "Data used" line and the screen are not built yet.
+
 List behaviour on All customers, Contacts and Products (DSN-25): a click anywhere on a row opens the
 profile (Ctrl or Cmd opens a new tab); search runs 250 ms after the last key from three letters, Enter
 runs it at once, and the x button clears it; ticking rows shows a bar with "N selected", Add tag,
