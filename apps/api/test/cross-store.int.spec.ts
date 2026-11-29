@@ -6549,6 +6549,46 @@ fixture('GET /content-pieces/credits', async () => {
   }
 });
 
+fixture('POST /content-pieces/weekly-plan', async () => {
+  const { a, b } = await pair();
+  const url = '/content-pieces/weekly-plan';
+  const driver = app.get<{
+    respond(request: { input: string; model: string }): Promise<WriterResponse>;
+  }>(LLM_DRIVER);
+  const model = vi.spyOn(driver, 'respond').mockImplementation(async ({ input, model }) => {
+    const { days } = JSON.parse(input) as { days: string[] };
+    const item = (day: string | undefined) => ({
+      day,
+      kind: 'facebook_post',
+      idea: 'New arrival',
+      title: 'Show the new cotton scarves',
+      productId: null,
+    });
+    return {
+      kind: 'output',
+      output: { items: [item(days[1]), item(days[3]), item(days[5])] },
+      model,
+      responseId: randomUUID(),
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 20 },
+    };
+  });
+  try {
+    const empty = await f.request(a.owner, 'POST', url);
+    expect(empty.statusCode, empty.body).toBe(409);
+    expect(model).not.toHaveBeenCalled();
+    await allowContentCredits(4);
+    const planned = await success(a, 'POST', url, 200);
+    expect(planned.json().items).toHaveLength(3);
+    expect(planned.json().items[0]).toMatchObject({ kind: 'facebook_post', productName: null });
+    expect(await contentCharges(a)).toEqual([1]);
+    expect(await contentCharges(b)).toEqual([]);
+    expect((await f.request(a.member, 'POST', url)).statusCode).toBe(403);
+  } finally {
+    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    model.mockRestore();
+  }
+});
+
 fixture('POST /content-pieces/generate', async () => {
   const { a, b } = await pair();
   await success(a, 'PUT', '/brand-profile', 200, brandProfile);
