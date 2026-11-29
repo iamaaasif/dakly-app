@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
+import { ContactIdentitiesService } from '../contacts/contact-identities.service';
+import { ContactMatchSuggestionsService } from '../contacts/contact-match-suggestions.service';
 import { hashToken } from '../platform/crypto/token-hash';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
@@ -15,6 +17,9 @@ export class WebsiteVisitorMessagingService {
     @Inject(ChannelConnectionsService) private readonly connections: ChannelConnectionsService,
     @Inject(InboundMessagingRepository) private readonly inbound: InboundMessagingRepository,
     @Inject(MessagingService) private readonly messaging: MessagingService,
+    @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
+    @Inject(ContactMatchSuggestionsService)
+    private readonly matchSuggestions: ContactMatchSuggestionsService,
   ) {}
 
   receive(
@@ -49,6 +54,26 @@ export class WebsiteVisitorMessagingService {
         },
         { id: channelConnectionId, channel: 'website', idempotencyKey },
       );
+    });
+  }
+
+  // The visitor's own number goes to the profile through the same rule as a buyer's phone in a
+  // chat: an empty profile takes it, and a number another profile holds becomes a possible match
+  // for staff. The answer never says which.
+  async savePhone(
+    storeId: string,
+    input: { channelConnectionId: string; visitorId: string; phone: string },
+  ): Promise<void> {
+    const identity = await this.identities.findActiveChannelIdentity(storeId, {
+      connectionId: input.channelConnectionId,
+      externalId: input.visitorId,
+      channel: 'website',
+    });
+    // No message yet means no profile; the widget asks only after a reply, so this is a stray call.
+    if (!identity) return;
+    await this.matchSuggestions.captureOwnPhone(storeId, {
+      contactId: identity.contactId,
+      phone: input.phone,
     });
   }
 }

@@ -204,3 +204,14 @@ it('stores a visitor photo as an already stored attachment and asks for it to be
     },
   ]);
 });
+
+it('saves the number a visitor gives on their own profile', async () => {
+  const a = await shop();
+  await send(a.chat, a.token, 'hello');
+  await a.chat.savePhone(a.token, 'https://shop.com', { phone: '01712345678' }, 'ip');
+  const { rows } = await admin.pool.query(
+    'select phone from contacts where store_id = $1 and phone is not null',
+    [a.storeId],
+  );
+  expect(rows).toEqual([{ phone: '01712345678' }]);
+});
