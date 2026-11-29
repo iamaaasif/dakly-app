@@ -209,6 +209,8 @@ The widget is `apps/widget`: one vanilla script of about 20 KB built with esbuil
 
 The widget may send the page address with a message (`pageUrl`, no query or fragment). It is kept on the visitor's contact identity as `last_page_url`, and the customer panel of a website chat shows it next to when the visitor was first seen.
 
+The Integrations page has a Website chat card. A shop adds the chat with the domains it runs on, the first message, a message for when nobody is here, a colour and a side, and sees a preview of the window as it changes. The code to paste is shown once, when the key is made; later the card shows only the last characters of the key, and "Make a new key" replaces it after a confirmation that warns the chat on the site stops until the new code is pasted (the old key stops at once). Only roles that can edit store settings see the buttons.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).
