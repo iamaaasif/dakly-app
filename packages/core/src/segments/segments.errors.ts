@@ -27,6 +27,10 @@ const SEGMENT_ERRORS = {
     status: 409,
     message: 'A picked-customers segment keeps at least one customer. Delete the segment instead',
   },
+  SEGMENT_SUGGESTION_UNAVAILABLE: {
+    status: 503,
+    message: 'Rules from a sentence are not available right now. Add the conditions by hand',
+  },
 } as const satisfies ErrorCatalog;
 
 export function segmentError(code: keyof typeof SEGMENT_ERRORS): AppError {

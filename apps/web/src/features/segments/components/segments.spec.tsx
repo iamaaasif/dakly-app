@@ -108,6 +108,7 @@ function show(child: ReactNode) {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,
@@ -328,6 +329,40 @@ describe('Segment builder', () => {
       },
     });
     expect(createSegmentSchema.safeParse(saved?.body).success).toBe(true);
+  }, 15_000);
+
+  it('fills the builder from a sentence and says which part it could not use', async () => {
+    const user = userEvent.setup();
+    const requests = listServer([], ({ method, path }) =>
+      method === 'POST' && path === '/segments/suggest-rules'
+        ? json({
+            rules: {
+              match: 'all',
+              conditions: [
+                { field: 'district', operator: 'is_any_of', values: ['Dhaka'] },
+                { field: 'total_spent', operator: 'at_least', amountPoisha: 500_000 },
+              ],
+            },
+            unusedParts: ['নীল রং পছন্দ'],
+          })
+        : undefined,
+    );
+    show(<SegmentsScreen view={{ ...emptyView, edit: 'new' }} canEdit />);
+    const box = await screen.findByLabelText('Describe the customers in your own words');
+    const generate = screen.getByRole('button', { name: 'Generate rules' });
+    expect((generate as HTMLButtonElement).disabled).toBe(true);
+    await user.type(box, 'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে{Enter}');
+    expect(await screen.findByText(/Rules written/)).toBeTruthy();
+    expect(screen.getByText(/Not used: নীল রং পছন্দ/)).toBeTruthy();
+    expect(requests.find(({ path }) => path === '/segments/suggest-rules')?.body).toEqual({
+      sentence: 'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে',
+    });
+    // Enter asked for rules; it did not save the segment.
+    expect(requests.some(({ method, path }) => method === 'POST' && path === '/segments')).toBe(
+      false,
+    );
+    const first = screen.getByRole('group', { name: 'Group 1, condition 1' });
+    expect(within(first).getByDisplayValue('Dhaka')).toBeTruthy();
   }, 15_000);
 
   it('saves a total spent condition in poisha and an order count as typed', async () => {

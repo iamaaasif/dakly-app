@@ -32,6 +32,7 @@ function show(child: ReactNode, edit = false) {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,

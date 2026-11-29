@@ -66,6 +66,7 @@ describe('navigationGroups', () => {
         canExportOrders: false,
         canPrintShippingLabels: false,
         canViewDueBook: permissions.canViewDueBook ?? false,
+        canViewBilling: false,
         canEditDueBook: false,
         canViewCampaigns: permissions.canViewCampaigns ?? false,
         canViewAnalytics: false,
@@ -129,6 +130,7 @@ describe('navigationGroups', () => {
       'Social auto post',
       'Intelligence',
       'Store information',
+      'Billing',
       'Configuration',
     ]);
   });

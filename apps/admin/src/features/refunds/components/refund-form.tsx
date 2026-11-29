@@ -1,0 +1,103 @@
+'use client';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
+import { Controller, useForm, type UseFormReturn } from 'react-hook-form';
+
+import type { RefundablePayment, RefundResponse } from '@dakly/contracts/admin-refunds';
+import { formatMoney } from '@dakly/contracts/money';
+import { Button } from '@dakly/ui/button';
+import { Checkbox } from '@dakly/ui/checkbox';
+import { Input } from '@dakly/ui/input';
+
+import { useIssueRefund } from '../api/refunds';
+import { refundFormSchema, takaTextToPoisha, type RefundFormValues } from './refund-form-schema';
+
+function ConfirmField({
+  form,
+  gateway,
+}: {
+  form: UseFormReturn<RefundFormValues>;
+  gateway: string;
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name="confirmed"
+      render={({ field }) => (
+        <label className="flex items-start gap-2">
+          <Checkbox
+            checked={field.value === true}
+            onCheckedChange={(checked) => field.onChange(checked === true ? true : undefined)}
+          />
+          <span>
+            Send this refund to {gateway} now. It is recorded in staff and shop history and cannot
+            be undone.
+          </span>
+        </label>
+      )}
+    />
+  );
+}
+
+function RefundResult({ result }: { result: RefundResponse }) {
+  return (
+    <p role="status">
+      {result.status === 'succeeded'
+        ? `Refunded ${formatMoney(result.amountPoisha)}.`
+        : 'The gateway did not answer. The amount stays reserved until reconciliation checks it.'}
+    </p>
+  );
+}
+
+export function RefundForm({ storeId, payment }: { storeId: string; payment: RefundablePayment }) {
+  const issue = useIssueRefund(storeId);
+  // One key per attempt: a double click or a retry returns the first refund, never a second one.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const form = useForm<RefundFormValues>({
+    resolver: zodResolver(refundFormSchema),
+    defaultValues: { amount: '', reason: '' },
+  });
+  const submit = form.handleSubmit((values) =>
+    issue.mutate(
+      {
+        paymentIntentId: payment.id,
+        amountPoisha: takaTextToPoisha(values.amount),
+        reason: values.reason,
+        idempotencyKey,
+        confirmed: true,
+      },
+      {
+        onSuccess: () => {
+          setIdempotencyKey(crypto.randomUUID());
+          form.reset();
+        },
+      },
+    ),
+  );
+  const id = `refund-${payment.id}`;
+  return (
+    <form className="space-y-3" onSubmit={submit}>
+      <label htmlFor={`${id}-amount`}>
+        Refund amount in taka (up to {formatMoney(payment.refundablePoisha)})
+      </label>
+      <Input id={`${id}-amount`} inputMode="decimal" {...form.register('amount')} />
+      <label htmlFor={`${id}-reason`}>Reason (10–1000 characters)</label>
+      <Input id={`${id}-reason`} {...form.register('reason')} />
+      <ConfirmField form={form} gateway={payment.gateway} />
+      {Object.entries(form.formState.errors).map(([name, error]) => (
+        <p role="alert" key={name} className="text-danger">
+          {error.message}
+        </p>
+      ))}
+      <Button type="submit" variant="danger" loading={issue.isPending}>
+        Refund
+      </Button>
+      {issue.error ? (
+        <p role="alert" className="text-danger">
+          {issue.error.message}
+        </p>
+      ) : null}
+      {issue.data ? <RefundResult result={issue.data} /> : null}
+    </form>
+  );
+}

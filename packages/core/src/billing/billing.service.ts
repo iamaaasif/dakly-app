@@ -91,6 +91,12 @@ export class BillingService {
     };
   }
 
+  async currentSubscription(storeId: string) {
+    const subscription = await this.repository.currentSubscription(storeId);
+    if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
+    return subscription;
+  }
+
   async isReadOnly(storeId: string): Promise<boolean> {
     return (await this.repository.subscriptionStatus(storeId)) === 'read_only';
   }
