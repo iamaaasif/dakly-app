@@ -145,6 +145,20 @@ export class ChannelConnectionsService {
     return { id: connection.id, channel, connectedAt: connection.connectedAt } as const;
   }
 
+  async storesWithPostingConnections(after: string | null) {
+    const rows = await this.repository.storesWithPostingConnections(after);
+    return rows.map((row) => row.storeId);
+  }
+
+  async activePostingConnectionIds(storeId: string) {
+    const rows = await this.repository.activePostingConnectionIds(storeId);
+    return rows.map((row) => row.id);
+  }
+
+  recordFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    return this.repository.saveFollowerCount(storeId, id, followerCount, now);
+  }
+
   async postingCredential(storeId: string, channelConnectionId: string) {
     const token = await this.repository.activeMetaToken(storeId, channelConnectionId);
     if (!token?.ciphertext || token.keyVersion === null) return undefined;
