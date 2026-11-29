@@ -85,6 +85,7 @@ erDiagram
         text status "NOT NULL; text"
         text suspended_reason "NULL; text"
         timestamp_with_time_zone delete_after "NULL; timestamp with time zone"
+        timestamp_with_time_zone purged_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }

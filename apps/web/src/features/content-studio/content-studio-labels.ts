@@ -8,7 +8,11 @@ import {
 } from 'lucide-react';
 
 import type { ContentPiece } from '@dakly/contracts/content';
-import type { contentLengths, contentTones } from '@dakly/contracts/content-writing';
+import {
+  contentIdeas,
+  type contentLengths,
+  type contentTones,
+} from '@dakly/contracts/content-writing';
 
 type Kind = ContentPiece['kind'];
 type Language = ContentPiece['language'];
@@ -80,14 +84,7 @@ export const toneChoices: { value: Tone; label: string }[] = [
   { value: 'playful', label: 'Playful' },
 ];
 
-export const topicIdeas = [
-  'New arrival',
-  'Sale or offer',
-  'Festival greeting',
-  'Back in stock',
-  'Thank you',
-  'Behind the scenes',
-] as const;
+export const topicIdeas = contentIdeas;
 
 export type TopicIdea = (typeof topicIdeas)[number];
 

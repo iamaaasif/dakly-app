@@ -4,6 +4,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 
 import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
 import { AiService } from '@dakly/core/ai/ai.service';
@@ -4401,6 +4402,22 @@ fixture('GET /billing/overview', async () => {
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
 });
+fixture('GET /billing/usage', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    "insert into usage_events(id,store_id,unit,quantity,source,reference,period_start) select gen_random_uuid(),$1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+    [a.id, `photo:${randomUUID()}:0`],
+  );
+  const used = (shop: Shop) =>
+    success(shop, 'GET', '/billing/usage', 200).then(
+      (response) =>
+        response.json().breakdown.find((row: { type: string }) => row.type === 'photo')
+          .used as number,
+    );
+  expect(await used(a)).toBe(1);
+  expect(await used(b)).toBe(0);
+  expect((await f.request(a.member, 'GET', '/billing/usage')).statusCode).toBe(403);
+});
 async function invoice(shop: Shop, number: string): Promise<string> {
   const id = randomUUID();
   await f.admin.pool.query(
@@ -5970,42 +5987,6 @@ fixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
   );
   expect(f.sms).toHaveLength(sent);
 });
-// Nest's SSE stream needs a real socket, which app.inject does not provide.
-fixture('GET /events/stream', async () => {
-  const { a, b } = await pair();
-  await app.listen(0, '127.0.0.1');
-  const url = await app.getUrl();
-  const streams = await Promise.all(
-    [a, b].map(async (shop) => {
-      const abort = new AbortController();
-      const response = await fetch(`${url}/events/stream`, {
-        headers: { cookie: shop.owner.cookie },
-        signal: abort.signal,
-      });
-      expect(response.status).toBe(200);
-      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-      const read = { text: '' };
-      void (async () => {
-        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-          read.text += chunk.value;
-      })().catch(() => undefined);
-      return { shop, abort, read };
-    }),
-  );
-  // Nest sends headers while Valkey is still subscribing; the server sends this comment once joined.
-  for (const { read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(': ready'), { timeout: 2_000 });
-  const ids = new Map<string, string>();
-  for (const shop of [a, b]) {
-    ids.set(shop.id, await notification(shop));
-    await app.get(NotificationStreamService).announce(shop.id, ids.get(shop.id)!, shop.owner.id);
-  }
-  for (const { shop, read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(`id: ${ids.get(shop.id)}`));
-  expect(streams[0]!.read.text).not.toContain(ids.get(b.id));
-  expect(streams[1]!.read.text).not.toContain(ids.get(a.id));
-  for (const { abort } of streams) abort.abort();
-});
 fixture('POST /realtime/poll', async () => {
   const { a, b } = await pair();
   const opened = await Promise.all(
@@ -6619,6 +6600,46 @@ fixture('GET /content-pieces/credits', async () => {
   }
 });
 
+fixture('POST /content-pieces/weekly-plan', async () => {
+  const { a, b } = await pair();
+  const url = '/content-pieces/weekly-plan';
+  const driver = app.get<{
+    respond(request: { input: string; model: string }): Promise<WriterResponse>;
+  }>(LLM_DRIVER);
+  const model = vi.spyOn(driver, 'respond').mockImplementation(async ({ input, model }) => {
+    const { days } = JSON.parse(input) as { days: string[] };
+    const item = (day: string | undefined) => ({
+      day,
+      kind: 'facebook_post',
+      idea: 'New arrival',
+      title: 'Show the new cotton scarves',
+      productId: null,
+    });
+    return {
+      kind: 'output',
+      output: { items: [item(days[1]), item(days[3]), item(days[5])] },
+      model,
+      responseId: randomUUID(),
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 20 },
+    };
+  });
+  try {
+    const empty = await f.request(a.owner, 'POST', url);
+    expect(empty.statusCode, empty.body).toBe(409);
+    expect(model).not.toHaveBeenCalled();
+    await allowContentCredits(4);
+    const planned = await success(a, 'POST', url, 200);
+    expect(planned.json().items).toHaveLength(3);
+    expect(planned.json().items[0]).toMatchObject({ kind: 'facebook_post', productName: null });
+    expect(await contentCharges(a)).toEqual([1]);
+    expect(await contentCharges(b)).toEqual([]);
+    expect((await f.request(a.member, 'POST', url)).statusCode).toBe(403);
+  } finally {
+    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    model.mockRestore();
+  }
+});
+
 fixture('POST /content-pieces/generate', async () => {
   const { a, b } = await pair();
   await success(a, 'PUT', '/brand-profile', 200, brandProfile);
@@ -6948,6 +6969,46 @@ describe('every production shop route isolates its data', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  // The socket is not a Fastify route, so the inventory does not list it; it gets its own check.
+  it('GET /realtime gives each shop its own notification and inbox signal and never the other shop’s', async () => {
+    const { a, b } = await pair();
+    await app.listen(0, '127.0.0.1');
+    const url = (await app.getUrl()).replace('http', 'ws');
+    const opened = await Promise.all(
+      [a, b].map(async (shop) => {
+        const socket = new WebSocket(`${url}/realtime`, {
+          headers: { cookie: shop.owner.cookie, origin: loadEnv().WEB_ORIGINS[0]! },
+        });
+        const text = { received: '' };
+        socket.on('message', (data) => (text.received += `${data.toString()}\n`));
+        await new Promise<void>((resolve, reject) => {
+          socket.once('open', resolve);
+          socket.once('error', reject);
+        });
+        socket.send(JSON.stringify({ type: 'resume' }));
+        await vi.waitFor(() => expect(text.received).toContain('"ready"'), { timeout: 2_000 });
+        return { shop, socket, text };
+      }),
+    );
+    const stream = app.get(NotificationStreamService);
+    const sent = new Map<string, { notification: string; conversation: string }>();
+    for (const shop of [a, b]) {
+      const entry = { notification: await notification(shop), conversation: randomUUID() };
+      sent.set(shop.id, entry);
+      await stream.announce(shop.id, entry.notification, shop.owner.id);
+      await stream.announceInbox(shop.id, entry.conversation);
+    }
+    for (const { shop, text } of opened)
+      await vi.waitFor(() => {
+        expect(text.received).toContain(sent.get(shop.id)!.notification);
+        expect(text.received).toContain(sent.get(shop.id)!.conversation);
+      });
+    const [first, second] = opened;
+    for (const id of Object.values(sent.get(b.id)!)) expect(first!.text.received).not.toContain(id);
+    for (const id of Object.values(sent.get(a.id)!))
+      expect(second!.text.received).not.toContain(id);
+    for (const { socket } of opened) socket.close();
+  });
   it('requires an executable fixture or a named boundary proof for every actual Fastify route', () => {
     inventory.assertCovered([...fixtures.keys(), ...isolationBoundaries.keys()]);
   });

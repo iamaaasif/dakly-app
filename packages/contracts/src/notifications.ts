@@ -16,7 +16,6 @@ export const registerPushSubscriptionSchema = z.strictObject({
   keys: z.strictObject({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(64) }),
   userAgent: z.string().max(512).optional(),
 });
-export const lastEventIdSchema = z.uuid().optional();
 
 export type NotificationCategory = (typeof notificationCategories)[number];
 export type NotificationStatus = (typeof notificationStatuses)[number];

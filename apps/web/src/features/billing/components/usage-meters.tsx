@@ -8,6 +8,7 @@ const labels: Record<UsageMeter['key'], string> = {
   ai_conversation: 'AI chat replies',
   ai_content: 'AI content credits',
   ai_ask: 'Ask Dakly AI',
+  ai_scan: 'Khata pages read',
 };
 
 export function UsageMeters({ meters }: { meters: UsageMeter[] }) {
@@ -20,7 +21,7 @@ export function UsageMeters({ meters }: { meters: UsageMeter[] }) {
   );
 }
 
-function Meter({ meter }: { meter: UsageMeter }) {
+export function Meter({ meter }: { meter: UsageMeter }) {
   const { used, allowance } = meter;
   const label = labels[meter.key];
   const percent = allowance ? Math.min(100, Math.round((used / allowance) * 100)) : 0;

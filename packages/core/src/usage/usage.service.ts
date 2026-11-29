@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { UsageUnit } from '@dakly/contracts/billing';
+import type { AiUsage, AiUsageType, UsageUnit } from '@dakly/contracts/billing';
+import { aiUsageTypes } from '@dakly/contracts/billing';
 
 import { BillingService } from '../billing/billing.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -16,6 +17,18 @@ const unitNames: Record<Exclude<UsageUnit, 'ai_reply_draft'>, string> = {
   ai_content: 'AI content drafts',
   ai_ask: 'Ask Dakly AI answers',
   ai_scan: 'Khata pages read',
+};
+const creditUnits = ['ai_conversation', 'ai_content', 'ai_ask', 'ai_scan'] as const;
+const chatKinds: Record<string, AiUsageType> = {
+  'ai-window': 'chat_reply',
+  photo: 'photo',
+  voice: 'voice',
+  ad: 'ad_photo',
+};
+const otherUnitTypes: Partial<Record<UsageUnit, AiUsageType>> = {
+  ai_content: 'content',
+  ai_ask: 'ask',
+  ai_scan: 'khata_scan',
 };
 const PURGE_BATCH = 5000;
 const thresholdPercents = [80, 100] as const;
@@ -42,6 +55,27 @@ export class UsageService {
   async summary(storeId: string, unit: UsageUnit) {
     const { allowance, periodEnd, used } = await this.currentUsage(storeId, unit);
     return { allowance, remaining: Math.max(0, allowance - used), periodEnd };
+  }
+
+  async aiUsage(storeId: string): Promise<AiUsage> {
+    const credits: AiUsage['credits'] = [];
+    for (const key of creditUnits) {
+      const { allowance, remaining } = await this.summary(storeId, key);
+      credits.push({ key, used: Math.max(0, allowance - remaining), allowance });
+    }
+    const { period, periodEnd } = await this.currentUsage(storeId, 'ai_conversation');
+    const rows = await this.repository.periodTotalsByKind(storeId, period);
+    const totals = new Map<AiUsageType, number>();
+    for (const { unit, kind, total } of rows) {
+      const type = unit === 'ai_conversation' ? (chatKinds[kind] ?? 'other') : otherUnitTypes[unit];
+      if (type) totals.set(type, (totals.get(type) ?? 0) + total);
+    }
+    return {
+      periodStart: new Date(period).toISOString(),
+      periodEnd: periodEnd.toISOString(),
+      credits,
+      breakdown: aiUsageTypes.map((type) => ({ type, used: totals.get(type) ?? 0 })),
+    };
   }
 
   async isConsumed(storeId: string, unit: UsageUnit, reference: string): Promise<boolean> {
