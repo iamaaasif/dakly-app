@@ -20,6 +20,8 @@ import { generateSiteKey, hashSiteKey, siteKeyHint } from './website-site-key';
 
 const storedSettingsSchema = websiteChannelSettingsSchema.extend({ siteKeyHint: z.string() });
 
+const WIDGET_SEEN_REFRESH_MS = 60 * 60 * 1000;
+
 type Row = NonNullable<Awaited<ReturnType<WebsiteChannelRepository['find']>>>;
 
 function websiteError(code: keyof typeof WEBSITE_CHANNEL_ERRORS) {
@@ -33,6 +35,7 @@ function toChannel(row: Row): WebsiteChannel {
     channelConnectionId: row.id,
     isAiLive: row.isAiLive,
     siteKeyHint: hint,
+    widgetSeenAt: row.widgetSeenAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -125,6 +128,16 @@ export class WebsiteChannelService {
     if (!storeId) return null;
     const row = await this.repository.findByKeyHash(storeId, keyHash);
     return row ? { storeId, ...toChannel(row) } : null;
+  }
+
+  async recordWidgetSeen(storeId: string, channelConnectionId: string) {
+    const now = this.clock.now();
+    await this.repository.markWidgetSeen(
+      storeId,
+      channelConnectionId,
+      now,
+      new Date(now.getTime() - WIDGET_SEEN_REFRESH_MS),
+    );
   }
 
   // For a visitor token: the connection must still exist, so disconnecting turns tokens off.

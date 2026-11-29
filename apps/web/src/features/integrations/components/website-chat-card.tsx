@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-react';
+import { CheckCircle2, Globe } from 'lucide-react';
 import { useState } from 'react';
 
 import type { WebsiteChannel, WebsiteChannelWithKey } from '@dakly/contracts/website-channel';
@@ -14,6 +14,7 @@ import {
 import { NewKeyDialog } from './new-key-dialog';
 import { WebsiteChatDialog } from './website-chat-dialog';
 import { WebsiteSnippet } from './website-snippet';
+import { formatRelativeTime } from '@/lib/format-date';
 
 export function WebsiteChatCard({ canEdit }: { canEdit: boolean }) {
   const query = useWebsiteChannel();
@@ -81,6 +82,7 @@ function WebsiteChatDetails({ channel, siteKey, onNewKey }: DetailsProps) {
         Works on: <strong>{channel.allowedDomains.join(', ')}</strong>
       </p>
       <p className="text-text-muted">Key ending in {channel.siteKeyHint}</p>
+      <InstallStatus seenAt={channel.widgetSeenAt} />
       {siteKey ? <WebsiteSnippet siteKey={siteKey} /> : null}
       {onNewKey ? (
         <Button variant="secondary" onClick={onNewKey}>
@@ -88,6 +90,20 @@ function WebsiteChatDetails({ channel, siteKey, onNewKey }: DetailsProps) {
         </Button>
       ) : null}
     </div>
+  );
+}
+
+function InstallStatus({ seenAt }: { seenAt: string | null }) {
+  return seenAt ? (
+    <p className="flex items-center gap-2 text-success">
+      <CheckCircle2 aria-hidden="true" size={16} />
+      Installed. Last loaded on your website: {formatRelativeTime(seenAt)}.
+    </p>
+  ) : (
+    <p className="text-text-muted">
+      Not installed yet. Paste the code on your website and open a page. This turns green when the
+      chat loads.
+    </p>
   );
 }
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
 import type { Database } from '@dakly/db/client';
 import { channelConnections } from '@dakly/db/schema/channels';
@@ -12,6 +12,7 @@ const websiteFields = {
   id: channelConnections.id,
   isAiLive: channelConnections.isAiLive,
   settings: channelConnections.settings,
+  widgetSeenAt: channelConnections.widgetSeenAt,
   createdAt: channelConnections.createdAt,
 };
 
@@ -68,7 +69,8 @@ export class WebsiteChannelRepository {
         .update(channelConnections)
         .set({
           settings: set.settings,
-          ...(set.keyHash && { externalAccountId: set.keyHash }),
+          // The new key is on no page yet, so the install check starts again.
+          ...(set.keyHash && { externalAccountId: set.keyHash, widgetSeenAt: null }),
           updatedAt: now,
         })
         .where(isActiveWebsite(storeId))
@@ -84,6 +86,25 @@ export class WebsiteChannelRepository {
       sql`select store_id_for_channel_account('website', ${keyHash}) as "storeId"`,
     );
     return result.rows[0]?.storeId ?? null;
+  }
+
+  // A busy site starts thousands of sessions; one write an hour is enough to show the code is live.
+  async markWidgetSeen(storeId: string, id: string, now: Date, staleBefore: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(channelConnections)
+        .set({ widgetSeenAt: now })
+        .where(
+          and(
+            isActiveWebsite(storeId),
+            eq(channelConnections.id, id),
+            or(
+              isNull(channelConnections.widgetSeenAt),
+              lt(channelConnections.widgetSeenAt, staleBefore),
+            ),
+          ),
+        ),
+    );
   }
 
   async findById(storeId: string, id: string) {
