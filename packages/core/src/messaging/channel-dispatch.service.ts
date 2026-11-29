@@ -169,15 +169,8 @@ export class ChannelDispatchService {
       if (error instanceof AppError && error.code === 'DECRYPTION_FAILED')
         return this.failed(storeId, pending, 'connection_unavailable');
       if (!(error instanceof MetaRequestError)) throw error;
-      if (error.code === 'auth_error' || error.code === 'rejected') {
-        this.logger.warn({
-          message: 'Meta refused a message',
-          storeId,
-          metaCode: error.graphError?.code,
-          metaSubcode: error.graphError?.subcode,
-        });
-        return this.failed(storeId, pending, error.reason ?? error.code);
-      }
+      if (error.code === 'auth_error' || error.code === 'rejected')
+        return this.refused(storeId, pending, error);
       // Without acceptance or rejection, the stored attempt stays pending for reconciliation.
       return { status: 'unconfirmed' };
     }
@@ -188,6 +181,16 @@ export class ChannelDispatchService {
       'attempted',
     );
     return { status: 'sent', ...sent };
+  }
+
+  private refused(storeId: string, pending: PendingDispatch, error: MetaRequestError) {
+    this.logger.warn({
+      message: 'Meta refused a message',
+      storeId,
+      metaCode: error.graphError?.code,
+      metaSubcode: error.graphError?.subcode,
+    });
+    return this.failed(storeId, pending, error.reason ?? error.code);
   }
 
   private async failed(storeId: string, pending: PendingDispatch, errorCode: string) {
