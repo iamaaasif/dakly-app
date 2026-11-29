@@ -47,7 +47,7 @@ const response = await app.inject({ method: 'GET', url: '/health' });
 expect(response.statusCode).toBe(200);
 ```
 
-A Server-Sent Events route needs a real socket, so its tests listen on `127.0.0.1` port 0 and read with `fetch`; every other route test uses `inject`.
+A WebSocket route needs a real socket, so its tests listen on `127.0.0.1` port 0 and read with `fetch`; every other route test uses `inject`.
 
 ## Reviewing AI-written HTTP code
 

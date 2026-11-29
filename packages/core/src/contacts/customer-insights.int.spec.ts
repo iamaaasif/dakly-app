@@ -62,6 +62,8 @@ describe('Customer insights', () => {
     );
   }
 
+  const modelRunId = randomUUID();
+
   beforeAll(async () => {
     await fixture.setup();
     app = await NestFactory.createApplicationContext(TestModule, { logger: false });
@@ -73,6 +75,7 @@ describe('Customer insights', () => {
         ({
           kind: 'output',
           output: request.output.parse({ fact: 'ফ্যাক্ট', tip: 'পরামর্শ' }),
+          aiRunId: modelRunId,
         }) as never,
     );
 
@@ -174,6 +177,11 @@ describe('Customer insights', () => {
     expect(cards.every((card) => card.factText === 'ফ্যাক্ট' && card.tipText === 'পরামর্শ')).toBe(
       true,
     );
+    const untraced = await fixture.connection.pool.query(
+      'select count(*)::int as total from customer_insights where store_id = $1 and fact_text is not null and ai_run_id is distinct from $2',
+      [fixture.a, modelRunId],
+    );
+    expect(untraced.rows).toEqual([{ total: 0 }]);
     expect(figures.first_product_regulars).toMatchObject({
       categories: [
         { categoryName: 'Scarves', customers: 6, boughtAgain: 4, percentBoughtAgain: 66.7 },
