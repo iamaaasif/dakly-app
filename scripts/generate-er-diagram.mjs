@@ -33,6 +33,7 @@ const groups = [
       'imports',
       'contact-memory',
       'contact-notes',
+      'contact-addresses',
       'customer-insights',
       'chats',
       'ad-links',
