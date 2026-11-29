@@ -1,5 +1,5 @@
 {
-  "id": "e6ff9085-ccdf-4152-9af3-62083874ad72",
+  "id": "613abb53-d8c9-4238-ac6a-3474a57b9bb9",
   "prevId": "00541072-4663-4678-9543-0a1c2020a9a2",
   "version": "7",
   "dialect": "postgresql",
@@ -10892,7 +10892,7 @@
         },
         "conversations_channel": {
           "name": "conversations_channel",
-          "value": "\"conversations\".\"channel\" in ('messenger', 'instagram', 'whatsapp', 'website')"
+          "value": "\"conversations\".\"channel\" in ('messenger', 'instagram', 'whatsapp')"
         },
         "conversations_status": {
           "name": "conversations_status",
@@ -13322,7 +13322,7 @@
       "checkConstraints": {
         "contact_identities_channel": {
           "name": "contact_identities_channel",
-          "value": "\"contact_identities\".\"channel\" in ('messenger', 'instagram', 'whatsapp', 'website')"
+          "value": "\"contact_identities\".\"channel\" in ('messenger', 'instagram', 'whatsapp')"
         }
       },
       "isRLSEnabled": false
@@ -14693,7 +14693,7 @@
         },
         "contacts_source": {
           "name": "contacts_source",
-          "value": "\"contacts\".\"source\" in ('messenger', 'instagram', 'whatsapp', 'website', 'comment', 'order_link', 'manual', 'voice', 'import', 'shopify', 'woocommerce', 'pos', 'khata_import')"
+          "value": "\"contacts\".\"source\" in ('messenger', 'instagram', 'whatsapp', 'comment', 'order_link', 'manual', 'voice', 'import', 'shopify', 'woocommerce', 'pos', 'khata_import')"
         },
         "contacts_kind": {
           "name": "contacts_kind",
@@ -18860,7 +18860,7 @@
       "checkConstraints": {
         "orders_source": {
           "name": "orders_source",
-          "value": "\"orders\".\"source\" in ('messenger', 'instagram', 'whatsapp', 'website', 'comment', 'order_link', 'manual', 'pos_csv', 'shopify', 'woocommerce', 'khata_import')"
+          "value": "\"orders\".\"source\" in ('messenger', 'instagram', 'whatsapp', 'comment', 'order_link', 'manual', 'pos_csv', 'shopify', 'woocommerce', 'khata_import')"
         },
         "orders_created_by_type": {
           "name": "orders_created_by_type",
