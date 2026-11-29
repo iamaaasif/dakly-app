@@ -16,12 +16,15 @@ import {
 import { Button, buttonVariants } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
+import { QueryError } from '@dakly/ui/query-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
+import { Skeleton } from '@dakly/ui/skeleton';
 import { useToast } from '@dakly/ui/toast';
 
 import { agentHref } from '../agent-tabs';
 import {
   useImportKnowledgeCsv,
+  useKnowledgeItem,
   useSaveKnowledgeAnswer,
   useSaveKnowledgeLink,
   useUploadKnowledgeFile,
@@ -43,10 +46,11 @@ const typeLabels: Record<KnowledgeType, string> = {
 const formId = 'knowledge-form';
 const megabytes = knowledgeFileBytes / (1024 * 1024);
 
-function EditorBody({ type, setType, saving, onSaving }: EditorBodyProps) {
+function EditorBody({ id, type, setType, saving, onSaving }: EditorBodyProps) {
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
   if (!canEdit)
     return <p className="text-text-muted">Only owners and admins can change Knowledge.</p>;
+  if (id) return <EditExisting id={id} onSaving={onSaving} />;
   return (
     <KnowledgeForm
       key={type}
@@ -58,14 +62,37 @@ function EditorBody({ type, setType, saving, onSaving }: EditorBodyProps) {
   );
 }
 
+function EditExisting({ id, onSaving }: { id: string; onSaving: (saving: boolean) => void }) {
+  const found = useKnowledgeItem(id);
+  if (found.isPending) return <Skeleton className="h-96 w-full" />;
+  if (found.isError)
+    return <QueryError message={found.error.message} onRetry={() => void found.refetch()} />;
+  // Files and links have no answer to edit; they are added again or deleted from the table.
+  if (found.data.kind !== 'policy')
+    return (
+      <p role="alert">Only answers can be edited here. Add the file or link again to change it.</p>
+    );
+  return (
+    <KnowledgeForm
+      key={found.data.id}
+      type="answer"
+      item={found.data}
+      onSaving={onSaving}
+      typeSelect={null}
+    />
+  );
+}
+
 type EditorBodyProps = {
+  id: string | null;
   type: KnowledgeType;
   setType: (type: KnowledgeType) => void;
   saving: boolean;
   onSaving: (saving: boolean) => void;
 };
 
-export function KnowledgeEditor() {
+// With an id the page edits that answer; without one it adds new knowledge of any type.
+export function KnowledgeEditor({ id }: { id: string | null }) {
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
   const [type, setType] = useState<KnowledgeType>('answer');
   const [saving, setSaving] = useState(false);
@@ -79,7 +106,9 @@ export function KnowledgeEditor() {
         >
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         </Link>
-        <h1 className="flex-1 text-lg font-semibold">Add new Knowledge</h1>
+        <h1 className="flex-1 text-lg font-semibold">
+          {id ? 'Edit Knowledge' : 'Add new Knowledge'}
+        </h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
           className={buttonVariants({ variant: 'secondary' })}
@@ -92,7 +121,7 @@ export function KnowledgeEditor() {
       </header>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <section className="rounded-lg border border-border bg-surface p-4">
-          <EditorBody {...{ type, setType, saving, onSaving: setSaving }} />
+          <EditorBody {...{ id, type, setType, saving, onSaving: setSaving }} />
         </section>
         <LiveTest />
       </div>

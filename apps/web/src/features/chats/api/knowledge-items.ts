@@ -8,36 +8,46 @@ import {
   type KnowledgeItemResponse,
   type PolishedKnowledgeAnswerResponse,
   type SuggestedKnowledgeKeywordsResponse,
-  type KnowledgeSummaryResponse,
   type KnowledgeUploadResponse,
 } from '@dakly/contracts/knowledge';
 
 import { aiAgentKeys } from './ai-agent-keys';
 import { useStoreRequest } from '@/lib/store-request';
 
-// A shop holds a few dozen answers and files, so one page of 100 holds them all.
+// The table searches, filters and pages in the browser, so it needs every item: follow the
+// cursor, 100 at a time, until the list ends (a shop holds at most 500).
 export function useKnowledgeItems() {
   const { request, contextTag } = useStoreRequest();
   return useQuery({
     queryKey: aiAgentKeys.knowledge(contextTag),
     enabled: Boolean(contextTag),
     retry: false,
-    queryFn: ({ signal }) =>
-      request<KnowledgeItemListResponse>('/knowledge-items?limit=100', { signal }),
+    queryFn: async ({ signal }): Promise<KnowledgeItemListResponse> => {
+      const items: KnowledgeItemResponse[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: KnowledgeItemListResponse = await request(
+          `/knowledge-items?limit=100${cursor ? `&cursor=${cursor}` : ''}`,
+          { signal },
+        );
+        items.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return { items, nextCursor: null };
+    },
     // Reading a file takes a few seconds; look again only while something is still being read.
     refetchInterval: (query) =>
       query.state.data?.items.some((item) => item.status === 'processing') ? 4000 : false,
   });
 }
 
-export function useKnowledgeSummary() {
+export function useKnowledgeItem(id: string) {
   const { request, contextTag } = useStoreRequest();
   return useQuery({
-    queryKey: aiAgentKeys.knowledgeSummary(contextTag),
+    queryKey: [...aiAgentKeys.knowledge(contextTag), id] as const,
     enabled: Boolean(contextTag),
     retry: false,
-    queryFn: ({ signal }) =>
-      request<KnowledgeSummaryResponse>('/ai-agent/knowledge-summary', { signal }),
+    queryFn: ({ signal }) => request<KnowledgeItemResponse>(`/knowledge-items/${id}`, { signal }),
   });
 }
 
