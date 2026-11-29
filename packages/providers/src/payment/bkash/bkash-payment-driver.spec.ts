@@ -27,6 +27,13 @@ function scripted(replies: Record<string, string[]>) {
   return { request, calls };
 }
 
+const refundInput = {
+  gatewayPaymentId: 'TR0011abc',
+  gatewayTransactionId: 'BK1234XYZ',
+  amountPoisha: 5000,
+  reason: 'Duplicate',
+};
+
 describe('BkashPaymentDriver', () => {
   it('creates a payment with the amount in taka and returns the payment page', async () => {
     const { request, calls } = scripted({
@@ -248,5 +255,26 @@ describe('BkashPaymentDriver', () => {
         shop,
       ),
     ).rejects.toMatchObject({ code: 'PAYMENT_GATEWAY_FAILED' });
+  });
+
+  it('treats a refund that is still pending as an unknown outcome', async () => {
+    const { request } = scripted({
+      'token/grant': [fixture('token-grant')],
+      'payment/refund': [JSON.stringify({ statusCode: '0000', transactionStatus: 'Pending' })],
+    });
+    await expect(
+      new BkashPaymentDriver({}, request).refund(refundInput, shop),
+    ).rejects.toMatchObject({ code: 'PAYMENT_GATEWAY_FAILED' });
+  });
+
+  it('reads a refusal that comes as errorCode and errorMessage', async () => {
+    const { request } = scripted({
+      'token/grant': [fixture('token-grant')],
+      'payment/refund': [JSON.stringify({ errorCode: '2029', errorMessage: 'Duplicate' })],
+    });
+    expect(await new BkashPaymentDriver({}, request).refund(refundInput, shop)).toEqual({
+      status: 'rejected',
+      reason: 'Duplicate',
+    });
   });
 });
