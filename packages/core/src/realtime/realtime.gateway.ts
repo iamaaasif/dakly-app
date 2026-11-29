@@ -58,7 +58,6 @@ type LiveSocket = {
 export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly logger = new Logger(RealtimeGateway.name);
   private readonly sockets = new Set<LiveSocket>();
-  private readonly limits = new RealtimeLimits();
   private readonly server = new WebSocketServer({
     noServer: true,
     maxPayload: REALTIME_MAX_FRAME_BYTES,
@@ -75,6 +74,7 @@ export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicatio
     @Inject(NotificationStreamService) private readonly stream: NotificationStreamService,
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(TeamService) private readonly team: TeamService,
+    @Inject(RealtimeLimits) private readonly limits: RealtimeLimits,
   ) {}
 
   onApplicationBootstrap() {
