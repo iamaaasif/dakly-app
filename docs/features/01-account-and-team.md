@@ -1179,4 +1179,8 @@ Closing runs under the store lock. It sets `stores.status` to `closing` and `del
 
 Support recovery is `StoreClosureService.reopen(storeId, staffUserId, reason)`, allowed only while the store is `closing` and `delete_after` is still in the future. It sets the store back to `active`, clears `delete_after`, writes `store.closure_undone` with the reason, and leaves the subscription read only until the Owner picks a plan again. The staff screen that calls it belongs to ADM-9.
 
-Not built yet: the export file offered before closing (part 2), the web screen (part 2) and the purge that deletes the store's data once `delete_after` passes (part 3).
+Not built yet: the purge that deletes the store's data once `delete_after` passes (part 3) and the staff screen and route that call `reopen` (ADM-9).
+
+### Close business screen (ACC-12, part 2)
+
+`/settings/closure` is linked as "Close business" in the Account group of Settings, shown only when the session context has `canCloseStore` (the Owner). The design set has no screen for it, so the layout follows the other settings screens and is **unverified against a design**. It shows two download buttons first, "Download customers" and "Download orders and sales". They call the existing `GET /contacts/export` and `GET /orders/export` with `format=xlsx`, so the Owner's export access and audit entries apply as on the list screens; no separate export endpoint exists. Below is the confirmation form: Close business stays disabled until the typed text equals the store name exactly. After closing, the screen shows the deletion date and says that support can undo it. A browser test (`e2e/store-closure.spec.ts`) writes 1440 and 360 screenshots to `docs/design/evidence/acc-12-closure/` when CI runs it.
