@@ -17,17 +17,24 @@ import { FileStorageModule } from '../platform/file-storage/file-storage.module'
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { scheduleJob } from '../platform/queue/job-schedule';
 import { QUEUES } from '../platform/queue/queues';
-import { HOUR_MS, MINUTE_MS } from '../platform/time';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../platform/time';
 import { StoresModule } from '../stores/stores.module';
 import { CheckPostTargetJob } from './jobs/check-post-target.job';
 import { PublishPostTargetJob } from './jobs/publish-post-target.job';
+import {
+  QUEUE_FOLLOWER_REFRESHES,
+  QueueFollowerRefreshesJob,
+} from './jobs/queue-follower-refreshes.job';
 import {
   QUEUE_POST_METRICS_REFRESHES,
   QueuePostMetricsRefreshesJob,
 } from './jobs/queue-post-metrics-refreshes.job';
 import { QueuePostOnScheduledJob } from './jobs/queue-post-on-scheduled.job';
 import { RECOVER_POST_TARGETS, RecoverPostTargetsJob } from './jobs/recover-post-targets.job';
+import { RefreshFollowerCountsJob } from './jobs/refresh-follower-counts.job';
 import { RefreshPostMetricsJob } from './jobs/refresh-post-metrics.job';
+import { SocialFollowersQueueService } from './social-followers-queue.service';
+import { SocialFollowersService } from './social-followers.service';
 import { SocialInsightsQueueService } from './social-insights-queue.service';
 import { SocialInsightsRepository } from './social-insights.repository';
 import { SocialInsightsService } from './social-insights.service';
@@ -64,6 +71,10 @@ import { SocialRepository } from './social.repository';
     RecoverPostTargetsJob,
     QueuePostMetricsRefreshesJob,
     RefreshPostMetricsJob,
+    SocialFollowersService,
+    SocialFollowersQueueService,
+    QueueFollowerRefreshesJob,
+    RefreshFollowerCountsJob,
   ],
 })
 export class SocialPublishingModule implements OnApplicationBootstrap {
@@ -85,5 +96,6 @@ export class SocialPublishingModule implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     await scheduleJob(this.sync, RECOVER_POST_TARGETS, MINUTE_MS);
     await scheduleJob(this.sync, QUEUE_POST_METRICS_REFRESHES, HOUR_MS);
+    await scheduleJob(this.sync, QUEUE_FOLLOWER_REFRESHES, DAY_MS);
   }
 }

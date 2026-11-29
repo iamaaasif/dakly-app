@@ -2891,6 +2891,70 @@ fixture('GET /automations/:automationId/step-stats', async () => {
   });
   await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
 });
+async function heldRun(shop: Shop) {
+  const { id, versionId } = await publishedAutomation(shop);
+  const contactId = randomUUID();
+  const runId = randomUUID();
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
+    [contactId, shop.id],
+  );
+  await f.admin.pool.query(
+    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,held_for_review_at)
+     values($1,$2,$3,$4,$5,'consent-1','welcome','waiting',now())`,
+    [runId, shop.id, id, versionId, contactId],
+  );
+  return { id, runId };
+}
+fixture('GET /automations/:automationId/review', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b);
+  await heldRun(a);
+  const listed = (await success(b, 'GET', `/automations/${own.id}/review`, 200)).json();
+  expect(listed.total).toBe(1);
+  expect(listed.items.map((item: { runId: string }) => item.runId)).toEqual([own.runId]);
+  await hidden(b, 'GET', (value) => `/automations/${value}/review`, (await heldRun(a)).id);
+});
+fixture('POST /automations/:automationId/review/send', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const sent = await success(b, 'POST', `/automations/${own.id}/review/send`, 200, {});
+  expect(sent.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    held_for_review_at: null,
+    review_approved_step_key: 'welcome',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/send`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
+});
+fixture('POST /automations/:automationId/review/cancel', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const cancelled = await success(b, 'POST', `/automations/${own.id}/review/cancel`, 200, {});
+  expect(cancelled.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    status: 'exited',
+    exit_reason: 'review_cancelled',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/cancel`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
+});
 fixture('GET /automations/:automationId/trigger-preview', async () => {
   const { a, b } = await pair();
   const addGrants = async (shop: Shop) => {
@@ -3301,6 +3365,23 @@ fixture('GET /store', async () => {
   const { a, b } = await pair();
   expect((await success(a, 'GET', '/store', 200)).json().id).toBe(a.id);
   expect((await success(b, 'GET', '/store', 200)).json().id).toBe(b.id);
+});
+fixture('GET /store/closure', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(a, 'GET', '/store/closure', 200)).json().status).toBe('closing');
+  expect((await success(b, 'GET', '/store/closure', 200)).json()).toEqual({
+    status: 'active',
+    deleteAfter: null,
+  });
+});
+fixture('POST /store/closure', async () => {
+  const { a, b } = await pair();
+  // The other shop's name never closes this shop.
+  const wrong = await f.request(a.owner, 'POST', '/store/closure', { storeName: `দোকান ${b.id}` });
+  expect(wrong.statusCode, wrong.body).toBe(422);
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
 });
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
@@ -4319,6 +4400,89 @@ fixture('GET /billing/overview', async () => {
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
 });
+async function invoice(shop: Shop, number: string): Promise<string> {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into invoices (id,store_id,number,financial_year,lines,bill_to,subtotal_poisha,
+       vat_rate_basis_points,vat_poisha,total_poisha,status,paid_at)
+     values($1,$2,$3,'2026-27',$4,$5,10000,1500,1500,11500,'paid',now())`,
+    [
+      id,
+      shop.id,
+      number,
+      JSON.stringify([{ name: 'প্ল্যান', amountPoisha: 10000 }]),
+      JSON.stringify({ name: 'রূপা', email: null, address: null, vatBin: null }),
+    ],
+  );
+  return id;
+}
+fixture('GET /billing/invoices', async () => {
+  const { a, b } = await pair();
+  const number = `DK-ISO-${randomUUID()}`;
+  await invoice(a, number);
+  const own = (await success(a, 'GET', '/billing/invoices', 200)).json();
+  expect(own.invoices.map((row: { number: string }) => row.number)).toEqual([number]);
+  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({ invoices: [] });
+  expect((await f.request(a.member, 'GET', '/billing/invoices')).statusCode).toBe(403);
+});
+fixture('GET /billing/invoices/:invoiceId', async () => {
+  const { a, b } = await pair();
+  const id = await invoice(a, `DK-ISO-${randomUUID()}`);
+  const url = (value: string) => `/billing/invoices/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, totalPoisha: 11500 });
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
+});
+const scheduled = async (shop: Shop) =>
+  (
+    await f.admin.pool.query(
+      'select is_cancellation_scheduled as cancelled, pending_plan_id as pending from subscriptions where store_id=$1',
+      [shop.id],
+    )
+  ).rows[0];
+fixture('POST /billing/cancel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/billing/cancel', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: true });
+  expect(await scheduled(b)).toMatchObject({ cancelled: false });
+  expect((await f.request(a.member, 'POST', '/billing/cancel')).statusCode).toBe(403);
+});
+fixture('POST /billing/resume', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set is_cancellation_scheduled=true where store_id=any($1::uuid[])',
+    [[a.id, b.id]],
+  );
+  await success(a, 'POST', '/billing/resume', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: false });
+  expect(await scheduled(b)).toMatchObject({ cancelled: true });
+  expect((await f.request(a.member, 'POST', '/billing/resume')).statusCode).toBe(403);
+});
+fixture('POST /billing/plan-change', async () => {
+  const { a, b } = await pair();
+  const planId = randomUUID();
+  await f.admin.pool.query(
+    `insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Isolation change',100,1000,'{}',true)`,
+    [planId],
+  );
+  try {
+    await success(a, 'POST', '/billing/plan-change', 204, { planCode: planId });
+    expect(await scheduled(a)).toMatchObject({ pending: planId });
+    expect(await scheduled(b)).toMatchObject({ pending: null });
+    const missing = await f.request(a.owner, 'POST', '/billing/plan-change', {
+      planCode: 'no-such-plan',
+    });
+    expect(missing.statusCode, missing.body).toBe(404);
+    expect(
+      (await f.request(a.member, 'POST', '/billing/plan-change', { planCode: planId })).statusCode,
+    ).toBe(403);
+  } finally {
+    await f.admin.pool.query('update subscriptions set pending_plan_id=null where store_id=$1', [
+      a.id,
+    ]);
+    await f.admin.pool.query('delete from plans where id=$1', [planId]);
+  }
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],
@@ -4340,6 +4504,11 @@ fixture('PUT /notifications/preferences', async () => {
     [b.id],
   );
   expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
+});
+fixture('GET /push-subscriptions/public-key', async () => {
+  const { a } = await pair();
+  const { publicKey } = (await success(a, 'GET', '/push-subscriptions/public-key', 200)).json();
+  expect(publicKey === null || typeof publicKey === 'string').toBe(true);
 });
 fixture('POST /push-subscriptions', async () => {
   const { a } = await pair();
@@ -4868,6 +5037,7 @@ fixture('GET /channel-connections', async () => {
         connectedAt: expect.any(String),
         disconnectedAt: null,
         isAiLive: false,
+        followerCount: null,
       },
     ],
   });
@@ -6195,6 +6365,44 @@ fixture('PUT /brand-profile', async () => {
   expect((await success(b, 'PUT', '/brand-profile', 200, change)).json()).toEqual(change);
   expect((await success(a, 'GET', '/brand-profile', 200)).json()).toEqual(brandProfile);
   expect((await f.request(b.member, 'PUT', '/brand-profile', change)).statusCode).toBe(403);
+});
+
+fixture('GET /social/platform-interests', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect((await success(a, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: [],
+  });
+});
+
+fixture('PUT /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  const again = await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect(again.json()).toEqual({ platforms: ['tiktok'] });
+  const rows = await f.admin.pool.query(
+    'select store_id, user_id from platform_interests where store_id=$1',
+    [a.id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id, user_id: a.owner.id }]);
+  expect((await f.request(a.owner, 'PUT', '/social/platform-interests/threads')).statusCode).toBe(
+    400,
+  );
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json().platforms).toEqual([]);
+});
+
+fixture('DELETE /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  await success(b, 'PUT', '/social/platform-interests/tiktok', 200);
+  const removed = await success(a, 'DELETE', '/social/platform-interests/tiktok', 200);
+  expect(removed.json()).toEqual({ platforms: [] });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
 });
 
 const libraryPiece = { kind: 'sms', language: 'bn', body: 'অর্ডার করুন' };

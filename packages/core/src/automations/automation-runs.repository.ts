@@ -37,6 +37,7 @@ export type ClaimedRun = {
   currentStepKey: string;
   claimedAt: Date | null;
   wakeAt: Date | null;
+  reviewApprovedStepKey: string | null;
   attempts: number;
   graph: AutomationGraph;
   isVersionStopped: boolean;
@@ -48,7 +49,9 @@ export type ClaimedRun = {
 export type RunChange = {
   status: AutomationRunStatus;
   currentStepKey?: string;
-  wakeAt?: Date;
+  // null clears the wake time, for a run that waits for a person instead of a clock.
+  wakeAt?: Date | null;
+  heldForReviewAt?: Date;
   claimedAt?: Date;
   attempts?: number;
   exitReason?: AutomationExitReason;
@@ -152,6 +155,7 @@ export class AutomationRunsRepository {
           currentStepKey: automationRuns.currentStepKey,
           claimedAt: automationRuns.claimedAt,
           wakeAt: automationRuns.wakeAt,
+          reviewApprovedStepKey: automationRuns.reviewApprovedStepKey,
           attempts: automationRuns.attempts,
           graph: automationVersions.graph,
           isVersionStopped: automationVersions.isStopped,

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import {
+  addSubscriptionVat,
   subscriptionVatBasisPoints,
   type PlanOverview,
   type UsageMeter,
@@ -47,17 +48,14 @@ export class PlanOverviewService {
       billingCycle: subscription.billingCycle,
       pricePoisha: subscription.pricePoisha,
       vatRateBasisPoints: subscriptionVatBasisPoints,
-      nextBillPoisha: withVat(subscription.pricePoisha),
+      nextBillPoisha: addSubscriptionVat(subscription.pricePoisha),
       trialEndsAt: subscription.trialEndsAt?.toISOString() ?? null,
       periodStart: subscription.currentPeriodStart.toISOString(),
       periodEnd: subscription.currentPeriodEnd.toISOString(),
       isCancellationScheduled: subscription.isCancellationScheduled,
+      pendingPlanName: subscription.pendingPlanName,
       renewalMethod: subscription.renewalMethod,
       usage: meters,
     };
   }
-}
-
-function withVat(pricePoisha: number): number {
-  return pricePoisha + Math.round((pricePoisha * subscriptionVatBasisPoints) / 10_000);
 }

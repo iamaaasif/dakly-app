@@ -14,6 +14,7 @@ import { runMemoryEval } from './memory-eval';
 import { runOptionsPhotoEval, runOptionsTitleEval } from './options-eval';
 import { runOrderFillEval } from './order-fill-eval';
 import { classifyQuestion, composeReply, evalShopRules, handoverFor } from './reply-pipeline';
+import { runSegmentRulesEval } from './segment-rules-eval';
 import { runSuggestEval } from './suggest-eval';
 
 export type JobContext = {
@@ -206,6 +207,16 @@ export function reportOptionsFromTitle({ driver, meter }: JobContext, models: st
     label: 'fast',
     models,
     run: (model) => runOptionsTitleEval(driver, meter, model),
+  });
+}
+
+export function reportSegmentRules({ driver, meter }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Fast job (segment rules from an owner sentence)',
+    unit: 'sentences',
+    label: 'fast',
+    models,
+    run: (model) => runSegmentRulesEval(driver, meter, model),
   });
 }
 

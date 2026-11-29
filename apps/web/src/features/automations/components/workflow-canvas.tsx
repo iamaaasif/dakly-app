@@ -23,6 +23,7 @@ import { WorkflowEditorHeader } from './workflow-editor-header';
 import { WorkflowPageHeader } from './workflow-page-header';
 import { WorkflowPalette } from './workflow-palette';
 import { WorkflowPublishDialog } from './workflow-publish-dialog';
+import { WorkflowReviewMenuItem } from './workflow-review-menu-item';
 import { WorkflowSettingsSheet } from './workflow-settings-sheet';
 import { WorkflowSplitResults } from './workflow-split-results';
 import { WorkflowStatsMenuItem, WorkflowStatsToggle } from './workflow-stats-toggle';
@@ -240,7 +241,12 @@ function EditorTop({
         name={workflow.name}
         badge={<StatusBadge workflow={workflow} />}
         onOpenSettings={onOpenSettings}
-        statsItem={<WorkflowStatsMenuItem id={workflow.id} />}
+        menuItems={
+          <>
+            <WorkflowStatsMenuItem id={workflow.id} />
+            <WorkflowReviewMenuItem id={workflow.id} />
+          </>
+        }
         onRename={(name) =>
           rename.mutateAsync(name).then(
             () => true,

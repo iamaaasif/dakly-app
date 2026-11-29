@@ -7,6 +7,7 @@ import {
   Contact,
   House,
   Layers,
+  FileText,
   LogOut,
   MessageSquare,
   Megaphone,
@@ -251,17 +252,7 @@ function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[
         },
       ],
     },
-    {
-      heading: 'Billing',
-      links: [
-        {
-          href: '/billing',
-          label: 'Plan and usage',
-          icon: Zap,
-          visible: store?.canViewBilling,
-        },
-      ],
-    },
+    billingGroup(store),
     {
       heading: 'Configuration',
       links: [
@@ -287,6 +278,21 @@ function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[
       ],
     },
   ];
+}
+
+function billingGroup(store: SessionContext['currentStore']): NavigationGroup {
+  return {
+    heading: 'Billing',
+    links: [
+      { href: '/billing', label: 'Plan and usage', icon: Zap, visible: store?.canViewBilling },
+      {
+        href: '/billing/invoices',
+        label: 'Payments and invoices',
+        icon: FileText,
+        visible: store?.canViewBilling,
+      },
+    ],
+  };
 }
 
 function NavigationGroups({

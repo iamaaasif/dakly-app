@@ -197,6 +197,7 @@ describe('AutomationRunsService', () => {
       automationStatus: 'active',
       balanceResumedAt: null,
       hasBalanceResumeSendAllowance: false,
+      reviewApprovedStepKey: null,
       lastError: 'The SMS provider did not answer; trying again',
       ...change,
     };
@@ -1414,14 +1415,23 @@ describe('AutomationRunsService', () => {
       expect(sent).toEqual([]);
     });
 
-    it('fails a send step set to review before sending', async () => {
+    it('holds a send step set to review before sending until a person approves it', async () => {
       await start({ ...send, reviewBeforeSending: true });
 
       expect(repository.run).toMatchObject({
-        status: 'failed',
-        lastError: 'Review before sending is not available yet',
+        status: 'waiting',
+        wakeAt: null,
+        currentStepKey: 'first',
       });
+      expect(repository.run.heldForReviewAt).toBeInstanceOf(Date);
       expect(ledger).toEqual([]);
+      expect(sent).toEqual([]);
+    });
+
+    it('sends a reviewed step once it is approved', async () => {
+      await start({ ...send, reviewBeforeSending: true }, { reviewApprovedStepKey: 'first' });
+
+      expect(sent).toHaveLength(1);
     });
 
     it('pauses the workflow on a short balance and leaves the run waiting at its send', async () => {

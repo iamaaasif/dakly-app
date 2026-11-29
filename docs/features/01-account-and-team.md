@@ -1170,3 +1170,13 @@ visible button marked `data-shortcut="new"` on a list page, and `?` opens a help
 Ctrl or Cmd with Enter or S work while typing; the plain keys do not. Ctrl or Cmd with Enter or S
 submits the form that holds focus, unless a screen such as the product editor or new order page
 already handled the key. Dialogs and side panels close on Esc through their own components.
+
+### Store closure and recovery (ACC-12, part 1)
+
+`GET /store/closure` (any member) returns `{ status, deleteAfter }`. `POST /store/closure` with `{ storeName }` closes the business. Only the Owner can do it, and the typed name must match the store name exactly, otherwise `422 STORE_CLOSE_NAME_MISMATCH`. A member who is not the Owner gets `403 STORE_CLOSE_DENIED`; a suspended store gets `409 STORE_CLOSE_NOT_ALLOWED`.
+
+Closing runs under the store lock. It sets `stores.status` to `closing` and `delete_after` to 30 days from now, moves the subscription to `read_only` with no further renewal or dunning attempts (billing stops at once, and sending, posting and automation stop with it), and writes a `store.closure_requested` audit entry. A second close returns the first deadline and changes nothing. In-flight payments are not cancelled; they finish and are reconciled as usual, but nothing new is charged.
+
+Support recovery is `StoreClosureService.reopen(storeId, staffUserId, reason)`, allowed only while the store is `closing` and `delete_after` is still in the future. It sets the store back to `active`, clears `delete_after`, writes `store.closure_undone` with the reason, and leaves the subscription read only until the Owner picks a plan again. The staff screen that calls it belongs to ADM-9.
+
+Not built yet: the export file offered before closing (part 2), the web screen (part 2) and the purge that deletes the store's data once `delete_after` passes (part 3).

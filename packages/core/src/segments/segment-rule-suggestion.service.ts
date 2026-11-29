@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { SuggestSegmentRulesResponse } from '@dakly/contracts/segments';
 
 import { AiService } from '../ai/ai.service';
-import { segmentRules } from './prompts/segment-rules.v1';
+import { segmentRules } from './prompts/segment-rules.v2';
 import { buildSegmentRules, modelSegmentRulesSchema } from './segment-rule-suggestion';
 import { segmentError } from './segments.errors';
 import { SegmentsRepository } from './segments.repository';

@@ -47,6 +47,14 @@ export function CustomersScreen(initial: CustomersScreenState) {
             ? `${formatCount(counts.data.customers)} customers · ${formatCount(counts.data.boughtMoreThanOnce)} bought more than once · ${formatCount(counts.data.canReceiveMarketing)} can receive marketing messages`
             : undefined
         }
+        actions={
+          <UrlLink
+            href="/customers/insights"
+            className="text-sm font-medium text-action hover:underline"
+          >
+            Customer insights
+          </UrlLink>
+        }
       />
       <TableCard className="motion-enter">
         {noCustomersAtAll ? (

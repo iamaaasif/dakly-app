@@ -84,6 +84,41 @@ export type PlanOverview = {
   periodStart: string;
   periodEnd: string;
   isCancellationScheduled: boolean;
+  // The plan the next period starts with, when it is not the current one.
+  pendingPlanName: string | null;
   renewalMethod: (typeof renewalMethods)[number];
   usage: UsageMeter[];
 };
+
+export function addSubscriptionVat(amountPoisha: number): number {
+  return amountPoisha + Math.round((amountPoisha * subscriptionVatBasisPoints) / 10_000);
+}
+
+export type InvoiceLine = { name: string; amountPoisha: number };
+export type InvoiceBillTo = {
+  name: string;
+  email: string | null;
+  address: string | null;
+  vatBin: string | null;
+};
+export type InvoiceSummary = {
+  id: string;
+  number: string;
+  kind: (typeof invoiceKinds)[number];
+  status: (typeof invoiceStatuses)[number];
+  issuedAt: string;
+  paidAt: string | null;
+  description: string;
+  subtotalPoisha: number;
+  vatPoisha: number;
+  totalPoisha: number;
+};
+export type InvoiceListResponse = { invoices: InvoiceSummary[] };
+export type InvoiceDetail = InvoiceSummary & {
+  lines: InvoiceLine[];
+  billTo: InvoiceBillTo;
+  vatRateBasisPoints: number;
+};
+
+export const changePlanSchema = z.strictObject({ planCode: z.string().trim().min(1).max(50) });
+export type ChangePlanInput = z.infer<typeof changePlanSchema>;
