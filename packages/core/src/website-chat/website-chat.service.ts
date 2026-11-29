@@ -113,6 +113,7 @@ export class WebsiteChatService {
         clientMessageId: input.clientMessageId,
         text: input.text,
         photos,
+        pageUrl: input.pageUrl,
       },
       this.clock.now(),
     );

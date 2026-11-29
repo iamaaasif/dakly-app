@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { ContactResponse } from '@dakly/contracts/contacts';
+import type { ContactDetailResponse } from '@dakly/contracts/contacts';
 import type { OrderListResponse } from '@dakly/contracts/orders';
 
 import { useSessionContext } from '@/lib/session-context';
@@ -12,7 +12,7 @@ export function useChatContact(contactId: string) {
   const { data } = useSessionContext();
   return useQuery({
     queryKey: ['chats', contextTag, 'contact', contactId],
-    queryFn: ({ signal }) => request<ContactResponse>(`/contacts/${contactId}`, { signal }),
+    queryFn: ({ signal }) => request<ContactDetailResponse>(`/contacts/${contactId}`, { signal }),
     enabled: Boolean(contextTag && data?.currentStore?.canViewCustomers),
     retry: false,
   });

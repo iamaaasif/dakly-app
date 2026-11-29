@@ -207,6 +207,8 @@ Visitors call `POST /public/website-chat/session` with the site key. The API fin
 
 The widget is `apps/widget`: one vanilla script of about 20 KB built with esbuild into `dist/widget.js`, with a hashed copy for caching. A shop pastes `<script src=".../widget.js" data-site-key="dk_site_..." data-api="..." data-lang="bn" async></script>`; `data-lang` is `bn` or `en`. It draws inside a shadow DOM so the page's styles cannot reach it, writes visitor text with `textContent` only, and opens as a full-screen sheet at 600 px wide or less. The socket opens only while the window is open and the tab is visible; after two failed upgrades it uses long polling, and a message that fails to send is retried with the same `clientMessageId` when the browser comes back online. The saved session and settings are reused for one hour. Turnstile shows only when the first message is refused.
 
+The widget may send the page address with a message (`pageUrl`, no query or fragment). It is kept on the visitor's contact identity as `last_page_url`, and the customer panel of a website chat shows it next to when the visitor was first seen.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).

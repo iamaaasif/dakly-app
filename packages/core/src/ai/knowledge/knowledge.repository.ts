@@ -36,7 +36,8 @@ export type KnowledgeChunk = Pick<
   'content' | 'embedding' | 'embeddingModel' | 'tokenCount'
 >;
 
-export type KnowledgeHit = { itemId: string; content: string };
+// Text from a shop's website is general information; it never decides a price, discount or stock.
+export type KnowledgeHit = { itemId: string; content: string; fromWebsite: boolean };
 
 @Injectable()
 export class KnowledgeRepository {
@@ -63,7 +64,7 @@ export class KnowledgeRepository {
       tx
         .insert(knowledgeItems)
         .values({
-          ...input,
+          ...(input.kind === 'url' ? { kind: input.kind, sourceUrl: input.url } : input),
           storeId,
           status: 'processing',
           createdByUserId: userId,
@@ -248,7 +249,7 @@ export class KnowledgeRepository {
     const result = await this.database.forStore(storeId, (tx) =>
       tx.execute<KnowledgeHit>(sql`
         WITH eligible AS (
-          SELECT chunk.id, chunk.knowledge_item_id, chunk.content,
+          SELECT chunk.id, chunk.knowledge_item_id, chunk.content, item.kind = 'url' AS from_website,
             chunk.embedding <=> ${vector}::vector AS distance,
             to_tsvector('simple', normalize(chunk.content)) AS document
           FROM knowledge_chunks chunk
@@ -271,7 +272,8 @@ export class KnowledgeRepository {
         scores AS (
           SELECT id, sum(1.0 / (60 + rank)) AS score FROM ranks GROUP BY id
         )
-        SELECT eligible.knowledge_item_id AS "itemId", eligible.content
+        SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
+          eligible.from_website AS "fromWebsite"
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}
