@@ -68,18 +68,18 @@ Task briefs, order and assumed decisions: [plans/core.md](plans/core.md).
 
 ## M2. Shared plumbing
 
-| ID     | Task                                                                                    | Status      | Depends     | PR            | Notes                                                                              |
-| ------ | --------------------------------------------------------------------------------------- | ----------- | ----------- | ------------- | ---------------------------------------------------------------------------------- |
-| HOME-1 | Notifications: table, dedupe, live stream (Server-Sent Events until RT-4)               | Done        | DB-2, ACC-3 | #83, #87, #90 | Q10                                                                                |
-| HOME-2 | Web: notification bell and list                                                         | Done        | HOME-1      | #85, #92      |                                                                                    |
-| PAY-1  | Usage service: units, allowances, usage events                                          | Done        | ACC-3       | #84           | AI top-ups not drawn yet                                                           |
-| PAY-11 | Wallets: reserve, release, charge and staff credit                                      | Done        | ADM-6       | #82, #86      | [plan](plans/plumbing-channels-contacts.md); P4 credits before PAY-8               |
-| FILE-1 | R2 storage driver with presigned PUT and GET                                            | Done        |             | #116          | CUS-8 part 2 and PROD-3 depend on it; SeaweedFS stands in for R2 locally and in CI |
-| RT-1   | ADR 0013 and docs: real time moves to WebSockets                                        | Done        |             | #779          | Replaces P1 (ADR 0013)                                                             |
-| RT-2   | Gateway: `ws` on Fastify, upgrade auth, Origin check, heartbeat, Valkey fan-out, limits | In review   | RT-1        | #780          |                                                                                    |
-| RT-3   | Long-poll fallback (`POST /realtime/poll`) with mailbox and replay by id, server side   | In review   | RT-2        | #781          |                                                                                    |
-| RT-4   | Move the web app to the socket and remove `GET /events/stream`                          | In progress | RT-3        |               | Inbox must keep showing AI replies and handovers live                              |
-| RT-5   | Network tests: slow 3G, offline toggles, replay, 5,000 connections                      | Todo        | RT-4        |               | The load check is shared with OPS-5                                                |
+| ID     | Task                                                                                    | Status    | Depends     | PR            | Notes                                                                              |
+| ------ | --------------------------------------------------------------------------------------- | --------- | ----------- | ------------- | ---------------------------------------------------------------------------------- |
+| HOME-1 | Notifications: table, dedupe, live stream (Server-Sent Events until RT-4)               | Done      | DB-2, ACC-3 | #83, #87, #90 | Q10                                                                                |
+| HOME-2 | Web: notification bell and list                                                         | Done      | HOME-1      | #85, #92      |                                                                                    |
+| PAY-1  | Usage service: units, allowances, usage events                                          | Done      | ACC-3       | #84           | AI top-ups not drawn yet                                                           |
+| PAY-11 | Wallets: reserve, release, charge and staff credit                                      | Done      | ADM-6       | #82, #86      | [plan](plans/plumbing-channels-contacts.md); P4 credits before PAY-8               |
+| FILE-1 | R2 storage driver with presigned PUT and GET                                            | Done      |             | #116          | CUS-8 part 2 and PROD-3 depend on it; SeaweedFS stands in for R2 locally and in CI |
+| RT-1   | ADR 0013 and docs: real time moves to WebSockets                                        | Done      |             | #779          | Replaces P1 (ADR 0013)                                                             |
+| RT-2   | Gateway: `ws` on Fastify, upgrade auth, Origin check, heartbeat, Valkey fan-out, limits | In review | RT-1        | #780          |                                                                                    |
+| RT-3   | Long-poll fallback (`POST /realtime/poll`) with mailbox and replay by id, server side   | In review | RT-2        | #781          |                                                                                    |
+| RT-4   | Move the web app to the socket and remove `GET /events/stream`                          | In review | RT-3        | #784          | Inbox must keep showing AI replies and handovers live                              |
+| RT-5   | Network tests: slow 3G, offline toggles, replay, 5,000 connections                      | Todo      | RT-4        |               | The load check is shared with OPS-5                                                |
 
 ## M3. Channels and customers
 
