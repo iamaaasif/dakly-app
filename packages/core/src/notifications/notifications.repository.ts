@@ -45,7 +45,9 @@ export type UnopenedFixNow = Pick<
   'id' | 'title' | 'body' | 'actionUrl' | 'createdAt'
 > & {
   userId: string;
+  cursorTime: string;
 };
+export type UnopenedCursor = { time: string; id: string };
 const ofUser = (storeId: string, userId: string) =>
   and(eq(notifications.storeId, storeId), eq(notifications.userId, userId));
 
@@ -163,8 +165,10 @@ export class NotificationsRepository {
     return result.rows.map((row) => row.storeId);
   }
 
-  // Pages by (createdAt, id) so cards that stay unalerted never hide newer ones behind them.
-  unopenedFixNow(storeId: string, from: Date, to: Date, after?: { createdAt: Date; id: string }) {
+  // Pages by (created time, id) so cards that stay unalerted never hide newer ones behind them.
+  // The cursor is the time as text: a Date keeps milliseconds, the column keeps microseconds, and
+  // a cursor that rounds down would return the last row again and never end.
+  unopenedFixNow(storeId: string, from: Date, to: Date, after?: UnopenedCursor) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -174,6 +178,7 @@ export class NotificationsRepository {
           body: notifications.body,
           actionUrl: notifications.actionUrl,
           createdAt: notifications.createdAt,
+          cursorTime: sql<string>`${notifications.createdAt}::text`,
         })
         .from(notifications)
         .where(
@@ -185,7 +190,7 @@ export class NotificationsRepository {
             gte(notifications.createdAt, from),
             lte(notifications.createdAt, to),
             after
-              ? sql`(${notifications.createdAt}, ${notifications.id}) > (${after.createdAt.toISOString()}::timestamptz, ${after.id}::uuid)`
+              ? sql`(${notifications.createdAt}, ${notifications.id}) > (${after.time}::timestamptz, ${after.id}::uuid)`
               : undefined,
           ),
         )

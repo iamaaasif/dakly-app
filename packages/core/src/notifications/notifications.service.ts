@@ -20,6 +20,7 @@ import { notificationError } from './notifications.errors';
 import {
   type Notification,
   NotificationsRepository,
+  type UnopenedCursor,
   type UnopenedFixNow,
   unopenedPageSize,
 } from './notifications.repository';
@@ -140,13 +141,13 @@ export class NotificationsService {
     const newest = new Date(now.getTime() - fixNowAlertMinutes.min * MINUTE_MS);
     const oldest = new Date(now.getTime() - fixNowAlertMinutes.max * MINUTE_MS);
     for (const storeId of await this.repository.storesWithUnopenedFixNow(oldest, newest)) {
-      let after: { createdAt: Date; id: string } | undefined;
+      let after: UnopenedCursor | undefined;
       for (;;) {
         const page = await this.repository.unopenedFixNow(storeId, oldest, newest, after);
         for (const card of page) await this.alertIfDue(storeId, card, now);
         if (page.length < unopenedPageSize) break;
         const last = page[page.length - 1]!;
-        after = { createdAt: last.createdAt, id: last.id };
+        after = { time: last.cursorTime, id: last.id };
       }
     }
   }

@@ -190,4 +190,19 @@ describe('unopened Fix now alerts', () => {
     await notifications.escalateUnopenedFixNow();
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it('ends after the last page when many unalerted cards share one created time', async () => {
+    const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
+    const a = await shop({ fixNowAlertAfterMinutes: 15, fixNowAlertChannels: ['sms'] });
+    // One statement, so every row gets the same now() with its microseconds.
+    await admin.pool.query(
+      `insert into notifications(id,store_id,user_id,category,type,title,status,dedupe_key,created_at)
+       select gen_random_uuid(),$1,$2,'fix_now','test','same '||n,'new','same-'||n, now() - interval '3 hours' - interval '123 microseconds'
+       from generate_series(1,1001) n`,
+      [a.storeId, a.userId],
+    );
+    await notifications.escalateUnopenedFixNow();
+    expect(send).not.toHaveBeenCalled();
+    expect(await escalatedAt(a.storeId)).toBeNull();
+  });
 });
