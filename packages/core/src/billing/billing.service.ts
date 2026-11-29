@@ -97,6 +97,33 @@ export class BillingService {
     return subscription;
   }
 
+  // Plan changes start with the next bill: the renewal reads pendingPlanId, so nothing is charged
+  // or switched today. Choosing the current plan again cancels a change that was waiting.
+  async schedulePlanChange(storeId: string, code: string): Promise<{ subscriptionId: string }> {
+    const subscription = await this.currentSubscription(storeId);
+    const plan = await this.repository.findPlan(storeId, code);
+    if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
+    if (plan.id === subscription.planId && !subscription.pendingPlanName)
+      throw billingError('PLAN_UNCHANGED');
+    await this.repository.updateSubscription(storeId, {
+      pendingPlanId: plan.id === subscription.planId ? null : plan.id,
+      updatedAt: this.clock.now(),
+    });
+    return { subscriptionId: subscription.id };
+  }
+
+  async setCancellation(
+    storeId: string,
+    isScheduled: boolean,
+  ): Promise<{ subscriptionId: string }> {
+    const subscription = await this.currentSubscription(storeId);
+    await this.repository.updateSubscription(storeId, {
+      isCancellationScheduled: isScheduled,
+      updatedAt: this.clock.now(),
+    });
+    return { subscriptionId: subscription.id };
+  }
+
   async isReadOnly(storeId: string): Promise<boolean> {
     return (await this.repository.subscriptionStatus(storeId)) === 'read_only';
   }

@@ -17,6 +17,7 @@ const subscription = {
   currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
   currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
   isCancellationScheduled: false,
+  pendingPlanName: null,
   renewalMethod: 'bkash_agreement' as const,
 };
 
