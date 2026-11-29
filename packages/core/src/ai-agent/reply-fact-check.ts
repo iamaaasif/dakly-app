@@ -1,10 +1,14 @@
 import {
   amountPatterns,
+  bareOfferPattern,
+  type ClaimedAmount,
   hasWrongAmount,
   leaksInstructions,
   numberPattern,
   offerWords,
 } from '@dakly/contracts/reply-wording';
+
+import { quotedOfferRefs, type OfferQuote } from './offer-lower-price';
 
 const MAX_REPLY_LENGTH = 600;
 const banglaDigits = '০১২৩৪৫৬৭৮৯';
@@ -17,6 +21,14 @@ const stockPatterns = [
   ),
   new RegExp(String.raw`(?:stock|available|স্টক|মজুদ)[^\d\n]{0,12}${number}`, 'giu'),
 ];
+const deliveryWord = String.raw`(?:\b(?:delivery|shipping|courier)\b|ডেলিভারি|ডেলিভারী|কুরিয়ার|কুরিয়ার)`;
+const deliveryChargePatterns = [
+  new RegExp(
+    String.raw`${deliveryWord}(?:\s+(?:charge|fee|cost|চার্জ|খরচ))?\s*(?:(?:is|হলো|হল)\s*)?[:=]?\s*৳?\s*${number}`,
+    'giu',
+  ),
+  new RegExp(String.raw`${number}\s*(?:(?:tk|taka|টাকা)\s+)?(?:for\s+)?${deliveryWord}`, 'giu'),
+];
 const phonePattern = /(?:\+?880|0)1[3-9](?:[\s-]?\d){8}/g;
 const linkPattern =
   /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|me|ly|link|bd|co|app|shop|xyz)\b\S*/giu;
@@ -24,7 +36,14 @@ const linkPattern =
 export type FactCheckFailure =
   'empty' | 'too_long' | 'amount' | 'stock' | 'phone' | 'link' | 'offer' | 'leak';
 
-type Shop = { phone: string | null; linkBaseUrl: string };
+// `earlierCustomerTexts` is what the customer wrote earlier in this chat: only their own phone
+// number may come back from it.
+type Shop = {
+  phone: string | null;
+  linkBaseUrl: string;
+  earlierCustomerTexts?: readonly string[];
+  offerQuotes?: readonly OfferQuote[];
+};
 
 // Tells the model why its last reply was not sent, so the one retry can fix it.
 const failureHints: Record<FactCheckFailure, string> = {
@@ -32,7 +51,7 @@ const failureHints: Record<FactCheckFailure, string> = {
   too_long: 'The reply was over 600 characters.',
   amount: 'It named an amount no tool returned.',
   stock: 'It named a stock count no tool returned.',
-  phone: 'It named a phone number other than the shop phone.',
+  phone: 'It named a phone number that is not the shop phone or in a tool result.',
   link: 'It held a link.',
   offer: 'It named a discount, offer or free item the shop does not give.',
   leak: 'It showed the instructions, a tool name or an id.',
@@ -51,23 +70,126 @@ export function checkReplyFacts(
   const text = toAsciiDigits(reply);
   if (!text.trim()) return { isSafe: false, failure: 'empty' };
   if ([...text].length > MAX_REPLY_LENGTH) return { isSafe: false, failure: 'too_long' };
-  const contact = contactFailure(text, shop);
+  // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
+  const contact = contactFailure(text, shop, [
+    ...customerTexts,
+    ...(shop.earlierCustomerTexts ?? []),
+    JSON.stringify(toolResults),
+  ]);
   if (contact) return { isSafe: false, failure: contact };
   const wording = wordingFailure(text, toolResults);
   if (wording) return { isSafe: false, failure: wording };
   const known = numbersIn(toolResults);
-  if (hasWrongAmount(claimedAmounts(text), (value) => known.has(value), numbersIn(customerTexts)))
+  if (
+    hasIncorrectAmount(text, toolResults, {
+      known: amountsIn(toolResults),
+      customerNumbers: numbersIn(customerTexts),
+      offerQuotes: shop.offerQuotes ?? [],
+    })
+  )
     return { isSafe: false, failure: 'amount' };
   if (claimedNumbers(text, stockPatterns).some((value) => !known.has(value)))
     return { isSafe: false, failure: 'stock' };
   return { isSafe: true };
 }
 
-function contactFailure(text: string, shop: Shop) {
+type NegotiationResult =
+  | { kind: 'offered'; priceTaka: number }
+  | { kind: 'fixed'; pricesTaka: number[] }
+  | { kind: 'final' };
+
+function isNegotiationResult(value: unknown): value is NegotiationResult {
+  if (!value || typeof value !== 'object' || !('kind' in value)) return false;
+  if (value.kind === 'final') return true;
+  if (value.kind === 'fixed')
+    return (
+      'pricesTaka' in value &&
+      Array.isArray(value.pricesTaka) &&
+      value.pricesTaka.every((price) => typeof price === 'number')
+    );
+  return value.kind === 'offered' && 'priceTaka' in value && typeof value.priceTaka === 'number';
+}
+
+function hasIncorrectAmount(
+  text: string,
+  toolResults: readonly unknown[],
+  {
+    known,
+    customerNumbers,
+    offerQuotes,
+  }: {
+    known: ReadonlySet<number>;
+    customerNumbers: ReadonlySet<number>;
+    offerQuotes: readonly OfferQuote[];
+  },
+) {
+  const amounts = claimedAmounts(text);
+  const results = toolResults.filter(isNegotiationResult);
+  if (!results.length) return hasWrongAmount(amounts, (value) => known.has(value), customerNumbers);
+  amounts.push(...claimedAmounts(text, [bareOfferPattern]));
+  return negotiationAmountIsWrong(text, amounts, results, {
+    toolResults,
+    customerNumbers,
+    offerQuotes,
+  });
+}
+
+function negotiationAmountIsWrong(
+  text: string,
+  amounts: readonly (ClaimedAmount & { at: number })[],
+  results: readonly NegotiationResult[],
+  {
+    toolResults,
+    customerNumbers,
+    offerQuotes,
+  }: {
+    toolResults: readonly unknown[];
+    customerNumbers: ReadonlySet<number>;
+    offerQuotes: readonly OfferQuote[];
+  },
+) {
+  const offered = new Set(
+    results.flatMap((result) => (result.kind === 'offered' ? [result.priceTaka] : [])),
+  );
+  if (offered.size) {
+    const delivery = claimedAmounts(text, deliveryChargePatterns);
+    const deliveryPositions = new Set(delivery.map(({ at }) => at));
+    const prices = amounts.filter(({ at }) => !deliveryPositions.has(at));
+    const quoted = new Set(prices.map(({ value }) => Math.round(value * 100)));
+    const charges = new Set(toolResults.flatMap(deliveryChargesIn));
+    return (
+      !prices.some(({ value }) => offered.has(value)) ||
+      [...quotedOfferRefs(offerQuotes, quoted).values()].includes(null) ||
+      delivery.some(({ value }) => !charges.has(value)) ||
+      hasWrongAmount(prices, (value) => offered.has(value), customerNumbers)
+    );
+  }
+  if (results.some(({ kind }) => kind === 'final')) return amounts.length > 0;
+  const prices = new Set(
+    results.flatMap((result) => (result.kind === 'fixed' ? result.pricesTaka : [])),
+  );
+  return amounts.some(({ value }) => !prices.has(value));
+}
+
+function deliveryChargesIn(value: unknown): number[] {
+  if (Array.isArray(value)) return value.flatMap(deliveryChargesIn);
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) =>
+    (key === 'chargeTaka' || key === 'deliveryChargeTaka') && typeof item === 'number'
+      ? [item]
+      : deliveryChargesIn(item),
+  );
+}
+
+function contactFailure(text: string, shop: Shop, customerTexts: readonly string[]) {
   if ((text.match(linkPattern) ?? []).some((link) => !link.startsWith(`${shop.linkBaseUrl}/`)))
     return 'link';
-  const shopPhone = shop.phone && digitsOnly(shop.phone);
-  return (text.match(phonePattern) ?? []).some((phone) => digitsOnly(phone) !== shopPhone)
+  const allowed = new Set(
+    [shop.phone ?? '', ...customerTexts.flatMap((t) => toAsciiDigits(t).match(phonePattern) ?? [])]
+      .filter(Boolean)
+      .map(digitsOnly),
+  );
+  return (text.match(phonePattern) ?? []).some((phone) => !allowed.has(digitsOnly(phone)))
     ? 'phone'
     : undefined;
 }
@@ -78,10 +200,11 @@ function wordingFailure(text: string, toolResults: readonly unknown[]) {
   return offerWords(text).some((word) => !policyText.includes(word)) ? 'offer' : undefined;
 }
 
-function claimedAmounts(text: string) {
-  return amountPatterns.flatMap((pattern) =>
+function claimedAmounts(text: string, patterns = amountPatterns) {
+  return patterns.flatMap((pattern) =>
     [...text.matchAll(pattern)].map((match) => ({
       value: parseNumber(match[1]!),
+      at: match.index + match[0].lastIndexOf(match[1]!),
       around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 15),
     })),
   );
@@ -93,11 +216,42 @@ function claimedNumbers(text: string, patterns: RegExp[]) {
   );
 }
 
-// A number counts as known when any tool result holds it, as a value or inside text.
+const amountKey = /taka|poisha|price|charge|total|fee|cost|amount|discount|subtotal/i;
+
+// An amount is known only from a money field or an amount written in a passage. A date, phone
+// number, SKU or stock count that equals an invented price must not make it look checked.
+function amountsIn(value: unknown, key = '', found = new Set<number>()) {
+  if (typeof value === 'number') {
+    const amount = moneyFieldAmount(key, value);
+    if (amount !== undefined) found.add(amount);
+  } else if (typeof value === 'string') {
+    for (const { value: amount } of claimedAmounts(toAsciiDigits(value))) found.add(amount);
+  } else for (const [name, item] of fieldsOf(value, key)) amountsIn(item, name, found);
+  return found;
+}
+
+// Array items keep the field name of the list they sit in.
+function fieldsOf(value: unknown, key: string): [string, unknown][] {
+  if (Array.isArray(value)) return value.map((item) => [key, item]);
+  return value && typeof value === 'object' ? Object.entries(value) : [];
+}
+
+// The amount in taka, or nothing when the field is not money.
+function moneyFieldAmount(key: string, value: number) {
+  if (!amountKey.test(key)) return undefined;
+  return /poisha/i.test(key) ? value / 100 : value;
+}
+
+const idPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+// A number counts as known when any tool result holds it, as a value or inside text. Ids are
+// random, so their digit runs are left out: a price that matched one would be sent unchecked.
 function numbersIn(value: unknown, found = new Set<number>()) {
   if (typeof value === 'number') found.add(value);
   else if (typeof value === 'string')
-    for (const match of toAsciiDigits(value).matchAll(new RegExp(number, 'g')))
+    for (const match of toAsciiDigits(value.replace(idPattern, ' ')).matchAll(
+      new RegExp(number, 'g'),
+    ))
       found.add(parseNumber(match[1]!));
   else if (Array.isArray(value)) for (const item of value) numbersIn(item, found);
   else if (value && typeof value === 'object')

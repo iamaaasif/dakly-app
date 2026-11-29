@@ -16,6 +16,10 @@ import {
   type AutomationListQuery,
   automationListQuerySchema,
   type AutomationListResponse,
+  type AutomationReviewActionInput,
+  automationReviewActionSchema,
+  type AutomationReviewList,
+  type AutomationReviewResult,
   type AutomationResponse,
   type AutomationStepStats,
   type AutomationTriggerPreview,
@@ -33,6 +37,7 @@ import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { RequireWritableStore } from '../platform/tenancy/writable-store.guard';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { AutomationPreviewService } from './automation-preview.service';
+import { AutomationReviewService } from './automation-review.service';
 import { AutomationsService } from './automations.service';
 
 @Controller('automations')
@@ -40,6 +45,7 @@ export class AutomationsController {
   constructor(
     @Inject(AutomationsService) private readonly automations: AutomationsService,
     @Inject(AutomationPreviewService) private readonly previews: AutomationPreviewService,
+    @Inject(AutomationReviewService) private readonly review: AutomationReviewService,
   ) {}
 
   @Get()
@@ -129,6 +135,39 @@ export class AutomationsController {
       access,
       actor: { kind: 'user', userId },
     });
+  }
+
+  @Get(':automationId/review')
+  @RequirePermission('automations.view')
+  reviewList(
+    @CurrentStore() storeId: string,
+    @Param('automationId', ParseUUIDPipe) automationId: string,
+  ): Promise<AutomationReviewList> {
+    return this.review.list(storeId, automationId);
+  }
+
+  @Post(':automationId/review/send')
+  @RequireWritableStore()
+  @HttpCode(200)
+  @RequirePermission('automations.edit')
+  reviewSend(
+    @CurrentStore() storeId: string,
+    @CurrentAccess() access: StoreAccess,
+    @Param('automationId', ParseUUIDPipe) automationId: string,
+    @Body(new ZodValidationPipe(automationReviewActionSchema)) input: AutomationReviewActionInput,
+  ): Promise<AutomationReviewResult> {
+    return this.review.approve(storeId, automationId, input, access);
+  }
+
+  @Post(':automationId/review/cancel')
+  @HttpCode(200)
+  @RequirePermission('automations.edit')
+  reviewCancel(
+    @CurrentStore() storeId: string,
+    @Param('automationId', ParseUUIDPipe) automationId: string,
+    @Body(new ZodValidationPipe(automationReviewActionSchema)) input: AutomationReviewActionInput,
+  ): Promise<AutomationReviewResult> {
+    return this.review.cancel(storeId, automationId, input);
   }
 
   @Post(':automationId/pause')

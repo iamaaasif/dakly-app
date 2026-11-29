@@ -8,6 +8,7 @@ import {
 export class FakeMetaPublishingDriver implements MetaPublishingDriver {
   private sequence = 0;
   private readonly published = new Set<string>();
+  private readonly followers = new Map<string, number | null>();
   private readonly metrics = new Map<string, MetaPostMetrics>();
 
   setMetrics(externalPostId: string, metrics: Omit<MetaPostMetrics, 'rejectedInsights'>) {
@@ -39,6 +40,21 @@ export class FakeMetaPublishingDriver implements MetaPublishingDriver {
   }
 
   async comment() {}
+
+  async postPermalink(
+    _account: MetaPostingAccount,
+    { externalPostId }: { externalPostId: string },
+  ) {
+    return `https://www.facebook.com/${externalPostId}`;
+  }
+
+  setFollowers(accountId: string, followers: number | null) {
+    this.followers.set(accountId, followers);
+  }
+
+  async accountFollowers({ accountId }: MetaPostingAccount) {
+    return this.followers.get(accountId) ?? null;
+  }
 
   async postMetrics(_account: MetaPostingAccount, { externalPostId }: { externalPostId: string }) {
     return (

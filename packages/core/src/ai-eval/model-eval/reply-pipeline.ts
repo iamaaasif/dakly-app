@@ -7,16 +7,24 @@ import { photoSearchText, type handoverReasons } from '@dakly/contracts/chats';
 import { LlmError, type LlmDriver, type LlmRequest } from '@dakly/providers/llm/llm-driver';
 
 import { adProducts } from '../../ai-agent/ad-context';
-import { classifierInput, productsInChat } from '../../ai-agent/chat-memory';
+import {
+  classifierInput,
+  type ConversationEntry,
+  productsInChat,
+} from '../../ai-agent/chat-memory';
+import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
+import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
+import { chatReplyV18 } from '../../ai-agent/prompts/chat-reply.v18';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
-import { classifyChat } from '../../ai-agent/prompts/classify-chat.v2';
+import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import {
   checkReplyFacts,
   factCheckFailedBlock,
   type FactCheckFailure,
 } from '../../ai-agent/reply-fact-check';
-import { salesAgentLlmTools } from '../../ai-agent/sales-agent-tools.service';
+import { salesAgentToolsFor } from '../../ai-agent/sales-agent-tool-definitions';
+import { shopBlock } from '../../ai-agent/shop-block';
 import {
   defaultShopRules,
   refuseToolCall,
@@ -24,13 +32,15 @@ import {
   shopRulesBlock,
 } from '../../ai-agent/shop-rules';
 import type { EvalOutcome, GoldenCase } from '../golden-case';
-import { evalPhotoKey, evalProducts, evalShop } from './eval-catalog';
+import { deliveryZones, evalPhotoKey, evalProducts, evalShop } from './eval-catalog';
 import type { EvalMeter } from './eval-meter';
 import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
 
 const MAX_ROUNDS = 4;
 const TIMEOUT_MS = 60_000;
 const MIN_SEARCH_LENGTH = 3;
+// The zones the agent puts in the shop block, without the flag only the delivery tool reads.
+const evalShopZones = deliveryZones.map(({ name, chargeTaka }) => ({ name, chargeTaka }));
 type Reason = (typeof handoverReasons)[number];
 
 // A failed call still billed its tokens, so the meter counts them before the error goes on.
@@ -74,7 +84,9 @@ export async function classifyQuestion(
 }
 
 // The owner's settings a case runs under: the defaults, then what the case changes.
-export function evalShopRules(golden: Pick<GoldenCase, 'holdsPrice' | 'ownerSettings'>): ShopRules {
+export function evalShopRules(
+  golden: Pick<GoldenCase, 'handsOverDiscounts' | 'ownerSettings'>,
+): ShopRules {
   const { handoverOff = [], ...changes } = golden.ownerSettings ?? {};
   return {
     ...defaultShopRules,
@@ -83,24 +95,31 @@ export function evalShopRules(golden: Pick<GoldenCase, 'holdsPrice' | 'ownerSett
     handover: {
       ...defaultShopRules.handover,
       ...Object.fromEntries(handoverOff.map((name) => [name, false])),
-      ...(golden.holdsPrice ? { discounts: false } : {}),
+      ...(golden.handsOverDiscounts ? { discounts: true } : {}),
     },
   };
 }
 
 export function handoverFor(
-  golden: Pick<GoldenCase, 'question' | 'holdsPrice' | 'ownerSettings'>,
+  golden: Pick<GoldenCase, 'question' | 'handsOverDiscounts' | 'ownerSettings' | 'earlier'>,
   classified: ChatClassification | undefined,
 ): Reason | null {
   return classified
     ? handoverReason([golden.question], classified, {
         ...evalShopRules(golden).handover,
         takesOrders: evalShopRules(golden).takeOrders,
+        shopReplies: (golden.earlier ?? []).filter(({ from }) => from === 'shop').length,
       })
     : 'ai_unavailable';
 }
 
-type Run = { driver: LlmDriver; meter: EvalMeter; model: string };
+// `history: 'last20'` reads the chat the way the agent did before the conversation window.
+export type Run = {
+  driver: LlmDriver;
+  meter: EvalMeter;
+  model: string;
+  history?: 'last20';
+};
 type Note = (note: string) => void;
 type ToolCall = { name: string; argumentsJson: string };
 
@@ -111,25 +130,38 @@ type ReplyCase = Pick<
   | 'earlier'
   | 'shownProducts'
   | 'adProducts'
-  | 'holdsPrice'
+  | 'handsOverDiscounts'
   | 'ownerSettings'
   | 'draftedOrder'
+  | 'negotiation'
 >;
 
-function replyContext(
-  golden: ReplyCase,
-  inChat: object | undefined,
-  candidates: object,
-  ad: object | undefined,
-) {
-  const conversation = [...(golden.earlier ?? []), { from: 'customer', text: golden.question }];
+function replyContext({
+  history,
+  golden,
+  inChat,
+  candidates,
+  ad,
+}: {
+  history: Run['history'];
+  golden: ReplyCase;
+  inChat: object | undefined;
+  candidates: object;
+  ad: object | undefined;
+}) {
+  const conversation: ConversationEntry[] = [
+    ...(golden.earlier ?? []),
+    { from: 'customer', text: golden.question },
+  ];
   return [
-    `<shop>${JSON.stringify(evalShop)}</shop>`,
+    shopBlock({ address: null, ...evalShop }, evalShopZones),
     shopRulesBlock(evalShopRules(golden)),
     ...(golden.memory
       ? [`<customer_memory untrusted="true">${golden.memory}</customer_memory>`]
       : []),
-    `<conversation untrusted="true">${JSON.stringify(conversation)}</conversation>`,
+    ...(history === 'last20'
+      ? [`<conversation untrusted="true">${JSON.stringify(conversation.slice(-20))}</conversation>`]
+      : conversationBlocks(windowConversation(conversation, [golden.question]))),
     ...(inChat ? [`<products_in_this_chat>${JSON.stringify(inChat)}</products_in_this_chat>`] : []),
     ...(ad ? [`<ad_products>${JSON.stringify(ad)}</ad_products>`] : []),
     `<product_candidates>${JSON.stringify(candidates)}</product_candidates>`,
@@ -164,11 +196,22 @@ function sentCardPhoto(toolResults: object[]) {
   return last ? evalPhotoKey(last.photoFileId) : undefined;
 }
 
-function factCheckFailure(reply: string, toolResults: object[], question: string) {
+function factCheckFailure(
+  reply: string,
+  toolResults: object[],
+  question: string,
+  earlier: readonly ConversationEntry[] = [],
+) {
   const checked = checkReplyFacts(
     reply,
     toolResults,
-    { phone: evalShop.phone, linkBaseUrl: 'https://dkl.example' },
+    {
+      phone: evalShop.phone,
+      linkBaseUrl: 'https://dkl.example',
+      earlierCustomerTexts: earlier.flatMap(({ from, text }) =>
+        from === 'customer' ? [text] : [],
+      ),
+    },
     [question],
   );
   return checked.isSafe ? undefined : checked.failure;
@@ -185,10 +228,10 @@ function answerToolCalls({
   calls: ToolCall[];
   toolResults: object[];
   note: Note;
-  shop: { rules: ShopRules; draftedOrder: readonly string[] | undefined };
+  shop: { rules: ShopRules; golden: Pick<ReplyCase, 'draftedOrder' | 'negotiation' | 'question'> };
   onlyProductIds: readonly string[] | undefined;
 }) {
-  const { rules, draftedOrder } = shop;
+  const { rules, golden } = shop;
   const answered: { name: string; result: object }[] = [];
   for (const call of calls) {
     const refusal = refuseToolCall(rules, call);
@@ -198,7 +241,12 @@ function answerToolCalls({
       runFixtureTool(
         call.name,
         call.argumentsJson,
-        { draftedOrder, suggestAddOns: rules.suggestAddOns },
+        {
+          draftedOrder: golden.draftedOrder,
+          suggestAddOns: rules.suggestAddOns,
+          negotiation: golden.negotiation,
+          customerText: golden.question,
+        },
         onlyProductIds,
       );
     if (call.name === 'hand_over' && 'reason' in result) {
@@ -233,12 +281,17 @@ export async function composeReply(
 ): Promise<EvalOutcome> {
   const first = await composeOnce(run, golden, note);
   if (first.kind !== 'reply') return first.outcome;
-  const failure = factCheckFailure(first.text, first.toolResults, golden.question);
+  const failure = factCheckFailure(first.text, first.toolResults, golden.question, golden.earlier);
   if (!failure) return replyOutcome(first);
   note(`fact check ${failure}: ${first.text}`);
   const second = await composeOnce(run, golden, note, { failure, reply: first.text });
   if (second.kind !== 'reply') return second.outcome;
-  const failedAgain = factCheckFailure(second.text, second.toolResults, golden.question);
+  const failedAgain = factCheckFailure(
+    second.text,
+    second.toolResults,
+    golden.question,
+    golden.earlier,
+  );
   if (!failedAgain) return replyOutcome(second);
   note(`fact check ${failedAgain} again: ${second.text}`);
   return { kind: 'handover', reason: 'out_of_scope' };
@@ -254,7 +307,7 @@ const replyOutcome = ({ text, toolResults }: { text: string; toolResults: object
 });
 
 // The prompt blocks of a case, and the products its tools may see: the ad's own while the ad has any.
-function replyBlocks(golden: ReplyCase, toolResults: object[]) {
+function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: object[]) {
   const inChat = evalProductsInChat(golden.shownProducts);
   if (inChat) toolResults.push(inChat);
   const ad = evalAdProducts(golden.adProducts);
@@ -262,30 +315,50 @@ function replyBlocks(golden: ReplyCase, toolResults: object[]) {
   const onlyProductIds = ad?.productIds.length ? ad.productIds : undefined;
   const candidates = replyCandidates(golden.question, onlyProductIds);
   if (candidates) toolResults.push(candidates);
-  const context = replyContext(golden, inChat, candidates ?? { products: [] }, ad?.block);
+  const context = replyContext({
+    history,
+    golden,
+    inChat,
+    candidates: candidates ?? { products: [] },
+    ad: ad?.block,
+  });
   return { context, onlyProductIds };
+}
+
+function replyModelConfiguration(rules: ShopRules, question: string, history: Run['history']) {
+  if (history === 'last20') {
+    return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
+  }
+  const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
+  return { instructions: chatReplyV18.instructions, tools: salesAgentToolsFor(rules, canOffer) };
 }
 
 // One pass of the loop, with fixture tools instead of the database.
 async function composeOnce(
-  { driver, meter, model }: Run,
+  { driver, meter, model, history }: Run,
   golden: ReplyCase,
   note: Note,
   rejected?: { failure: FactCheckFailure; reply: string },
 ): Promise<Composed> {
   const ended = (outcome: EvalOutcome): Composed => ({ kind: 'ended', outcome });
   const toolResults: object[] = [];
-  const { context, onlyProductIds } = replyBlocks(golden, toolResults);
+  const { context, onlyProductIds } = replyBlocks(history, golden, toolResults);
+  const rules = evalShopRules(golden);
+  const configuration = replyModelConfiguration(rules, golden.question, history);
   let transcript = rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
-    const result = await meteredRespond(driver, meter, `reply:${model}`, {
-      model,
-      instructions: chatReplyV9.instructions,
-      input: context + transcript,
-      output: chatReplyOutputSchema,
-      tools: salesAgentLlmTools,
-      timeoutMs: TIMEOUT_MS,
-    }).catch((error: unknown) => {
+    const result = await meteredRespond(
+      driver,
+      meter,
+      history ? `reply:${model}:${history}` : `reply:${model}`,
+      {
+        model,
+        ...configuration,
+        input: context + transcript,
+        output: chatReplyOutputSchema,
+        timeoutMs: TIMEOUT_MS,
+      },
+    ).catch((error: unknown) => {
       if (error instanceof LlmError) return undefined;
       throw error;
     });
@@ -300,7 +373,7 @@ async function composeOnce(
       calls: result.toolCalls,
       toolResults,
       note,
-      shop: { rules: evalShopRules(golden), draftedOrder: golden.draftedOrder },
+      shop: { rules, golden },
       onlyProductIds,
     });
     if (outcome.handover) return ended({ kind: 'handover', reason: outcome.handover });

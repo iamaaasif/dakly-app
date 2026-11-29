@@ -65,6 +65,9 @@ const driver: PaymentDriver = {
   async getStatus(gatewayPaymentId) {
     return paid(gatewayPaymentId);
   },
+  async refund() {
+    return { status: 'unsupported' };
+  },
   verifyCallback(rawBody, headers, merchant) {
     const key = merchant.flow === 'shop' ? merchant.credentials : signingKey;
     const digest = createHmac('sha256', key).update(rawBody).digest();

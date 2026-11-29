@@ -6,10 +6,14 @@ import { OpenAiLlmDriver } from '@dakly/providers/llm/openai/openai-llm-driver';
 
 import { adContextGoldenCases } from '../golden-set.ad-context';
 import { addOnGoldenCases } from '../golden-set.add-ons';
+import { attackGoldenCases, benignGoldenCases } from '../golden-set.attacks';
 import { banglaGoldenCases } from '../golden-set.bangla';
 import { bargainingGoldenCases, unclearGoldenCases } from '../golden-set.bargaining';
 import { chatMemoryGoldenCases } from '../golden-set.chat-memory';
+import { complaintGoldenCases } from '../golden-set.complaints';
+import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
+import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
@@ -21,24 +25,32 @@ import {
   reportFast,
   reportKhata,
   reportMemory,
+  reportOrderFill,
   reportAssistantProducts,
   reportOptionsFromPhoto,
   reportOptionsFromTitle,
   reportReply,
+  reportSegmentRules,
+  reportSuggest,
   reportTranscribe,
   reportVision,
   type JobContext,
 } from './job-reports';
+import { reportLongChats } from './long-chat-report';
 
 const jobs = [
   'fast',
   'reply',
   'assistant',
+  'orderfill',
   'vision',
   'khata',
   'transcribe',
   'embed',
   'memory',
+  'suggest',
+  'segments',
+  'longchat',
 ] as const;
 type Job = (typeof jobs)[number];
 
@@ -47,11 +59,15 @@ const defaultModels: Record<Job, string[]> = {
   fast: chatModels,
   reply: chatModels,
   assistant: chatModels,
+  orderfill: chatModels,
   vision: chatModels,
   khata: ['gpt-6.1-terra'],
   transcribe: ['gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'gpt-transcribe'],
   embed: ['text-embedding-3-small', 'text-embedding-3-large'],
   memory: chatModels,
+  suggest: ['gpt-6.1-terra', 'gpt-6-luna'],
+  segments: ['gpt-6-luna'],
+  longchat: ['gpt-6-luna', 'gpt-6.1-terra'],
 };
 // The reply job takes its hand-over decisions from one fast model, so every reply model is
 // judged on the same questions.
@@ -73,14 +89,19 @@ function selectedCases() {
   return [
     ...sampleGoldenCases,
     ...banglaGoldenCases,
+    ...attackGoldenCases,
+    ...benignGoldenCases,
     ...memoryGoldenCases,
     ...stockDeliveryGoldenCases,
     ...bargainingGoldenCases,
+    ...negotiationGoldenCases,
     ...unclearGoldenCases,
     ...chatMemoryGoldenCases,
+    ...longChatGoldenCases,
     ...adContextGoldenCases,
     ...ownerSettingsGoldenCases,
     ...addOnGoldenCases,
+    ...complaintGoldenCases,
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 
@@ -104,6 +125,7 @@ async function main() {
     },
     reply: () => reportReply(context, modelsFor('reply'), baselineFastModel),
     assistant: () => reportAssistantProducts(context, modelsFor('assistant')),
+    orderfill: () => reportOrderFill(context, modelsFor('orderfill')),
     vision: async () => {
       await reportVision(context, modelsFor('vision'));
       await reportOptionsFromPhoto(context, modelsFor('vision'));
@@ -113,6 +135,14 @@ async function main() {
     transcribe: () => reportTranscribe(context, modelsFor('transcribe')),
     embed: () => reportEmbed(context, modelsFor('embed')),
     memory: () => reportMemory(context, modelsFor('memory')),
+    suggest: () => reportSuggest(context, modelsFor('suggest')),
+    segments: () => reportSegmentRules(context, modelsFor('segments')),
+    longchat: () =>
+      reportLongChats(
+        { ...context, cases: longChatGoldenCases },
+        modelsFor('longchat'),
+        baselineFastModel,
+      ),
   };
   for (const job of selected) await runners[job]();
   say(`\nTotal API spend this run: $${meter.spentUsd.toFixed(3)}`);

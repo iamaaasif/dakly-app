@@ -1,0 +1,402 @@
+import 'reflect-metadata';
+
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import type { RefundResponse } from '@dakly/contracts/admin-refunds';
+import { createDatabase } from '@dakly/db/client';
+
+import { AuthModule } from '../auth/auth.module';
+import { DatabaseModule } from '../platform/database/database.module';
+import { StaffTransaction } from '../platform/database/staff-transaction';
+import { AppErrorFilter } from '../platform/errors/app-error.filter';
+import { createHttpServer } from '../platform/http/http-server';
+import { registerSessionCookies } from '../platform/http/session-cookie';
+import { AdminModule } from './admin.module';
+import { StaffSessionsService } from './staff-sessions.service';
+
+class TestModule {}
+Module({ imports: [DatabaseModule, AuthModule, AdminModule] })(TestModule);
+const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+const storeIds: string[] = [],
+  staffIds: string[] = [];
+let app: NestFastifyApplication;
+let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+
+async function fixture(role: 'support' | 'super_admin' | 'finance' = 'finance') {
+  const storeId = randomUUID(),
+    staffId = randomUUID(),
+    email = `${staffId}@example.test`;
+  storeIds.push(storeId);
+  staffIds.push(staffId);
+  await database.pool.query('insert into stores(id,name) values($1,$2)', [storeId, 'রিনার দোকান']);
+  await database.pool.query(
+    'insert into staff_users(id,name,email,role,access_subject,enrolled_at) values($1::uuid,$2,$3,$4,$1::text,now())',
+    [staffId, 'করিম', email, role],
+  );
+  const token = await app
+    .get(StaffTransaction)
+    .run(staffId, () =>
+      app.get(StaffSessionsService).issue({ id: staffId, name: 'করিম', role }, '127.0.0.1'),
+    );
+  const assertion = await new SignJWT({ email, type: 'app' })
+    .setProtectedHeader({ alg: 'RS256', kid: 'admin-refund' })
+    .setIssuer('https://dakly-test.cloudflareaccess.com')
+    .setAudience('staff-app')
+    .setSubject(staffId)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(key);
+  return {
+    storeId,
+    staffId,
+    headers: {
+      host: 'localhost:3010',
+      origin: 'http://localhost:3010',
+      cookie: `dakly_staff=${token}`,
+      'cf-access-jwt-assertion': assertion,
+    },
+  };
+}
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+const reason = 'Duplicate payment, customer asked for money back';
+
+// Dakly's bKash billing account is real code against a scripted network.
+let refundReply: () => Response = () => Response.json({});
+const refundCalls: unknown[] = [];
+function stubGateway() {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/token/grant'))
+      return Response.json({ statusCode: '0000', id_token: 'token', expires_in: 3600 });
+    refundCalls.push(JSON.parse(init.body as string));
+    return refundReply();
+  });
+}
+const completed = () =>
+  Response.json({ statusCode: '0000', transactionStatus: 'Completed', refundTrxId: 'RF1' });
+
+async function payment(storeId: string, paid = 20_000) {
+  const id = randomUUID();
+  await database.pool.query(
+    `insert into payment_intents (id, store_id, flow, purpose, gateway, amount_poisha, merchant_reference,
+       status, verified_amount_poisha, gateway_payment_id, gateway_transaction_id, expires_at, succeeded_at)
+     values ($1,$2,'billing','subscription','bkash',$3,$4,'succeeded',$3,$5,$6, now() + interval '1 day', now())`,
+    [id, storeId, paid, `ref-${id}`, `pay-${id}`, `trx-${id}`],
+  );
+  return id;
+}
+function refund(f: Fixture, paymentIntentId: string, amountPoisha: number, key = randomUUID()) {
+  return app.inject({
+    method: 'POST',
+    url: `/admin/stores/${f.storeId}/refunds`,
+    headers: f.headers,
+    remoteAddress: `2001:db8:${randomInt(1, 65535).toString(16)}::1`,
+    payload: { paymentIntentId, amountPoisha, reason, idempotencyKey: key, confirmed: true },
+  });
+}
+function post(f: Fixture, path: string, payload: object) {
+  return app.inject({
+    method: 'POST',
+    url: `/admin/stores/${f.storeId}/refunds${path}`,
+    headers: f.headers,
+    remoteAddress: `2001:db8:${randomInt(1, 65535).toString(16)}::1`,
+    payload,
+  });
+}
+async function state(paymentIntentId: string) {
+  const intent = (
+    await database.pool.query(
+      'select status, refunded_poisha::int refunded_poisha, reserved_refund_poisha::int reserved_refund_poisha from payment_intents where id=$1',
+      [paymentIntentId],
+    )
+  ).rows[0];
+  const refunds = (
+    await database.pool.query('select status from refunds where payment_intent_id=$1', [
+      paymentIntentId,
+    ])
+  ).rows;
+  return { intent, refunds: refunds.map((row) => row.status) };
+}
+// Pretends the gateway call started long ago, so it can no longer be running.
+async function ageRefund(refundId: string) {
+  await database.pool.query(
+    "update refunds set created_at = now() - interval '1 hour' where id=$1",
+    [refundId],
+  );
+}
+async function audits(storeId: string) {
+  return (
+    await database.pool.query(
+      "select count(*)::int n from staff_audit_log where store_id=$1 and action='refund.issued'",
+      [storeId],
+    )
+  ).rows[0].n;
+}
+
+beforeAll(async () => {
+  const pair = await generateKeyPair('RS256');
+  key = pair.privateKey;
+  vi.stubEnv('ADMIN_ORIGIN', 'http://localhost:3010');
+  vi.stubEnv('WEB_ORIGINS', 'http://localhost:3000');
+  vi.stubEnv('CLOUDFLARE_ACCESS_ISSUER', 'https://dakly-test.cloudflareaccess.com');
+  vi.stubEnv('CLOUDFLARE_ACCESS_AUDIENCE', 'staff-app');
+  vi.stubEnv(
+    'CLOUDFLARE_ACCESS_DEVELOPMENT_JWKS',
+    JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'admin-refund' }] }),
+  );
+  vi.stubEnv('STAFF_SESSION_SIGNING_KEY', randomBytes(32).toString('base64'));
+  for (const name of ['APP_KEY', 'APP_SECRET', 'USERNAME', 'PASSWORD'])
+    vi.stubEnv(`BKASH_BILLING_${name}`, 'test');
+  stubGateway();
+  app = await NestFactory.create<NestFastifyApplication>(
+    TestModule,
+    new FastifyAdapter(createHttpServer([])),
+    { logger: false, abortOnError: false },
+  );
+  await registerSessionCookies(app);
+  app.useGlobalFilters(new AppErrorFilter());
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+});
+afterAll(async () => {
+  for (const table of ['refunds', 'payment_events', 'payment_intents', 'audit_log'])
+    await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
+  for (const table of [
+    'staff_identity_contacts',
+    'staff_user_links',
+    'staff_audit_log',
+    'staff_sessions',
+  ])
+    await database.pool.query(`delete from ${table} where staff_user_id=any($1::uuid[])`, [
+      staffIds,
+    ]);
+  await database.pool.query('delete from stores where id=any($1::uuid[])', [storeIds]);
+  await database.pool.query('delete from staff_users where id=any($1::uuid[])', [staffIds]);
+  await database.pool.end();
+  await app?.close();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('Staff refunds of billing payments over Fastify and Postgres', () => {
+  it('refunds part of a payment, audits first and moves the money from reserved to refunded', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = completed;
+    const response = await refund(f, id, 5000);
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json<RefundResponse>()).toMatchObject({
+      status: 'succeeded',
+      amountPoisha: 5000,
+      gatewayRefundId: 'RF1',
+    });
+    expect(refundCalls.at(-1)).toMatchObject({ amount: '50.00', trxId: `trx-${id}` });
+    expect(await state(id)).toEqual({
+      intent: { status: 'partially_refunded', refunded_poisha: 5000, reserved_refund_poisha: 0 },
+      refunds: ['succeeded'],
+    });
+    expect(await audits(f.storeId)).toBe(1);
+  });
+
+  it('marks the payment refunded when the rest is refunded', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId, 10_000);
+    refundReply = completed;
+    expect((await refund(f, id, 4000)).statusCode).toBe(201);
+    expect((await refund(f, id, 6000)).statusCode).toBe(201);
+    expect((await state(id)).intent).toMatchObject({ status: 'refunded', refunded_poisha: 10_000 });
+  });
+
+  it('answers a retried key with the first refund and calls the gateway once', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = completed;
+    const key = randomUUID();
+    const calls = refundCalls.length;
+    const first = await refund(f, id, 5000, key);
+    const again = await refund(f, id, 5000, key);
+    expect(again.json<RefundResponse>().id).toBe(first.json<RefundResponse>().id);
+    expect(refundCalls.length - calls).toBe(1);
+    expect(await audits(f.storeId)).toBe(1);
+  });
+
+  it('refuses more than is left and leaves no audit row behind', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId, 10_000);
+    refundReply = completed;
+    expect((await refund(f, id, 10_001)).statusCode).toBe(409);
+    expect(await audits(f.storeId)).toBe(0);
+    expect((await state(id)).refunds).toEqual([]);
+  });
+
+  it('releases the reserved amount when the gateway refuses', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = () => Response.json({ statusCode: '2062', statusMessage: 'Window closed' });
+    const response = await refund(f, id, 5000);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'REFUND_REJECTED' } });
+    expect(await state(id)).toEqual({
+      intent: { status: 'succeeded', refunded_poisha: 0, reserved_refund_poisha: 0 },
+      refunds: ['failed'],
+    });
+  });
+
+  it('keeps the amount reserved when the gateway does not answer', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = () => new Response('down', { status: 500 });
+    const response = await refund(f, id, 5000);
+    expect(response.statusCode).toBe(201);
+    expect(response.json<RefundResponse>().status).toBe('pending');
+    expect(await state(id)).toEqual({
+      intent: { status: 'succeeded', refunded_poisha: 0, reserved_refund_poisha: 5000 },
+      refunds: ['pending'],
+    });
+  });
+
+  it('lets only one of two simultaneous refunds take the last of the money', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId, 10_000);
+    refundReply = completed;
+    const answers = await Promise.all([refund(f, id, 6000), refund(f, id, 6000)]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
+    expect((await state(id)).intent).toMatchObject({ refunded_poisha: 6000 });
+  });
+
+  it('refuses support staff and a payment that belongs to another shop', async () => {
+    const f = await fixture(),
+      other = await fixture();
+    const id = await payment(other.storeId);
+    refundReply = completed;
+    expect((await refund(await fixture('support'), id, 5000)).statusCode).toBe(403);
+    expect((await refund(f, id, 5000)).statusCode).toBe(409);
+    expect((await state(id)).refunds).toEqual([]);
+  });
+
+  it('lists the refundable payments of a shop', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    const response = await app.inject({
+      method: 'GET',
+      url: `/admin/stores/${f.storeId}/refunds/payments`,
+      headers: f.headers,
+    });
+    expect(response.json().payments).toEqual([
+      expect.objectContaining({ id, refundablePoisha: 20_000, status: 'succeeded' }),
+    ]);
+  });
+
+  it('records a refund made in the gateway panel, once, without calling the gateway', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId, 10_000);
+    const calls = refundCalls.length;
+    const body = {
+      paymentIntentId: id,
+      amountPoisha: 4000,
+      reason,
+      idempotencyKey: randomUUID(),
+      gatewayReference: 'NAGAD-PANEL-77',
+      confirmed: true,
+    };
+    const first = await post(f, '/record', body);
+    expect(first.statusCode, first.body).toBe(201);
+    expect(first.json<RefundResponse>()).toMatchObject({
+      status: 'recorded_manually',
+      gatewayRefundId: 'NAGAD-PANEL-77',
+    });
+    expect((await post(f, '/record', body)).json<RefundResponse>().id).toBe(
+      first.json<RefundResponse>().id,
+    );
+    expect(refundCalls.length).toBe(calls);
+    expect(await state(id)).toEqual({
+      intent: { status: 'partially_refunded', refunded_poisha: 4000, reserved_refund_poisha: 0 },
+      refunds: ['recorded_manually'],
+    });
+    expect(await audits(f.storeId)).toBe(0);
+    const recorded = await database.pool.query(
+      "select count(*)::int n from staff_audit_log where store_id=$1 and action='refund.recorded_manually'",
+      [f.storeId],
+    );
+    expect(recorded.rows[0].n).toBe(1);
+    expect(
+      (await post(f, '/record', { ...body, idempotencyKey: randomUUID(), amountPoisha: 6001 }))
+        .statusCode,
+    ).toBe(409);
+  });
+
+  it('settles a pending refund from what the gateway panel shows, and only once', async () => {
+    const f = await fixture();
+    const paid = await payment(f.storeId);
+    const lost = await payment(f.storeId);
+    refundReply = () => new Response('down', { status: 500 });
+    const first = (await refund(f, paid, 5000)).json<RefundResponse>();
+    const second = (await refund(f, lost, 5000)).json<RefundResponse>();
+    await ageRefund(first.id);
+    await ageRefund(second.id);
+    const list = await app.inject({
+      method: 'GET',
+      url: `/admin/stores/${f.storeId}/refunds/pending`,
+      headers: f.headers,
+    });
+    expect(
+      list
+        .json()
+        .refunds.map((row: { id: string }) => row.id)
+        .sort(),
+    ).toEqual([first.id, second.id].sort());
+    const done = await post(f, `/${first.id}/resolve`, {
+      outcome: 'refunded',
+      gatewayReference: 'BKASH-PANEL-1',
+      reason,
+      confirmed: true,
+    });
+    expect(done.json<RefundResponse>().status).toBe('recorded_manually');
+    expect((await state(paid)).intent).toMatchObject({
+      refunded_poisha: 5000,
+      reserved_refund_poisha: 0,
+    });
+    const released = await post(f, `/${second.id}/resolve`, {
+      outcome: 'not_refunded',
+      reason,
+      confirmed: true,
+    });
+    expect(released.json<RefundResponse>().status).toBe('failed');
+    expect((await state(lost)).intent).toMatchObject({
+      refunded_poisha: 0,
+      reserved_refund_poisha: 0,
+    });
+    const again = await post(f, `/${first.id}/resolve`, {
+      outcome: 'not_refunded',
+      reason,
+      confirmed: true,
+    });
+    expect(again.statusCode).toBe(409);
+    expect((await state(paid)).intent).toMatchObject({ refunded_poisha: 5000 });
+  });
+
+  it('refuses to settle a refund whose gateway call may still be running', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = () => new Response('down', { status: 500 });
+    const fresh = (await refund(f, id, 5000)).json<RefundResponse>();
+    const list = await app.inject({
+      method: 'GET',
+      url: `/admin/stores/${f.storeId}/refunds/pending`,
+      headers: f.headers,
+    });
+    expect(list.json().refunds).toEqual([]);
+    const attempt = await post(f, `/${fresh.id}/resolve`, {
+      outcome: 'not_refunded',
+      reason,
+      confirmed: true,
+    });
+    expect(attempt.statusCode).toBe(409);
+    expect((await state(id)).intent).toMatchObject({ reserved_refund_poisha: 5000 });
+  });
+});

@@ -236,6 +236,83 @@ describe('Manual dispatch and delivery', () => {
     });
     expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 1, reserved: 0 });
   });
+  it('moves a delivered order back to shipped and delivers it again with stock and COD unchanged', async () => {
+    const orderId = await order(f.a, 'to_pack');
+    const { variantId } = await trackedLine(orderId, 2);
+    await service.changeStage(f.a, orderId, { to: 'with_courier', courier: 'pathao' }, editor());
+    await service.changeStage(f.a, orderId, { to: 'delivered' }, editor());
+    await service.recordCodCollected(f.a, orderId, { amountPoisha: 381000 }, editor());
+    const shippedStock = { on_hand: 0, reserved: 0 };
+    expect(await f.row('product_variants', variantId)).toMatchObject(shippedStock);
+
+    const reopened = await service.changeStage(f.a, orderId, { to: 'with_courier' }, editor());
+    expect(reopened).toMatchObject({
+      stage: 'with_courier',
+      courier: 'pathao',
+      paymentStatus: 'cod_pending',
+      codCollectedPoisha: null,
+      codCollectedAt: null,
+      deliveredAt: null,
+      codAmountPoisha: 381000,
+      items: [{ deliveredQuantity: null }],
+    });
+    expect(await f.row('product_variants', variantId)).toMatchObject(shippedStock);
+    await expect(
+      service.changeStage(f.a, orderId, { to: 'with_courier' }, editor()),
+    ).rejects.toMatchObject({ code: 'ORDER_STAGE_NOT_ALLOWED' });
+
+    const again = await service.changeStage(f.a, orderId, { to: 'delivered' }, editor());
+    expect(again).toMatchObject({ stage: 'delivered', items: [{ deliveredQuantity: 2 }] });
+    const collected = await service.recordCodCollected(
+      f.a,
+      orderId,
+      { amountPoisha: 381000 },
+      editor(),
+    );
+    expect(collected).toMatchObject({ paymentStatus: 'cod_collected', codCollectedPoisha: 381000 });
+    expect(await f.row('product_variants', variantId)).toMatchObject(shippedStock);
+    const { rows } = await f.connection.pool.query(
+      "select before, after, actor_user_id from audit_log where store_id=$1 and entity_id=$2 and action='order.stage_changed' order by created_at",
+      [f.a, orderId],
+    );
+    expect(rows.map(({ before, after }) => `${before.state}>${after.state}`)).toEqual([
+      'to_pack>with_courier',
+      'with_courier>delivered',
+      'delivered>with_courier',
+      'with_courier>delivered',
+    ]);
+    expect(rows[2].actor_user_id).toBe(f.userA);
+  });
+
+  it('puts a partly delivered order back with its full totals and reserves the stock again', async () => {
+    const orderId = await order(f.a, 'to_pack');
+    const { variantId, itemId } = await trackedLine(orderId, 3);
+    await service.changeStage(f.a, orderId, { to: 'with_courier' }, editor());
+    await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'partially_delivered', note: 'Kept one', items: [{ itemId, quantity: 1 }] },
+      editor(),
+    );
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 2, reserved: 0 });
+
+    const held = await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'on_hold', reason: 'customer_asked_to_wait' },
+      editor(),
+    );
+    expect(held).toMatchObject({
+      stage: 'on_hold',
+      courier: null,
+      shippedAt: null,
+      deliveredItemsSubtotalPoisha: null,
+      codAmountPoisha: 381000,
+      items: [{ deliveredQuantity: null }],
+    });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 3, reserved: 3 });
+  });
+
   it('uses only the recipient phone and this store’s completed parcels for risk', async () => {
     const phone = '01710000006';
     await order(f.a, 'returned', { phone });
@@ -355,5 +432,117 @@ describe('Manual dispatch and delivery', () => {
     expect((await service.getById(f.a, own, editor().access)).returnRisk).toBe('some_returns');
     await order(f.a, 'delivered', { phone });
     expect((await service.getById(f.a, own, editor().access)).returnRisk).toBe('good');
+  });
+  it('reopens a cancelled order, reserves its stock again and restores the advance', async () => {
+    const orderId = await order(f.a, 'to_pack', { advance: 20000 });
+    const { variantId } = await trackedLine(orderId, 2);
+    const cancelled = await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'cancelled', reason: 'customer_changed_mind' },
+      editor(),
+    );
+    expect(cancelled).toMatchObject({ stage: 'cancelled', paymentStatus: 'refund_due' });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 2, reserved: 0 });
+
+    const reopened = await service.changeStage(f.a, orderId, { to: 'to_pack' }, editor());
+    expect(reopened).toMatchObject({
+      stage: 'to_pack',
+      paymentStatus: 'advance_paid',
+      codAmountPoisha: 361000,
+      cancelReason: null,
+    });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 2, reserved: 2 });
+    await service.changeStage(f.a, orderId, { to: 'with_courier' }, editor());
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 0, reserved: 0 });
+  });
+
+  it('refuses to reopen a cancelled order when its stock was sold meanwhile', async () => {
+    const orderId = await order(f.a, 'to_confirm');
+    const { variantId } = await trackedLine(orderId, 2);
+    await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'cancelled', reason: 'customer_changed_mind' },
+      editor(),
+    );
+    await f.connection.pool.query('update product_variants set on_hand=1 where id=$1', [variantId]);
+    await expect(
+      service.changeStage(f.a, orderId, { to: 'to_confirm' }, editor()),
+    ).rejects.toMatchObject({ code: 'ORDER_REOPEN_STOCK_SHORT' });
+    expect(await f.row('orders', orderId)).toMatchObject({ stage: 'cancelled' });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 1, reserved: 0 });
+  });
+
+  it('reopens a returned order with stock and COD back where they were before delivery', async () => {
+    const orderId = await order(f.a, 'to_pack');
+    const { variantId } = await trackedLine(orderId, 2);
+    await service.changeStage(f.a, orderId, { to: 'with_courier' }, editor());
+    await service.changeStage(f.a, orderId, { to: 'delivered' }, editor());
+    await service.recordCodCollected(f.a, orderId, { amountPoisha: 381000 }, editor());
+    await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'returned', reason: 'Refused at the door', isDamaged: false },
+      editor(),
+    );
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 2, reserved: 0 });
+
+    const reopened = await service.changeStage(f.a, orderId, { to: 'with_courier' }, editor());
+    expect(reopened).toMatchObject({
+      stage: 'with_courier',
+      paymentStatus: 'cod_pending',
+      codCollectedPoisha: null,
+      codAmountPoisha: 381000,
+      returnedAt: null,
+      returnReason: null,
+      deliveredAt: null,
+    });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 0, reserved: 0 });
+
+    await service.changeStage(
+      f.a,
+      orderId,
+      { to: 'returned', reason: 'Again', isDamaged: false },
+      editor(),
+    );
+    const packing = await service.changeStage(f.a, orderId, { to: 'to_pack' }, editor());
+    expect(packing).toMatchObject({ stage: 'to_pack', paymentStatus: 'cod_pending' });
+    expect(await f.row('product_variants', variantId)).toMatchObject({ on_hand: 2, reserved: 2 });
+  });
+
+  it('does not take damaged units off the shelf when a return is reopened, and refuses when restocked units are gone', async () => {
+    const damagedId = await order(f.a, 'to_pack');
+    const damaged = await trackedLine(damagedId, 1);
+    await service.changeStage(f.a, damagedId, { to: 'with_courier' }, editor());
+    await service.changeStage(
+      f.a,
+      damagedId,
+      { to: 'returned', reason: 'Damaged parcel', isDamaged: true },
+      editor(),
+    );
+    await service.changeStage(f.a, damagedId, { to: 'with_courier' }, editor());
+    expect(await f.row('product_variants', damaged.variantId)).toMatchObject({
+      on_hand: 0,
+      reserved: 0,
+    });
+
+    const soldId = await order(f.a, 'to_pack');
+    const sold = await trackedLine(soldId, 2);
+    await service.changeStage(f.a, soldId, { to: 'with_courier' }, editor());
+    await service.changeStage(
+      f.a,
+      soldId,
+      { to: 'returned', reason: 'Refused', isDamaged: false },
+      editor(),
+    );
+    await f.connection.pool.query('update product_variants set on_hand=1 where id=$1', [
+      sold.variantId,
+    ]);
+    await expect(
+      service.changeStage(f.a, soldId, { to: 'with_courier' }, editor()),
+    ).rejects.toMatchObject({ code: 'ORDER_REOPEN_STOCK_SHORT' });
+    expect(await f.row('orders', soldId)).toMatchObject({ stage: 'returned' });
+    expect(await f.row('product_variants', sold.variantId)).toMatchObject({ on_hand: 1 });
   });
 });

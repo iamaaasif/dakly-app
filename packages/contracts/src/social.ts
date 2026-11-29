@@ -20,6 +20,12 @@ export const contentKinds = [
   'sms',
   'product_description',
 ] as const;
+// Networks Dakly does not post to yet; a shop can ask to hear when one arrives.
+export const upcomingSocialPlatforms = ['tiktok'] as const;
+export const platformInterestParamsSchema = z.strictObject({
+  platform: z.enum(upcomingSocialPlatforms),
+});
+export type PlatformInterests = { platforms: (typeof upcomingSocialPlatforms)[number][] };
 export const contentLanguages = ['bn', 'en', 'banglish'] as const;
 
 export const savedContentSchema = z
@@ -49,6 +55,8 @@ export const postingSlotsSchema = z
     'Use each time once on a day',
   );
 export type PostingSlot = z.infer<typeof postingSlotsSchema>[number];
+// Orders when the shop has enough recent orders to show busy hours, otherwise the standard times.
+export type RecommendedPostingSlots = { slots: PostingSlot[]; basis: 'orders' | 'default' };
 
 const postIdSchema = z.uuid().transform((id) => id.toLowerCase());
 const postText = z.string().refine((value) => !value.includes('\0'), 'Remove null characters');
@@ -126,6 +134,7 @@ export type PostResponse = Omit<CreatePostInput, 'targets'> & {
     scheduledFor: string | null;
     publishedAt: string | null;
     externalPostId: string | null;
+    permalink: string | null;
     errorCode: string | null;
     errorMessage: string | null;
     // Null until the first insights pull after publishing.

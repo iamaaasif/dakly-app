@@ -15,6 +15,13 @@ import {
 import type { FastifyReply } from 'fastify';
 
 import {
+  type BulkExportInput,
+  type BulkTagInput,
+  type BulkTagResponse,
+  bulkExportSchema,
+  bulkTagSchema,
+  type ContactCountsQuery,
+  type ContactCountsResponse,
   type ContactDetailResponse,
   type ContactExportQuery,
   type ContactListQuery,
@@ -22,6 +29,7 @@ import {
   type ContactResponse,
   type CreateContactInput,
   type UpdateContactInput,
+  contactCountsQuerySchema,
   contactExportQuerySchema,
   contactListQuerySchema,
   createContactSchema,
@@ -36,13 +44,32 @@ import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { ContactErasureService } from './contact-erasure.service';
 import { ContactExportService } from './contact-export.service';
+import { ContactListService } from './contact-list.service';
+import { ContactTagsService } from './contact-tags.service';
 import { ContactsService } from './contacts.service';
+
+function sendSpreadsheet(
+  reply: FastifyReply,
+  { filename, type, body, rowCount }: Awaited<ReturnType<ContactExportService['export']>>,
+) {
+  return (
+    reply
+      .header('Cache-Control', 'no-store')
+      .header('Content-Disposition', `attachment; filename="${filename}"`)
+      // The screen says how many customers are in the file.
+      .header('X-Row-Count', String(rowCount))
+      .type(type)
+      .send(body)
+  );
+}
 
 @Controller('contacts')
 export class ContactsController {
   constructor(
     @Inject(ContactsService) private readonly contactsService: ContactsService,
+    @Inject(ContactListService) private readonly listService: ContactListService,
     @Inject(ContactExportService) private readonly exports: ContactExportService,
+    @Inject(ContactTagsService) private readonly tags: ContactTagsService,
     @Inject(ContactErasureService) private readonly erasureService: ContactErasureService,
   ) {}
 
@@ -65,10 +92,26 @@ export class ContactsController {
     @CurrentAccess() access: StoreAccess,
     @Query(new ZodValidationPipe(contactListQuerySchema)) query: ContactListQuery,
   ): Promise<ContactListResponse> {
-    return this.contactsService.list(storeId, query, access, { kind: 'user', userId });
+    return this.listService.list(storeId, query, access, { kind: 'user', userId });
   }
 
-  // Declared before `:contactId`, which would otherwise take "export" for an id.
+  // Declared before `:contactId`, which would otherwise take "counts" "export" or "tags" for an id.
+  @Get('counts')
+  @RequirePermission('customers.view')
+  counts(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(contactCountsQuerySchema)) query: ContactCountsQuery,
+  ): Promise<ContactCountsResponse> {
+    return this.listService.counts(storeId, query.hasOrdered);
+  }
+
+  // Every tag on the shop's live contacts, for the Contacts tag filter.
+  @Get('tags')
+  @RequirePermission('customers.view')
+  tagsInUse(@CurrentStore() storeId: string): Promise<string[]> {
+    return this.tags.inUse(storeId);
+  }
+
   @Get('export')
   @RequirePermission('customers.view')
   async export(
@@ -78,19 +121,53 @@ export class ContactsController {
     @Query(new ZodValidationPipe(contactExportQuerySchema)) query: ContactExportQuery,
     @Res() reply: FastifyReply,
   ) {
-    const { filename, type, body, rowCount } = await this.exports.export(storeId, query, access, {
+    const file = await this.exports.export(storeId, query, access, { kind: 'user', userId });
+    return sendSpreadsheet(reply, file);
+  }
+
+  // A hand-picked group is up to 100 ids, which is too long for a query string.
+  @Post('export-selected')
+  @HttpCode(200)
+  @RequirePermission('customers.view')
+  async exportSelected(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @CurrentAccess() access: StoreAccess,
+    @Body(new ZodValidationPipe(bulkExportSchema)) input: BulkExportInput,
+    @Res() reply: FastifyReply,
+  ) {
+    const file = await this.exports.exportSelected(storeId, input, access, {
       kind: 'user',
       userId,
     });
-    return (
-      reply
-        .header('Cache-Control', 'no-store')
-        .header('Content-Disposition', `attachment; filename="${filename}"`)
-        // The screen says how many customers are in the file.
-        .header('X-Row-Count', String(rowCount))
-        .type(type)
-        .send(body)
-    );
+    return sendSpreadsheet(reply, file);
+  }
+
+  @Post('bulk-tags')
+  @HttpCode(200)
+  @RequirePermission('customers.edit')
+  addTag(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(bulkTagSchema)) input: BulkTagInput,
+  ): Promise<BulkTagResponse> {
+    return this.tags.changeForMany(storeId, input.contactIds, {
+      tag: input.tag,
+      change: 'add',
+    });
+  }
+
+  // Undo of Add tag, sent with only the customers the tag was added to.
+  @Post('bulk-tags/remove')
+  @HttpCode(200)
+  @RequirePermission('customers.edit')
+  removeTag(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(bulkTagSchema)) input: BulkTagInput,
+  ): Promise<BulkTagResponse> {
+    return this.tags.changeForMany(storeId, input.contactIds, {
+      tag: input.tag,
+      change: 'remove',
+    });
   }
 
   @Get(':contactId')

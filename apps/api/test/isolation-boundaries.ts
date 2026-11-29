@@ -108,6 +108,18 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/refund.int.spec.ts',
+    boundary:
+      'audited staff refunds of billing payments, manual records and pending settlement, read and written inside the store named in the path; another shop payment is refused',
+    routes: [
+      'GET /admin/stores/:storeId/refunds/payments',
+      'POST /admin/stores/:storeId/refunds',
+      'POST /admin/stores/:storeId/refunds/record',
+      'GET /admin/stores/:storeId/refunds/pending',
+      'POST /admin/stores/:storeId/refunds/:refundId/resolve',
+    ],
+  },
+  {
     evidence: 'admin/shops.int.spec.ts',
     boundary:
       'staff shop list and detail through metadata-only definer functions, with the view audited',
@@ -134,7 +146,12 @@ const groups = [
   {
     evidence: 'admin/plan-catalogue.int.spec.ts',
     boundary: 'audited staff edits of the global plan catalogue, which holds no shop data',
-    routes: ['GET /admin/plans', 'PUT /admin/plans/:code'],
+    routes: [
+      'GET /admin/plans',
+      'POST /admin/plans',
+      'PUT /admin/plans/:code',
+      'POST /admin/plans/:code/retire',
+    ],
   },
   {
     evidence: 'ai-rate/ai-rate.int.spec.ts',

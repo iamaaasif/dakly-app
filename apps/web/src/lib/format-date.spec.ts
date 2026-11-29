@@ -4,6 +4,7 @@ import {
   formatCalendarDate,
   formatDate,
   formatDateTime,
+  formatDayRange,
   formatDhakaMonthDay,
   formatMonthDay,
   formatRelativeTime,
@@ -172,5 +173,12 @@ describe('formatMonthDay', () => {
   it('shows a page date as written and an instant on the Dhaka calendar', () => {
     expect(formatMonthDay('2026-11-02')).toBe('Nov 2');
     expect(formatDhakaMonthDay('2026-10-28T19:30:00.000Z')).toBe('Oct 29');
+  });
+});
+
+describe('formatDayRange', () => {
+  it('shows the year once, or on both days across a year end', () => {
+    expect(formatDayRange('2026-08-31', '2026-11-28')).toBe('31 Aug to 28 Nov 2026');
+    expect(formatDayRange('2025-11-02', '2026-01-30')).toBe('2 Nov 2025 to 30 Jan 2026');
   });
 });

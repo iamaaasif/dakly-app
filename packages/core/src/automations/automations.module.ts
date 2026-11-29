@@ -11,6 +11,9 @@ import { WalletsModule } from '../wallets/wallets.module';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
 import { AutomationPreviewRepository } from './automation-preview.repository';
 import { AutomationPreviewService } from './automation-preview.service';
+import { AutomationReviewRepository } from './automation-review.repository';
+import { AutomationReviewService } from './automation-review.service';
+import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { AutomationsController } from './automations.controller';
 import { AutomationsRepository } from './automations.repository';
 import { AutomationsService } from './automations.service';
@@ -29,6 +32,9 @@ import { AutomationsService } from './automations.service';
   controllers: [AutomationsController],
   providers: [
     AutomationAnalyticsRepository,
+    AutomationReviewRepository,
+    AutomationReviewService,
+    AutomationStepStatsRepository,
     AutomationsRepository,
     AutomationsService,
     AutomationPreviewRepository,
