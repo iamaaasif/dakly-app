@@ -188,10 +188,21 @@ describe('Controller', () => {
   it('asks again with a note when the number is refused', async () => {
     const { controller, models } = build({
       startSession: async () => ({ ok: true, value: session() }),
-      savePhone: async () => fail('server'),
+      savePhone: async () => fail('invalid'),
     });
     await controller.init();
     await controller.savePhone('123');
     expect(models.at(-1)!.phone).toBe('invalid');
+  });
+
+  it('does not call the number wrong when the save fails for another reason', async () => {
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      savePhone: async () => fail('rate_limited'),
+    });
+    await controller.init();
+    await controller.savePhone('01712345678');
+    expect(models.at(-1)!.phone).not.toBe('invalid');
+    expect(models.at(-1)!.banner).toBe('rate_limited');
   });
 });

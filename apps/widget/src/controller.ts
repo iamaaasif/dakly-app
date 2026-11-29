@@ -115,8 +115,16 @@ export class Controller {
 
   async savePhone(phone: string) {
     const result = await this.deps.api.savePhone(phone);
-    if (result.ok) this.deps.storage.markPhoneDone();
-    this.phone = result.ok ? 'thanks' : 'invalid';
+    if (result.ok) {
+      this.deps.storage.markPhoneDone();
+      this.phone = 'thanks';
+    } else if (result.failure.kind === 'invalid') {
+      this.phone = 'invalid';
+    } else {
+      // A dropped connection or a limit is not the visitor's mistake, so the number is not called wrong.
+      this.setBanner(this.bannerFor(result.failure));
+      return;
+    }
     this.emit();
   }
 
