@@ -45,6 +45,12 @@ export class MembersService {
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
+  async seatsUsed(storeId: string): Promise<number> {
+    return this.transaction.run(storeId, () =>
+      this.repository.countSeats(storeId, this.clock.now()),
+    );
+  }
+
   async list(
     storeId: string,
     query: MemberListQuery,

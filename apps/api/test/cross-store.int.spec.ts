@@ -4280,6 +4280,21 @@ for (const [action, status] of [
     );
     expect(await f.row('notifications', foreignId)).toEqual(before);
   });
+fixture('GET /billing/overview', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set current_period_price_poisha=349000 where store_id=$1',
+    [a.id],
+  );
+  expect((await success(a, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 349000,
+    nextBillPoisha: 401350,
+  });
+  expect((await success(b, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 0,
+  });
+  expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],

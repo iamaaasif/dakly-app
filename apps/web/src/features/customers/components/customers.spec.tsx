@@ -106,6 +106,7 @@ function show(child: ReactNode, canEdit = true, canExport = false) {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,

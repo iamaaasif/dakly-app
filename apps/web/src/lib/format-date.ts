@@ -196,3 +196,12 @@ export function formatDateAtTime(value: string, timeZone = 'Asia/Dhaka'): string
   const time = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone }).format(instant);
   return `${date} at ${time}`;
 }
+
+export function formatLongDate(value: string, timeZone = 'Asia/Dhaka'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parseInstant(value));
+}
