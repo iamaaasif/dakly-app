@@ -122,3 +122,5 @@ export const kindLabel = (kind: Kind) => kindChoices.find(({ value }) => value =
 
 // Only these two can become a social post.
 export const postKinds: Kind[] = ['facebook_post', 'instagram_caption'];
+// Only these two are messages a campaign sends.
+export const campaignKinds: Kind[] = ['sms', 'whatsapp'];

@@ -94,6 +94,11 @@ it('offers Schedule post for social writing only and hides edits without permiss
       .getAttribute('href'),
   ).toBe('/social/posts/new?piece=11111111-1111-4111-8111-111111111111');
   expect(within(cards[1]!).queryByRole('link', { name: /Schedule post/ })).toBeNull();
+  expect(
+    within(cards[1]!).getByRole('link', { name: 'Use in campaign' }).getAttribute('href'),
+  ).toBe('/campaigns/new?piece=22222222-2222-4222-8222-222222222222');
+  expect(within(cards[0]!).queryByRole('link', { name: 'Use in campaign' })).toBeNull();
+  expect(within(cards[2]!).queryByRole('link', { name: 'Use in campaign' })).toBeNull();
   expect(within(cards[2]!).getByRole('button', { name: 'Copy description' })).toBeTruthy();
   cleanup();
   show({}, false);
