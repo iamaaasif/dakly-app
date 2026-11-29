@@ -8,13 +8,13 @@ import { QueryError } from '@dakly/ui/query-error';
 
 import { useOrderInvoice } from '../api/get-order-invoice';
 import { OrderInvoiceDocument } from './order-invoice';
-import { OrderPrintSession, usePrintWhenReady } from './order-print';
+import { PrintSession, usePrintWhenReady } from '@/components/print-session';
 
 export function OrderInvoiceScreen({ orderId }: { orderId: string }) {
   return (
-    <OrderPrintSession loadingMessage="Loading invoice…">
+    <PrintSession loadingMessage="Loading invoice…">
       <VerifiedOrderInvoice orderId={orderId} />
-    </OrderPrintSession>
+    </PrintSession>
   );
 }
 

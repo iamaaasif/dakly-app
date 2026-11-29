@@ -24,6 +24,7 @@ import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
 import { DeliveryModule } from '@dakly/core/delivery/delivery.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { ImportsModule } from '@dakly/core/imports/imports.module';
+import { InvoicesModule } from '@dakly/core/invoices/invoices.module';
 import { KhataScansModule } from '@dakly/core/khata-scans/khata-scans.module';
 import { LinksModule } from '@dakly/core/links/links.module';
 import { AiReplyFeedbackModule } from '@dakly/core/messaging/ai-reply-feedback.module';
@@ -90,6 +91,7 @@ import { HealthController } from './health.controller';
     StoresModule,
     SocialModule,
     NotificationsModule,
+    InvoicesModule,
     PlanOverviewModule,
     WalletsModule,
     SmsSendersModule,
