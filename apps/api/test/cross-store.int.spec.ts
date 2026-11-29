@@ -3576,6 +3576,47 @@ for (const [action, status] of [
     );
     expect(await f.row('notifications', foreignId)).toEqual(before);
   });
+const chosenPreferences = {
+  fixNowAlertAfterMinutes: 30,
+  fixNowAlertChannels: ['push'],
+  digest: 'weekly',
+};
+fixture('GET /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  expect((await success(a, 'GET', '/notifications/preferences', 200)).json()).toEqual(
+    chosenPreferences,
+  );
+  expect((await success(b, 'GET', '/notifications/preferences', 200)).json().digest).toBe('daily');
+});
+fixture('PUT /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  const before = await f.admin.pool.query(
+    'select notification_preferences from memberships where store_id=$1',
+    [b.id],
+  );
+  expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
+});
+fixture('POST /push-subscriptions', async () => {
+  const { a } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const first = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  expect((await success(a, 'POST', '/push-subscriptions', 201, body)).json().id).toBe(first.id);
+});
+fixture('DELETE /push-subscriptions/:pushSubscriptionId', async () => {
+  const { a, b } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const { id } = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  await hidden(b, 'DELETE', (value) => `/push-subscriptions/${value}`, id);
+  await success(a, 'DELETE', `/push-subscriptions/${id}`, 204);
+});
 fixture('GET /wallets', async () => {
   const { a, b } = await pair();
   await smsCredits(a, 120);
