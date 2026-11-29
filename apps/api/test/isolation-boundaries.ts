@@ -2,6 +2,15 @@
 // Keep the owning integration proof beside each group; a newly registered route is never ignored.
 const groups = [
   {
+    evidence: 'website-chat/website-chat.int.spec.ts',
+    boundary:
+      'public website visitor routes: the store comes from the site key or signed visitor token',
+    routes: [
+      'OPTIONS /public/website-chat/session',
+      'POST /public/website-chat/session',
+    ],
+  },
+  {
     evidence: 'channels/meta-webhooks.int.spec.ts',
     boundary: 'public Meta verification and signed intake before store routing',
     routes: ['GET /webhooks/meta', 'POST /webhooks/meta'],
