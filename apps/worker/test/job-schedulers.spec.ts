@@ -53,8 +53,10 @@ describe('Worker job schedulers', () => {
     expect(sync.schedulers).toEqual([
       scheduler('recover-post-targets', 60000),
       scheduler('queue-post-metrics-refreshes', 3600000),
+      scheduler('queue-follower-refreshes', 86400000),
       scheduler('recover-post-targets', 60000),
       scheduler('queue-post-metrics-refreshes', 3600000),
+      scheduler('queue-follower-refreshes', 86400000),
     ]);
   });
 

@@ -24,6 +24,7 @@ export const sourceLabels: Record<ContactSource, string> = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
   comment: 'Comment',
   order_link: 'Order link',
   manual: 'Added by hand',

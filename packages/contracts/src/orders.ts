@@ -11,6 +11,7 @@ export const orderSources = [
   'messenger',
   'instagram',
   'whatsapp',
+  'website',
   'comment',
   'order_link',
   'manual',

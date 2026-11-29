@@ -202,16 +202,6 @@ describe('AutomationsService publish checks', () => {
       'goal',
     ],
     [
-      'review before sending',
-      {
-        ...welcome,
-        firstStepKey: 'offer',
-        steps: { offer: { ...sms('end'), reviewBeforeSending: true }, end: { kind: 'exit' } },
-      },
-      'AUTOMATION_REVIEW_UNAVAILABLE',
-      'steps.offer',
-    ],
-    [
       'handing to a person',
       {
         ...welcome,

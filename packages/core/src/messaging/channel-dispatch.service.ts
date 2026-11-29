@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { messageAttachmentsSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
@@ -63,6 +64,8 @@ function humanAgentDeadline(
 
 @Injectable()
 export class ChannelDispatchService {
+  private readonly logger = new Logger(ChannelDispatchService.name);
+
   constructor(
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
@@ -168,7 +171,7 @@ export class ChannelDispatchService {
         return this.failed(storeId, pending, 'connection_unavailable');
       if (!(error instanceof MetaRequestError)) throw error;
       if (error.code === 'auth_error' || error.code === 'rejected')
-        return this.failed(storeId, pending, error.code);
+        return this.refused(storeId, pending, error);
       // Without acceptance or rejection, the stored attempt stays pending for reconciliation.
       return { status: 'unconfirmed' };
     }
@@ -181,6 +184,16 @@ export class ChannelDispatchService {
     return { status: 'sent', ...sent };
   }
 
+  private refused(storeId: string, pending: PendingDispatch, error: MetaRequestError) {
+    this.logger.warn({
+      message: 'Meta refused a message',
+      storeId,
+      metaCode: error.graphError?.code,
+      metaSubcode: error.graphError?.subcode,
+    });
+    return this.failed(storeId, pending, error.reason ?? error.code);
+  }
+
   private async failed(storeId: string, pending: PendingDispatch, errorCode: string) {
     await this.recordChannelOutcome(storeId, pending, errorCode, 'attempted');
     return { status: 'failed', errorCode } as const;
@@ -189,7 +202,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };
@@ -214,7 +227,7 @@ export class ChannelDispatchService {
   private prepareChannelDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
       if (!identityId || !category || body === null)

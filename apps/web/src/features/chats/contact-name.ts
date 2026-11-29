@@ -4,6 +4,7 @@ const channelLabels = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
 } as const;
 
 // Meta gives no name for some customers (test users, or before the app has profile access), so

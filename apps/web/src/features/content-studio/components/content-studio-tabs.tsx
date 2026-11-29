@@ -2,6 +2,7 @@ import { BookOpen, Sparkles, Store } from 'lucide-react';
 
 import { cn } from '@dakly/ui/cn';
 
+import { usePieces } from '../api/get-pieces';
 import { contentStudioHref, type ContentStudioTab } from '../content-studio-view';
 import { UrlLink } from '@/components/url-link';
 
@@ -11,7 +12,16 @@ const tabs = [
   { id: 'brand', label: 'Brand profile', icon: Store },
 ] as const;
 
+// The list API gives no total, so the count is what has loaded, with a plus when more remain.
+function useLibraryCount() {
+  const { data, hasNextPage } = usePieces();
+  if (!data) return null;
+  const loaded = data.pages.reduce((sum, page) => sum + page.items.length, 0);
+  return hasNextPage ? `${loaded}+` : String(loaded);
+}
+
 export function ContentStudioTabs({ tab }: { tab: ContentStudioTab }) {
+  const libraryCount = useLibraryCount();
   return (
     <nav
       aria-label="Content Studio tabs"
@@ -29,6 +39,7 @@ export function ContentStudioTabs({ tab }: { tab: ContentStudioTab }) {
         >
           <Icon aria-hidden="true" size={16} strokeWidth={1.75} className="hidden sm:block" />
           {label}
+          {id === 'library' && libraryCount !== null && ` (${libraryCount})`}
         </UrlLink>
       ))}
     </nav>

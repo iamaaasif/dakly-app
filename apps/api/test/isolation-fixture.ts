@@ -263,6 +263,7 @@ export class IsolationFixture {
       'files',
       'saved_replies',
       'brand_profiles',
+      'platform_interests',
       'usage_events',
       'ai_runs',
       'content_pieces',
@@ -272,6 +273,7 @@ export class IsolationFixture {
       'audit_log',
       'memberships',
       'roles',
+      'invoices',
       'subscriptions',
       'wallet_ledger',
     ])

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import type { UsageUnit } from '@dakly/contracts/billing';
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import type { WriteConversationReplyInput, WrittenConversationReply } from '@dakly/contracts/chats';
 import { toAsciiDigits } from '@dakly/contracts/digits';
 
@@ -77,7 +78,7 @@ export class ReplyDraftsService {
     if (!settings) throw replyDraftError('REPLY_DRAFT_UNAVAILABLE');
     const turn = await this.inbox.latestTurn(storeId, conversationId);
     if (!turn) throw replyDraftError('REPLY_DRAFT_NOTHING_TO_ANSWER');
-    if (turn.channel === 'whatsapp') throw replyDraftError('REPLY_DRAFT_UNSUPPORTED');
+    if (!isMetaChatChannel(turn.channel)) throw replyDraftError('REPLY_DRAFT_UNSUPPORTED');
     const burst = burstText(turn, settings.debounceSeconds * 1000, this.clock.now());
     const drafted = await this.sales.draftReply(
       {

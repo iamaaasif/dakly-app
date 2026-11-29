@@ -1,14 +1,18 @@
 'use client';
 
+import Link from 'next/link';
+
 import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
+import { buttonVariants } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { usePlanCatalogue, usePlanOverview } from '../api/plan-overview';
+import { CancelPlan } from './cancel-plan';
 import { PlanGrid } from './plan-grid';
 import { UsageMeters } from './usage-meters';
 import { formatLongDate, formatShortDate } from '@/lib/format-date';
@@ -54,11 +58,15 @@ export function BillingScreen() {
               </p>
             </div>
             <UsageMeters meters={overview.data.usage} />
+            <Link href="/billing/usage" className={buttonVariants({ variant: 'link' })}>
+              See what your AI credits went on
+            </Link>
           </Card>
           {catalogue.data ? (
             <PlanGrid
               plans={catalogue.data.plans}
               currentCode={overview.data.planCode}
+              pendingPlanName={overview.data.pendingPlanName}
               vatPercent={overview.data.vatRateBasisPoints / 100}
             />
           ) : null}
@@ -73,15 +81,20 @@ function CurrentPlan({ overview }: { overview: PlanOverview }) {
   const cycleUnit = overview.billingCycle === 'monthly' ? 'month' : 'year';
   return (
     <Card className="space-y-5">
-      <div className="space-y-1">
-        <p className="text-sm text-text-muted">Current plan</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-2xl font-bold">{overview.planName}</h2>
-          <Badge variant={status.variant}>{status.label}</Badge>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="text-sm text-text-muted">Current plan</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl font-bold">{overview.planName}</h2>
+            <Badge variant={status.variant}>{status.label}</Badge>
+          </div>
+          <p className="text-text-muted">
+            {formatMoney(overview.pricePoisha)} a {cycleUnit} + VAT
+          </p>
         </div>
-        <p className="text-text-muted">
-          {formatMoney(overview.pricePoisha)} a {cycleUnit} + VAT
-        </p>
+        <a href="#plans" className={buttonVariants()}>
+          Change plan
+        </a>
       </div>
       <dl className="grid gap-3 md:grid-cols-3">
         <Fact label="Billing" value={overview.billingCycle === 'monthly' ? 'Monthly' : 'Yearly'} />
@@ -95,6 +108,7 @@ function CurrentPlan({ overview }: { overview: PlanOverview }) {
         />
         <Fact label="Pays with" value={renewalLabels[overview.renewalMethod]} />
       </dl>
+      <CancelPlan overview={overview} />
     </Card>
   );
 }

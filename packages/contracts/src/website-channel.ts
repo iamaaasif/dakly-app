@@ -1,0 +1,39 @@
+import { z } from 'zod';
+
+export const websiteWidgetPositions = ['right', 'left'] as const;
+
+// A host name only: no scheme, port or path. "*.example.com" covers every sub-domain.
+const allowedDomainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(/^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, {
+    message: 'Enter a host name such as shop.com',
+  });
+
+export const websiteWidgetSettingsSchema = z.strictObject({
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  greeting: z.string().trim().min(1).max(200),
+  // Shown when nobody can answer; the AI still replies once the channel is live.
+  hoursMessage: z.string().trim().max(200),
+  position: z.enum(websiteWidgetPositions),
+});
+
+export const websiteChannelSettingsSchema = z.strictObject({
+  allowedDomains: z.array(allowedDomainSchema).min(1).max(20),
+  widget: websiteWidgetSettingsSchema,
+});
+
+export type WebsiteChannelSettings = z.infer<typeof websiteChannelSettingsSchema>;
+
+export type WebsiteChannel = WebsiteChannelSettings & {
+  channelConnectionId: string;
+  // Practice mode until the shop goes live, like every other channel.
+  isAiLive: boolean;
+  // The last characters of the site key, to tell keys apart. The key itself is shown once.
+  siteKeyHint: string;
+  createdAt: string;
+};
+
+export type WebsiteChannelWithKey = WebsiteChannel & { siteKey: string };

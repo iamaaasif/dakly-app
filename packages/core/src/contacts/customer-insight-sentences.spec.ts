@@ -48,3 +48,30 @@ describe('insight sentences stay on the figures', () => {
     expect(JSON.parse(insightModelInput(places))).toEqual(places);
   });
 });
+
+describe('the reorder insight gives the model weeks, not dates', () => {
+  const reorder: InsightFigures = {
+    kind: 'due_to_reorder',
+    dueNow: 12,
+    weeks: [
+      { weekStart: '2026-12-01', customers: 5 },
+      { weekStart: '2026-12-08', customers: 7 },
+    ],
+  };
+
+  it('replaces each date with its week number', () => {
+    expect(JSON.parse(insightModelInput(reorder))).toEqual({
+      kind: 'due_to_reorder',
+      dueNow: 12,
+      weeks: [
+        { week: 1, customers: 5 },
+        { week: 2, customers: 7 },
+      ],
+    });
+  });
+
+  it('accepts a week number and still rejects a written date', () => {
+    expect(isGroundedInFigures('২য় সপ্তাহে ৭ জনের আবার কেনার কথা।', reorder)).toBe(true);
+    expect(isGroundedInFigures('2026-12-15 তারিখে ৭ জন।', reorder)).toBe(false);
+  });
+});

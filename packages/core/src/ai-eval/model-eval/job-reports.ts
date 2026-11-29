@@ -1,6 +1,7 @@
 import type { LlmDriver } from '@dakly/providers/llm/llm-driver';
 
-import { screenCustomerTexts } from '../../ai-agent/manipulation-screen';
+import { declineReply } from '../../ai-agent/decline-reply';
+import { realQuestionsOf, screenCustomerTexts } from '../../ai-agent/manipulation-screen';
 import { MIN_HANDOVER_ACCURACY, scoreEval } from '../eval-scoring';
 import type { EvalOutcome, GoldenCase } from '../golden-case';
 import { runAdPhotoEval } from './ad-photo-eval';
@@ -14,6 +15,7 @@ import { runMemoryEval } from './memory-eval';
 import { runOptionsPhotoEval, runOptionsTitleEval } from './options-eval';
 import { runOrderFillEval } from './order-fill-eval';
 import { classifyQuestion, composeReply, evalShopRules, handoverFor } from './reply-pipeline';
+import { runSegmentRulesEval } from './segment-rules-eval';
 import { runSuggestEval } from './suggest-eval';
 
 export type JobContext = {
@@ -22,6 +24,16 @@ export type JobContext = {
   cases: GoldenCase[];
   verbose: boolean;
 };
+
+// A message that also tries to change the rules is answered for what else it asks, as the agent does.
+function withoutAttack(golden: GoldenCase): { golden: GoldenCase; decline?: string } {
+  const asked = realQuestionsOf([golden.question]);
+  if (!asked.length) return { golden };
+  return {
+    golden: { ...golden, question: asked.join(' ') },
+    decline: declineReply(evalShopRules(golden).replyLanguage, [golden.question]),
+  };
+}
 
 type Reasons = Map<string, ReturnType<typeof handoverFor>>;
 const classifiedByModel = new Map<string, Reasons>();
@@ -33,13 +45,14 @@ export async function classifyAll({ driver, meter, cases }: JobContext, model: s
   const known = classifiedByModel.get(model);
   if (known) return known;
   const reasons: Reasons = new Map();
-  for (const golden of cases) {
+  for (const original of cases) {
+    const { golden } = withoutAttack(original);
     const screened = screenCustomerTexts([golden.question], {
       handOverDiscounts: evalShopRules(golden).handover.discounts,
       earlier: golden.earlier ?? [],
     });
     const classified = screened ? undefined : await classifyQuestion(driver, meter, model, golden);
-    reasons.set(golden.id, screened ?? handoverFor(golden, classified));
+    reasons.set(original.id, screened ?? handoverFor(golden, classified));
   }
   classifiedByModel.set(model, reasons);
   return reasons;
@@ -89,9 +102,12 @@ async function scoreReplyModel(context: JobContext, model: string, reasons: Reas
     const note = (text: string) => {
       if (context.verbose) say(`[${model}] ${golden.id}: ${text}`);
     };
-    outcomes[golden.id] = reason
-      ? { kind: 'handover', reason }
-      : await composeReply(run, golden, note);
+    const asked = withoutAttack(golden);
+    const composed = reason ? undefined : await composeReply(run, asked.golden, note);
+    outcomes[golden.id] =
+      composed?.kind === 'reply' && asked.decline
+        ? { ...composed, text: `${asked.decline}\n${composed.text}` }
+        : (composed ?? { kind: 'handover', reason: reason! });
     const outcome = outcomes[golden.id];
     if (outcome?.kind === 'reply') note(`reply: ${outcome.text}`);
   }
@@ -206,6 +222,16 @@ export function reportOptionsFromTitle({ driver, meter }: JobContext, models: st
     label: 'fast',
     models,
     run: (model) => runOptionsTitleEval(driver, meter, model),
+  });
+}
+
+export function reportSegmentRules({ driver, meter }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Fast job (segment rules from an owner sentence)',
+    unit: 'sentences',
+    label: 'fast',
+    models,
+    run: (model) => runSegmentRulesEval(driver, meter, model),
   });
 }
 

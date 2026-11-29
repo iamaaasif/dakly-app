@@ -31,7 +31,11 @@ function show() {
     return Response.json(puts.at(-1) ?? stored, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(sessionContextKey, { contextTag: 'verified', currentStore: {} });
+  client.setQueryData(sessionContextKey, {
+    contextTag: 'verified',
+    user: { id: 'user-1', name: 'করিম' },
+    currentStore: {},
+  });
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -71,4 +75,10 @@ it('refuses an alert time under 15 minutes without sending', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('alert')).toBeDefined();
   expect(puts).toEqual([]);
+});
+
+it('says so when the browser cannot show push alerts', async () => {
+  show();
+  expect(await screen.findByText('This browser cannot show push alerts.')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Turn on push here' })).toBeNull();
 });

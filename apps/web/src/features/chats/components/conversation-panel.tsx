@@ -31,6 +31,7 @@ const channelNames: Record<ConversationResponse['channel'], string> = {
   messenger: 'Messenger',
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
+  website: 'Website',
 };
 
 export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: string }) {
@@ -120,6 +121,7 @@ const channelLogoColours = {
   messenger: 'text-facebook',
   instagram: 'text-instagram',
   whatsapp: 'text-whatsapp',
+  website: 'text-info',
 } as const;
 
 function ConversationHeader({ conversation }: { conversation: ConversationResponse }) {

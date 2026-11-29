@@ -25,6 +25,11 @@ export const ProviderCallback = () => SetMetadata(PROVIDER_CALLBACK, true);
 export const SHORT_LINK_ORIGIN = Symbol('SHORT_LINK_ORIGIN');
 export const AllowShortLinkOrigin = () => SetMetadata(SHORT_LINK_ORIGIN, true);
 
+// Website chat visitors call from the shop's own site. Those handlers check the shop's allowed
+// domains themselves, so the global web origin check does not apply.
+export const WEBSITE_VISITOR_ORIGIN = Symbol('WEBSITE_VISITOR_ORIGIN');
+export const AllowVisitorOrigin = () => SetMetadata(WEBSITE_VISITOR_ORIGIN, true);
+
 export const StaffAccess = (authenticated = true, roles: StaffIdentity['role'][] = []) =>
   SetMetadata(ACCESS_RULE, { kind: 'staff', authenticated, roles } satisfies AccessRule);
 

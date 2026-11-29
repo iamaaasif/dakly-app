@@ -3,7 +3,7 @@ import { useEffect, type ReactNode, type RefObject } from 'react';
 import { SessionVerificationStatus } from '@/components/session-verification-status';
 import { useSessionBoundary } from '@/lib/use-session-boundary';
 
-export function OrderPrintSession({
+export function PrintSession({
   loadingMessage,
   children,
 }: {

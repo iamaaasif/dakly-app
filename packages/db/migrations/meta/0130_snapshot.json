@@ -1,5 +1,5 @@
 {
-  "id": "96a25aa3-fb71-432b-948d-700b79b9084d",
+  "id": "fd2ca0fe-8be8-474d-9322-a2121063a9d8",
   "prevId": "120f6726-8464-443c-b8a7-4100292bb70c",
   "version": "7",
   "dialect": "postgresql",
@@ -5372,6 +5372,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "held_for_review_at": {
+          "name": "held_for_review_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_approved_step_key": {
+          "name": "review_approved_step_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "claimed_at": {
           "name": "claimed_at",
           "type": "timestamp with time zone",
@@ -5473,6 +5485,34 @@
           ],
           "isUnique": false,
           "where": "\"automation_runs\".\"status\" = 'waiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "automation_runs_held_idx": {
+          "name": "automation_runs_held_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "held_for_review_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"automation_runs\".\"held_for_review_at\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5734,11 +5774,11 @@
         },
         "automation_runs_exit_reason": {
           "name": "automation_runs_exit_reason",
-          "value": "\"automation_runs\".\"exit_reason\" in ('version_stopped', 'archived', 'goal', 'exit_condition', 'workflow_filter', 'not_reachable', 'order_not_awaiting_confirmation', 'staff_replied')"
+          "value": "\"automation_runs\".\"exit_reason\" in ('version_stopped', 'archived', 'goal', 'exit_condition', 'workflow_filter', 'not_reachable', 'order_not_awaiting_confirmation', 'staff_replied', 'review_cancelled')"
         },
         "automation_runs_waiting_has_wake": {
           "name": "automation_runs_waiting_has_wake",
-          "value": "\"automation_runs\".\"status\" <> 'waiting' or \"automation_runs\".\"wake_at\" is not null"
+          "value": "\"automation_runs\".\"status\" <> 'waiting' or \"automation_runs\".\"wake_at\" is not null or \"automation_runs\".\"held_for_review_at\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -25005,12 +25045,6 @@
         },
         "delete_after": {
           "name": "delete_after",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "purged_at": {
-          "name": "purged_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

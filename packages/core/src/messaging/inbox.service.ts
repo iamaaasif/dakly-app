@@ -408,6 +408,8 @@ export class InboxService {
 const failureReasons = {
   auth_error: 'permission_missing',
   rejected: 'send_rejected',
+  window_closed: 'window_closed',
+  recipient_unreachable: 'recipient_unreachable',
   connection_unavailable: 'connection_unavailable',
 } as const;
 

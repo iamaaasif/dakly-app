@@ -30,9 +30,11 @@ import {
   shownProductIds,
 } from './chat-memory';
 import { conversationBlocks, windowConversation } from './conversation-window';
+import { withoutAttacks } from './decline-with-question';
 import { shorten } from './message-shortening';
 import type { OfferQuote } from './offer-lower-price';
 import { customerConfirms } from './order-confirmation';
+import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
@@ -164,7 +166,7 @@ export class SalesAgentService {
   async prepare(input: ComposeInput): Promise<PreparedReply> {
     const results: ToolResult[] = [];
     // A practice question has no saved conversation, so the question itself is the whole history.
-    const [history, products, deliveryZones] = await Promise.all([
+    const [replyHistory, products, deliveryZones] = await Promise.all([
       input.chat
         ? this.inbox.replyHistory(input.storeId, input.chat.conversationId, REPLY_HISTORY_LENGTH)
         : undefined,
@@ -173,6 +175,7 @@ export class SalesAgentService {
     ]);
     if (deliveryZones.length)
       results.push({ tool: 'delivery_zones', result: { zones: deliveryZones } });
+    const history = withoutAttacks(replyHistory, input.chat);
     return { results, history, deliveryZones, ...products };
   }
 
@@ -413,6 +416,7 @@ export class SalesAgentService {
       shopRulesBlock(input.rules),
       ...(memory ? [`<customer_memory untrusted="true">${memory}</customer_memory>`] : []),
       ...conversationBlocks(windowConversation(conversation, input.customerTexts)),
+      ...(input.chat?.photoNotOpened ? [photoNotOpenedBlock] : []),
       ...(inChat
         ? [`<products_in_this_chat>${JSON.stringify(inChat.result)}</products_in_this_chat>`]
         : []),

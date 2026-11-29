@@ -55,7 +55,7 @@ export function SettingsScreen({
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Store settings</h1>
+        <h1 className="text-page font-bold tracking-tight">Store settings</h1>
         <p className="mt-1 text-sm text-text-muted">{subtitle}</p>
       </div>
       <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
