@@ -4422,6 +4422,11 @@ fixture('PUT /notifications/preferences', async () => {
   );
   expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
 });
+fixture('GET /push-subscriptions/public-key', async () => {
+  const { a } = await pair();
+  const { publicKey } = (await success(a, 'GET', '/push-subscriptions/public-key', 200)).json();
+  expect(publicKey === null || typeof publicKey === 'string').toBe(true);
+});
 fixture('POST /push-subscriptions', async () => {
   const { a } = await pair();
   const body = {

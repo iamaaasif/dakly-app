@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Inject,
   Param,
@@ -10,6 +11,7 @@ import {
 } from '@nestjs/common';
 
 import {
+  type PushPublicKeyResponse,
   type PushSubscriptionResponse,
   type RegisterPushSubscriptionInput,
   registerPushSubscriptionSchema,
@@ -27,6 +29,11 @@ export class PushSubscriptionsController {
   constructor(
     @Inject(PushSubscriptionsService) private readonly subscriptions: PushSubscriptionsService,
   ) {}
+
+  @Get('public-key')
+  publicKey(): PushPublicKeyResponse {
+    return { publicKey: this.subscriptions.publicKey() };
+  }
 
   @Post()
   async register(

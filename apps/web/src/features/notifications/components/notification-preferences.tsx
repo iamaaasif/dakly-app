@@ -26,6 +26,7 @@ import {
   useNotificationPreferences,
   useSaveNotificationPreferences,
 } from '../api/notification-preferences';
+import { BrowserPushControl } from './browser-push-control';
 
 type PreferencesInput = z.input<typeof notificationPreferencesSchema>;
 const channelLabels = { push: 'Push on this phone or computer', sms: 'SMS' } as const;
@@ -96,6 +97,7 @@ function PreferencesForm({ saved }: { saved: NotificationPreferences }) {
           )}
         </FormField>
         <ChannelsField control={form.control} />
+        <BrowserPushControl />
         <DigestField register={form.register} />
         {saveError ? (
           <p role="alert" className="text-sm text-danger">
