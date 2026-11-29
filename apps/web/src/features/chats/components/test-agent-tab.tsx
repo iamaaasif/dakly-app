@@ -7,13 +7,13 @@ import {
   type TestAnswerResponse,
   type TestAnswerSource,
 } from '@dakly/contracts/ai-practice';
-import type { handoverReasons } from '@dakly/contracts/chats';
 import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
 
 import { useKnowledgeItems } from '../api/knowledge-items';
 import { useAskTestQuestion } from '../api/test-agent';
+import { handoverExplanations } from '../handover-reasons';
 import { KnowledgeAnswerForm } from './knowledge-answer-form';
 
 const examples = [
@@ -22,21 +22,6 @@ const examples = [
   'Rangamati te COD hobe?',
   'Kapor ki cotton?',
 ];
-
-const handoverText: Record<(typeof handoverReasons)[number], string> = {
-  asked_for_person: 'The customer asked for a person.',
-  complaint: 'This sounds like a complaint.',
-  refund: 'This is about a refund or exchange.',
-  discount: 'The customer is asking for a discount.',
-  angry: 'The customer sounds upset.',
-  out_of_scope: 'Dakly does not have an answer for this in Knowledge.',
-  ready_to_buy: 'The customer is ready to buy.',
-  ai_unavailable: 'The AI could not answer right now. Try again in a minute.',
-  allowance_used: 'This month’s AI replies are used up.',
-  ai_paused: 'Dakly staff have paused AI replies for now, so a person will reply.',
-  store_read_only: 'Your plan is unpaid, so AI replies are off and a person will reply.',
-  other: 'Your hand-over rules send this to a person.',
-};
 
 const unknownLine = 'Dakly doesn’t know this yet, so it calls your team.';
 
@@ -58,7 +43,7 @@ function sourceLine(source: TestAnswerSource): string {
 
 // What the design shows under a hand-over: the missing answer in red, a rule in green, and
 // nothing when the AI itself was not available.
-function handoverLine(reason: keyof typeof handoverText) {
+function handoverLine(reason: keyof typeof handoverExplanations) {
   if (reason === 'out_of_scope') return { text: unknownLine, isProblem: true };
   if (reason === 'ai_unavailable' || reason === 'allowance_used') return null;
   return { text: 'Hand-off rule', isProblem: false };
@@ -122,7 +107,7 @@ function Result({ question, answer }: { question: string; answer: TestAnswerResp
       <p className="max-w-[85%] self-end rounded-lg bg-action px-3 py-2 whitespace-pre-wrap text-on-primary">
         {answer.kind === 'reply'
           ? answer.text
-          : `(Dakly stops and calls your team: ${handoverText[answer.reason]})`}
+          : `(Dakly stops and calls your team: ${handoverExplanations[answer.reason]})`}
       </p>
       {line ? (
         <p

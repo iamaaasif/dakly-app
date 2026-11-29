@@ -26,7 +26,7 @@ export function KnowledgeAnswerForm({
 }: KnowledgeAnswerFormProps) {
   const form = useForm({
     resolver: zodResolver(answerSchema),
-    defaultValues: { question, answer, keywords: keywords.join(', ') },
+    defaultValues: { title: '', question, answer, keywords: keywords.join(', ') },
   });
   const save = useSaveKnowledgeAnswer();
   const toast = useToast();
@@ -35,6 +35,7 @@ export function KnowledgeAnswerForm({
       const saved = await save.mutateAsync({
         id,
         ...values,
+        title: values.title || undefined,
         keywords: splitKeywords(values.keywords),
       });
       toast(savedMessage(saved.keywords));

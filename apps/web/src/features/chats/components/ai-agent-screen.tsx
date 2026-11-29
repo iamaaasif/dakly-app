@@ -10,6 +10,7 @@ import {
   type AgentView,
 } from '../agent-tabs';
 import { useLeaveGuard } from '../hooks/use-leave-guard';
+import { AddKnowledgeLink } from './add-knowledge-link';
 import { AdsTab } from './ads-tab';
 import { AgentSettingsTab } from './agent-settings-tab';
 import { FeedbackTab } from './feedback-tab';
@@ -38,6 +39,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
       <PageHeader
         title="AI Agent"
         description="Every order from Messenger, Instagram, WhatsApp and calls — from first question to money in hand."
+        actions={view.tab === 'knowledge' && canEdit ? <AddKnowledgeLink /> : null}
       />
       <Tabs
         value={view.tab}

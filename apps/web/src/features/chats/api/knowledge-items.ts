@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   knowledgeFileBytes,
   knowledgeUploadSchema,
+  type KnowledgeCsvImportResponse,
   type KnowledgeItemListResponse,
   type KnowledgeItemResponse,
   type PolishedKnowledgeAnswerResponse,
@@ -46,7 +47,12 @@ function useRefreshKnowledge() {
   return () => client.invalidateQueries({ queryKey: aiAgentKeys.knowledge(contextTag) });
 }
 
-export type KnowledgeAnswerFields = { question: string; answer: string; keywords: string[] };
+export type KnowledgeAnswerFields = {
+  title?: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+};
 
 type StoreRequest = ReturnType<typeof useStoreRequest>['request'];
 
@@ -149,6 +155,20 @@ export function useUploadKnowledgeFile() {
         body: { kind: 'file', fileId: issued.fileId },
       });
     },
+    onSuccess: refresh,
+  });
+}
+
+export function useImportKnowledgeCsv() {
+  const { request } = useStoreRequest();
+  const refresh = useRefreshKnowledge();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (csv: string) =>
+      request<KnowledgeCsvImportResponse>('/knowledge-items/csv', {
+        method: 'POST',
+        body: { csv },
+      }),
     onSuccess: refresh,
   });
 }

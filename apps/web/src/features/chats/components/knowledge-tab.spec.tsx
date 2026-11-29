@@ -136,12 +136,12 @@ describe('Knowledge tab', () => {
     fireEvent.change(screen.getByLabelText('When a customer asks'), {
       target: { value: 'Showroom kothay?' },
     });
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'showroom ache dhanmondi te' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Polish with AI' }));
     await waitFor(() =>
-      expect((screen.getByLabelText('Dakly replies') as HTMLTextAreaElement).value).toBe(
+      expect((screen.getByLabelText('Add replies') as HTMLTextAreaElement).value).toBe(
         'Showroom ache Dhanmondi te.',
       ),
     );
@@ -173,7 +173,7 @@ describe('Knowledge tab', () => {
     fireEvent.change(screen.getByLabelText('When a customer asks'), {
       target: { value: 'COD ache?' },
     });
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'Ji, COD ache.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
@@ -253,7 +253,7 @@ describe('Knowledge tab', () => {
     fireEvent.change(screen.getByLabelText('When a customer asks'), {
       target: { value: 'Showroom kothay?' },
     });
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'Open 10 to 10.' },
     });
     fireEvent.change(screen.getByLabelText('Also use it for these words'), {

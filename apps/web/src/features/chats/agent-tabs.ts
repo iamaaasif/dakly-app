@@ -20,3 +20,5 @@ export function agentHref(view: Partial<AgentView>) {
   const search = params.toString();
   return search ? `/ai-agent?${search}` : '/ai-agent';
 }
+
+export const knowledgeNewHref = '/ai-agent/knowledge/new';

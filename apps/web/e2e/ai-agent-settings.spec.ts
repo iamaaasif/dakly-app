@@ -254,7 +254,7 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await form.getByRole('button', { name: 'Save answer' }).click();
     await expect(form.getByText('Write what customers ask.')).toBeVisible();
     await form.getByLabel('When a customer asks').fill('Can I exchange a size?');
-    await form.getByLabel('Dakly replies').fill('We exchange within 7 days.');
+    await form.getByLabel('Add replies').fill('We exchange within 7 days.');
     await form.getByLabel('Also use it for these words').fill('exchange, size change');
     await capture(page, 'knowledge-add');
     await form.getByRole('button', { name: 'Save answer' }).click();
@@ -275,6 +275,26 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await capture(page, 'knowledge-link-added', () =>
       page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
     );
+    await page.getByRole('link', { name: 'Add Knowledge' }).click();
+    await expect(page).toHaveURL(/\/ai-agent\/knowledge\/new/);
+    const added = page.getByRole('form', { name: 'Add knowledge' });
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(added.getByText('Write what customers ask.')).toBeVisible();
+    await added.getByLabel('Title').fill('Returns');
+    await added.getByLabel('When a customer asks').fill('Can I return a dress?');
+    await added.getByLabel('Add replies').fill('Return within 14 days.');
+    await added.getByLabel('Also use it for these words').fill('return, refund policy');
+    await capture(page, 'add-knowledge');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/ai-agent$/);
+    await expect(drawer.getByText('Return within 14 days.')).toBeVisible();
+    await page.goto('/ai-agent/knowledge/new');
+    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
+    await page.getByRole('option', { name: 'Upload PDF' }).click();
+    await capture(page, 'add-knowledge-pdf');
+    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
+    await page.getByRole('option', { name: 'Website URL' }).click();
+    await capture(page, 'add-knowledge-link');
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
     await database.pool.query('delete from knowledge_items where store_id = $1', [storeId]);
@@ -354,7 +374,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     await capture(page, 'test-reply');
     await drawer.getByRole('button', { name: 'Not right? Change the answer' }).click();
     const change = page.getByRole('form', { name: 'Edit answer' });
-    await expect(change.getByLabel('Dakly replies')).toHaveValue('Our showroom is closed.');
+    await expect(change.getByLabel('Add replies')).toHaveValue('Our showroom is closed.');
     await capture(page, 'test-change');
     await change.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByLabel('Customer message').fill('Dam beshi, refund chai');
@@ -480,7 +500,7 @@ test('shows the rated replies in the Feedback tab and filters them', async ({
     await drawer.getByRole('button', { name: 'Write the right answer' }).click();
     const fix = page.getByRole('dialog', { name: 'Write the right answer' });
     await expect(fix.getByLabel('When a customer asks')).toHaveValue('Panjabi er kapor ki?');
-    await fix.getByLabel('Dakly replies').fill('জি, আমাদের পাঞ্জাবি ১০০% কটন, কাপড় খুবই নরম।');
+    await fix.getByLabel('Add replies').fill('জি, আমাদের পাঞ্জাবি ১০০% কটন, কাপড় খুবই নরম।');
     await fix.getByLabel(/Also use it for these words/).fill('kapor, কাপড়, cotton');
     await capture(page, 'feedback-fix-dialog');
     await fix.getByRole('button', { name: 'Save and teach Dakly' }).click();
