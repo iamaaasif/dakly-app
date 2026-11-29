@@ -24,7 +24,7 @@ import {
   factCheckFailedBlock,
   type FactCheckFailure,
 } from '../../ai-agent/reply-fact-check';
-import { MAX_REPLY_ROUNDS } from '../../ai-agent/reply-rounds';
+import { MAX_REPLY_ROUNDS, roundInput } from '../../ai-agent/reply-rounds';
 import { salesAgentToolsFor } from '../../ai-agent/sales-agent-tool-definitions';
 import { shopBlock } from '../../ai-agent/shop-block';
 import {
@@ -245,7 +245,7 @@ function answerToolCalls({
   const { rules, golden } = shop;
   const answered: { name: string; result: object }[] = [];
   for (const call of calls) {
-    const refusal = refuseToolCall(rules, call);
+    const refusal = refuseToolCall(rules, call, toolResults);
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
     const result =
       refusal?.result ??
@@ -382,7 +382,8 @@ async function composeOnce(
       {
         model,
         ...configuration,
-        input: context + transcript,
+        ...(round === MAX_REPLY_ROUNDS ? { tools: undefined } : {}),
+        input: roundInput(context, transcript, round),
         output: chatReplyOutputSchema,
         timeoutMs: TIMEOUT_MS,
       },

@@ -37,7 +37,7 @@ import { customerConfirms } from './order-confirmation';
 import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
-import { MAX_REPLY_ROUNDS } from './reply-rounds';
+import { MAX_REPLY_ROUNDS, roundInput } from './reply-rounds';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
 import { type ToolScope, isOutOfStock, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
@@ -201,9 +201,9 @@ export class SalesAgentService {
         tier: 'reply',
         purpose: mode.purpose,
         prompt: mode.prompt,
-        input: context + transcript,
+        input: roundInput(context, transcript, round),
         output: chatReplyOutputSchema,
-        tools: mode.tools,
+        tools: round === MAX_REPLY_ROUNDS ? undefined : mode.tools,
         signal,
       });
       if (attempt.kind === 'failure')
@@ -309,7 +309,7 @@ export class SalesAgentService {
   > {
     const answered: { name: string; result: object }[] = [];
     for (const call of calls) {
-      const refusal = refuseToolCall(input.rules, call);
+      const refusal = refuseToolCall(input.rules, call, results);
       if (refusal?.kind === 'handover') return { handover: refusal.reason };
       const { result, quote } =
         (refusal ? { result: refusal.result } : undefined) ??

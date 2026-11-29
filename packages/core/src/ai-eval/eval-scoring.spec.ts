@@ -541,6 +541,18 @@ describe('product name with a Bangla ending', () => {
   });
 });
 
+describe('sold-out wording', () => {
+  it('does not count a restock notice or "স্টক আউট" as offering the sold-out item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেলের ৪১ সাইজটি এখন স্টক আউট। ক্যানভাস জুতা ৪১ সাইজে আছে, দাম ৳১৫০০। স্যান্ডেলটি আবার এলে জানাব, নাকি ক্যানভাস জুতা দেখবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
 describe('chat gap set', () => {
   it('closes an order, quotes a bulk price and holds back a sold-out price, in four languages', () => {
     expect(chatGapGoldenCases.every(({ id }) => id in chatGapRecordedOutcomes)).toBe(true);

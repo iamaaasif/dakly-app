@@ -86,18 +86,35 @@ export type ToolRefusal =
 export function refuseToolCall(
   rules: ShopRules,
   call: { name: string; argumentsJson: string },
+  earlierResults: readonly unknown[] = [],
 ): ToolRefusal | undefined {
   if (call.name === 'send_product_card' && !rules.showProducts)
     return error('SHOW_PRODUCTS_OFF', 'Do not send a card. Describe the product in words.');
   if (isOrderToolOff(rules, call.name)) return { kind: 'handover', reason: 'ready_to_buy' };
   if (call.name === 'offer_lower_price' && rules.handover.discounts)
     return { kind: 'handover', reason: 'discount' };
+  const unchecked = refuseUncheckedDiscountHandOver(call, earlierResults);
+  if (unchecked) return unchecked;
   return call.name === 'hand_over' && answersItself(rules, call.argumentsJson)
     ? error(
         'HANDOVER_OFF',
         'This shop answers this itself. Call search_knowledge for its policy and answer from that.',
       )
     : undefined;
+}
+
+// The system hands over a refused repeat ask before the model runs, so a model hand-over for
+// discount comes on a first ask: it gets one note to answer with the fixed price, then goes through.
+function refuseUncheckedDiscountHandOver(
+  call: { name: string; argumentsJson: string },
+  earlierResults: readonly unknown[],
+) {
+  if (call.name !== 'hand_over' || handOverReasonOf(call.argumentsJson) !== 'discount') return;
+  if (JSON.stringify(earlierResults).includes(discountCheckCode)) return;
+  return error(
+    discountCheckCode,
+    'This ask has not been refused yet: say the price is fixed and give it from the tools, and keep helping. Call hand_over with discount again only if the chat shows the shop already refused.',
+  );
 }
 
 function isOrderToolOff(rules: ShopRules, tool: string) {
@@ -112,6 +129,8 @@ function answersItself(rules: ShopRules, argumentsJson: string) {
     (reason === 'complaint' && !rules.handover.damagedOrWrong)
   );
 }
+
+const discountCheckCode = 'DISCOUNT_ASK_CHECK';
 
 const error = (code: string, note: string): ToolRefusal => ({
   kind: 'error',
