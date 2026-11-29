@@ -1,8 +1,12 @@
 import { ShopDetailScreen } from '@/features/shops/components/shop-detail-screen';
+import { WalletCreditForm } from '@/features/wallet-credits/components/wallet-credit-form';
 import { requireStaff } from '@/lib/require-staff';
 
+const creditRoles = ['super_admin', 'support'];
+
 export default async function Page({ params }: { params: Promise<{ storeId: string }> }) {
-  await requireStaff();
+  const staff = await requireStaff();
   const { storeId } = await params;
-  return <ShopDetailScreen storeId={storeId} />;
+  const credits = creditRoles.includes(staff.role) ? <WalletCreditForm storeId={storeId} /> : null;
+  return <ShopDetailScreen storeId={storeId} credits={credits} />;
 }

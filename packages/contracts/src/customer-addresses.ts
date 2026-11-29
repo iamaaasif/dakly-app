@@ -18,7 +18,8 @@ export type CreateCustomerAddressInput = z.infer<typeof createCustomerAddressSch
 export type CreateCustomerAddressFormValues = z.input<typeof createCustomerAddressSchema>;
 
 export const updateCustomerAddressSchema = z
-  .strictObject({ ...addressFields, isDefault: z.boolean() })
+  // Only true: a customer with addresses always has a default, so it moves, it is never unset.
+  .strictObject({ ...addressFields, isDefault: z.literal(true) })
   .partial()
   .refine((input) => Object.keys(input).length > 0, 'Change at least one field');
 export type UpdateCustomerAddressInput = z.infer<typeof updateCustomerAddressSchema>;
