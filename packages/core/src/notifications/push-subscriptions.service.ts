@@ -18,6 +18,11 @@ export class PushSubscriptionsService {
     @Inject(PUSH_CREDENTIALS) private readonly credentials: PushCredentials | null,
   ) {}
 
+  // The browser needs the server's public key to subscribe; null means push is not set up.
+  publicKey(): string | null {
+    return this.credentials?.publicKey ?? null;
+  }
+
   register(userId: string, input: RegisterPushSubscriptionInput): Promise<string> {
     return this.repository.upsert(userId, input);
   }
