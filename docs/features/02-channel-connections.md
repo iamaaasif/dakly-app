@@ -209,6 +209,8 @@ The widget is `apps/widget`: one vanilla script of about 20 KB built with esbuil
 
 The widget may send the page address with a message (`pageUrl`, no query or fragment). It is kept on the visitor's contact identity as `last_page_url`, and the customer panel of a website chat shows it next to when the visitor was first seen.
 
+`POST /public/website-chat/phone` (bearer visitor token, `{ phone }`) saves the visitor's own Bangladesh mobile number. The widget asks only after the shop's first reply, never before. The number takes the same route as a buyer's phone in a chat (D27): an empty profile keeps it, and a number another profile holds becomes a possible match for staff. The answer is the same either way. Limits: 5 a visitor and 20 an address an hour.
+
 The Integrations page has a Website chat card. A shop adds the chat with the domains it runs on, the first message, a message for when nobody is here, a colour and a side, and sees a preview of the window as it changes. The code to paste is shown once, when the key is made; later the card shows only the last characters of the key, and "Make a new key" replaces it after a confirmation that warns the chat on the site stops until the new code is pasted (the old key stops at once). Only roles that can edit store settings see the buttons.
 
 ### Data

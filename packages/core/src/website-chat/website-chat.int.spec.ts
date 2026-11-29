@@ -251,3 +251,14 @@ it('keeps the page of the visitor latest message on their contact identity', asy
   );
   expect(rows).toEqual([{ last_page_url: 'https://shop.com/bags' }]);
 });
+
+it('saves the number a visitor gives on their own profile', async () => {
+  const a = await shop();
+  await send(a.chat, a.token, 'hello');
+  await a.chat.savePhone(a.token, 'https://shop.com', { phone: '01712345678' }, 'ip');
+  const { rows } = await admin.pool.query(
+    'select phone from contacts where store_id = $1 and phone is not null',
+    [a.storeId],
+  );
+  expect(rows).toEqual([{ phone: '01712345678' }]);
+});

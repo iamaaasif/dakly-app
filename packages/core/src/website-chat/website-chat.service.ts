@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   VISITOR_REPLAY_LIMIT,
   type VisitorServerFrame,
+  type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
   type WebsiteChatUpload,
   type WebsiteChatUploadInput,
@@ -118,6 +119,18 @@ export class WebsiteChatService {
       this.clock.now(),
     );
     return { stored: outcome === 'stored' };
+  }
+
+  async savePhone(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatPhoneInput,
+    ip: string,
+  ): Promise<void> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:phone-ip:${ip}`, 20, 3600);
+    await this.limit(`website-chat:phone:${identity.visitorId}`, 5, 3600);
+    await this.messaging.savePhone(identity.storeId, { ...identity, phone: input.phone });
   }
 
   async startUpload(
