@@ -6,14 +6,18 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 
+import type { RealtimeServerFrame } from '@dakly/contracts/realtime';
 import { createDatabase } from '@dakly/db/client';
 
 import { ValkeyClient } from '../platform/cache/valkey-client';
+import { loadEnv } from '../platform/config/env';
 import { AccountTransaction } from '../platform/database/account-transaction';
 import { DatabaseModule } from '../platform/database/database.module';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { registerSessionCookies } from '../platform/http/session-cookie';
+import { RealtimeModule } from '../realtime/realtime.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { TeamService } from '../team/team.service';
@@ -24,7 +28,9 @@ import { NotificationsModule } from './notifications.module';
 import { type NotifyInput, NotificationsService } from './notifications.service';
 
 class TestModule {}
-Module({ imports: [DatabaseModule, SessionsModule, NotificationsModule] })(TestModule);
+Module({ imports: [DatabaseModule, SessionsModule, NotificationsModule, RealtimeModule] })(
+  TestModule,
+);
 
 type Member = { userId: string; sessionId: string; cookie: string };
 type Shop = { id: string; owner: Member; agent: Member; marketer: Member; chatRole: Member };
@@ -160,6 +166,29 @@ async function openStream(viewer: Member, storeId: string, lastEventId?: string)
     text: () => text,
     isEnded: () => isEnded,
     close: () => abort.abort(),
+  };
+}
+
+// The same stream over the WebSocket gateway. It sends `resume` first, as the web client does.
+async function openSocket(viewer: Member, lastId?: string) {
+  const ws = new WebSocket(`${baseUrl.replace('http', 'ws')}/realtime`, {
+    headers: { cookie: viewer.cookie, origin: loadEnv().WEB_ORIGINS[0]! },
+  });
+  const frames: RealtimeServerFrame[] = [];
+  let closeCode: number | undefined;
+  ws.on('message', (data) => frames.push(JSON.parse(data.toString()) as RealtimeServerFrame));
+  ws.on('close', (code) => (closeCode = code));
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  ws.send(JSON.stringify({ type: 'resume', ...(lastId && { lastId }) }));
+  await until(() => frames.some((frame) => frame.type === 'ready'));
+  return {
+    ids: () => frames.flatMap((frame) => (frame.type === 'notification' ? [frame.id] : [])),
+    frames: () => frames,
+    closeCode: () => closeCode,
+    close: () => ws.close(),
   };
 }
 
@@ -445,6 +474,55 @@ describe('NotificationsService and its routes', () => {
     const a = await shop();
     const first = await openStream(a.owner, a.id);
     const second = await openStream(a.agent, a.id);
+    first.close();
+    await setTimeout(100);
+    expect(await subscribers(a.id)).toBe(1);
+    second.close();
+    await until(async () => (await subscribers(a.id)) === 0);
+  });
+
+  it('sends a notification over the socket only to its own user in its own store', async () => {
+    const [a, b] = [await shop(), await shop()];
+    const ownerA = await openSocket(a.owner);
+    const marketerA = await openSocket(a.marketer);
+    const ownerB = await openSocket(b.owner);
+    await service.notify(a.id, handedOver());
+    await relay(a.id);
+    const ownRow = (await rows(a.id)).find((row) => row.user_id === a.owner.userId)!.id;
+    await until(() => ownerA.ids().length === 1);
+    await setTimeout(100);
+    expect(ownerA.ids()).toEqual([ownRow]);
+    expect(JSON.stringify(ownerA.frames())).not.toContain(a.owner.userId);
+    expect(marketerA.ids()).toEqual([]);
+    expect(ownerB.ids()).toEqual([]);
+  });
+
+  it('sends the rows created while disconnected once each over the socket, then live ones', async () => {
+    const a = await shop();
+    await service.notify(a.id, handedOver());
+    const [seen] = (await rows(a.id)).filter((row) => row.user_id === a.owner.userId);
+    await service.notify(a.id, handedOver());
+    await service.notify(a.id, handedOver());
+    const missed = (await rows(a.id))
+      .filter((row) => row.user_id === a.owner.userId && row.id !== seen!.id)
+      .map((row) => row.id)
+      .sort();
+    const socket = await openSocket(a.owner, seen!.id);
+    await until(() => socket.ids().length === 2);
+    await relay(a.id, [seen!.id]);
+    await service.notify(a.id, handedOver());
+    await relay(a.id, [seen!.id]);
+    await until(() => socket.ids().length === 3);
+    await setTimeout(100);
+    expect(socket.ids().slice(0, 2)).toEqual(missed);
+    expect(new Set(socket.ids()).size).toBe(3);
+    expect(socket.ids()).not.toContain(seen!.id);
+  });
+
+  it('leaves the store channel once the last socket of that store closes', async () => {
+    const a = await shop();
+    const first = await openSocket(a.owner);
+    const second = await openSocket(a.agent);
     first.close();
     await setTimeout(100);
     expect(await subscribers(a.id)).toBe(1);

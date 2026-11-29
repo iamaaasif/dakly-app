@@ -15,7 +15,9 @@ const BANGLA_ZERO = '০'.codePointAt(0) ?? 0;
 const MULTIPLIERS = [1, 1000, 100_000];
 
 const listOperator = z.enum(['is_any_of', 'is_none_of']);
-const limitOperator = z.enum(['at_least', 'at_most']);
+// "more_than 3" and "less_than 3" are the owner's "3 er beshi"; code turns them into the
+// stored at_least 4 and at_most 2, so the model never does the plus one.
+const limitOperator = z.enum(['at_least', 'at_most', 'more_than', 'less_than']);
 const values = z.array(z.string().trim().min(1).max(80)).min(1).max(20);
 
 // What the model may answer with. Money is in taka here and turned into poisha in code, so the
@@ -92,9 +94,15 @@ function keepListCondition(
   const { operator } = condition;
   switch (condition.field) {
     case 'tag': {
-      // A tag is the shop's own word, so it is kept only if the owner wrote it.
+      // A tag is the shop's own word, so it is kept only if the owner wrote it as a tag: the word
+      // "tag" (or ট্যাগ) is in the sentence, or the value is quoted. A place or name the model
+      // turned into a tag is not.
       const text = sentence.toLowerCase();
-      const values = condition.values.filter((value) => text.includes(value.toLowerCase()));
+      const namesTags = /\btags?\b|ট্যাগ/.test(text);
+      const values = condition.values.filter((value) => {
+        const word = value.toLowerCase();
+        return text.includes(word) && (namesTags || isQuoted(text, word));
+      });
       return values.length === 0 ? null : { field: 'tag', operator, values };
     }
     case 'district': {
@@ -115,21 +123,36 @@ function keepListCondition(
   }
 }
 
+function isQuoted(text: string, word: string): boolean {
+  return ['"', "'", '“', '‘'].some((mark) => text.includes(`${mark}${word}`));
+}
+
+function limitFor(operator: z.infer<typeof limitOperator>, value: number, step: number) {
+  if (operator === 'more_than') return { operator: 'at_least' as const, value: value + step };
+  if (operator === 'less_than') return { operator: 'at_most' as const, value: value - step };
+  return { operator, value };
+}
+
 function keepNumberCondition(
   condition: NumberCondition,
   written: Written,
 ): SegmentCondition | null {
-  if (condition.field === 'total_spent')
-    return written.has(condition.amountTaka)
-      ? {
-          field: 'total_spent',
-          operator: condition.operator,
-          amountPoisha: Math.round(condition.amountTaka * POISHA_PER_TAKA),
-        }
-      : null;
-  return condition.count === 0 || written.has(condition.count)
-    ? { field: 'order_count', operator: condition.operator, count: condition.count }
-    : null;
+  if (condition.field === 'total_spent') {
+    if (!written.has(condition.amountTaka)) return null;
+    const limit = limitFor(
+      condition.operator,
+      Math.round(condition.amountTaka * POISHA_PER_TAKA),
+      1,
+    );
+    return limit.value < 0
+      ? null
+      : { field: 'total_spent', operator: limit.operator, amountPoisha: limit.value };
+  }
+  if (condition.count !== 0 && !written.has(condition.count)) return null;
+  const limit = limitFor(condition.operator, condition.count, 1);
+  return limit.value < 0
+    ? null
+    : { field: 'order_count', operator: limit.operator, count: limit.value };
 }
 
 function keepCondition(
@@ -173,10 +196,11 @@ export function buildSegmentRules(
 
 function describeDropped(condition: ModelCondition): string {
   switch (condition.field) {
+    // Not the number: a bare "5001" in the unused parts tells the owner nothing.
     case 'total_spent':
-      return String(condition.amountTaka);
+      return 'the amount spent';
     case 'order_count':
-      return String(condition.count);
+      return 'the number of orders';
     case 'consent':
       return condition.channel;
     default:

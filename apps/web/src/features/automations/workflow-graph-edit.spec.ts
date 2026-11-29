@@ -99,6 +99,65 @@ describe('editing a workflow graph', () => {
   });
 });
 
+describe('adding a step to one branch', () => {
+  const exitOnly = { end: { kind: 'exit' } } as const;
+
+  it('changes only the branch that was picked when Yes and No share an exit', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'split',
+      steps: {
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'end' }],
+          elseNext: 'end',
+        },
+        ...exitOnly,
+      },
+    };
+    const next = insertStep(graph, { parent: 'split', target: 'end', branch: 1 }, 'delay');
+    expect(nextStepKeys(next.steps.split!)).toEqual(['end', 'delay_1']);
+    expect(nextStepKeys(next.steps.delay_1!)).toEqual(['end']);
+  });
+
+  it('changes only the third path of a random split when branch 2 is picked', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'dice',
+      steps: {
+        dice: {
+          kind: 'random_split',
+          paths: [
+            { percent: 30, next: 'end' },
+            { percent: 30, next: 'end' },
+            { percent: 40, next: 'end' },
+          ],
+        },
+        ...exitOnly,
+      },
+    };
+    const next = insertStep(graph, { parent: 'dice', target: 'end', branch: 2 }, 'tag');
+    expect(nextStepKeys(next.steps.dice!)).toEqual(['end', 'end', 'tag_1']);
+  });
+
+  it('adds to the end of a flow that has a split on its first path only', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'split',
+      steps: {
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'end' }],
+          elseNext: 'end',
+        },
+        ...exitOnly,
+      },
+    };
+    const next = appendStep(graph, 'delay');
+    expect(nextStepKeys(next.steps.split!)).toEqual(['delay_1', 'end']);
+  });
+});
+
 describe('moving a step', () => {
   const kindsAlong = (graph: AutomationGraph) => pathFrom(graph);
 
