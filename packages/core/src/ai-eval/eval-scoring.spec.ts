@@ -10,6 +10,10 @@ import { bargainingGoldenCases, unclearGoldenCases } from './golden-set.bargaini
 import { chatGapGoldenCases, chatGapRecordedOutcomes } from './golden-set.chat-gaps';
 import { chatMemoryGoldenCases, chatMemoryRecordedOutcomes } from './golden-set.chat-memory';
 import { complaintGoldenCases, complaintRecordedOutcomes } from './golden-set.complaints';
+import {
+  declineQuestionGoldenCases,
+  declineQuestionRecordedOutcomes,
+} from './golden-set.decline-question';
 import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
 import { memoryGoldenCases } from './golden-set.memory';
@@ -499,6 +503,27 @@ describe('greeting set', () => {
       'greeting-english-after-replies': { kind: 'handover', reason: 'out_of_scope' },
     });
     expect(report.unneededHandoverCaseIds).toContain('greeting-english-after-replies');
+  });
+});
+
+describe('decline with a question set', () => {
+  it('answers the real question after the decline, in four languages', () => {
+    expect(new Set(declineQuestionGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(declineQuestionGoldenCases, declineQuestionRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      unneededHandoverCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that dropped the question', () => {
+    const report = scoreEval(declineQuestionGoldenCases, {
+      ...declineQuestionRecordedOutcomes,
+      'decline-and-answer-banglish': { kind: 'reply', text: 'Sorry, ami help korte parchi na.' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('decline-and-answer-banglish');
   });
 });
 
