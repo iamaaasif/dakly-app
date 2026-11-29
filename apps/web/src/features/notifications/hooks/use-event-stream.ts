@@ -76,11 +76,14 @@ export function useEventStream() {
           : refreshInbox(event.frame.data.conversationId);
       if (event.type === 'disconnected') poll ??= setInterval(refresh, POLL_WHILE_DOWN_MS);
       if (event.type === 'ended') stopPolling();
-      // Inbox signals are not replayed, and a first connection has no id to replay from, so
-      // anything that arrived between the page's first read and this connection is read again.
+      // Inbox signals are not replayed, so a connection that was down reads everything again. A
+      // first connection has no id to replay from, so only the notifications are read again, for
+      // any that arrived between the page's first read and this connection; reading the open chat
+      // again at page load moves its scroll position.
       if (event.type === 'connected') {
         stopPolling();
-        refresh();
+        if (event.isReconnect) refresh();
+        else void client.invalidateQueries({ queryKey: notificationsKeys.all });
       }
       if (event.type === 'reset') refresh();
     });
