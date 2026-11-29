@@ -21,7 +21,9 @@ const kindLabels: Partial<Record<ConversationMessageResponse['kind'], string>> =
 const failureLabels = {
   permission_missing:
     'Not sent: Meta has not approved the Human Agent permission for this page, or the page connection needs renewing',
-  send_rejected: 'Not sent: Meta refused the message, usually because the reply window is over',
+  send_rejected: 'Not sent: Meta refused the message',
+  window_closed: 'Not sent: the 24 hour reply window is over',
+  recipient_unreachable: 'Not sent: Meta cannot find this customer or cannot reach them',
   connection_unavailable: 'Not sent: the page connection is unavailable. Reconnect the channel',
 } as const;
 

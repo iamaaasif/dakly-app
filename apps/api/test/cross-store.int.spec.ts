@@ -5958,6 +5958,28 @@ fixture('GET /events/stream', async () => {
   expect(streams[1]!.read.text).not.toContain(ids.get(a.id));
   for (const { abort } of streams) abort.abort();
 });
+fixture('POST /realtime/poll', async () => {
+  const { a, b } = await pair();
+  const opened = await Promise.all(
+    [a, b].map(async (shop) => (await success(shop, 'POST', '/realtime/poll', 200, {})).json()),
+  );
+  const ids = new Map<string, string>();
+  for (const shop of [a, b]) {
+    ids.set(shop.id, await notification(shop));
+    await app.get(NotificationStreamService).announce(shop.id, ids.get(shop.id)!, shop.owner.id);
+  }
+  for (const [index, shop] of [a, b].entries()) {
+    const answer = (
+      await success(shop, 'POST', '/realtime/poll', 200, { pollId: opened[index].pollId })
+    ).json();
+    expect(answer.frames.map((frame: { id: string }) => frame.id)).toEqual([ids.get(shop.id)]);
+  }
+  // A poll id from another shop is not a mailbox of this one: it starts fresh and says so.
+  const stolen = await success(a, 'POST', '/realtime/poll', 200, { pollId: opened[1].pollId });
+  expect(stolen.json()).toMatchObject({ reset: true, frames: [] });
+  expect(stolen.json().pollId).not.toBe(opened[1].pollId);
+  expect(stolen.body).not.toContain(ids.get(b.id));
+});
 fixture('GET /account-recovery-history', async () => {
   const { a, b } = await pair(),
     aId = await f.recovery(a),

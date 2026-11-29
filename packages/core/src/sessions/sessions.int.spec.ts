@@ -49,7 +49,9 @@ describe('SessionsService (Postgres)', () => {
       new AccountTransaction(account),
       events,
       clock as Clock,
-      {} as TeamService,
+      {
+        storesFor: async () => ({ items: [], nextCursor: null }),
+      } as unknown as TeamService,
       context.get(UsersService),
     );
     const rows = await admin.db

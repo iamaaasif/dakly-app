@@ -12,6 +12,7 @@ import { bargainingGoldenCases, unclearGoldenCases } from '../golden-set.bargain
 import { chatGapGoldenCases } from '../golden-set.chat-gaps';
 import { chatMemoryGoldenCases } from '../golden-set.chat-memory';
 import { complaintGoldenCases } from '../golden-set.complaints';
+import { greetingGoldenCases } from '../golden-set.greetings';
 import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
 import { negotiationGoldenCases } from '../golden-set.negotiation';
@@ -104,6 +105,7 @@ function selectedCases() {
     ...addOnGoldenCases,
     ...complaintGoldenCases,
     ...chatGapGoldenCases,
+    ...greetingGoldenCases,
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 

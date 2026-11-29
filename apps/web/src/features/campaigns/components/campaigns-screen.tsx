@@ -33,7 +33,7 @@ export function CampaignsScreen(initial: { query: CampaignListQuery }) {
     <main className="space-y-6 p-6 md:p-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold">Campaigns</h1>
+          <h1 className="text-page font-bold tracking-tight">Campaigns</h1>
           <p className="mt-2 text-text-muted">Messages you send to a group of customers.</p>
         </div>
         {canEdit && !noCampaignsAtAll && <CreateCampaignLink />}

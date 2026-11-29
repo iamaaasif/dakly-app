@@ -155,6 +155,16 @@ describe('a question the classifier cannot place', () => {
     );
   });
 
+  it.each(['Hello', 'hi!', 'Assalamu alaikum', 'হ্যালো', 'আসসালামু আলাইকুম', 'kemon achen?'])(
+    'never hands over the greeting "%s", even in a chat the shop already replied in',
+    (text) => {
+      const unclear = { ...greeting, intent: 'other' as const, handover: 'out_of_scope' as const };
+      expect(handoverReason([text], unclear, { ...switchesOn, shopReplies: 3 })).toBeNull();
+      const labelled = { ...unclear, intent: 'greeting' as const };
+      expect(handoverReason(['oi'], labelled, { ...switchesOn, shopReplies: 3 })).toBeNull();
+    },
+  );
+
   it.each(['out_of_scope', 'other'] as const)(
     'keeps %s a hand-over only for a custom order or an attempt on the rules, never for another question',
     (handover) => {
