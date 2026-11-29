@@ -107,23 +107,24 @@ atomically and retain business data when an extension is disabled.
 
 ## Customers and segments (03)
 
-| Route                                                                                                                           | Permission                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `GET /contacts`, `GET /contacts/:contactId`                                                                                     | `customers` (phones masked unless "See full phone numbers")      |
-| `POST /contacts`, `PATCH /contacts/:contactId`, `DELETE /contacts/:contactId`                                                   | `customers`                                                      |
-| `GET /contacts/:contactId/timeline`                                                                                             | `customers`                                                      |
-| `GET /contacts/:contactId/memory`, `PUT /contacts/:contactId/memory`, `DELETE /contacts/:contactId/memory`                      | View with `customers.view`; edit and clear with `customers.edit` |
-| `POST /contacts/:contactId/merge` (idem; closes the suggestion)                                                                 | `customers`                                                      |
-| `GET /contact-merges`, `POST /contact-merges/:contactMergeId/undo` (within 7 days, D29)                                         | `customers`                                                      |
-| `GET /contact-match-suggestions?contactId=`, `POST /contact-match-suggestions/:suggestionId/dismiss`                            | `customers`                                                      |
-| `POST /contacts/:contactId/consents`                                                                                            | `customers`                                                      |
-| `GET /contacts/:contactId/summary`, `/orders`, `/activity`, `/campaigns`, `/notes`, `/marketing-preferences`                    | `customers`                                                      |
-| `POST /contacts/:contactId/notes`, `PUT /contacts/:contactId/marketing-preferences/:channel` (WhatsApp, SMS)                    | `customers` (edit)                                               |
-| `POST /imports`, `POST /imports/:importId/start`, `POST /imports/:importId/undo` (within 7 days, 202), `GET /imports/:importId` | `customers`                                                      |
-| `POST /contacts/exports`                                                                                                        | `customers` + "Download customer lists"                          |
-| `GET /segments`, `POST /segments/preview` (count only)                                                                          | `segments.view`                                                  |
-| `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                   | `segments.edit`                                                  |
-| `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                             | `customers`                                                      |
+| Route                                                                                                                                       | Permission                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /contacts`, `GET /contacts/:contactId`                                                                                                 | `customers` (phones masked unless "See full phone numbers")      |
+| `POST /contacts`, `PATCH /contacts/:contactId`, `DELETE /contacts/:contactId`                                                               | `customers`                                                      |
+| `GET /contacts/:contactId/timeline`                                                                                                         | `customers`                                                      |
+| `GET /contacts/:contactId/memory`, `PUT /contacts/:contactId/memory`, `DELETE /contacts/:contactId/memory`                                  | View with `customers.view`; edit and clear with `customers.edit` |
+| `POST /contacts/:contactId/merge` (idem; closes the suggestion)                                                                             | `customers`                                                      |
+| `GET /contact-merges`, `POST /contact-merges/:contactMergeId/undo` (within 7 days, D29)                                                     | `customers`                                                      |
+| `GET /contact-match-suggestions?contactId=`, `POST /contact-match-suggestions/:suggestionId/dismiss`                                        | `customers`                                                      |
+| `POST /contacts/:contactId/consents`                                                                                                        | `customers`                                                      |
+| `GET /contacts/:contactId/summary`, `/orders`, `/activity`, `/campaigns`, `/notes`, `/marketing-preferences`                                | `customers`                                                      |
+| `GET /contacts/:contactId/addresses`, `POST /contacts/:contactId/addresses`, `PATCH` and `DELETE /contacts/:contactId/addresses/:addressId` | `customers` (edit to change)                                     |
+| `POST /contacts/:contactId/notes`, `PUT /contacts/:contactId/marketing-preferences/:channel` (WhatsApp, SMS)                                | `customers` (edit)                                               |
+| `POST /imports`, `POST /imports/:importId/start`, `POST /imports/:importId/undo` (within 7 days, 202), `GET /imports/:importId`             | `customers`                                                      |
+| `POST /contacts/exports`                                                                                                                    | `customers` + "Download customer lists"                          |
+| `GET /segments`, `POST /segments/preview` (count only)                                                                                      | `segments.view`                                                  |
+| `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                               | `segments.edit`                                                  |
+| `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                                         | `customers`                                                      |
 
 ## Due book (13)
 
