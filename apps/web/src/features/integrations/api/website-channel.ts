@@ -11,7 +11,7 @@ import { useStoreRequest } from '@/lib/store-request';
 
 export function useWebsiteChannel() {
   const { request, contextTag } = useStoreRequest();
-  return useQuery({
+  return useQuery<{ channel: WebsiteChannel | null }>({
     queryKey: integrationsKeys.website(contextTag),
     enabled: Boolean(contextTag),
     // Until the code is seen on a page, look again every few seconds so the install screen turns

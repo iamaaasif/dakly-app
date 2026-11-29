@@ -27,7 +27,6 @@ function show(channel: unknown) {
             isAiLive: false,
             siteKeyHint: 'abcd',
             widgetSeenAt: null,
-            widgetSeenAt: null,
             createdAt: '2026-11-29T06:00:00.000Z',
             siteKey: 'dk_site_' + 'a'.repeat(32),
           }
