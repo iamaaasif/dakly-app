@@ -323,7 +323,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     );
     // The real answer needs the AI model, so the browser test fixes it.
     const answers: Record<string, object> = {
-      'Showroom kothay?': {
+      'Where is your showroom?': {
         kind: 'reply',
         text: 'Amader showroom House 12, Road 5, Dhanmondi. Shokal 10 ta theke raat 10 ta.',
         source: { kind: 'answer', itemId: answerId, question: 'Where is your showroom?' },
@@ -346,7 +346,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     const drawer = page.getByRole('main');
     await expect(drawer.getByRole('tab', { name: 'Test the Agent' })).toBeVisible();
     await capture(page, 'test');
-    await drawer.getByRole('button', { name: 'Showroom kothay?' }).click();
+    await drawer.getByRole('button', { name: 'Where is your showroom?' }).click();
     await expect(drawer.getByText('Dhanmondi')).toBeVisible();
     await expect(
       drawer.getByText('Answered from your answer: “Where is your showroom?”'),
@@ -358,12 +358,12 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     await capture(page, 'test-change');
     await change.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByLabel('Customer message').fill('Dam beshi, refund chai');
-    await drawer.getByRole('button', { name: 'Test', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Send' }).click();
     await expect(drawer.getByText(/This is about a refund or exchange/)).toBeVisible();
     await expect(drawer.getByText('Hand-off rule')).toBeVisible();
     await capture(page, 'test-handover');
     await drawer.getByLabel('Customer message').fill('Eid er age delivery pabo?');
-    await drawer.getByRole('button', { name: 'Test', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Send' }).click();
     await expect(
       drawer.getByText('Dakly doesn’t know this yet, so it calls your team.'),
     ).toBeVisible();
