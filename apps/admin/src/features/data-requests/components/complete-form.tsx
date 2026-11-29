@@ -62,7 +62,12 @@ export function CompleteForm({ request, canComplete }: Props) {
             Complete request
           </Button>
         ) : null}
-        <Button type="button" loading={reject.isPending} onClick={rejectWithReason}>
+        <Button
+          type="button"
+          variant="secondary"
+          loading={reject.isPending}
+          onClick={rejectWithReason}
+        >
           Reject request
         </Button>
       </div>
