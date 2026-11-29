@@ -15,6 +15,7 @@ import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 
 import { useMessengerPages } from '../api/campaign-pages';
+import { useStartingText } from '../api/get-starting-text';
 import { useSaveCampaign } from '../api/save-campaign';
 import {
   campaignChannelLabels,
@@ -37,16 +38,22 @@ type Details = z.output<typeof detailsSchema>;
 export function CampaignBuilder({
   campaign,
   startingSegmentId,
+  startingPieceId,
 }: {
   campaign?: CampaignResponse;
   startingSegmentId?: string;
+  startingPieceId?: string;
 }) {
   const { data } = useSessionContext();
   const contextTag = data?.contextTag;
   const canEdit = data?.currentStore?.canEditCampaigns;
   if (!campaign)
     return canEdit ? (
-      <NewCampaignBuilder key={contextTag} startingSegmentId={startingSegmentId} />
+      <NewCampaignBuilder
+        key={contextTag}
+        startingSegmentId={startingSegmentId}
+        startingPieceId={startingPieceId}
+      />
     ) : null;
   const editable = canEdit && campaign.status === 'draft';
   return (
@@ -73,14 +80,23 @@ function DraftEditor({ campaign }: { campaign: CampaignResponse }) {
 
 const newCampaignSubtitle = 'Nothing is sent until you approve.';
 
-function NewCampaignBuilder({ startingSegmentId }: { startingSegmentId?: string }) {
+function NewCampaignBuilder({
+  startingSegmentId,
+  startingPieceId,
+}: {
+  startingSegmentId?: string;
+  startingPieceId?: string;
+}) {
   const [step, setStep] = useState<'start' | 'details' | 'messenger' | 'channels'>('start');
   const pages = useMessengerPages().data ?? [];
+  const startingText = useStartingText(startingPieceId);
+  if (startingPieceId && startingText.isPending) return <p role="status">Loading…</p>;
   return (
     <main className="space-y-6 p-6 md:p-8">
       {step === 'details' && (
         <CampaignDetailsForm
           startingSegmentId={startingSegmentId}
+          startingText={startingText.data}
           onBack={() => setStep('channels')}
         />
       )}
@@ -88,12 +104,14 @@ function NewCampaignBuilder({ startingSegmentId }: { startingSegmentId?: string 
         <MessengerDraft
           pages={pages}
           startingSegmentId={startingSegmentId}
+          startingText={startingText.data}
           onBack={() => setStep('channels')}
         />
       )}
       {step !== 'details' && step !== 'messenger' && (
         <>
           <CampaignPageHeader title="New campaign" subtitle={newCampaignSubtitle} />
+          {startingPieceId && <StartingTextNote failed={startingText.isError} />}
           <CampaignChannelCards
             focusSms={step === 'channels'}
             hasMessengerPage={pages.length > 0}
@@ -106,7 +124,19 @@ function NewCampaignBuilder({ startingSegmentId }: { startingSegmentId?: string 
   );
 }
 
-function useCampaignDetailsForm(startingSegmentId?: string) {
+function StartingTextNote({ failed }: { failed: boolean }) {
+  return failed ? (
+    <p role="alert" className="text-danger">
+      Your saved writing could not load. Write the message in the campaign instead.
+    </p>
+  ) : (
+    <p role="status" className="text-text-muted">
+      Your saved writing will be the message. You can change it before you send.
+    </p>
+  );
+}
+
+function useCampaignDetailsForm(startingSegmentId?: string, startingText?: string) {
   const save = useSaveCampaign();
   const router = useRouter();
   const form = useForm<DetailsInput, unknown, Details>({
@@ -125,6 +155,7 @@ function useCampaignDetailsForm(startingSegmentId?: string) {
           ...input,
           channel: 'sms',
           ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
+          ...(startingText && { content: { text: startingText } }),
         },
       },
       { onSuccess: (saved) => router.replace(`/campaigns/${saved.id}`) },
@@ -136,12 +167,14 @@ function useCampaignDetailsForm(startingSegmentId?: string) {
 function CampaignDetailsForm({
   onBack,
   startingSegmentId,
+  startingText,
 }: {
   onBack: () => void;
   startingSegmentId?: string;
+  startingText?: string;
 }) {
   const formId = useId();
-  const { form, submit, save, opening } = useCampaignDetailsForm(startingSegmentId);
+  const { form, submit, save, opening } = useCampaignDetailsForm(startingSegmentId, startingText);
   const busy = save.isPending || opening;
   return (
     <>

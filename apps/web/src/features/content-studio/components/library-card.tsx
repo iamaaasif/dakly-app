@@ -6,7 +6,13 @@ import { useState } from 'react';
 import type { ContentPiece } from '@dakly/contracts/content';
 import { Button } from '@dakly/ui/button';
 
-import { kindChoices, kindLabel, languageChoices, postKinds } from '../content-studio-labels';
+import {
+  campaignKinds,
+  kindChoices,
+  kindLabel,
+  languageChoices,
+  postKinds,
+} from '../content-studio-labels';
 import { CopyButton } from './copy-button';
 import { DeletePieceDialog } from './delete-piece-dialog';
 import { PieceEditor } from './piece-editor';
@@ -56,7 +62,7 @@ export function LibraryCard({ piece, canEdit }: { piece: ContentPiece; canEdit: 
             <Trash2 aria-hidden="true" size={14} strokeWidth={1.75} className="text-danger" />
           </Button>
         )}
-        {canEdit && postKinds.includes(piece.kind) && <SchedulePostLink id={piece.id} />}
+        {canEdit && <NextStepLink piece={piece} />}
       </div>
       {dialog === 'preview' && <PreviewDialog title={title} body={piece.body} onClose={close} />}
       {dialog === 'delete' && (
@@ -66,13 +72,26 @@ export function LibraryCard({ piece, canEdit }: { piece: ContentPiece; canEdit: 
   );
 }
 
+const primaryLinkClass =
+  'ml-auto inline-flex min-h-10 items-center gap-1 rounded-md bg-action px-3 text-sm font-medium text-on-primary hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+
+function NextStepLink({ piece }: { piece: ContentPiece }) {
+  if (postKinds.includes(piece.kind)) return <SchedulePostLink id={piece.id} />;
+  return campaignKinds.includes(piece.kind) ? <UseInCampaignLink id={piece.id} /> : null;
+}
+
 function SchedulePostLink({ id }: { id: string }) {
   return (
-    <Link
-      href={`/social/posts/new?piece=${id}`}
-      className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-md bg-action px-3 text-sm font-medium text-on-primary hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-    >
+    <Link href={`/social/posts/new?piece=${id}`} className={primaryLinkClass}>
       Schedule post <ChevronRight aria-hidden="true" size={14} strokeWidth={1.75} />
+    </Link>
+  );
+}
+
+function UseInCampaignLink({ id }: { id: string }) {
+  return (
+    <Link href={`/campaigns/new?piece=${id}`} className={primaryLinkClass}>
+      Use in campaign
     </Link>
   );
 }

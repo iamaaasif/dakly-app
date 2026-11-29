@@ -11,8 +11,12 @@ import { WebSocket } from 'ws';
 import type { RealtimeServerFrame } from '@dakly/contracts/realtime';
 import { createDatabase } from '@dakly/db/client';
 
+import { NotificationStreamService } from '../notifications/notification-stream.service';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NotificationsService } from '../notifications/notifications.service';
 import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
+import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { registerSessionCookies } from '../platform/http/session-cookie';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SessionsService } from '../sessions/sessions.service';
@@ -20,7 +24,9 @@ import { RealtimeGateway } from './realtime.gateway';
 import { RealtimeModule } from './realtime.module';
 
 class TestModule {}
-Module({ imports: [DatabaseModule, SessionsModule, RealtimeModule] })(TestModule);
+Module({ imports: [DatabaseModule, SessionsModule, NotificationsModule, RealtimeModule] })(
+  TestModule,
+);
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
@@ -73,6 +79,7 @@ describe('RealtimeGateway with a real session and membership', () => {
       logger: false,
     });
     await registerSessionCookies(app);
+    app.useGlobalFilters(new AppErrorFilter());
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
     await admin.pool.query('insert into stores(id,name) values($1,$2)', [storeId, 'রিনার দোকান']);
@@ -81,6 +88,8 @@ describe('RealtimeGateway with a real session and membership', () => {
     try {
       await app?.close();
     } finally {
+      await admin.pool.query('delete from notifications where store_id=$1', [storeId]);
+      await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
       await admin.pool.query('delete from memberships where store_id=$1', [storeId]);
       await admin.pool.query('delete from account_security_events where user_id=any($1::uuid[])', [
         userIds,
@@ -117,5 +126,65 @@ describe('RealtimeGateway with a real session and membership', () => {
       [storeId, viewer.userId],
     );
     await expect(openSocket(viewer.cookie)).rejects.toThrow('401');
+  });
+
+  describe('POST /realtime/poll', () => {
+    const poll = (
+      cookie: string | undefined,
+      body: object = {},
+      origin = loadEnv().WEB_ORIGINS[0]!,
+    ) =>
+      fetch(`${baseUrl}/realtime/poll`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin,
+          ...(cookie && { cookie }),
+        },
+        body: JSON.stringify(body),
+      });
+
+    it('refuses a request with no session, a foreign origin or a bad body', async () => {
+      const viewer = await member();
+      expect((await poll(undefined)).status).toBe(401);
+      expect((await poll(viewer.cookie, {}, 'https://evil.test')).status).toBe(403);
+      expect((await poll(viewer.cookie, { storeId })).status).toBe(400);
+    });
+
+    it('replays rows after lastId, then answers a held poll when a notification is announced', async () => {
+      const viewer = await member();
+      const notifications = app.get(NotificationsService);
+      const notify = () =>
+        notifications.notify(storeId, {
+          type: 'conversation.handed_over',
+          category: 'fix_now',
+          dedupeKey: randomUUID(),
+          recipientPermission: 'chats.view',
+          title: 'A chat needs a person',
+          body: 'রিনা asked about delivery charge',
+          actionUrl: '/chats',
+        });
+      const rowIds = async () =>
+        (
+          await admin.pool.query<{ id: string }>(
+            'select id from notifications where store_id=$1 and user_id=$2 order by id',
+            [storeId, viewer.userId],
+          )
+        ).rows.map((row) => row.id);
+      await notify();
+      const [first] = await rowIds();
+      await notify();
+      const [, missed] = await rowIds();
+      const opened = await (await poll(viewer.cookie, { lastId: first })).json();
+      expect(opened.reset).toBe(false);
+      expect(opened.frames.map((frame: { id: string }) => frame.id)).toEqual([missed]);
+      const held = poll(viewer.cookie, { pollId: opened.pollId });
+      await notify();
+      const [, , live] = await rowIds();
+      await app.get(NotificationStreamService).announce(storeId, live!, viewer.userId);
+      const answered = await (await held).json();
+      expect(answered.frames.map((frame: { id: string }) => frame.id)).toEqual([live]);
+      expect(answered.pollId).toBe(opened.pollId);
+    });
   });
 });

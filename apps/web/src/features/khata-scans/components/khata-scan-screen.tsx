@@ -28,7 +28,7 @@ export function KhataScanScreen({ pageIds, activePage }: KhataScanScreenProps) {
         Customers
       </Link>
       <div>
-        <h1 className="text-2xl font-bold">Khata Scanner</h1>
+        <h1 className="text-page font-bold tracking-tight">Khata Scanner</h1>
         <p className="text-text-muted">
           Turn your handwritten sales records into digital customer data.
         </p>

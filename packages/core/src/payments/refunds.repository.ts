@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 
+import type { Database } from '@dakly/db/client';
 import { paymentEvents, paymentIntents, refunds } from '@dakly/db/schema/payments';
 
+import { DATABASE } from '../platform/database/database.tokens';
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import { AppError } from '../platform/errors/app-error';
@@ -68,7 +70,25 @@ const refundError = (code: keyof typeof PAYMENT_ERRORS) => new AppError(code, PA
 
 @Injectable()
 export class RefundsRepository {
-  constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+  constructor(
+    @Inject(TenantDatabase) private readonly database: TenantDatabase,
+    @Inject(DATABASE) private readonly global: Database,
+  ) {}
+
+  // Staff queue across shops. The definer function returns only ids, amounts and the start time;
+  // the refund itself is then read and settled inside the shop.
+  async stalledAcrossShops(startedBefore: Date, limit: number) {
+    const { rows } = await this.global.execute<{
+      store_id: string;
+      refund_id: string;
+      payment_intent_id: string;
+      amount_poisha: string;
+      created_at: Date;
+    }>(
+      sql`select store_id, refund_id, payment_intent_id, amount_poisha, created_at from pending_refunds_before(${startedBefore}, ${limit})`,
+    );
+    return rows;
+  }
 
   billingPayments(storeId: string) {
     return this.database.forStore(storeId, (tx) =>

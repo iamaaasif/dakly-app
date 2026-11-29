@@ -83,7 +83,7 @@ function WorkflowHeader({ canEdit }: { canEdit: boolean }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 flex-1 basis-2/3">
-        <h1 className="text-xl font-bold">Automations</h1>
+        <h1 className="text-page font-bold tracking-tight">Automations</h1>
         <p className="mt-1 text-sm text-text-muted">
           Workflows send messages on their own when customers do something, like placing an order.
           Messages only go to customers who agreed to hear from you.
