@@ -262,3 +262,31 @@ it('saves the number a visitor gives on their own profile', async () => {
   );
   expect(rows).toEqual([{ phone: '01712345678' }]);
 });
+
+it('stores a call-back request as a message in the visitor language and saves the number', async () => {
+  const a = await shop();
+  const input = {
+    clientMessageId: randomUUID(),
+    phone: '01712345678',
+    note: 'After 5 pm',
+    language: 'en' as const,
+    botCheckToken: 'fake-bot-check-pass',
+  };
+  expect(await a.chat.requestCallback(a.token, 'https://shop.com', input, 'ip')).toEqual({
+    stored: true,
+  });
+  // The same request sent again by a retry is stored once.
+  expect(await a.chat.requestCallback(a.token, 'https://shop.com', input, 'ip')).toEqual({
+    stored: false,
+  });
+  const messages = await admin.pool.query(
+    `select body from messages where store_id = $1 and direction = 'in'`,
+    [a.storeId],
+  );
+  expect(messages.rows).toEqual([{ body: 'Call-back request: 01712345678\nAfter 5 pm' }]);
+  const contacts = await admin.pool.query(
+    'select phone from contacts where store_id = $1 and phone is not null',
+    [a.storeId],
+  );
+  expect(contacts.rows).toEqual([{ phone: '01712345678' }]);
+});

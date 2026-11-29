@@ -27,6 +27,11 @@ export const WEBSITE_CHAT_MAX_PHOTOS = 3;
 export const WEBSITE_CHAT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const WEBSITE_CHAT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
+const pageUrlSchema = z
+  .url({ protocol: /^https?$/ })
+  .max(500)
+  .transform((url) => url.replace(/[?#].*$/, ''));
+
 export const websiteChatSendInputSchema = z
   .strictObject({
     // The widget makes it once per message, so a retry after a dropped connection stores one message.
@@ -36,11 +41,7 @@ export const websiteChatSendInputSchema = z
     uploadIds: z.array(z.uuid()).max(WEBSITE_CHAT_MAX_PHOTOS).default([]),
     // The page the visitor wrote from, so staff see what they were looking at. Query and fragment
     // are dropped so a token or an email in the address is never kept.
-    pageUrl: z
-      .url({ protocol: /^https?$/ })
-      .max(500)
-      .transform((url) => url.replace(/[?#].*$/, ''))
-      .optional(),
+    pageUrl: pageUrlSchema.optional(),
     // Needed until the visitor has passed the bot check once.
     botCheckToken: z.string().min(1).max(4096).optional(),
   })
@@ -117,3 +118,18 @@ export type WebsiteChatUpload = { uploadId: string; uploadUrl: string; expiresIn
 // The visitor's own number, asked for after the shop's first reply.
 export const websiteChatPhoneInputSchema = z.strictObject({ phone: bdMobileSchema });
 export type WebsiteChatPhoneInput = z.infer<typeof websiteChatPhoneInputSchema>;
+
+export const websiteChatLanguages = ['en', 'bn'] as const;
+
+// A visitor asking the shop to call. It is stored as one message in the visitor's own words, so
+// staff see it in the chat, and the number goes to the profile like the phone ask.
+export const websiteChatCallbackInputSchema = z.strictObject({
+  clientMessageId: z.uuid(),
+  phone: bdMobileSchema,
+  note: z.string().trim().max(300).default(''),
+  // The language of the widget, so the message reads the same to the visitor and to staff.
+  language: z.enum(websiteChatLanguages),
+  pageUrl: pageUrlSchema.optional(),
+  botCheckToken: z.string().min(1).max(4096).optional(),
+});
+export type WebsiteChatCallbackInput = z.infer<typeof websiteChatCallbackInputSchema>;

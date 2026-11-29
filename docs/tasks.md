@@ -409,4 +409,5 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 | WSC-6  | Install screen in the Integrations card: code to paste, domains, look and preview                  | In review | WSC-1, CHN-5  | #813       | Screenshots still to add                          |
 | WSC-7  | Visitor card in the customer panel: first seen and last page                                       | In review | WSC-2, CHAT-3 | TBD        | Call-back requests follow separately              |
 | WSC-8  | Installed check on the install screen: the card shows when the widget last loaded                  | In review | WSC-6         | #818       | No design for this line; matches the card's text  |
+| WSC-9  | Call-back request from the widget, shown in the chat as a message and saved to the profile         | In review | WSC-5, WSC-7  | #819       | No design; no separate list yet                   |
 | WSC-10 | First message by page: the owner sets a greeting for a page or a section of the site               | In review | WSC-5, WSC-6  | #821       | No design; stored in widget settings              |

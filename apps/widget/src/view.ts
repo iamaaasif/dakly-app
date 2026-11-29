@@ -15,8 +15,12 @@ export type Banner =
 
 export type PhoneAsk = 'none' | 'ask' | 'invalid' | 'thanks';
 
+// The call-back form: closed, open, open with a wrong number, or done.
+export type CallbackState = 'closed' | 'form' | 'invalid' | 'thanks';
+
 export type ViewModel = {
   phone: PhoneAsk;
+  callback: CallbackState;
   isOpen: boolean;
   messages: ChatMessage[];
   greeting: string;
@@ -34,6 +38,9 @@ export type ViewActions = {
   sendPhoto: (file: File) => void;
   savePhone: (phone: string) => void;
   skipPhone: () => void;
+  openCallback: () => void;
+  closeCallback: () => void;
+  requestCallback: (phone: string, note: string) => void;
   retry: (clientId: string) => void;
 };
 
@@ -50,6 +57,9 @@ const bannerKey = {
 const CHAT_ICON =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
 
+const CALL_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
+
 const ATTACH_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
 
@@ -64,6 +74,11 @@ export class View {
   private phoneForm!: HTMLFormElement;
   private phoneInput!: HTMLInputElement;
   private phoneMessage!: HTMLElement;
+  private readonly callbackBox: HTMLElement;
+  private callbackForm!: HTMLFormElement;
+  private callbackPhone!: HTMLInputElement;
+  private callbackNote!: HTMLInputElement;
+  private callbackMessage!: HTMLElement;
   private readonly banner: HTMLElement;
   private input!: HTMLTextAreaElement;
   private sendButton!: HTMLButtonElement;
@@ -93,7 +108,11 @@ export class View {
     title.textContent = strings.title;
     const close = this.button('close', strings.close, '×');
     close.onclick = actions.close;
-    header.append(title, close);
+    const callback = this.button('call', strings.callback, CALL_ICON);
+    callback.onclick = actions.openCallback;
+    const buttons = document.createElement('div');
+    buttons.append(callback, close);
+    header.append(title, buttons);
     this.list = document.createElement('div');
     this.list.className = 'messages';
     this.list.setAttribute('role', 'log');
@@ -106,7 +125,16 @@ export class View {
     this.banner.setAttribute('role', 'status');
     const form = this.buildForm(strings, actions);
     this.phoneBox = this.buildPhoneBox(strings, actions);
-    this.panel.append(header, this.list, this.phoneBox, this.typing, this.banner, form);
+    this.callbackBox = this.buildCallbackBox(strings, actions);
+    this.panel.append(
+      header,
+      this.list,
+      this.callbackBox,
+      this.phoneBox,
+      this.typing,
+      this.banner,
+      form,
+    );
     root.append(style, this.launcher, this.panel);
   }
 
@@ -133,6 +161,36 @@ export class View {
       if (phone) actions.savePhone(phone);
     };
     box.append(this.phoneMessage, this.phoneForm);
+    return box;
+  }
+
+  private buildCallbackBox(strings: Strings, actions: ViewActions) {
+    const box = document.createElement('div');
+    box.className = 'callback';
+    box.hidden = true;
+    this.callbackMessage = document.createElement('p');
+    this.callbackForm = document.createElement('form');
+    this.callbackPhone = document.createElement('input');
+    this.callbackPhone.type = 'tel';
+    this.callbackPhone.inputMode = 'numeric';
+    this.callbackPhone.autocomplete = 'tel';
+    this.callbackPhone.placeholder = strings.phonePlaceholder;
+    this.callbackPhone.setAttribute('aria-label', strings.callbackAsk);
+    this.callbackNote = document.createElement('input');
+    this.callbackNote.maxLength = 300;
+    this.callbackNote.placeholder = strings.callbackNote;
+    this.callbackNote.setAttribute('aria-label', strings.callbackNote);
+    const send = this.button('save', strings.callbackSend, strings.callbackSend);
+    send.type = 'submit';
+    const cancel = this.button('skip', strings.callbackCancel, strings.callbackCancel);
+    cancel.onclick = actions.closeCallback;
+    this.callbackForm.append(this.callbackPhone, this.callbackNote, send, cancel);
+    this.callbackForm.onsubmit = (event) => {
+      event.preventDefault();
+      const phone = this.callbackPhone.value.trim();
+      if (phone) actions.requestCallback(phone, this.callbackNote.value.trim());
+    };
+    box.append(this.callbackMessage, this.callbackForm);
     return box;
   }
 
@@ -177,6 +235,15 @@ export class View {
     this.panel.hidden = !model.isOpen;
     this.banner.hidden = model.banner === 'none';
     if (model.banner !== 'none') this.banner.textContent = this.strings[bannerKey[model.banner]];
+    this.callbackBox.hidden = model.callback === 'closed' || !model.isOpen;
+    this.callbackForm.hidden = model.callback === 'thanks';
+    const callbackKey = {
+      form: 'callbackAsk',
+      invalid: 'callbackInvalid',
+      thanks: 'callbackThanks',
+    } as const;
+    if (model.callback !== 'closed')
+      this.callbackMessage.textContent = this.strings[callbackKey[model.callback]];
     this.phoneBox.hidden = model.phone === 'none' || !model.isOpen;
     this.phoneForm.hidden = model.phone === 'thanks';
     const phoneKey = { ask: 'phoneAsk', invalid: 'phoneInvalid', thanks: 'phoneThanks' } as const;
