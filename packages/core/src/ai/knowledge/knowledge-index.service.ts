@@ -15,6 +15,7 @@ import {
   type KnowledgeChunk,
   type KnowledgeItem,
 } from './knowledge.repository';
+import { WebPageFetcher } from './web-page/web-page-fetcher';
 
 const textLimit = 200_000;
 
@@ -26,6 +27,7 @@ export class KnowledgeIndexService {
     @Inject(KnowledgeRepository) private readonly repository: KnowledgeRepository,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
     @Inject(AiService) private readonly ai: AiService,
+    @Inject(WebPageFetcher) private readonly pages: WebPageFetcher,
   ) {}
 
   async index(
@@ -35,9 +37,7 @@ export class KnowledgeIndexService {
   ): Promise<void> {
     const item = await this.repository.find(storeId, itemId);
     if (!isCurrentRevision(item, attempt.revision)) return;
-    const source: FileText = item.fileId
-      ? await this.fileText(storeId, item.fileId)
-      : { text: policyText(item) };
+    const source = await this.sourceText(storeId, item, attempt.finalAttempt);
     const rejection = 'rejection' in source ? source.rejection : 'knowledge_file_empty';
     const passages =
       'text' in source ? splitKnowledgeText(source.text.replaceAll('\u0000', '')) : [];
@@ -83,6 +83,28 @@ export class KnowledgeIndexService {
       remaining -= tokenCount;
       return { content, embedding, embeddingModel: model, tokenCount };
     });
+  }
+
+  private async sourceText(
+    storeId: string,
+    item: KnowledgeItem,
+    finalAttempt: boolean,
+  ): Promise<FileText> {
+    if (item.fileId) return this.fileText(storeId, item.fileId);
+    if (item.sourceUrl) return this.pageText(item.sourceUrl, finalAttempt);
+    return { text: policyText(item) };
+  }
+
+  private async pageText(link: string, finalAttempt: boolean): Promise<FileText> {
+    const page = await this.pages.fetch(link);
+    if (page.kind === 'rejected') {
+      // A site that is down for a moment is tried again; the other reasons will not change.
+      if (!finalAttempt && (page.reason === 'timeout' || page.reason === 'unreachable'))
+        throw new Error(`The page could not be reached: ${page.reason}`);
+      return { rejection: `web_page_${page.reason}` };
+    }
+    const text = [page.title, page.text].filter(Boolean).join('\n');
+    return { text: text.slice(0, textLimit) };
   }
 
   private async fileText(storeId: string, fileId: string): Promise<FileText> {

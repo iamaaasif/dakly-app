@@ -37,3 +37,11 @@ export type WebsiteChannel = WebsiteChannelSettings & {
 };
 
 export type WebsiteChannelWithKey = WebsiteChannel & { siteKey: string };
+
+// What the install screen offers before the shop changes anything.
+export const websiteWidgetDefaults = {
+  color: '#1a7f5a',
+  greeting: 'Hi! How can we help?',
+  hoursMessage: '',
+  position: 'right',
+} as const satisfies z.infer<typeof websiteWidgetSettingsSchema>;

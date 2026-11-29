@@ -36,6 +36,10 @@ export const dataRequests = pgTable(
     // The export file; its signed link is valid for 7 days.
     fileId: uuid('file_id').references(() => files.id),
     note: text('note'),
+    // What staff checked to confirm who asked, any data kept by law, and where the result went.
+    identityEvidence: text('identity_evidence'),
+    retentionException: text('retention_exception'),
+    completionProof: text('completion_proof'),
     completedAt: timestamptz('completed_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

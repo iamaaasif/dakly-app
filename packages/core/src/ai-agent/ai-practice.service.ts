@@ -152,8 +152,7 @@ export class AiPracticeService {
     const itemId = composed.sources.find((source) => source.tool === searchKnowledgeTool.name)
       ?.refs[0];
     const item = itemId ? await this.knowledge.describe(storeId, itemId) : undefined;
-    if (item?.kind === 'file') return { kind: 'file', fileName: item.fileName };
-    if (item) return { kind: 'answer', question: item.question };
+    if (itemId && item) return knowledgeSource(itemId, item);
     if (composed.toolNames.includes(getDeliveryChargeTool.name)) return { kind: 'store_rules' };
     const foundProduct = composed.sources.some((source) => productToolNames.includes(source.tool));
     if (foundProduct) return { kind: 'products' };
@@ -213,4 +212,18 @@ export class AiPracticeService {
       throw practiceError('PRACTICE_AI_BUSY');
     return grade.kind === 'output' && grade.output.agrees;
   }
+}
+
+function knowledgeSource(
+  itemId: string,
+  item: {
+    kind: string;
+    question: string | null;
+    fileName: string | null;
+    sourceUrl: string | null;
+  },
+): TestAnswerSource {
+  if (item.kind === 'file') return { kind: 'file', fileName: item.fileName };
+  if (item.kind === 'url') return { kind: 'website', url: item.sourceUrl };
+  return { kind: 'answer', itemId, question: item.question };
 }

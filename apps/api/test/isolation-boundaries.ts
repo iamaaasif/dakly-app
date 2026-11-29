@@ -13,6 +13,8 @@ const groups = [
       'GET /public/website-chat/messages',
       'OPTIONS /public/website-chat/poll',
       'POST /public/website-chat/poll',
+      'OPTIONS /public/website-chat/phone',
+      'POST /public/website-chat/phone',
       'OPTIONS /public/website-chat/uploads',
       'POST /public/website-chat/uploads',
     ],
@@ -174,6 +176,18 @@ const groups = [
     evidence: 'ai-rate/ai-rate.int.spec.ts',
     boundary: 'audited staff change of the global AI exchange rate, which holds no shop data',
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
+  },
+  {
+    evidence: 'admin/data-requests.int.spec.ts',
+    boundary:
+      'audited staff handling of data requests across shops through definer functions, and store reopen inside the shop transaction',
+    routes: [
+      'GET /admin/data-requests',
+      'POST /admin/data-requests/:requestId/claim',
+      'POST /admin/data-requests/:requestId/complete',
+      'POST /admin/data-requests/:requestId/reject',
+      'POST /admin/stores/:storeId/reopen',
+    ],
   },
   {
     evidence: 'admin/reconciliation.int.spec.ts',

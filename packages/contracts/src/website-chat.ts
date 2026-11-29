@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { bdMobileSchema } from './phone';
 import type { WebsiteChannelSettings } from './website-channel';
 
 export const websiteSiteKeySchema = z.string().regex(/^dk_site_[A-Za-z0-9_-]{32}$/);
@@ -31,6 +32,13 @@ export const websiteChatSendInputSchema = z
     text: z.string().trim().max(2000).default(''),
     // Photos the visitor uploaded first, such as a payment screenshot.
     uploadIds: z.array(z.uuid()).max(WEBSITE_CHAT_MAX_PHOTOS).default([]),
+    // The page the visitor wrote from, so staff see what they were looking at. Query and fragment
+    // are dropped so a token or an email in the address is never kept.
+    pageUrl: z
+      .url({ protocol: /^https?$/ })
+      .max(500)
+      .transform((url) => url.replace(/[?#].*$/, ''))
+      .optional(),
     // Needed until the visitor has passed the bot check once.
     botCheckToken: z.string().min(1).max(4096).optional(),
   })
@@ -103,3 +111,7 @@ export const websiteChatUploadInputSchema = z.strictObject({
 });
 export type WebsiteChatUploadInput = z.infer<typeof websiteChatUploadInputSchema>;
 export type WebsiteChatUpload = { uploadId: string; uploadUrl: string; expiresInSeconds: number };
+
+// The visitor's own number, asked for after the shop's first reply.
+export const websiteChatPhoneInputSchema = z.strictObject({ phone: bdMobileSchema });
+export type WebsiteChatPhoneInput = z.infer<typeof websiteChatPhoneInputSchema>;

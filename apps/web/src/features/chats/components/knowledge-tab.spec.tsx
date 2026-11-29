@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { KnowledgeTab } from './knowledge-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -35,6 +36,10 @@ function item(overrides: Partial<KnowledgeItemResponse>): KnowledgeItemResponse 
 function stubApi(items: KnowledgeItemResponse[]) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     calls.push({ path, method: init?.method, body: init?.body as string | undefined });
+    if (path.endsWith('/knowledge-items/polish'))
+      return Response.json({ answer: 'Showroom ache Dhanmondi te.' }, { headers });
+    if (path.endsWith('/knowledge-items/keywords'))
+      return Response.json({ keywords: ['showroom', 'শোরুম'] }, { headers });
     if (init?.method === 'POST') return Response.json(item({}), { status: 201, headers });
     if (init?.method === 'DELETE') return new Response(null, { status: 204, headers });
     if (path.endsWith('/ai-agent/knowledge-summary'))
@@ -53,7 +58,9 @@ function show(canEdit = true) {
   } as SessionContext);
   return render(<KnowledgeTab canEdit={canEdit} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
     ),
   });
 }
@@ -117,6 +124,109 @@ describe('Knowledge tab', () => {
     show();
     expect(await screen.findByText('Size chart.pdf')).toBeTruthy();
     expect(screen.getByText('https://urbantrend.com.bd/policy')).toBeTruthy();
+  });
+
+  it('polishes the reply into the box, and fills the words from the question when left empty', async () => {
+    stubApi([]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add answer' }));
+    const polish = screen.getByRole('button', { name: 'Polish with AI' }) as HTMLButtonElement;
+    expect(polish.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('When a customer asks'), {
+      target: { value: 'Showroom kothay?' },
+    });
+    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+      target: { value: 'showroom ache dhanmondi te' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Polish with AI' }));
+    await waitFor(() =>
+      expect((screen.getByLabelText('Dakly replies') as HTMLTextAreaElement).value).toBe(
+        'Showroom ache Dhanmondi te.',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
+    await waitFor(() =>
+      expect(
+        calls.find((call) => call.path.endsWith('/knowledge-items') && call.method === 'POST')
+          ?.body,
+      ).toContain('"keywords":["showroom","শোরুম"]'),
+    );
+    expect(
+      await screen.findByText(/^Saved\. Dakly uses this answer when customers ask/),
+    ).toBeTruthy();
+  });
+
+  it('saves with no words when the suggestion fails', async () => {
+    stubApi([]);
+    show();
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) =>
+      path.endsWith('/knowledge-items/keywords')
+        ? Response.json(
+            { error: { code: 'KNOWLEDGE_ASSIST_UNAVAILABLE', message: 'x' } },
+            { status: 503, headers },
+          )
+        : original(path, init),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add answer' }));
+    fireEvent.change(screen.getByLabelText('When a customer asks'), {
+      target: { value: 'COD ache?' },
+    });
+    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+      target: { value: 'Ji, COD ache.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
+    await waitFor(() =>
+      expect(
+        calls.find((call) => call.path.endsWith('/knowledge-items') && call.method === 'POST')
+          ?.body,
+      ).toContain('"keywords":[]'),
+    );
+  });
+
+  it('adds a website link and sends it with the scheme', async () => {
+    stubApi([]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(await screen.findByText('Paste the link to a page.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Page link'), {
+      target: { value: 'urbantrend.com.bd/delivery' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'POST')?.body).toBe(
+        JSON.stringify({ kind: 'url', url: 'https://urbantrend.com.bd/delivery' }),
+      ),
+    );
+  });
+
+  it('refuses a link that is not a web address', async () => {
+    stubApi([]);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a link' }));
+    fireEvent.change(screen.getByLabelText('Page link'), {
+      target: { value: 'ftp://files.example' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(await screen.findByText('Paste a web link, such as https://yourshop.com')).toBeTruthy();
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('says why a page could not be read', async () => {
+    stubApi([
+      item({
+        kind: 'url',
+        answer: null,
+        sourceUrl: 'https://urbantrend.com.bd/private',
+        status: 'failed',
+        failureReason:
+          'Dakly could not read this page. Check that the link opens without signing in, then add it again.',
+      }),
+    ]);
+    show();
+    expect(await screen.findByText(/could not read this page/)).toBeTruthy();
   });
 
   it('finds answers by their words', async () => {

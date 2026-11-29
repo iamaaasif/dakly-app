@@ -760,6 +760,8 @@ describe('Customer profile', () => {
         id: 'identity',
         channel: 'messenger',
         channelConnectionId: 'page',
+        firstSeenAt: '2026-10-01T05:00:00.000Z',
+        lastPageUrl: null,
         profileName: 'Rahima A',
       },
     ],

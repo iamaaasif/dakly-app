@@ -262,6 +262,19 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
     await expect(drawer.getByText('size change')).toBeVisible();
     await drawer.getByLabel('Search answers').fill('showroom');
     await expect(drawer.getByText('We exchange within 7 days.')).toBeHidden();
+    await drawer.getByLabel('Search answers').fill('');
+    await drawer.getByRole('button', { name: 'Add a link' }).click();
+    const link = page.getByRole('form', { name: 'Add a website link' });
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(link.getByText('Paste the link to a page.')).toBeVisible();
+    await link.getByLabel('Page link').fill('urbantrend.com.bd/delivery');
+    await capture(page, 'knowledge-link');
+    await link.getByRole('button', { name: 'Add link' }).click();
+    await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
+    await expect(drawer.getByLabel('Files and links').getByText('Reading…')).toBeVisible();
+    await capture(page, 'knowledge-link-added', () =>
+      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+    );
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
     await database.pool.query('delete from knowledge_items where store_id = $1', [storeId]);
@@ -283,6 +296,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     storeIds: [string, string];
   };
   const [storeId] = fixture.storeIds;
+  const answerId = randomUUID();
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   try {
     await database.pool.query(
@@ -302,12 +316,17 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
       headers: { Origin: baseURL! },
       data: { storeId },
     });
+    await database.pool.query(
+      `insert into knowledge_items (id, store_id, kind, question, answer, keywords)
+       values ($1, $2, 'policy', 'Where is your showroom?', 'Our showroom is closed.', '{showroom}')`,
+      [answerId, storeId],
+    );
     // The real answer needs the AI model, so the browser test fixes it.
     const answers: Record<string, object> = {
       'Showroom kothay?': {
         kind: 'reply',
         text: 'Amader showroom House 12, Road 5, Dhanmondi. Shokal 10 ta theke raat 10 ta.',
-        source: { kind: 'answer', question: 'Where is your showroom?' },
+        source: { kind: 'answer', itemId: answerId, question: 'Where is your showroom?' },
       },
       'Eid er age delivery pabo?': { kind: 'handover', reason: 'out_of_scope' },
     };
@@ -333,6 +352,11 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
       drawer.getByText('Answered from your answer: “Where is your showroom?”'),
     ).toBeVisible();
     await capture(page, 'test-reply');
+    await drawer.getByRole('button', { name: 'Not right? Change the answer' }).click();
+    const change = page.getByRole('form', { name: 'Edit answer' });
+    await expect(change.getByLabel('Dakly replies')).toHaveValue('Our showroom is closed.');
+    await capture(page, 'test-change');
+    await change.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByLabel('Customer message').fill('Dam beshi, refund chai');
     await drawer.getByRole('button', { name: 'Test', exact: true }).click();
     await expect(drawer.getByText(/This is about a refund or exchange/)).toBeVisible();
@@ -344,8 +368,13 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
       drawer.getByText('Dakly doesn’t know this yet, so it calls your team.'),
     ).toBeVisible();
     await capture(page, 'test-unknown');
+    await drawer.getByRole('button', { name: 'Teach Dakly the answer' }).click();
+    const teach = page.getByRole('form', { name: 'Add answer' });
+    await expect(teach.getByLabel('When a customer asks')).toHaveValue('Eid er age delivery pabo?');
+    await capture(page, 'test-teach');
   } finally {
     // The agent may log a run if the browser route is bypassed; leave none behind.
+    await database.pool.query('delete from knowledge_items where id = $1', [answerId]);
     await database.pool.query('delete from ai_runs where store_id = $1', [storeId]);
     await database.pool.end();
   }

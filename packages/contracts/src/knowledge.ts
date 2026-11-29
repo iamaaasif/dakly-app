@@ -22,6 +22,12 @@ export const knowledgeQuestionSchema = z.string().trim().min(1).max(500);
 // A few words customers use for this answer; the screen shows at most four.
 export const knowledgeKeywordsSchema = z.array(z.string().trim().min(1).max(40)).max(10);
 const fileId = z.uuid();
+// Only the scheme is checked here; the page fetcher refuses internal addresses when it reads.
+export const knowledgeLinkSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .pipe(z.url({ protocol: /^https?$/ }));
 
 export const createKnowledgeItemSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -31,6 +37,7 @@ export const createKnowledgeItemSchema = z.discriminatedUnion('kind', [
     keywords: knowledgeKeywordsSchema.optional(),
   }),
   z.strictObject({ kind: z.literal('file'), fileId }),
+  z.strictObject({ kind: z.literal('url'), url: knowledgeLinkSchema }),
 ]);
 
 export const changeKnowledgeItemSchema = z.union([
@@ -41,6 +48,20 @@ export const changeKnowledgeItemSchema = z.union([
   }),
   z.strictObject({ fileId }),
 ]);
+
+// Polish with AI rewrites the reply the owner typed; the suggested words come from the question.
+export const polishKnowledgeAnswerSchema = z.strictObject({
+  question: knowledgeQuestionSchema.optional(),
+  answer: knowledgeAnswerSchema,
+});
+export const suggestKnowledgeKeywordsSchema = z.strictObject({
+  question: knowledgeQuestionSchema,
+  answer: knowledgeAnswerSchema.optional(),
+});
+export type PolishKnowledgeAnswerInput = z.infer<typeof polishKnowledgeAnswerSchema>;
+export type SuggestKnowledgeKeywordsInput = z.infer<typeof suggestKnowledgeKeywordsSchema>;
+export type PolishedKnowledgeAnswerResponse = { answer: string };
+export type SuggestedKnowledgeKeywordsResponse = { keywords: string[] };
 
 export const listKnowledgeItemsQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
