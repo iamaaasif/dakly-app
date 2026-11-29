@@ -6,6 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { AiService } from '../ai/ai.service';
 import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { CustomerInsightsModule } from './customer-insights.module';
@@ -66,6 +67,14 @@ describe('Customer insights', () => {
     app = await NestFactory.createApplicationContext(TestModule, { logger: false });
     vi.spyOn(app.get(Clock), 'now').mockReturnValue(NOW);
     insights = app.get(CustomerInsightsService);
+    // Reply with sentences that use only the figures; the build keeps them.
+    vi.spyOn(app.get(AiService), 'run').mockImplementation(
+      async (_store, request) =>
+        ({
+          kind: 'output',
+          output: request.output.parse({ fact: 'ফ্যাক্ট', tip: 'পরামর্শ' }),
+        }) as never,
+    );
 
     const categoryId = randomUUID();
     const productId = randomUUID();
@@ -162,6 +171,9 @@ describe('Customer insights', () => {
       'places',
     ]);
     const figures = Object.fromEntries(cards.map((card) => [card.kind, card.figures]));
+    expect(cards.every((card) => card.factText === 'ফ্যাক্ট' && card.tipText === 'পরামর্শ')).toBe(
+      true,
+    );
     expect(figures.first_product_regulars).toMatchObject({
       categories: [
         { categoryName: 'Scarves', customers: 6, boughtAgain: 4, percentBoughtAgain: 66.7 },
