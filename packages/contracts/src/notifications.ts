@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { notificationCategories, notificationStatuses } from './platform';
+import { notificationPreferencesSchema } from './stores';
 
 export const notificationListQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
@@ -9,6 +10,12 @@ export const notificationListQuerySchema = z.strictObject({
   status: z.enum(notificationStatuses).optional(),
 });
 export const snoozeNotificationSchema = z.strictObject({ until: z.iso.datetime() });
+export const updateNotificationPreferencesSchema = notificationPreferencesSchema;
+export const registerPushSubscriptionSchema = z.strictObject({
+  endpoint: z.url().max(2048),
+  keys: z.strictObject({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(64) }),
+  userAgent: z.string().max(512).optional(),
+});
 export const lastEventIdSchema = z.uuid().optional();
 
 export type NotificationCategory = (typeof notificationCategories)[number];
@@ -28,3 +35,5 @@ export type NotificationResponse = {
   createdAt: string;
 };
 export type NotificationListResponse = { items: NotificationResponse[]; nextCursor: string | null };
+export type RegisterPushSubscriptionInput = z.infer<typeof registerPushSubscriptionSchema>;
+export type PushSubscriptionResponse = { id: string };
