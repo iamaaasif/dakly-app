@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
+import { Dialog } from '@dakly/ui/dialog';
 import { EmptyState } from '@dakly/ui/empty-state';
 import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
@@ -27,8 +28,8 @@ function useReviewActions(id: string, onDone: () => void) {
     action.mutate(
       { action: kind, runIds },
       {
+        onSettled: onDone,
         onSuccess: ({ count }) => {
-          onDone();
           const noun = count === 1 ? 'message' : 'messages';
           showToast(
             kind === 'send'
@@ -36,7 +37,8 @@ function useReviewActions(id: string, onDone: () => void) {
               : `${count} ${noun} cancelled.`,
           );
         },
-        onError: () => showToast('Could not do that. Try again.'),
+        onError: (error) =>
+          showToast(error instanceof Error ? error.message : 'Could not do that. Try again.'),
       },
     );
   return { act, isPending: action.isPending };
@@ -45,25 +47,62 @@ function useReviewActions(id: string, onDone: () => void) {
 function ReviewActions({
   chosen,
   total,
-  isPending,
-  act,
+  onAsk,
 }: {
   chosen: string[];
   total: number;
-  isPending: boolean;
-  act: (kind: 'send' | 'cancel', runIds?: string[]) => void;
+  onAsk: (kind: 'send' | 'cancel') => void;
 }) {
-  const runIds = chosen.length > 0 ? chosen : undefined;
   const label = chosen.length > 0 ? `${chosen.length} selected` : `all ${total}`;
   return (
     <>
-      <Button variant="secondary" disabled={isPending} onClick={() => act('cancel', runIds)}>
+      <Button variant="secondary" onClick={() => onAsk('cancel')}>
         {`Cancel ${label}`}
       </Button>
-      <Button disabled={isPending} onClick={() => act('send', runIds)}>
-        {`Send ${label}`}
-      </Button>
+      <Button onClick={() => onAsk('send')}>{`Send ${label}`}</Button>
     </>
+  );
+}
+
+// Sending and cancelling cannot be undone, and "all" reaches past the rows the list shows.
+export function ReviewConfirmDialog({
+  kind,
+  count,
+  notShown,
+  isPending,
+  onConfirm,
+  onClose,
+}: {
+  kind: 'send' | 'cancel';
+  count: number;
+  notShown: number;
+  isPending: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const noun = count === 1 ? 'message' : 'messages';
+  const verb = kind === 'send' ? 'Send' : 'Cancel';
+  return (
+    <Dialog title={`${verb} ${count} ${noun}?`} open closeDisabled={isPending} onClose={onClose}>
+      <p>
+        {kind === 'send'
+          ? 'These messages go out to customers and cannot be taken back.'
+          : 'These messages are never sent and the people leave the workflow.'}
+        {notShown > 0 && ` This includes ${notShown} not shown here.`}
+      </p>
+      <div className="mt-6 flex justify-end gap-3">
+        <Button variant="secondary" disabled={isPending} onClick={onClose}>
+          Go back
+        </Button>
+        <Button
+          variant={kind === 'send' ? 'primary' : 'danger'}
+          loading={isPending}
+          onClick={onConfirm}
+        >
+          {verb}
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 
@@ -102,40 +141,59 @@ function ReviewBody({
   );
 }
 
-export function WorkflowReviewScreen({ id }: { id: string }) {
+function ReviewIntro({ id }: { id: string }) {
   const workflow = useAutomation(id);
+  return (
+    <>
+      {workflow.data ? `${workflow.data.name}: messages` : 'Messages'} wait here until you send or
+      cancel them.{' '}
+      <Link className="underline" href={`/automations/${id}/canvas`}>
+        Back to the workflow
+      </Link>
+    </>
+  );
+}
+
+// A selection covers just its rows; no selection covers every held message, shown or not.
+function confirmScope(chosen: string[], data: Review | undefined) {
+  if (chosen.length > 0) return { count: chosen.length, notShown: 0 };
+  const total = data?.total ?? 0;
+  return { count: total, notShown: total - (data?.items.length ?? 0) };
+}
+
+export function WorkflowReviewScreen({ id }: { id: string }) {
   const list = useReviewList(id);
   const { data: session } = useSessionContext();
   const canEdit = session?.currentStore?.canEditAutomations === true;
   const [selected, setSelected] = useState<string[]>([]);
-  const { act, isPending } = useReviewActions(id, () => setSelected([]));
+  const [asking, setAsking] = useState<'send' | 'cancel'>();
+  const { act, isPending } = useReviewActions(id, () => {
+    setSelected([]);
+    setAsking(undefined);
+  });
   const items = list.data?.items ?? [];
   const chosen = items.filter((item) => selected.includes(item.runId)).map((item) => item.runId);
   return (
     <main className="space-y-6 p-4 md:p-8">
       <PageHeader
         title="Needs review"
-        description={
-          <>
-            {workflow.data ? `${workflow.data.name}: messages` : 'Messages'} wait here until you
-            send or cancel them.{' '}
-            <Link className="underline" href={`/automations/${id}/canvas`}>
-              Back to the workflow
-            </Link>
-          </>
-        }
+        description={<ReviewIntro id={id} />}
         actions={
           canEdit && items.length > 0 ? (
-            <ReviewActions
-              chosen={chosen}
-              total={list.data?.total ?? 0}
-              isPending={isPending}
-              act={act}
-            />
+            <ReviewActions chosen={chosen} total={list.data?.total ?? 0} onAsk={setAsking} />
           ) : undefined
         }
       />
       <ReviewBody list={list} selected={selected} canEdit={canEdit} onSelect={setSelected} />
+      {asking && (
+        <ReviewConfirmDialog
+          kind={asking}
+          {...confirmScope(chosen, list.data)}
+          isPending={isPending}
+          onConfirm={() => act(asking, chosen.length > 0 ? chosen : undefined)}
+          onClose={() => setAsking(undefined)}
+        />
+      )}
     </main>
   );
 }
