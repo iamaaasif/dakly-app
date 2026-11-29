@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0130_snapshot.json`: **118 tables, 1509 columns, 456 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0131_snapshot.json`: **118 tables, 1511 columns, 457 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1835,6 +1835,8 @@ erDiagram
         text status "NOT NULL; text"
         text exit_reason "NULL; text"
         timestamp_with_time_zone wake_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone held_for_review_at "NULL; timestamp with time zone"
+        text review_approved_step_key "NULL; text"
         timestamp_with_time_zone claimed_at "NULL; timestamp with time zone"
         smallint attempts "NOT NULL; smallint"
         text last_error "NULL; text"

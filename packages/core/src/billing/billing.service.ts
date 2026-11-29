@@ -91,6 +91,12 @@ export class BillingService {
     };
   }
 
+  async currentSubscription(storeId: string) {
+    const subscription = await this.repository.currentSubscription(storeId);
+    if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
+    return subscription;
+  }
+
   async isReadOnly(storeId: string): Promise<boolean> {
     return (await this.repository.subscriptionStatus(storeId)) === 'read_only';
   }
@@ -104,6 +110,17 @@ export class BillingService {
   async deferIfReadOnly(storeId: string): Promise<{ delayUntil: number } | undefined> {
     if (!(await this.isReadOnly(storeId))) return undefined;
     return { delayUntil: this.clock.now().getTime() + READ_ONLY_RECHECK_MS };
+  }
+
+  // Closing the business stops billing at once. Read only keeps renewals, dunning and sends off, and the
+  // Owner picks a plan again if support reopens the store.
+  async stopForClosure(storeId: string): Promise<void> {
+    await this.repository.updateSubscription(storeId, {
+      status: 'read_only',
+      readOnlySince: this.clock.now(),
+      nextRenewalAttemptAt: null,
+      updatedAt: this.clock.now(),
+    });
   }
 
   async startPlan(storeId: string, code: string, cycle: (typeof billingCycles)[number]) {

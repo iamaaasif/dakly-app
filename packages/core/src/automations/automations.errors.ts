@@ -7,7 +7,8 @@ const AUTOMATION_ERRORS = {
   AUTOMATION_NOT_FOUND: { status: 404, message: 'Workflow not found' },
   AUTOMATION_APPROVAL_DENIED: {
     status: 403,
-    message: 'Only an owner or admin can publish or enable workflows in this shop',
+    message:
+      'Only an owner or admin can publish, enable or send held messages for workflows in this shop',
   },
   AUTOMATION_VERSION_NOT_FOUND: { status: 404, message: 'Workflow version not found' },
   AUTOMATION_LIMIT_REACHED: {
@@ -34,10 +35,6 @@ const AUTOMATION_ERRORS = {
   AUTOMATION_TAPS_UNAVAILABLE: {
     status: 409,
     message: 'Taps on workflow messages are not recorded yet',
-  },
-  AUTOMATION_REVIEW_UNAVAILABLE: {
-    status: 409,
-    message: 'Review before sending is not available yet',
   },
   AUTOMATION_ORDER_MISSING: {
     status: 409,

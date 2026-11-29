@@ -51,6 +51,10 @@ export class TeamService {
     return canDo(access, 'attribution.window.edit');
   }
 
+  canCloseStore(access: StoreAccess): boolean {
+    return canDo(access, 'store.close');
+  }
+
   canEraseCustomers(access: StoreAccess): boolean {
     return canDo(access, 'customer.erase');
   }

@@ -2656,6 +2656,30 @@ fixture('POST /segments/:segmentId/customers/remove', async () => {
   });
   expect(removed.json().changedIds).toEqual([second]);
 });
+fixture('GET /customer-insights', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const own = (await success(shop, 'GET', '/customer-insights?source=all', 200)).json();
+    expect(own).toMatchObject({ ordersInPeriod: 0, ready: false, insights: [] });
+  }
+  await success(a, 'GET', '/customer-insights?source=bogus', 400);
+});
+fixture('POST /customer-insights/:insightId/hide', async () => {
+  const { a, b } = await pair();
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+     values($1,$2,'loyalty_steps','all','2026-09-01','2026-11-29','{}',now())`,
+    [insightId, a.id],
+  );
+  await hidden(b, 'POST', (value) => `/customer-insights/${value}/hide`, insightId);
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  const rows = await f.admin.pool.query(
+    'select hidden_at is not null as hidden from customer_insights where id=$1',
+    [insightId],
+  );
+  expect(rows.rows).toEqual([{ hidden: true }]);
+});
 fixture('POST /segments/suggest-rules', async () => {
   const { a, b } = await pair();
   const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
@@ -2866,6 +2890,70 @@ fixture('GET /automations/:automationId/step-stats', async () => {
     splits: {},
   });
   await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
+});
+async function heldRun(shop: Shop) {
+  const { id, versionId } = await publishedAutomation(shop);
+  const contactId = randomUUID();
+  const runId = randomUUID();
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
+    [contactId, shop.id],
+  );
+  await f.admin.pool.query(
+    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,held_for_review_at)
+     values($1,$2,$3,$4,$5,'consent-1','welcome','waiting',now())`,
+    [runId, shop.id, id, versionId, contactId],
+  );
+  return { id, runId };
+}
+fixture('GET /automations/:automationId/review', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b);
+  await heldRun(a);
+  const listed = (await success(b, 'GET', `/automations/${own.id}/review`, 200)).json();
+  expect(listed.total).toBe(1);
+  expect(listed.items.map((item: { runId: string }) => item.runId)).toEqual([own.runId]);
+  await hidden(b, 'GET', (value) => `/automations/${value}/review`, (await heldRun(a)).id);
+});
+fixture('POST /automations/:automationId/review/send', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const sent = await success(b, 'POST', `/automations/${own.id}/review/send`, 200, {});
+  expect(sent.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    held_for_review_at: null,
+    review_approved_step_key: 'welcome',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/send`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
+});
+fixture('POST /automations/:automationId/review/cancel', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const cancelled = await success(b, 'POST', `/automations/${own.id}/review/cancel`, 200, {});
+  expect(cancelled.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    status: 'exited',
+    exit_reason: 'review_cancelled',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/cancel`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
 });
 fixture('GET /automations/:automationId/trigger-preview', async () => {
   const { a, b } = await pair();
@@ -3277,6 +3365,23 @@ fixture('GET /store', async () => {
   const { a, b } = await pair();
   expect((await success(a, 'GET', '/store', 200)).json().id).toBe(a.id);
   expect((await success(b, 'GET', '/store', 200)).json().id).toBe(b.id);
+});
+fixture('GET /store/closure', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(a, 'GET', '/store/closure', 200)).json().status).toBe('closing');
+  expect((await success(b, 'GET', '/store/closure', 200)).json()).toEqual({
+    status: 'active',
+    deleteAfter: null,
+  });
+});
+fixture('POST /store/closure', async () => {
+  const { a, b } = await pair();
+  // The other shop's name never closes this shop.
+  const wrong = await f.request(a.owner, 'POST', '/store/closure', { storeName: `দোকান ${b.id}` });
+  expect(wrong.statusCode, wrong.body).toBe(422);
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
 });
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
@@ -4280,6 +4385,21 @@ for (const [action, status] of [
     );
     expect(await f.row('notifications', foreignId)).toEqual(before);
   });
+fixture('GET /billing/overview', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set current_period_price_poisha=349000 where store_id=$1',
+    [a.id],
+  );
+  expect((await success(a, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 349000,
+    nextBillPoisha: 401350,
+  });
+  expect((await success(b, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 0,
+  });
+  expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],

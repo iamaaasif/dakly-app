@@ -101,6 +101,7 @@ describe('Worker job schedulers', () => {
       scheduler('erase-deleted-contacts', { pattern: '30 1 * * *', tz: 'UTC' }),
       scheduler('sweep-contact-stats', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('sweep-automation-birthdays', { pattern: '0 * * * *', tz: 'UTC' }),
+      scheduler('sweep-customer-insights', { pattern: '0 20 * * *', tz: 'UTC' }),
       scheduler('sweep-analytics', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('purge-webhook-events', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('run-golden-eval', { pattern: '0 20 * * *', tz: 'UTC' }),

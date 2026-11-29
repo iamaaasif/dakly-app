@@ -101,7 +101,13 @@ function show(canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context = {
     user: { id: 'member', name: 'Member' },
-    currentStore: { storeId: 'shop', name: 'Shop', canViewDueBook: true, canEditDueBook: canEdit },
+    currentStore: {
+      storeId: 'shop',
+      name: 'Shop',
+      canViewDueBook: true,
+      canViewBilling: false,
+      canEditDueBook: canEdit,
+    },
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext;
