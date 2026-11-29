@@ -66,7 +66,7 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
         ) : (
           <>
             {conversation.data ? (
-              <ResponderBanner conversation={conversation.data} canEdit={canEdit} query={query} />
+              <ResponderBanner conversation={conversation.data} canEdit={canEdit} />
             ) : null}
             <MessageList panel={query.panel} messages={messages} />
             {conversation.data ? <ChatComposer conversation={conversation.data} /> : null}

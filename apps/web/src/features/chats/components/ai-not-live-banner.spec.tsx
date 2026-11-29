@@ -11,7 +11,6 @@ import {
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { ToastProvider } from '@dakly/ui/toast';
 
-import { chatScreenQuerySchema } from '../chat-filters';
 import { AiNotLiveBanner } from './ai-not-live-banner';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -64,7 +63,7 @@ function show() {
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
-  render(<AiNotLiveBanner query={chatScreenQuerySchema.parse({})} />, {
+  render(<AiNotLiveBanner />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
         <ToastProvider>{children}</ToastProvider>
