@@ -298,6 +298,7 @@ describe('Session boundary over Fastify and Postgres', () => {
       canViewTeam: false,
       canEditTeam: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
@@ -502,6 +503,7 @@ describe('Session boundary over Fastify and Postgres', () => {
       expect(changed.currentStore.canViewTeam).toBe(true);
       expect(changed.currentStore.canEditTeam).toBe(true);
       expect(changed.currentStore.canTransferOwnership).toBe(true);
+      expect(changed.currentStore.canCloseStore).toBe(true);
       expect(changed.currentStore.canCreateCustomer).toBe(true);
       expect(changed.currentStore.canViewStoreSettings).toBe(true);
       expect(changed.currentStore.canEditStoreSettings).toBe(true);
@@ -578,6 +580,7 @@ describe('Session boundary over Fastify and Postgres', () => {
         canViewTeam: true,
         canEditTeam: false,
         canTransferOwnership: false,
+        canCloseStore: false,
       });
       await admin.db
         .update(roles)
@@ -591,6 +594,7 @@ describe('Session boundary over Fastify and Postgres', () => {
         canViewTeam: true,
         canEditTeam: true,
         canTransferOwnership: false,
+        canCloseStore: false,
       });
       expect(after.contextTag).not.toBe(before.contextTag);
       const stale = await app.inject({

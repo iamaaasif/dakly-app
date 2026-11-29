@@ -51,6 +51,7 @@ const context: SessionContext = {
     canViewTeam: false,
     canEditTeam: false,
     canTransferOwnership: false,
+    canCloseStore: false,
   },
 };
 const empty: ProductResponse = {

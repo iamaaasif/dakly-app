@@ -144,6 +144,7 @@ function show(
       canViewTeam: false,
       canEditTeam: false,
       canTransferOwnership: false,
+      canCloseStore: false,
     },
   };
   client.setQueryData(sessionContextKey, context);

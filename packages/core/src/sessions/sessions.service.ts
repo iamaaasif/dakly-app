@@ -97,6 +97,7 @@ export class SessionsService {
       canViewTeam: this.team.canAccess(access, 'team', 'view'),
       canEditTeam: this.team.canAccess(access, 'team', 'edit'),
       canTransferOwnership: this.team.canTransferOwnership(access),
+      canCloseStore: this.team.canCloseStore(access),
     };
   }
 

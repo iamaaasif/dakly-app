@@ -89,6 +89,7 @@ describe('navigationGroups', () => {
         canViewTeam: true,
         canEditTeam: false,
         canTransferOwnership: false,
+        canCloseStore: false,
       },
       contextTag: 'tag-1',
     };

@@ -41,6 +41,7 @@ const selected = {
   canViewTeam: false,
   canEditTeam: false,
   canTransferOwnership: false,
+  canCloseStore: false,
   canViewStoreSettings: false,
   canEditStoreSettings: false,
   canChangeExtensions: false,

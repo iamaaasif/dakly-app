@@ -66,6 +66,7 @@ export type SessionContext = {
         canViewTeam: boolean;
         canEditTeam: boolean;
         canTransferOwnership: boolean;
+        canCloseStore: boolean;
       })
     | null;
   contextTag: string;
