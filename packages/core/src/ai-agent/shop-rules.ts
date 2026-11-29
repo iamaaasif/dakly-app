@@ -93,7 +93,7 @@ export function refuseToolCall(
   if (isOrderToolOff(rules, call.name)) return { kind: 'handover', reason: 'ready_to_buy' };
   if (call.name === 'offer_lower_price' && rules.handover.discounts)
     return { kind: 'handover', reason: 'discount' };
-  const unchecked = refuseUncheckedDiscountHandOver(call, earlierResults);
+  const unchecked = refuseUncheckedHandOver(rules, call, earlierResults);
   if (unchecked) return unchecked;
   return call.name === 'hand_over' && answersItself(rules, call.argumentsJson)
     ? error(
@@ -104,17 +104,26 @@ export function refuseToolCall(
 }
 
 // The system hands over a refused repeat ask before the model runs, so a model hand-over for
-// discount comes on a first ask: it gets one note to answer with the fixed price, then goes through.
-function refuseUncheckedDiscountHandOver(
+// discount comes on a first ask. A ready_to_buy hand-over while orders are on usually follows a
+// tool error the model could work around. Either gets one note, then goes through.
+function refuseUncheckedHandOver(
+  rules: ShopRules,
   call: { name: string; argumentsJson: string },
   earlierResults: readonly unknown[],
 ) {
-  if (call.name !== 'hand_over' || handOverReasonOf(call.argumentsJson) !== 'discount') return;
-  if (JSON.stringify(earlierResults).includes(discountCheckCode)) return;
-  return error(
-    discountCheckCode,
-    'This ask has not been refused yet: say the price is fixed and give it from the tools, and keep helping. Call hand_over with discount again only if the chat shows the shop already refused.',
-  );
+  if (call.name !== 'hand_over' || JSON.stringify(earlierResults).includes(handOverCheckCode))
+    return;
+  const reason = handOverReasonOf(call.argumentsJson);
+  if (reason === 'discount')
+    return error(
+      handOverCheckCode,
+      'This ask has not been refused yet: say the price is fixed and give it from the tools, and keep helping. Call hand_over with discount again only if the chat shows the shop already refused.',
+    );
+  if (reason === 'ready_to_buy' && rules.takeOrders)
+    return error(
+      handOverCheckCode,
+      'This shop takes orders in chat. If no order summary is waiting for a yes, look up the product with search_products and call draft_order, then show the summary. Call hand_over with ready_to_buy again only if that fails.',
+    );
 }
 
 function isOrderToolOff(rules: ShopRules, tool: string) {
@@ -130,7 +139,7 @@ function answersItself(rules: ShopRules, argumentsJson: string) {
   );
 }
 
-const discountCheckCode = 'DISCOUNT_ASK_CHECK';
+const handOverCheckCode = 'HANDOVER_CHECK';
 
 const error = (code: string, note: string): ToolRefusal => ({
   kind: 'error',
