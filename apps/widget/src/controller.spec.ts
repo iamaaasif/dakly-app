@@ -35,6 +35,7 @@ function build(api: Partial<Record<keyof Api, unknown>>, store = memory()) {
     now: () => NOW,
     newId: () => `client-${++id}`,
     previewUrl: () => 'blob:preview',
+    language: 'en',
     solveBotCheck: async () => 'bot-token',
     onChange: (model) => models.push(model),
   });
@@ -199,6 +200,41 @@ describe('Controller', () => {
     });
     await next.controller.send('c');
     expect(next.models.at(-1)!.phone).toBe('none');
+  });
+
+  it('sends a call-back request once, shows it in the chat and stops asking for a number', async () => {
+    const requestCallback = vi
+      .fn()
+      .mockResolvedValueOnce(fail('network'))
+      .mockResolvedValue({ ok: true, value: { stored: true } });
+    const history = vi.fn(async () => ({ ok: true, value: { messages: [] } }));
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      requestCallback,
+      history,
+    });
+    await controller.init();
+    controller.openCallback();
+    expect(models.at(-1)!.callback).toBe('form');
+    await controller.requestCallback('01712345678', 'after 5');
+    await controller.requestCallback('01712345678', 'after 5');
+    const [first, second] = requestCallback.mock.calls.map(([body]) => body);
+    expect(second.clientMessageId).toBe(first.clientMessageId);
+    expect(second).toMatchObject({ phone: '01712345678', note: 'after 5', language: 'en' });
+    expect(models.at(-1)!.callback).toBe('thanks');
+    // A later request is a new request.
+    await controller.requestCallback('01712345678', '');
+    expect(requestCallback.mock.calls[2]![0].clientMessageId).not.toBe(first.clientMessageId);
+  });
+
+  it('keeps the call-back form open with a note when the number is refused', async () => {
+    const { controller, models } = build({
+      startSession: async () => ({ ok: true, value: session() }),
+      requestCallback: async () => fail('invalid'),
+    });
+    await controller.init();
+    await controller.requestCallback('123', '');
+    expect(models.at(-1)!.callback).toBe('invalid');
   });
 
   it('asks again with a note when the number is refused', async () => {

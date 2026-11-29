@@ -13,7 +13,8 @@ function boot() {
   const siteKey = script?.dataset.siteKey;
   if (!siteKey || document.getElementById('dakly-widget')) return;
   const base = script?.dataset.api ?? __API_URL__;
-  const strings = stringsFor(detectLanguage(script?.dataset.lang, navigator.language));
+  const language = detectLanguage(script?.dataset.lang, navigator.language);
+  const strings = stringsFor(language);
   const host = document.createElement('div');
   host.id = 'dakly-widget';
   let view: View | undefined;
@@ -25,6 +26,7 @@ function boot() {
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
     previewUrl: (file) => URL.createObjectURL(file),
+    language,
     solveBotCheck,
     onChange: (model) => view?.render(model),
   });
@@ -44,6 +46,9 @@ function boot() {
         sendPhoto: (file) => void controller.sendPhoto(file),
         savePhone: (phone) => void controller.savePhone(phone),
         skipPhone: () => controller.skipPhone(),
+        openCallback: () => controller.openCallback(),
+        closeCallback: () => controller.closeCallback(),
+        requestCallback: (phone, note) => void controller.requestCallback(phone, note),
         retry: (clientId) => void controller.retry(clientId),
       },
     );
