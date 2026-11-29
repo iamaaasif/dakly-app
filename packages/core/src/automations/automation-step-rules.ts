@@ -40,6 +40,7 @@ export type RunFacts = {
   tags: string[];
   tappedStepKeys: string[];
   wakeAt: Date | null;
+  reviewApprovedStepKey?: string | null;
   orderId: string | null;
   commentId?: string | null;
   enteredAt: Date;

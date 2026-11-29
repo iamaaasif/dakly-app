@@ -13,6 +13,7 @@ import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
 import type { WalletService } from '../wallets/wallet.service';
 import type { AutomationAnalyticsRepository } from './automation-analytics.repository';
+import type { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import type { Automation, AutomationsRepository } from './automations.repository';
 import { AutomationsService } from './automations.service';
 
@@ -94,6 +95,7 @@ function serviceFor(graph: AutomationGraph) {
         ids: string[],
       ) => Object.fromEntries(ids.map((id) => [id, { orders: '0', revenuePoisha: '0' }])),
     } as unknown as AnalyticsService,
+    {} as AutomationStepStatsRepository,
   );
 }
 
@@ -198,16 +200,6 @@ describe('AutomationsService publish checks', () => {
       { ...welcome, goal: { kind: 'tapped_link' } },
       'AUTOMATION_TAPS_UNAVAILABLE',
       'goal',
-    ],
-    [
-      'review before sending',
-      {
-        ...welcome,
-        firstStepKey: 'offer',
-        steps: { offer: { ...sms('end'), reviewBeforeSending: true }, end: { kind: 'exit' } },
-      },
-      'AUTOMATION_REVIEW_UNAVAILABLE',
-      'steps.offer',
     ],
     [
       'handing to a person',

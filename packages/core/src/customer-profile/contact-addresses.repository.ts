@@ -3,6 +3,7 @@ import { and, asc, count, eq, ne } from 'drizzle-orm';
 
 import { bdAreas } from '@dakly/db/schema/areas';
 import { contactAddresses } from '@dakly/db/schema/contact-addresses';
+import { contacts } from '@dakly/db/schema/contacts';
 
 import { TenantDatabase } from '../platform/database/tenant-database';
 
@@ -28,6 +29,17 @@ export class ContactAddressesRepository {
           and(eq(contactAddresses.storeId, storeId), eq(contactAddresses.contactId, contactId)),
         )
         .orderBy(asc(contactAddresses.createdAt), asc(contactAddresses.id)),
+    );
+  }
+
+  // Two adds for one customer at once would both see "no address yet"; the row lock makes the second wait.
+  async lockContact(storeId: string, contactId: string) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(and(eq(contacts.storeId, storeId), eq(contacts.id, contactId)))
+        .for('update'),
     );
   }
 

@@ -39,6 +39,7 @@ const CONTACT_ERRORS = {
     status: 422,
     message: 'Too many customers to download at once. Narrow the filters',
   },
+  CUSTOMER_INSIGHT_NOT_FOUND: { status: 404, message: 'Insight not found' },
 } as const satisfies ErrorCatalog;
 
 export function contactError(code: keyof typeof CONTACT_ERRORS): AppError {
