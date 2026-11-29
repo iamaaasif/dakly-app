@@ -65,7 +65,7 @@ function ReviewActions({
 }
 
 // Sending and cancelling cannot be undone, and "all" reaches past the rows the list shows.
-export function ReviewConfirmDialog({
+function ReviewConfirmDialog({
   kind,
   count,
   notShown,
