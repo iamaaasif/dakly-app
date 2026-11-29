@@ -24,15 +24,21 @@ export function MessengerDraft({
   pages,
   campaign,
   startingSegmentId,
+  startingText,
   onBack,
 }: {
   pages: ChannelConnection[];
   campaign?: CampaignResponse;
   startingSegmentId?: string;
+  startingText?: string;
   onBack?: () => void;
 }) {
   const { afterSave, approving, closeApproval } = useAfterSave();
-  const draft = useMessengerDraftForm(pages, campaign, { onSaved: afterSave, startingSegmentId });
+  const draft = useMessengerDraftForm(pages, campaign, {
+    onSaved: afterSave,
+    startingSegmentId,
+    startingText,
+  });
   return (
     <FormProvider {...draft.form}>
       {campaign ? (
