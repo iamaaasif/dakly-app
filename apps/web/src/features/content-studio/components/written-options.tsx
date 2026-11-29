@@ -3,6 +3,7 @@ import { ChevronRight, Sparkles } from 'lucide-react';
 import type { ContentWriteResult } from '@dakly/contracts/content-writing';
 
 import { kindChoices, kindLabel, startIdeas } from '../content-studio-labels';
+import { FestivalIdeas } from './festival-ideas';
 import type { GenerateForm, GenerateInput } from './generate-form-types';
 import { ResultCard } from './result-card';
 
@@ -80,6 +81,7 @@ function StartPanel({ form }: { form: GenerateForm }) {
           </button>
         ))}
       </div>
+      <FestivalIdeas form={form} />
     </section>
   );
 }

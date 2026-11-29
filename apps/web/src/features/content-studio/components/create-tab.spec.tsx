@@ -282,3 +282,21 @@ it('shows the reason when the plan cannot be made', async () => {
   await user.click(screen.getByRole('button', { name: 'Plan my week' }));
   expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
 });
+
+it('offers festivals that are coming up and fills the notes from the one chosen', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-29T06:00:00Z'));
+  try {
+    const user = userEvent.setup();
+    show();
+    const victory = screen.getByRole('button', { name: /Victory Day/ });
+    expect(victory.textContent).toContain('in 17 days');
+    expect(screen.getByText(/Eid and Ramadan follow the moon/)).toBeTruthy();
+    await user.click(victory);
+    expect(
+      (screen.getByLabelText(/Anything else Dakly should know/) as HTMLTextAreaElement).value,
+    ).toBe('Victory Day, Dec 16');
+  } finally {
+    vi.useRealTimers();
+  }
+});
