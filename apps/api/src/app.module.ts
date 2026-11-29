@@ -22,6 +22,7 @@ import { CustomerInsightsModule } from '@dakly/core/contacts/customer-insights.m
 import { ContentModule } from '@dakly/core/content/content.module';
 import { CustomerProfileModule } from '@dakly/core/customer-profile/customer-profile.module';
 import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
+import { DataRequestsModule } from '@dakly/core/data-requests/data-requests.module';
 import { DeliveryModule } from '@dakly/core/delivery/delivery.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { ImportsModule } from '@dakly/core/imports/imports.module';
@@ -96,6 +97,7 @@ import { HealthController } from './health.controller';
     AutomationsModule,
     CampaignsModule,
     StoresModule,
+    DataRequestsModule,
     SocialModule,
     NotificationsModule,
     RealtimeModule,
