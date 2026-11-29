@@ -217,3 +217,21 @@ it('rewrites one option with a Make it tool and saves it with the new AI run', a
     }),
   );
 });
+
+it('offers festivals that are coming up and fills the notes from the one chosen', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-10T06:00:00Z'));
+  try {
+    const user = userEvent.setup();
+    show();
+    const victory = screen.getByRole('button', { name: /Victory Day/ });
+    expect(victory.textContent).toContain('in 6 days');
+    expect(screen.getByText(/Eid and Ramadan follow the moon/)).toBeTruthy();
+    await user.click(victory);
+    expect(
+      (screen.getByLabelText(/Anything else Dakly should know/) as HTMLTextAreaElement).value,
+    ).toBe('Victory Day, Dec 16');
+  } finally {
+    vi.useRealTimers();
+  }
+});
