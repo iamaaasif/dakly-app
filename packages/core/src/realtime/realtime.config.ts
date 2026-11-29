@@ -11,3 +11,10 @@ export const REALTIME_CLIENT_FRAMES_PER_SECOND = 20;
 export const REALTIME_MAX_BUFFERED_BYTES = 1024 * 1024;
 // Sessions are re-checked this many sockets at a time, so a sweep never floods the database.
 export const REALTIME_CHECK_CONCURRENCY = 20;
+// A long poll that finds nothing answers after this long, well inside Cloudflare's 100 seconds.
+export const REALTIME_POLL_HOLD_MS = 25_000;
+// A mailbox with no poll for this long is dropped; the next poll answers `reset`.
+export const REALTIME_MAILBOX_IDLE_MS = 60_000;
+// Frames that arrive together go out in one response.
+export const REALTIME_POLL_COALESCE_MS = 20;
+export const REALTIME_MAILBOX_MAX_FRAMES = 200;

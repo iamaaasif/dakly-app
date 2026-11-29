@@ -73,15 +73,26 @@ function movedCamera(baseline: Baseline, points: Point[]): Camera {
   return { ...zoomed, x: zoomed.x + to.x - from.x, y: zoomed.y + to.y - from.y };
 }
 
+function listen(
+  target: HTMLElement | Window,
+  handlers: Record<string, (event: PointerEvent) => void>,
+  capture = false,
+) {
+  for (const [name, handler] of Object.entries(handlers))
+    target.addEventListener(name, handler as EventListener, capture);
+  return () => {
+    for (const [name, handler] of Object.entries(handlers))
+      target.removeEventListener(name, handler as EventListener, capture);
+  };
+}
+
 // One finger or the mouse pans. Two fingers pan and zoom around the point between them.
 function trackPointers(region: HTMLElement, engine: CameraEngine) {
   const pointers = new Map<number, Point>();
   let baseline: Baseline = { camera: engine.camera(), points: [] };
   let moved = false;
 
-  const rebase = () => {
-    baseline = { camera: engine.camera(), points: [...pointers.values()] };
-  };
+  const rebase = () => (baseline = { camera: engine.camera(), points: [...pointers.values()] });
 
   function beginPan() {
     region.dataset.panning = 'true';
@@ -95,18 +106,24 @@ function trackPointers(region: HTMLElement, engine: CameraEngine) {
   }
 
   function onDown(event: PointerEvent) {
-    const onNode = (event.target as Element).closest(interactiveTarget) !== null;
     if (pointers.size === 0 && !startsPan(event)) return;
-    if (pointers.size === 0) {
-      moved = false;
-      if (!onNode) region.focus({ preventScroll: true });
-    }
+    if (pointers.size === 0) moved = false;
+    if (pointers.size === 0 && !(event.target as Element).closest(interactiveTarget))
+      region.focus({ preventScroll: true });
     pointers.set(event.pointerId, localPoint(region, event));
     engine.hold(true);
     rebase();
   }
 
+  function letGo() {
+    pointers.clear();
+    region.dataset.panning = 'false';
+    engine.hold(false);
+  }
+
   function onMove(event: PointerEvent) {
+    // A menu opened on press takes the release, so the button-up never reaches the canvas.
+    if (event.pointerType === 'mouse' && !event.buttons && pointers.size) return letGo();
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, localPoint(region, event));
     const points = [...pointers.values()];
@@ -119,6 +136,10 @@ function trackPointers(region: HTMLElement, engine: CameraEngine) {
   }
 
   function onUp(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && pointers.size) {
+      if (moved && event.type === 'pointerup') onMove(event);
+      return letGo();
+    }
     if (!pointers.has(event.pointerId)) return;
     // Browsers batch moves per frame, so the release can carry a position the last move missed.
     if (moved && event.type === 'pointerup') onMove(event);
@@ -129,18 +150,12 @@ function trackPointers(region: HTMLElement, engine: CameraEngine) {
     } else rebase();
   }
 
-  const handlers = {
-    pointerdown: onDown,
-    pointermove: onMove,
-    pointerup: onUp,
-    pointercancel: onUp,
-  };
-  for (const [name, handler] of Object.entries(handlers))
-    region.addEventListener(name, handler as EventListener);
-  return () => {
-    for (const [name, handler] of Object.entries(handlers))
-      region.removeEventListener(name, handler as EventListener);
-  };
+  // The release goes to the window too, because a menu opened on press takes it from the canvas.
+  const stops = [
+    listen(region, { pointerdown: onDown, pointermove: onMove }),
+    listen(window, { pointerup: onUp, pointercancel: onUp }, true),
+  ];
+  return () => stops.forEach((stop) => stop());
 }
 
 function wheelDistance(event: WheelEvent, region: HTMLElement) {

@@ -124,19 +124,16 @@ export class SessionsService {
 
   async create(
     userId: string,
-    { selectFirstStore, ...input }: CreateSessionInput & { selectFirstStore?: boolean },
+    { selectStore, ...input }: CreateSessionInput & { selectStore?: 'first' | 'last_used' },
   ): Promise<{ token: string; session: Session }> {
     const token = randomBytes(32).toString('base64url');
     const now = this.clock.now();
-    const firstStore = selectFirstStore
-      ? (await this.team.storesFor(userId, { limit: 1 })).items[0]
-      : undefined;
     const session = await this.repository.insert(userId, {
       tokenHash: hashToken(token),
       input,
       now,
       expiresAt: new Date(now.getTime() + lifetimeMilliseconds(input.isRemembered)),
-      activeStoreId: firstStore?.storeId,
+      activeStoreId: selectStore ? await this.startingStoreId(userId, selectStore) : undefined,
     });
     return { token, session };
   }
@@ -179,6 +176,17 @@ export class SessionsService {
     if (!(await this.team.accessFor(storeId, userId))) throw sessionError('STORE_NOT_FOUND');
     if (!(await this.repository.setActiveStore(userId, sessionId, storeId, this.clock.now())))
       throw new AppError('AUTH_REQUIRED', PLATFORM_ERRORS.AUTH_REQUIRED);
+  }
+
+  // Only a session that is being created picks a shop. A later request never fills one in, so a
+  // removed member or a support session is not moved to a shop nobody chose for it.
+  // It reads the user's own shop list, which works inside the sign-in transaction; a shop-scoped
+  // access check would not.
+  private async startingStoreId(userId: string, rule: 'first' | 'last_used') {
+    const lastUsed =
+      rule === 'last_used' ? await this.repository.lastUsedStoreId(userId) : undefined;
+    const { items } = await this.team.storesFor(userId, { limit: 100 });
+    return items.find((store) => store.storeId === lastUsed)?.storeId ?? items[0]?.storeId;
   }
 
   private async revokeSessions(userId: string, sessionId: string, others: boolean): Promise<void> {

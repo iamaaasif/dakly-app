@@ -16,7 +16,7 @@ export function SecurityScreen({ tab, before }: { tab: string; before?: string }
   return (
     <main className="max-w-4xl space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Security</h1>
+        <h1 className="text-page font-bold tracking-tight">Security</h1>
         <p className="mt-1 text-sm text-text-muted">
           These settings belong to your account across all shops.
         </p>
