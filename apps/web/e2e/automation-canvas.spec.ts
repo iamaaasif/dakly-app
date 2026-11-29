@@ -309,9 +309,9 @@ test('shows how many entries reached each step', async ({ page, context, baseURL
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/stats=1/);
     await page.reload();
-    await expect(steps.getByText(/^1 sent · 1 tapped/)).toBeVisible();
+    await expect(steps.getByText(/^1 sent · 0 delivered · 0 read · 1 tapped/)).toBeVisible();
     await expect(steps.getByText(/^1 entry/)).toBeVisible();
-    await expect(steps.getByText(/^0 sent · 0 tapped/)).toBeVisible();
+    await expect(steps.getByText(/^0 sent · 0 delivered · 0 read · 0 tapped/)).toBeVisible();
     for (const [width, height] of [
       [1440, 900],
       [360, 800],
