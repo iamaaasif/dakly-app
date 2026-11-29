@@ -1,10 +1,14 @@
+import { Sparkles } from 'lucide-react';
 import { useFormContext } from 'react-hook-form';
 import { z } from 'zod';
 
 import { knowledgeAnswerMaxLength } from '@dakly/contracts/knowledge';
+import { Button } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { Textarea } from '@dakly/ui/textarea';
+
+import { usePolishKnowledgeAnswer } from '../api/knowledge-items';
 
 // The server accepts an answer without a question; the form asks for both, and holds the
 // keywords as one comma separated line.
@@ -29,7 +33,7 @@ export function splitKeywords(line: string): string[] {
   return [...new Set(words)];
 }
 
-export function AnswerFields() {
+export function AnswerFields({ suggestsWords = false }: { suggestsWords?: boolean }) {
   const { register } = useFormContext<AnswerFormValues>();
   return (
     <>
@@ -53,10 +57,15 @@ export function AnswerFields() {
           />
         )}
       </FormField>
+      <PolishButton />
       <FormField
         name="keywords"
         label="Also use it for these words"
-        hint="Optional · separate with commas."
+        hint={
+          suggestsWords
+            ? 'Optional · separate with commas. Left empty, Dakly picks words from your question.'
+            : 'Optional · separate with commas.'
+        }
       >
         {(control) => (
           <Input
@@ -67,5 +76,34 @@ export function AnswerFields() {
         )}
       </FormField>
     </>
+  );
+}
+
+// Puts the polished reply in the box for the owner to read; nothing is saved yet.
+function PolishButton() {
+  const { getValues, setValue, watch } = useFormContext<AnswerFormValues>();
+  const polish = usePolishKnowledgeAnswer();
+  const polishAnswer = () =>
+    polish.mutate(
+      { question: getValues('question').trim(), answer: getValues('answer').trim() },
+      { onSuccess: ({ answer }) => setValue('answer', answer, { shouldDirty: true }) },
+    );
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {polish.isError ? (
+        <span role="alert" className="text-sm text-danger">
+          {polish.error.message}
+        </span>
+      ) : null}
+      <Button
+        variant="secondary"
+        loading={polish.isPending}
+        disabled={!watch('answer').trim()}
+        onClick={polishAnswer}
+      >
+        <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
+        Polish with AI
+      </Button>
+    </div>
   );
 }

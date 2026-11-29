@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import {
@@ -7,10 +8,13 @@ import {
   type TestAnswerSource,
 } from '@dakly/contracts/ai-practice';
 import type { handoverReasons } from '@dakly/contracts/chats';
+import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
 
+import { useKnowledgeItems } from '../api/knowledge-items';
 import { useAskTestQuestion } from '../api/test-agent';
+import { KnowledgeAnswerForm } from './knowledge-answer-form';
 
 const examples = [
   'Showroom kothay?',
@@ -43,6 +47,10 @@ function sourceLine(source: TestAnswerSource): string {
       : 'Answered from your answer';
   if (source.kind === 'file')
     return source.fileName ? `Answered from ${source.fileName}` : 'Answered from a file';
+  if (source.kind === 'website')
+    return source.url
+      ? `Answered from your website link: ${source.url}`
+      : 'Answered from your website';
   if (source.kind === 'products') return 'Answered from Products and stock';
   if (source.kind === 'store_rules') return 'Answered from Store rules';
   return 'General reply';
@@ -54,6 +62,46 @@ function handoverLine(reason: keyof typeof handoverText) {
   if (reason === 'out_of_scope') return { text: unknownLine, isProblem: true };
   if (reason === 'ai_unavailable' || reason === 'allowance_used') return null;
   return { text: 'Hand-off rule', isProblem: false };
+}
+
+// The answer Dakly used, when it came from one the owner wrote and the list has it.
+function usedAnswer(answer: TestAnswerResponse, items: KnowledgeItemResponse[] | undefined) {
+  if (answer.kind !== 'reply' || answer.source.kind !== 'answer') return undefined;
+  const { itemId } = answer.source;
+  return items?.find((item) => item.id === itemId);
+}
+
+// An edit starts from the answer used; a new answer starts from the message and Dakly's reply.
+function formStart(
+  used: KnowledgeItemResponse | undefined,
+  question: string,
+  answer: TestAnswerResponse,
+) {
+  if (used)
+    return {
+      id: used.id,
+      question: used.question ?? question,
+      answer: used.answer ?? '',
+      keywords: used.keywords,
+    };
+  return { id: null, question, answer: answer.kind === 'reply' ? answer.text : '', keywords: [] };
+}
+
+// Not right? The owner changes the answer Dakly used, or teaches a new one when it had none.
+function FixAnswer({ question, answer }: { question: string; answer: TestAnswerResponse }) {
+  const [open, setOpen] = useState(false);
+  const items = useKnowledgeItems();
+  const used = usedAnswer(answer, items.data?.items);
+  return (
+    <>
+      <Button variant="secondary" className="self-end" onClick={() => setOpen(true)}>
+        {used ? 'Not right? Change the answer' : 'Teach Dakly the answer'}
+      </Button>
+      {open ? (
+        <KnowledgeAnswerForm {...formStart(used, question, answer)} onDone={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
 }
 
 function Result({ question, answer }: { question: string; answer: TestAnswerResponse }) {
@@ -80,6 +128,9 @@ function Result({ question, answer }: { question: string; answer: TestAnswerResp
         >
           {line.text}
         </p>
+      ) : null}
+      {answer.kind === 'reply' || answer.reason === 'out_of_scope' ? (
+        <FixAnswer question={question} answer={answer} />
       ) : null}
     </section>
   );

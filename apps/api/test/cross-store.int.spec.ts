@@ -1803,6 +1803,51 @@ fixture('POST /knowledge-items/uploads', async () => {
   );
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
+fixture('POST /knowledge-items/polish', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/polish';
+  const draft = { question: 'ঢাকায় ডেলিভারি কত?', answer: 'ঢাকায় ডেলিভারি ৬০ টাকা' };
+  expect((await f.request(b.member, 'POST', url, draft)).statusCode).toBe(403);
+  await success(b, 'POST', url, 400, { answer: '   ' });
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।' },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, draft)).json()).toEqual({
+      answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।',
+    });
+  } finally {
+    respond.mockRestore();
+  }
+});
+fixture('POST /knowledge-items/keywords', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/keywords';
+  expect(
+    (await f.request(b.member, 'POST', url, { question: 'Showroom kothay?' })).statusCode,
+  ).toBe(403);
+  await success(b, 'POST', url, 400, {});
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { keywords: ['Showroom', 'শোরুম', 'dokan kothay', 'Showroom'] },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, { question: 'Showroom kothay?' })).json()).toEqual({
+      keywords: ['showroom', 'শোরুম', 'dokan kothay'],
+    });
+  } finally {
+    respond.mockRestore();
+  }
+});
 fixture('GET /knowledge-items', async () => {
   const { a, b } = await pair();
   const first = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');

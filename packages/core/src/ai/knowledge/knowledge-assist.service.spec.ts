@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+
+import type { AiService } from '../ai.service';
+import { KnowledgeAssistService } from './knowledge-assist.service';
+
+type Request = {
+  purpose: string;
+  tier: string;
+  input: string;
+  output: { safeParse(value: unknown): { success: boolean } };
+};
+
+function fixture(output: unknown) {
+  const requests: Request[] = [];
+  const ai = {
+    run: (_storeId: string, request: Request) => {
+      requests.push(request);
+      return Promise.resolve(
+        output === undefined
+          ? { kind: 'failure', code: 'AI_PAUSED' }
+          : { kind: 'output', output, aiRunId: 'run' },
+      );
+    },
+  } as unknown as AiService;
+  return { service: new KnowledgeAssistService(ai), requests };
+}
+
+describe('KnowledgeAssistService polish', () => {
+  it.each([
+    ['ঢাকায় ডেলিভারি ৬০ টাকা, ২ দিন লাগে', 'ঢাকায় ডেলিভারি ৬০ টাকা এবং ২ দিন লাগে।'],
+    ['dhakay delivery 60 tk, 2 din lage', 'Dhakay delivery 60 tk, 2 din lage.'],
+    ['ঢাকায় delivery 60 টাকা, exchange 7 din', 'ঢাকায় delivery ৬০ টাকা, exchange ৭ দিনের মধ্যে।'],
+  ])('returns the polished %s', async (answer, polished) => {
+    const { service, requests } = fixture({ answer: polished });
+    await expect(service.polish('store', { answer })).resolves.toEqual({ answer: polished });
+    expect(requests[0]).toMatchObject({ purpose: 'rewrite_reply', tier: 'writer' });
+    expect(JSON.parse(requests[0]!.input)).toEqual({ question: null, draft: answer });
+  });
+
+  it('refuses a polished text that adds a price or a link', async () => {
+    const { service, requests } = fixture({ answer: 'x' });
+    await service.polish('store', { answer: 'ঢাকায় ডেলিভারি ৬০ টাকা।' });
+    const check = requests[0]!.output;
+    expect(check.safeParse({ answer: 'ঢাকায় ডেলিভারি ৬০ টাকা, ৩০০ টাকার উপরে ফ্রি।' }).success).toBe(
+      false,
+    );
+    expect(check.safeParse({ answer: 'Delivery 60 tk, see https://x.example' }).success).toBe(
+      false,
+    );
+    expect(check.safeParse({ answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।' }).success).toBe(true);
+  });
+
+  it('says AI could not help when the model fails', async () => {
+    const { service } = fixture(undefined);
+    await expect(service.polish('store', { answer: 'Showroom ache' })).rejects.toMatchObject({
+      code: 'KNOWLEDGE_ASSIST_UNAVAILABLE',
+    });
+  });
+});
+
+describe('KnowledgeAssistService suggestKeywords', () => {
+  it('returns lower case words without repeats, numbers or more than six', async () => {
+    const { service, requests } = fixture({
+      keywords: [
+        'Showroom',
+        'শোরুম',
+        'showroom',
+        'dokan kothay',
+        'address',
+        'location 12',
+        'map',
+        'where',
+      ],
+    });
+    await expect(
+      service.suggestKeywords('store', { question: 'Showroom kothay?' }),
+    ).resolves.toEqual({
+      keywords: ['showroom', 'শোরুম', 'dokan kothay', 'address', 'map', 'where'],
+    });
+    expect(requests[0]).toMatchObject({ purpose: 'classify', tier: 'fast' });
+  });
+
+  it('says AI could not help when the model fails', async () => {
+    const { service } = fixture(undefined);
+    await expect(
+      service.suggestKeywords('store', { question: 'কুরিয়ার চার্জ কত?' }),
+    ).rejects.toMatchObject({ code: 'KNOWLEDGE_ASSIST_UNAVAILABLE' });
+  });
+});

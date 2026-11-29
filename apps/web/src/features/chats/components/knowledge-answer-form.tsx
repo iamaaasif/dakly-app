@@ -49,7 +49,7 @@ export function KnowledgeAnswerForm({
           aria-label={id ? 'Edit answer' : 'Add answer'}
           className="space-y-3"
         >
-          <AnswerFields />
+          <AnswerFields suggestsWords={!id} />
           {form.formState.errors.root ? (
             <p role="alert" className="text-sm text-danger">
               {form.formState.errors.root.message}
