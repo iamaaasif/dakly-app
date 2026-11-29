@@ -43,6 +43,8 @@ function stubApi(items: KnowledgeItemResponse[]) {
       return Response.json({ keywords: ['showroom', 'শোরুম'] }, { headers });
     if (init?.method === 'POST') return Response.json(item({}), { status: 201, headers });
     if (init?.method === 'DELETE') return new Response(null, { status: 204, headers });
+    const found = items.find((each) => path.endsWith(`/knowledge-items/${each.id}`));
+    if (found) return Response.json(found, { headers });
     return Response.json({ items, nextCursor: null }, { headers });
   });
 }
@@ -50,7 +52,7 @@ function stubApi(items: KnowledgeItemResponse[]) {
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-function show(canEdit = true) {
+function show(id: string | null = null, canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     user: { id: 'member', name: 'Member' },
@@ -58,7 +60,7 @@ function show(canEdit = true) {
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
-  return render(<KnowledgeEditor />, {
+  return render(<KnowledgeEditor id={id} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
         <ToastProvider>{children}</ToastProvider>
@@ -125,6 +127,27 @@ describe('Knowledge editor', () => {
     expect(await screen.findByText('Write what customers ask.')).toBeTruthy();
     expect(screen.getByText('Write how Dakly should answer.')).toBeTruthy();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('opens an answer by its id and sends the change to that item', async () => {
+    const target = item({ title: 'Showroom', question: 'Showroom kothay?', answer: 'Old.' });
+    stubApi([target]);
+    show(target.id);
+    const reply = await screen.findByLabelText(/Add replies/);
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Showroom');
+    fireEvent.change(reply, { target: { value: 'New.' } });
+    fireEvent.submit(screen.getByRole('form', { name: 'Add knowledge' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/ai-agent'));
+    const change = calls.find((call) => call.method === 'PATCH');
+    expect(change?.path.endsWith(target.id)).toBe(true);
+    expect(JSON.parse(change?.body ?? '{}').answer).toBe('New.');
+  });
+
+  it('does not open a file for editing as an answer', async () => {
+    const file = item({ kind: 'file', answer: null, fileName: 'prices.pdf' });
+    stubApi([file]);
+    show(file.id);
+    expect(await screen.findByText(/Only answers can be edited here/)).toBeTruthy();
   });
 
   it('adds a website link and sends it with the scheme', async () => {
@@ -196,7 +219,7 @@ describe('Knowledge editor', () => {
 
   it('keeps the form from someone who cannot change Knowledge', async () => {
     stubApi([]);
-    show(false);
+    show(null, false);
     expect(screen.getByText('Only owners and admins can change Knowledge.')).toBeTruthy();
   });
 });
