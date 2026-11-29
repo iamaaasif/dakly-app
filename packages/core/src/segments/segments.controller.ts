@@ -30,6 +30,9 @@ import {
   segmentPreviewSchema,
   type SegmentResponse,
   type SegmentTabCountsResponse,
+  type SuggestSegmentRulesInput,
+  suggestSegmentRulesSchema,
+  type SuggestSegmentRulesResponse,
 } from '@dakly/contracts/segments';
 
 import { RequirePermission } from '../platform/tenancy/access.decorators';
@@ -37,6 +40,7 @@ import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { HandPickedSegmentsService } from './hand-picked-segments.service';
+import { SegmentRuleSuggestionService } from './segment-rule-suggestion.service';
 import { SegmentsService } from './segments.service';
 
 @Controller('segments')
@@ -44,6 +48,8 @@ export class SegmentsController {
   constructor(
     @Inject(SegmentsService) private readonly segments: SegmentsService,
     @Inject(HandPickedSegmentsService) private readonly handPicked: HandPickedSegmentsService,
+    @Inject(SegmentRuleSuggestionService)
+    private readonly suggestions: SegmentRuleSuggestionService,
   ) {}
 
   @Get()
@@ -90,6 +96,16 @@ export class SegmentsController {
     @Body(new ZodValidationPipe(segmentPreviewSchema)) input: SegmentPreviewInput,
   ): Promise<SegmentCountResponse> {
     return this.segments.count(storeId, input.rules);
+  }
+
+  @Post('suggest-rules')
+  @HttpCode(200)
+  @RequirePermission('segments.edit')
+  suggestRules(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(suggestSegmentRulesSchema)) input: SuggestSegmentRulesInput,
+  ): Promise<SuggestSegmentRulesResponse> {
+    return this.suggestions.suggest(storeId, input.sentence);
   }
 
   @Patch(':segmentId')
