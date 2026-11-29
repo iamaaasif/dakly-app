@@ -18,6 +18,7 @@ import { CommentsModule } from '@dakly/core/comments/comments.module';
 import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { ContactMergeModule } from '@dakly/core/contacts/contact-merge.module';
 import { ContactsModule } from '@dakly/core/contacts/contacts.module';
+import { CustomerInsightsModule } from '@dakly/core/contacts/customer-insights.module';
 import { ContentModule } from '@dakly/core/content/content.module';
 import { CustomerProfileModule } from '@dakly/core/customer-profile/customer-profile.module';
 import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
@@ -84,6 +85,7 @@ import { HealthController } from './health.controller';
     LinksModule,
     CommentsModule,
     InboxModule,
+    CustomerInsightsModule,
     SegmentsModule,
     AutomationsModule,
     CampaignsModule,

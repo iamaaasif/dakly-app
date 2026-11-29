@@ -2656,6 +2656,30 @@ fixture('POST /segments/:segmentId/customers/remove', async () => {
   });
   expect(removed.json().changedIds).toEqual([second]);
 });
+fixture('GET /customer-insights', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const own = (await success(shop, 'GET', '/customer-insights?source=all', 200)).json();
+    expect(own).toMatchObject({ ordersInPeriod: 0, ready: false, insights: [] });
+  }
+  await success(a, 'GET', '/customer-insights?source=bogus', 400);
+});
+fixture('POST /customer-insights/:insightId/hide', async () => {
+  const { a, b } = await pair();
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+     values($1,$2,'loyalty_steps','all','2026-09-01','2026-11-29','{}',now())`,
+    [insightId, a.id],
+  );
+  await hidden(b, 'POST', (value) => `/customer-insights/${value}/hide`, insightId);
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  const rows = await f.admin.pool.query(
+    'select hidden_at is not null as hidden from customer_insights where id=$1',
+    [insightId],
+  );
+  expect(rows.rows).toEqual([{ hidden: true }]);
+});
 fixture('POST /segments/suggest-rules', async () => {
   const { a, b } = await pair();
   const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
