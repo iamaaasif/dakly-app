@@ -16,9 +16,12 @@ import {
   REALTIME_MAX_FRAME_BYTES,
   REALTIME_PATH,
   type RealtimeServerFrame,
+  type RealtimeClientFrame,
   realtimeClientFrameSchema,
 } from '@dakly/contracts/realtime';
+import { VISITOR_REALTIME_PATH } from '@dakly/contracts/website-chat';
 
+import { WebsiteVisitorSignalsService } from '../messaging/website-visitor-signals.service';
 import {
   type AttachedStream,
   NotificationStreamService,
@@ -39,12 +42,15 @@ import {
   REALTIME_PONG_TIMEOUT_MS,
   REALTIME_RESUME_TIMEOUT_MS,
 } from './realtime.config';
+import { refuseUpgrade as refuse } from './refuse-upgrade';
+import { VisitorSocketService } from './visitor-socket.service';
 
 // The client reads these codes: 4401 means the session or membership ended, so it must not retry.
 const CLOSE_GOING_AWAY = 1001;
 const CLOSE_BAD_FRAME = 1008;
 const CLOSE_SERVER_ERROR = 1011;
 const CLOSE_SESSION_ENDED = 4401;
+const TYPING_REPEAT_MS = 3_000;
 
 type LiveSocket = {
   ws: WebSocket;
@@ -52,6 +58,8 @@ type LiveSocket = {
   attached: AttachedStream;
   send: (frame: RealtimeServerFrame) => void;
   lastPongAt: number;
+  // A staff member typing sends a frame per keystroke; the visitor only needs a change.
+  lastTyping?: { key: string; at: number };
 };
 
 @Injectable()
@@ -75,6 +83,8 @@ export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicatio
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(RealtimeLimits) private readonly limits: RealtimeLimits,
+    @Inject(VisitorSocketService) private readonly visitors: VisitorSocketService,
+    @Inject(WebsiteVisitorSignalsService) private readonly signals: WebsiteVisitorSignalsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -101,16 +111,19 @@ export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicatio
   }
 
   private async upgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {
-    if (new URL(request.url ?? '/', 'http://localhost').pathname !== REALTIME_PATH)
-      return refuse(socket, 404, 'Not Found');
-    // Browsers always send Origin on a WebSocket, and a cookie rides along from any site.
-    if (!this.origins.includes(request.headers.origin ?? ''))
-      return refuse(socket, 403, 'Forbidden');
+    const { pathname } = new URL(request.url ?? '/', 'http://localhost');
     const address = clientAddress(
       request.socket.remoteAddress,
       request.headers['x-forwarded-for'],
       this.isTrustedProxy,
     );
+    // A visitor's Origin is the shop's own site, which the visitor service checks against the shop.
+    if (pathname === VISITOR_REALTIME_PATH)
+      return this.visitors.upgrade(request, socket, head, address);
+    if (pathname !== REALTIME_PATH) return refuse(socket, 404, 'Not Found');
+    // Browsers always send Origin on a WebSocket, and a cookie rides along from any site.
+    if (!this.origins.includes(request.headers.origin ?? ''))
+      return refuse(socket, 403, 'Forbidden');
     if (!this.limits.allowsAttempt(address, Date.now()))
       return refuse(socket, 429, 'Too Many Requests');
     const session = await this.sessionFor(request);
@@ -164,8 +177,10 @@ export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicatio
       if (++framesInWindow > REALTIME_CLIENT_FRAMES_PER_SECOND)
         return ws.close(CLOSE_BAD_FRAME, 'too many frames');
       const frame = isBinary ? undefined : parseFrame(data.toString());
-      // The first frame must be `resume`, and it is sent once.
-      if (!frame || hasResumed) return ws.close(CLOSE_BAD_FRAME, 'unexpected frame');
+      // The first frame must be `resume`, and it is sent once; `typing` frames follow it.
+      if (!frame || hasResumed === (frame.type === 'resume'))
+        return ws.close(CLOSE_BAD_FRAME, 'unexpected frame');
+      if (frame.type === 'typing') return void this.relayTyping(live, frame);
       hasResumed = true;
       clearTimeout(resumeTimer);
       attached.resume(frame.lastId);
@@ -177,6 +192,17 @@ export class RealtimeGateway implements OnApplicationBootstrap, BeforeApplicatio
       this.limits.release(session);
     });
     ws.on('error', () => ws.terminate());
+  }
+
+  private async relayTyping(
+    live: LiveSocket,
+    frame: Extract<RealtimeClientFrame, { type: 'typing' }>,
+  ) {
+    const key = `${frame.conversationId}:${frame.isTyping}`;
+    const now = Date.now();
+    if (live.lastTyping?.key === key && now - live.lastTyping.at < TYPING_REPEAT_MS) return;
+    live.lastTyping = { key, at: now };
+    await this.signals.agentTyping(live.session.storeId, frame.conversationId, frame.isTyping);
   }
 
   // Every 25 seconds: drop sockets that stopped answering, ping the rest, and check each distinct
@@ -229,8 +255,4 @@ function parseFrame(text: string) {
   } catch {
     return undefined;
   }
-}
-
-function refuse(socket: Duplex, status: number, reason: string) {
-  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }

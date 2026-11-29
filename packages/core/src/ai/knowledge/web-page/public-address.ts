@@ -21,12 +21,15 @@ for (const [network, prefix] of [
 ] as const)
   internalAddresses.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
-  ['::', 128],
+  // Also covers the old IPv4-compatible form, such as ::127.0.0.1.
+  ['::', 96],
   ['::1', 128],
   ['64:ff9b::', 96],
   ['100::', 64],
   ['2001::', 32],
   ['2001:db8::', 32],
+  // 6to4 carries an IPv4 address inside, which may be an internal one.
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],

@@ -19,10 +19,15 @@ export const realtimeServerFrameSchema = z.discriminatedUnion('type', [
 ]);
 export type RealtimeServerFrame = z.infer<typeof realtimeServerFrameSchema>;
 
-export const realtimeClientFrameSchema = z.strictObject({
-  type: z.literal('resume'),
-  lastId: z.uuid().optional(),
-});
+export const realtimeClientFrameSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('resume'), lastId: z.uuid().optional() }),
+  // A staff member typing in a website chat, shown to the visitor. Sent after `resume`.
+  z.strictObject({
+    type: z.literal('typing'),
+    conversationId: z.uuid(),
+    isTyping: z.boolean(),
+  }),
+]);
 
 export type RealtimeClientFrame = z.infer<typeof realtimeClientFrameSchema>;
 export const REALTIME_MAX_FRAME_BYTES = 4096;

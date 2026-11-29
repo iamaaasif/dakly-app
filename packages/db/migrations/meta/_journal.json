@@ -953,6 +953,27 @@
       "when": 1795936154670,
       "tag": "0135_website_chat_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1795937050608,
+      "tag": "0136_store_purged_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1795937056888,
+      "tag": "0137_purge_closed_store",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1795938331812,
+      "tag": "0138_data_request_handling",
+      "breakpoints": true
     }
   ]
 }

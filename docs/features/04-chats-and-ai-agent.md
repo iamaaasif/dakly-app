@@ -609,6 +609,25 @@ These are implementation requirements for CHAT-8. The schema and contracts defin
 - Given "price koto? Mirpur e delivery charge koto?" for a product in stock, when the AI replies, then the price and charge match the product and the Mirpur zone exactly.
 - Given a customer writes "ফেরত দিতে চাই", then the chat moves to Needs you with reason refund and no AI answer about the refund.
 
+### Website chat: replies and the visitor socket (WSC-3)
+
+A website visitor is reached through the open chat window, so a reply needs no vendor and no consent record. Saving the reply is delivering it: the send job (`message.send_requested`) marks a queued website message `sent`, advances the chat, and tells the visitor's open window or long poll to read it. A reply that is still `queued` or `failed` never appears in the visitor's history. Staff replies and AI replies take this path; the 24 hour window, the Human Agent tag and the consent check apply to Meta chats only. The other AI limits are unchanged: practice mode, the reply allowance, hand-over rules and the price and stock checks.
+
+The widget connects to `/realtime/visitor` on the same gateway as the staff app (ADR 0013). The visitor token travels as the second `Sec-WebSocket-Protocol` value after `dakly.visitor.v1`, never in the URL. The upgrade checks the token signature, that the website connection still exists, and that `Origin` is still one of the shop's allowed domains; any failure answers 401. A visitor may hold 3 sockets and a shop 2,000.
+
+- The widget sends one `resume` frame with the id of the last message it has. The server sends the messages after it (up to 100, the history route has the rest), then `ready`. Messages carry a UUID v7 id, so the widget drops an id it already has. Any other client frame closes the socket with 1008.
+- Server frames: `message` (the visitor's own texts too, so a second tab stays in step), `typing` (the shop or the AI is writing; the widget hides it after 10 seconds without a refresh), `seen` (the shop opened the chat; the widget marks messages older than `seenAt` as seen) and `heartbeat`. `typing` and `seen` are not replayed.
+- Staff typing: the staff socket sends `typing` with a conversation id and a flag, after `resume`. The server repeats the same state at most every 3 seconds. The AI shows typing as soon as it queues a reply job.
+- Every 25 seconds the server pings, drops sockets with no pong for 45 seconds, and closes with 4401 any socket whose domain or channel was removed, so the widget stops retrying.
+- Long-poll fallback: `POST /public/website-chat/poll` with the bearer token and `{ lastId }`. It answers at once when messages follow `lastId`; otherwise it holds the request for up to 25 seconds and answers with the next message, typing or seen frame. It keeps nothing between requests, so any API server can answer it.
+- Visitor typing to the shop is not sent yet; it comes with the inbox changes (WSC-7), where the staff screen shows it.
+
+### Website chat: visitor photos (WSC-4)
+
+A visitor can send photos, such as a payment screenshot. `POST /public/website-chat/uploads` (bearer token, allowed Origin) takes a type (JPEG, PNG or WebP) and a size up to 5 MB, and answers with an upload id and a link good for 5 minutes for one `PUT` of exactly that type and size. Only a visitor who passed the bot check may ask, 10 times an hour per visitor and 300 per shop. The photo goes straight to storage under `stores/<store>/website-chat/<visitor>/<upload>`.
+
+The message route takes `uploadIds` (up to 3) beside the text; either may be empty but not both. Before the message is stored, each id must have been issued to this visitor within the hour, the stored object must have the declared type and size, and its first bytes must match the type (a page renamed `.png` is deleted and refused). The message then holds a stored image attachment, and the same job that reads Messenger photos describes it, so the AI and staff see "payment screenshot" text on the message. Reading costs one AI conversation unit per photo, as for Meta photos. A photo-only message shows "Photo" in the chat list. The visitor's own history route does not return photo-only messages yet; the widget keeps its own copy until WSC-5.
+
 ## Open questions
 
 Q7 (Inquiry), Q9 (OpenAI data terms), Q15 (fairness).
