@@ -30,5 +30,9 @@ export const PAYMENT_ERRORS = {
   },
   REFUND_NOT_FOUND: { status: 404, message: 'Refund not found' },
   REFUND_NOT_PENDING: { status: 409, message: 'This refund has already been settled' },
+  REFUND_STILL_RUNNING: {
+    status: 409,
+    message: 'The gateway call for this refund may still be running. Try again in a few minutes',
+  },
   REFUND_REJECTED: { status: 409, message: 'The gateway refused the refund' },
 } as const;

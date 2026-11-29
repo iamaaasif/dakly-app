@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 
 import { paymentEvents, paymentIntents, refunds } from '@dakly/db/schema/payments';
 
@@ -257,12 +257,18 @@ export class RefundsRepository {
     return refund;
   }
 
-  pending(storeId: string): Promise<Refund[]> {
+  pending(storeId: string, startedBefore: Date): Promise<Refund[]> {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select()
         .from(refunds)
-        .where(and(eq(refunds.storeId, storeId), eq(refunds.status, 'pending')))
+        .where(
+          and(
+            eq(refunds.storeId, storeId),
+            eq(refunds.status, 'pending'),
+            lte(refunds.createdAt, startedBefore),
+          ),
+        )
         .orderBy(asc(refunds.createdAt))
         .limit(PAYMENT_PAGE),
     );

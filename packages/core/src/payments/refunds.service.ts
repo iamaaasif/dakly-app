@@ -15,6 +15,9 @@ import { PAYMENT_DRIVERS } from './payment-drivers';
 import { PAYMENT_ERRORS } from './payments.errors';
 import { RefundsRepository, type Refund } from './refunds.repository';
 
+// The driver gives up after 10 seconds; the rest is margin for a slow retry or a stuck worker.
+const GATEWAY_CALL_LIMIT_MS = 10 * 60_000;
+
 // Refunds of Dakly's own billing payments, issued by staff. The caller reserves inside its own
 // transaction (with the staff audit row first), then calls `execute` outside any transaction.
 @Injectable()
@@ -57,7 +60,7 @@ export class RefundsService {
   }
 
   async pending(storeId: string): Promise<PendingRefund[]> {
-    return (await this.repository.pending(storeId)).map((refund) => ({
+    return (await this.repository.pending(storeId, this.settleableBefore())).map((refund) => ({
       id: refund.id,
       paymentIntentId: refund.paymentIntentId,
       amountPoisha: refund.amountPoisha,
@@ -66,13 +69,21 @@ export class RefundsService {
     }));
   }
 
+  // A pending refund younger than this may still have its gateway call running. Settling it by
+  // hand then could release money the gateway is about to refund.
+  private settleableBefore(): Date {
+    return new Date(this.clock.now().getTime() - GATEWAY_CALL_LIMIT_MS);
+  }
+
   // The gateway said nothing, so staff look at its panel and say what happened. Only a pending
-  // refund can be settled this way.
+  // refund whose gateway call has had time to finish can be settled this way.
   async requirePending(storeId: string, refundId: string): Promise<Refund> {
     const refund = await this.repository.find(storeId, refundId);
     if (!refund) throw new AppError('REFUND_NOT_FOUND', PAYMENT_ERRORS.REFUND_NOT_FOUND);
     if (refund.status !== 'pending')
       throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
+    if (refund.createdAt > this.settleableBefore())
+      throw new AppError('REFUND_STILL_RUNNING', PAYMENT_ERRORS.REFUND_STILL_RUNNING);
     return refund;
   }
 
@@ -81,7 +92,11 @@ export class RefundsService {
       input.outcome === 'refunded'
         ? ({ kind: 'recorded_manually', gatewayRefundId: input.gatewayReference } as const)
         : ({ kind: 'failed' } as const);
-    return toResponse(await this.repository.settle(storeId, refund.id, outcome, this.clock.now()));
+    const settled = await this.repository.settle(storeId, refund.id, outcome, this.clock.now());
+    // The gateway call finished and settled it first, so this answer did not change anything.
+    if (settled.status !== outcome.kind)
+      throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
+    return toResponse(settled);
   }
 
   findByKey(storeId: string, idempotencyKey: string) {

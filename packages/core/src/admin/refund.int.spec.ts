@@ -122,6 +122,13 @@ async function state(paymentIntentId: string) {
   ).rows;
   return { intent, refunds: refunds.map((row) => row.status) };
 }
+// Pretends the gateway call started long ago, so it can no longer be running.
+async function ageRefund(refundId: string) {
+  await database.pool.query(
+    "update refunds set created_at = now() - interval '1 hour' where id=$1",
+    [refundId],
+  );
+}
 async function audits(storeId: string) {
   return (
     await database.pool.query(
@@ -330,6 +337,8 @@ describe('Staff refunds of billing payments over Fastify and Postgres', () => {
     refundReply = () => new Response('down', { status: 500 });
     const first = (await refund(f, paid, 5000)).json<RefundResponse>();
     const second = (await refund(f, lost, 5000)).json<RefundResponse>();
+    await ageRefund(first.id);
+    await ageRefund(second.id);
     const list = await app.inject({
       method: 'GET',
       url: `/admin/stores/${f.storeId}/refunds/pending`,
@@ -369,5 +378,25 @@ describe('Staff refunds of billing payments over Fastify and Postgres', () => {
     });
     expect(again.statusCode).toBe(409);
     expect((await state(paid)).intent).toMatchObject({ refunded_poisha: 5000 });
+  });
+
+  it('refuses to settle a refund whose gateway call may still be running', async () => {
+    const f = await fixture();
+    const id = await payment(f.storeId);
+    refundReply = () => new Response('down', { status: 500 });
+    const fresh = (await refund(f, id, 5000)).json<RefundResponse>();
+    const list = await app.inject({
+      method: 'GET',
+      url: `/admin/stores/${f.storeId}/refunds/pending`,
+      headers: f.headers,
+    });
+    expect(list.json().refunds).toEqual([]);
+    const attempt = await post(f, `/${fresh.id}/resolve`, {
+      outcome: 'not_refunded',
+      reason,
+      confirmed: true,
+    });
+    expect(attempt.statusCode).toBe(409);
+    expect((await state(id)).intent).toMatchObject({ reserved_refund_poisha: 5000 });
   });
 });
