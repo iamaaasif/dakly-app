@@ -399,4 +399,40 @@ describe('Staff refunds of billing payments over Fastify and Postgres', () => {
     expect(attempt.statusCode).toBe(409);
     expect((await state(id)).intent).toMatchObject({ reserved_refund_poisha: 5000 });
   });
+
+  it('lists stalled refunds of every shop for staff, only once the gateway call must be over', async () => {
+    const f = await fixture();
+    const other = await fixture();
+    const [oldId, freshId, otherId] = [
+      await payment(f.storeId),
+      await payment(f.storeId),
+      await payment(other.storeId),
+    ];
+    refundReply = () => new Response('down', { status: 500 });
+    const old = (await refund(f, oldId, 5000)).json<RefundResponse>();
+    const fresh = (await refund(f, freshId, 5000)).json<RefundResponse>();
+    const elsewhere = (await refund(other, otherId, 5000)).json<RefundResponse>();
+    await ageRefund(old.id);
+    await ageRefund(elsewhere.id);
+    const queue = await app.inject({
+      method: 'GET',
+      url: '/admin/reconciliation/refunds',
+      headers: f.headers,
+    });
+    const rows: { refundId: string; storeId: string; amountPoisha: number }[] =
+      queue.json().refunds;
+    expect(rows.find((row) => row.refundId === old.id)).toMatchObject({
+      storeId: f.storeId,
+      amountPoisha: 5000,
+    });
+    expect(rows.find((row) => row.refundId === elsewhere.id)?.storeId).toBe(other.storeId);
+    expect(rows.some((row) => row.refundId === fresh.id)).toBe(false);
+  });
+
+  it('only lets the app role run the pending refund function', async () => {
+    const { rows } = await database.pool.query(
+      "select has_function_privilege('dakly_app', 'pending_refunds_before(timestamptz,integer)', 'execute') as app, has_function_privilege('public', 'pending_refunds_before(timestamptz,integer)', 'execute') as everyone",
+    );
+    expect(rows[0]).toEqual({ app: true, everyone: false });
+  });
 });

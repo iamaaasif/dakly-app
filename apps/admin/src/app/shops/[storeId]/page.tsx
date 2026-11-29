@@ -6,10 +6,16 @@ import { requireStaff } from '@/lib/require-staff';
 const creditRoles = ['super_admin', 'support'];
 const refundRoles = ['super_admin', 'finance'];
 
-export default async function Page({ params }: { params: Promise<{ storeId: string }> }) {
+type PageProps = {
+  params: Promise<{ storeId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+};
+
+export default async function Page({ params, searchParams }: PageProps) {
   const staff = await requireStaff();
   const { storeId } = await params;
+  const { tab } = await searchParams;
   const credits = creditRoles.includes(staff.role) ? <WalletCreditForm storeId={storeId} /> : null;
   const refunds = refundRoles.includes(staff.role) ? <RefundsPanel storeId={storeId} /> : null;
-  return <ShopDetailScreen storeId={storeId} credits={credits} refunds={refunds} />;
+  return <ShopDetailScreen storeId={storeId} tab={tab} credits={credits} refunds={refunds} />;
 }

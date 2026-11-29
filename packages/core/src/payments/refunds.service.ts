@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type {
   PendingRefund,
+  StalledRefund,
   RefundablePayment,
   RefundResponse,
   ResolveRefundRequest,
@@ -16,6 +17,7 @@ import { PAYMENT_ERRORS } from './payments.errors';
 import { RefundsRepository, type Refund } from './refunds.repository';
 
 // The driver gives up after 10 seconds; the rest is margin for a slow retry or a stuck worker.
+const STALLED_QUEUE_PAGE = 200;
 const GATEWAY_CALL_LIMIT_MS = 10 * 60_000;
 
 // Refunds of Dakly's own billing payments, issued by staff. The caller reserves inside its own
@@ -66,6 +68,20 @@ export class RefundsService {
       amountPoisha: refund.amountPoisha,
       reason: refund.reason,
       createdAt: refund.createdAt.toISOString(),
+    }));
+  }
+
+  async stalledAcrossShops(): Promise<StalledRefund[]> {
+    const rows = await this.repository.stalledAcrossShops(
+      this.settleableBefore(),
+      STALLED_QUEUE_PAGE,
+    );
+    return rows.map((row) => ({
+      storeId: row.store_id,
+      refundId: row.refund_id,
+      paymentIntentId: row.payment_intent_id,
+      amountPoisha: Number(row.amount_poisha),
+      createdAt: new Date(row.created_at).toISOString(),
     }));
   }
 
