@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button } from '@dakly/ui/button';
 
 // The script is served from this site and calls the API through the same address.
-export function snippetFor(siteKey: string, origin: string) {
+function snippetFor(siteKey: string, origin: string) {
   return `<script src="${origin}/widget.js" data-site-key="${siteKey}" data-api="${origin}/api" async></script>`;
 }
 
