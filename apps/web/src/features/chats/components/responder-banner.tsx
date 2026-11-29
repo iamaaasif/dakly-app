@@ -7,10 +7,10 @@ import { Button, buttonVariants } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 import { useToast } from '@dakly/ui/toast';
 
+import { agentHref } from '../agent-tabs';
 import { useAgentSettings } from '../api/agent-settings';
 import { useReturnToAi, useTakeOverConversation } from '../api/conversation-actions';
 import { useConversationAssignees } from '../api/conversations';
-import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { handoverReasonLabels } from '../handover-reasons';
 import { formatDate, formatShortDateTime, formatTime } from '@/lib/format-date';
 import { useSessionContext } from '@/lib/session-context';
@@ -19,17 +19,15 @@ import { useSessionContext } from '@/lib/session-context';
 export function ResponderBanner({
   conversation,
   canEdit,
-  query,
 }: {
   conversation: ConversationResponse;
   canEdit: boolean;
-  query: ChatScreenQuery;
 }) {
   const settings = useAgentSettings();
   if (conversation.responder === 'paused') return null;
   // The chat is assigned to the AI, but with the store switch off nothing will answer it.
   if (conversation.responder === 'ai' && settings.data && !settings.data.isAutoReplyOn)
-    return <AutoReplyOffBanner query={query} />;
+    return <AutoReplyOffBanner />;
   return <HandlingBanner conversation={conversation} canEdit={canEdit} />;
 }
 
@@ -139,7 +137,7 @@ function HandoverSummary({ summary }: { summary: string | null }) {
   );
 }
 
-function AutoReplyOffBanner({ query }: { query: ChatScreenQuery }) {
+function AutoReplyOffBanner() {
   const canChangeSettings = Boolean(useSessionContext().data?.currentStore?.canEditStoreSettings);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-warning-soft px-3 py-2">
@@ -149,7 +147,7 @@ function AutoReplyOffBanner({ query }: { query: ChatScreenQuery }) {
       </p>
       {canChangeSettings ? (
         <Link
-          href={chatsHref({ ...query, agent: 'settings' })}
+          href={agentHref({ tab: 'settings' })}
           className={buttonVariants({ variant: 'secondary' })}
         >
           Turn on AI auto-reply

@@ -47,6 +47,8 @@ export type WebsiteChannel = WebsiteChannelSettings & {
   isAiLive: boolean;
   // The last characters of the site key, to tell keys apart. The key itself is shown once.
   siteKeyHint: string;
+  // When a page last loaded the widget; null until the code is on a page. The install screen reads it.
+  widgetSeenAt: string | null;
   createdAt: string;
 };
 

@@ -26,6 +26,7 @@ function show(channel: unknown) {
             channelConnectionId: 'c1',
             isAiLive: false,
             siteKeyHint: 'abcd',
+            widgetSeenAt: null,
             createdAt: '2026-11-29T06:00:00.000Z',
             siteKey: 'dk_site_' + 'a'.repeat(32),
           }
@@ -74,6 +75,7 @@ it('shows the domains and the key hint for a shop that has it, with no code', as
     channelConnectionId: 'c1',
     isAiLive: false,
     siteKeyHint: 'abcd',
+    widgetSeenAt: null,
     createdAt: '2026-11-29T06:00:00.000Z',
   });
   expect(await screen.findByText('Key ending in abcd')).toBeTruthy();
@@ -88,6 +90,7 @@ it('asks before making a new key, and shows the new code once it is made', async
     channelConnectionId: 'c1',
     isAiLive: false,
     siteKeyHint: 'abcd',
+    widgetSeenAt: null,
     createdAt: '2026-11-29T06:00:00.000Z',
   });
   await userEvent.click(await screen.findByRole('button', { name: 'Make a new key' }));
@@ -101,6 +104,22 @@ it('asks before making a new key, and shows the new code once it is made', async
   await userEvent.click(within(dialog).getByRole('button', { name: 'Make a new key' }));
   await waitFor(() => expect(screen.getByText(/data-site-key="dk_site_a+"/)).toBeTruthy());
   expect(sent.find((item) => item.method === 'POST')?.url).toMatch(/rotate-key$/);
+});
+
+it('says the chat is not installed until a page has loaded it, then when it last loaded', async () => {
+  const channel = {
+    ...settings,
+    channelConnectionId: 'c1',
+    isAiLive: false,
+    siteKeyHint: 'abcd',
+    widgetSeenAt: null,
+    createdAt: '2026-11-29T06:00:00.000Z',
+  };
+  show(channel);
+  expect(await screen.findByText(/Not installed yet/)).toBeTruthy();
+  cleanup();
+  show({ ...channel, widgetSeenAt: new Date().toISOString() });
+  expect(await screen.findByText(/Installed\. Last loaded on your website: Just now/)).toBeTruthy();
 });
 
 it('saves the first message for a page and shows it again when editing', async () => {

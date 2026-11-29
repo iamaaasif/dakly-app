@@ -71,6 +71,7 @@ export class WebsiteChatService {
     if (!site) throw chatError('WEBSITE_CHAT_NOT_FOUND');
     if (!isAllowedOrigin(origin, site.allowedDomains))
       throw chatError('WEBSITE_CHAT_ORIGIN_NOT_ALLOWED');
+    await this.channels.recordWidgetSeen(site.storeId, site.channelConnectionId);
     const now = this.clock.now();
     const earlier = input.visitorToken
       ? await this.tokens.verify(input.visitorToken, now)
