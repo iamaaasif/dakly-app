@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
@@ -8,8 +9,9 @@ import { ShopOverview } from './shop-overview';
 import { ShopStatus } from './shop-status';
 import { formatDate } from '@/lib/format-date';
 
-// One tab for now; billing, AI and the danger zone add tabs here (ADM-4, ADM-5, ADM-7).
-export function ShopDetailScreen({ storeId }: { storeId: string }) {
+// AI and the danger zone add tabs here (ADM-5, ADM-7).
+// `refunds` is the refund panel, passed in by the page for roles that may use it.
+export function ShopDetailScreen({ storeId, refunds }: { storeId: string; refunds: ReactNode }) {
   const { data: shop, error, isPending } = useShop(storeId);
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-4">
@@ -31,10 +33,12 @@ export function ShopDetailScreen({ storeId }: { storeId: string }) {
           <Tabs defaultValue="overview">
             <TabsList>
               <TabsTrigger value="overview">Overview</TabsTrigger>
+              {refunds ? <TabsTrigger value="refunds">Refunds</TabsTrigger> : null}
             </TabsList>
             <TabsContent value="overview">
               <ShopOverview shop={shop} />
             </TabsContent>
+            {refunds ? <TabsContent value="refunds">{refunds}</TabsContent> : null}
           </Tabs>
         </>
       ) : null}
