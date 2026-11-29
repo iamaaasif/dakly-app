@@ -32,6 +32,7 @@ import { ReplyToFacebookCommentJob } from './jobs/reply-to-facebook-comment.job'
 import { RestartReturnOnStaffReply } from './jobs/restart-return-on-staff-reply.job';
 import { ScheduleAiReplyOnMessage } from './jobs/schedule-ai-reply-on-message.job';
 import { ReplyAllowanceService } from './reply-allowance.service';
+import { ReplyEligibilityService } from './reply-eligibility.service';
 import { SalesAgentModule } from './sales-agent.module';
 import { SuggestedReplyService } from './suggested-reply.service';
 import { UnreadBurstService } from './unread-burst.service';
@@ -68,6 +69,7 @@ import { UnreadBurstService } from './unread-burst.service';
     AnswerCardTap,
     DraftSuggestedReply,
     ReplyAllowanceService,
+    ReplyEligibilityService,
     ReplyToCustomerJob,
     ReplyToFacebookCommentJob,
     RestartReturnOnStaffReply,

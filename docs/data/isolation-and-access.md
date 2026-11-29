@@ -170,3 +170,7 @@ as recovery, auth and the identity trigger, using the database collation. Recove
 identity associations after the advisory locks. Stronger contact-update locks thus
 cannot form a cycle with association insertion; the user primary key, foreign keys
 and durable identity triggers remain unchanged.
+
+## Data requests for staff
+
+`admin_data_request_queue(status, limit)` returns data request metadata with the shop name and the notes staff wrote (no customer, message or order content) for open and in-progress requests, or for one status. `admin_data_request_store(id)` returns the shop of a request so the action can run inside that shop's transaction. Both follow the definer rules above: fixed search path, EXECUTE revoked from PUBLIC and granted to `dakly_app`.

@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0135_snapshot.json`: **118 tables, 1513 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0139_snapshot.json`: **118 tables, 1518 columns, 458 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -85,6 +85,7 @@ erDiagram
         text status "NOT NULL; text"
         text suspended_reason "NULL; text"
         timestamp_with_time_zone delete_after "NULL; timestamp with time zone"
+        timestamp_with_time_zone purged_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -622,6 +623,7 @@ erDiagram
         text external_id "NOT NULL; text"
         text profile_name "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        text last_page_url "NULL; text"
     }
     consents {
         uuid id PK "NOT NULL; uuid"
@@ -2139,6 +2141,9 @@ erDiagram
         uuid handled_by_staff_id FK "NULL; uuid"
         uuid file_id FK "NULL; uuid"
         text note "NULL; text"
+        text identity_evidence "NULL; text"
+        text retention_exception "NULL; text"
+        text completion_proof "NULL; text"
         timestamp_with_time_zone completed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"

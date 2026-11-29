@@ -32,6 +32,11 @@ function build(options: { allowed?: boolean } = {}) {
     tokens,
     limiter as never,
     { now: () => now } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
     null,
   );
   return { service, tokens };

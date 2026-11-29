@@ -196,6 +196,8 @@ One daily job, run in this order. Each step works in bounded batches and can be 
 
 6. Account history: call `SELECT public.purge_account_security_events(1000)` as the app role in separate short transactions until it returns fewer than 1,000. Migration 0069 makes the function `SECURITY DEFINER` and grants it to `dakly_app`; it deletes only rows strictly older than two years and rejects limits outside 1–1,000, so the app role cannot use it to remove newer history. It needs no store scan, and no R2 archive is required for account events.
 
+7. Closed stores: a store 30 days past `delete_after` loses its R2 prefix and shop rows, and its store row is blanked. Money records and audit logs stay. See [ACC-12 part 3](../features/01-account-and-team.md#purge-after-30-days-acc-12-part-3).
+
 ## Events in M2 and M3
 
 The schemas are in `packages/contracts/src/events/`, one file per area, and `dakly-event.ts` holds the union of all of them. A producer publishes an event through `OutboxService.publish` inside the transaction that made the change (DB-2). The relay queues one job per subscriber with job id `<eventId>-<subscriber>` (P5 in the [plumbing plan](../plans/plumbing-channels-contacts.md)). Payloads hold ids, enum values and the repair day when a job needs it. They contain no phone, email, name or message text. Listeners in M3b are built by the tasks named in the [campaigns plan](../plans/campaigns-and-automations.md).

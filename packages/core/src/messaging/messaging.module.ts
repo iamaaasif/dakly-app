@@ -10,12 +10,17 @@ import { SendingModule } from '../sending/sending.module';
 import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
+import { VisitorStreamModule } from '../visitor-stream/visitor-stream.module';
 import { ChannelDispatchService } from './channel-dispatch.service';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { ChannelReceiptsService } from './channel-receipts.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
+import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
+import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
+import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 @Module({
   imports: [
@@ -29,6 +34,7 @@ import { OutboundMessagingRepository } from './outbound-messaging.repository';
     MetaAuthorizationModule,
     SmsModule,
     SmsSendersModule,
+    VisitorStreamModule,
   ],
   providers: [
     MessagingService,
@@ -37,7 +43,18 @@ import { OutboundMessagingRepository } from './outbound-messaging.repository';
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
     ChannelReceiptsService,
+    WebsiteVisitorHistoryRepository,
+    WebsiteVisitorHistoryService,
+    WebsiteVisitorMessagingService,
+    WebsiteVisitorSignalsService,
   ],
-  exports: [MessagingService, ChannelDispatchService, ChannelReceiptsService],
+  exports: [
+    MessagingService,
+    WebsiteVisitorMessagingService,
+    ChannelDispatchService,
+    ChannelReceiptsService,
+    WebsiteVisitorHistoryService,
+    WebsiteVisitorSignalsService,
+  ],
 })
 export class MessagingModule {}

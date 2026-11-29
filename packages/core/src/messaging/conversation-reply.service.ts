@@ -80,10 +80,30 @@ export class ConversationReplyService {
     const route = await this.repository.replyRoute(storeId, conversationId);
     if (!route) throw messagingError('CONVERSATION_NOT_FOUND');
     const { channel, contactId, connectionId } = route;
-    if (!isMetaChatChannel(channel) || !connectionId)
+    if (!connectionId || !(isMetaChatChannel(channel) || channel === 'website'))
       throw messagingError('CONVERSATION_REPLY_UNSUPPORTED');
     const [identity] = await this.identities.findOnConnection(storeId, connectionId, [contactId]);
     if (!identity) throw messagingError('CONVERSATION_NOT_FOUND');
+    // A website visitor is reached through the open chat, so no messaging window or consent applies.
+    if (channel !== 'website') await this.requireMetaWindow(storeId, route, channel);
+    return this.messaging.queueChannelMessage(storeId, {
+      channel,
+      contactId,
+      connectionId,
+      identityId: identity.id,
+      category: 'staff_reply',
+      ...message,
+      operationKey: `staff-reply:${conversationId}:${message.operationKey}`,
+      actor: { kind: 'user', userId },
+    });
+  }
+
+  private async requireMetaWindow(
+    storeId: string,
+    route: { contactId: string; windowExpiresAt: Date | null },
+    channel: 'messenger' | 'instagram',
+  ) {
+    const { contactId } = route;
     // The window is 24 hours from the customer's last message; Meta's Human Agent tag gives staff
     // seven days, which the send job applies too.
     const deadline =
@@ -96,15 +116,5 @@ export class ConversationReplyService {
       windowClosesAtOf: new Map(deadline ? [[contactId, deadline]] : []),
     });
     if (checked?.decision.action !== 'send') throw messagingError('CONVERSATION_REPLY_BLOCKED');
-    return this.messaging.queueChannelMessage(storeId, {
-      channel,
-      contactId,
-      connectionId,
-      identityId: identity.id,
-      category: 'staff_reply',
-      ...message,
-      operationKey: `staff-reply:${conversationId}:${message.operationKey}`,
-      actor: { kind: 'user', userId },
-    });
   }
 }

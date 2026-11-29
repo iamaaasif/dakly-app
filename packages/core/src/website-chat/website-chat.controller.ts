@@ -1,9 +1,29 @@
-import { Body, Controller, HttpCode, Inject, Options, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Options,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  websiteChatHistoryQuerySchema,
+  websiteChatPollInputSchema,
+  websiteChatSendInputSchema,
   websiteChatSessionInputSchema,
+  websiteChatUploadInputSchema,
+  type WebsiteChatHistoryQuery,
+  type WebsiteChatPollInput,
+  type WebsiteChatSendInput,
   type WebsiteChatSessionInput,
+  type WebsiteChatUploadInput,
 } from '@dakly/contracts/website-chat';
 
 import { AllowVisitorOrigin, Public } from '../platform/tenancy/access.decorators';
@@ -17,20 +37,73 @@ import { WebsiteChatService } from './website-chat.service';
 export class WebsiteChatController {
   constructor(@Inject(WebsiteChatService) private readonly chat: WebsiteChatService) {}
 
-  // A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
-  // real request, which is checked against the shop's allowed domains.
   @Options('session')
   @HttpCode(204)
-  preflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
-    const { origin } = request.headers;
-    if (origin) {
-      reply
-        .header('Access-Control-Allow-Origin', origin)
-        .header('Access-Control-Allow-Methods', 'GET, POST')
-        .header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-        .header('Access-Control-Max-Age', '600')
-        .header('Vary', 'Origin');
-    }
+  sessionPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Options('messages')
+  @HttpCode(204)
+  messagesPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Options('uploads')
+  @HttpCode(204)
+  uploadsPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('uploads')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async upload(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatUploadInputSchema)) input: WebsiteChatUploadInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.startUpload(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Options('poll')
+  @HttpCode(204)
+  pollPreflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('poll')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async poll(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatPollInputSchema)) input: WebsiteChatPollInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.poll(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
   }
 
   @Post('session')
@@ -42,11 +115,66 @@ export class WebsiteChatController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const session = await this.chat.startSession(input, request.headers.origin, request.ip);
-    // Reaching here means the origin is one of the shop's allowed domains.
-    reply
-      .header('Access-Control-Allow-Origin', request.headers.origin)
-      .header('Vary', 'Origin')
-      .header('Cache-Control', 'no-store');
-    return session;
+    return answerTo(reply, request, session);
   }
+
+  @Post('messages')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async send(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatSendInputSchema)) input: WebsiteChatSendInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.sendMessage(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Get('messages')
+  async history(
+    @Headers('authorization') authorization: string | undefined,
+    @Query(new ZodValidationPipe(websiteChatHistoryQuerySchema)) query: WebsiteChatHistoryQuery,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.messages(
+      bearer(authorization),
+      request.headers.origin,
+      query,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+}
+
+function bearer(authorization: string | undefined) {
+  return authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+}
+
+// Reaching here means the origin is one of the shop's allowed domains.
+function answerTo<T>(reply: FastifyReply, request: FastifyRequest, body: T): T {
+  reply
+    .header('Access-Control-Allow-Origin', request.headers.origin)
+    .header('Vary', 'Origin')
+    .header('Cache-Control', 'no-store');
+  return body;
+}
+
+// A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
+// real request, which is checked against the shop's allowed domains.
+function allowPreflight(request: FastifyRequest, reply: FastifyReply) {
+  const { origin } = request.headers;
+  if (!origin) return;
+  reply
+    .header('Access-Control-Allow-Origin', origin)
+    .header('Access-Control-Allow-Methods', 'GET, POST')
+    .header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .header('Access-Control-Max-Age', '600')
+    .header('Vary', 'Origin');
 }
