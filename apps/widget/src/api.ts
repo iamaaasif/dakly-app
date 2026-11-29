@@ -50,7 +50,11 @@ export class Api {
     uploadIds?: string[];
     botCheckToken?: string;
   }) {
-    return this.call<{ stored: boolean }>('messages', 'POST', { uploadIds: [], ...message });
+    return this.call<{ stored: boolean }>('messages', 'POST', {
+      uploadIds: [],
+      pageUrl: currentPage(),
+      ...message,
+    });
   }
 
   savePhone(phone: string) {
@@ -106,4 +110,12 @@ export class Api {
       return { ok: false, failure: { kind: 'network' } };
     }
   }
+}
+
+// Query and fragment can hold private data, so only the path is sent. The API refuses a longer
+// address than this, which would block the message, so a long one is left out.
+function currentPage(): string | undefined {
+  const { origin, pathname } = globalThis.location;
+  const page = `${origin}${pathname}`;
+  return /^https?:/.test(page) && page.length <= 500 ? page : undefined;
 }
