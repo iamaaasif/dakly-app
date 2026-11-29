@@ -35,7 +35,10 @@ export class VisitorStreamService implements OnApplicationShutdown {
   constructor(@Inject(ValkeyClient) private readonly valkey: ValkeyClient) {}
 
   async publish(storeId: string, visitorId: string, signal: VisitorSignal) {
-    await this.valkey.connection.publish(CHANNEL_PREFIX + storeId, JSON.stringify([visitorId, signal]));
+    await this.valkey.connection.publish(
+      CHANNEL_PREFIX + storeId,
+      JSON.stringify([visitorId, signal]),
+    );
   }
 
   // Resolves once Valkey confirms the subscription, so nothing sent after it is missed.
