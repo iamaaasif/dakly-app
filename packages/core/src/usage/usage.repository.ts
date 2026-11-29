@@ -79,6 +79,27 @@ export class UsageRepository {
     return row?.total ?? 0;
   }
 
+  // Chat credits carry their kind in the reference prefix; the other units are one kind each,
+  // and their references are random ids that must not be grouped.
+  async periodTotalsByKind(
+    storeId: string,
+    periodStart: string,
+  ): Promise<{ unit: UsageUnit; kind: string; total: number }[]> {
+    const kind = sql<string>`case when ${usageEvents.unit} = 'ai_conversation'
+      then split_part(${usageEvents.reference}, ':', 1) else '' end`;
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          unit: usageEvents.unit,
+          kind,
+          total: sql<number>`sum(${usageEvents.quantity})`.mapWith(Number),
+        })
+        .from(usageEvents)
+        .where(and(eq(usageEvents.storeId, storeId), eq(usageEvents.periodStart, periodStart)))
+        .groupBy(usageEvents.unit, kind),
+    );
+  }
+
   async insert(storeId: string, event: Omit<UsageEvent, 'id'>): Promise<UsageEvent> {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx

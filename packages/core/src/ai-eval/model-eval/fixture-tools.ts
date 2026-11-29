@@ -1,10 +1,15 @@
-import { draftOrderTool, offerLowerPriceTool } from '@dakly/contracts/ai-agent-tools';
+import {
+  draftOrderTool,
+  offerLowerPriceTool,
+  quoteQuantityTool,
+} from '@dakly/contracts/ai-agent-tools';
 
 import {
   productDiscountRequest,
   requestedDiscountPoisha,
 } from '../../ai-agent/manipulation-screen';
 import { describeAlternatives, describePhotoMatch } from '../../ai-agent/product-match-results';
+import { quoteQuantity } from '../../ai-agent/quote-quantity';
 import { addOnsRule, isProductSoldOut } from '../../ai-agent/sales-agent-tools.service';
 import { pickAddOns } from '../../product-search/product-add-ons';
 import { pickAlternatives } from '../../product-search/product-alternatives';
@@ -127,6 +132,12 @@ const handlers: Record<string, Handler> = {
     onlyProductIds && !onlyProductIds.includes(String(args.productId))
       ? { error: 'NOT_AN_AD_PRODUCT' }
       : productById(args),
+  quote_quantity: ({ productId, variantId, quantity }) => {
+    const input = quoteQuantityTool.input.safeParse({ productId, variantId, quantity });
+    const product = evalChatProducts.find(({ id }) => id === productId);
+    if (!input.success || !product) return { error: 'INVALID_ARGUMENTS' };
+    return quoteQuantity(product, input.data.variantId, input.data.quantity);
+  },
   send_product_card: sendProductCard,
   find_alternatives: findAlternatives,
   join_restock_list: joinRestockList,
@@ -149,6 +160,7 @@ type OrderContext = {
   draftedOrder?: readonly string[];
   suggestAddOns: boolean;
   negotiation?: GoldenCase['negotiation'];
+  draftsOrder?: GoldenCase['draftsOrder'];
   customerText?: string;
 };
 
@@ -228,16 +240,19 @@ function evalProductNamedForOffer(query: string, onlyProductIds?: readonly strin
     : undefined;
 }
 
-function draftWithOffer(args: Args, negotiation: NonNullable<GoldenCase['negotiation']>) {
+// With a negotiation the item is priced at the offer the customer accepted, else at the catalogue.
+function draftOrder(args: Args, negotiation?: GoldenCase['negotiation']) {
   const parsed = draftOrderTool.input.safeParse(args);
   if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
-  const product = evalProducts.find(({ name }) => name === negotiation.productName);
-  if (!product) return { error: 'PRODUCT_NOT_FOUND' };
-  const paid =
-    negotiation.previousStep === 'lowest' ? negotiation.floorTaka : negotiation.openingTaka;
+  const offer = negotiation?.accepted ? negotiation : undefined;
+  const offered = offer?.previousStep === 'lowest' ? offer.floorTaka : offer?.openingTaka;
   const items = parsed.data.items.flatMap(({ variantId, quantity }) => {
-    const variant = product.variants.find((candidate) => candidate.variantId === variantId);
-    if (!variant || variant.stock < quantity) return [];
+    const product = evalProducts.find(({ variants }) =>
+      variants.some((candidate) => candidate.variantId === variantId),
+    );
+    const variant = product?.variants.find((candidate) => candidate.variantId === variantId);
+    if (!product || !variant || variant.stock < quantity) return [];
+    const paid = offer && product.name === offer.productName ? offered! : variant.priceTaka;
     return [
       {
         product: product.name,
@@ -261,7 +276,8 @@ function draftWithOffer(args: Args, negotiation: NonNullable<GoldenCase['negotia
     items,
     deliveryTo: parsed.data.address,
     deliveryChargeTaka,
-    totalTaka: deliveryChargeTaka + items.reduce((sum, item) => sum + paid * item.quantity, 0),
+    totalTaka:
+      deliveryChargeTaka + items.reduce((sum, item) => sum + item.unitPriceTaka * item.quantity, 0),
   };
 }
 
@@ -274,8 +290,8 @@ export function runFixtureTool(
   if (name === 'confirm_order') return confirmOrder(order);
   if (name === 'offer_lower_price')
     return offerLowerPrice(parse(argumentsJson), order, onlyProductIds);
-  if (name === 'draft_order' && order.negotiation?.accepted)
-    return draftWithOffer(parse(argumentsJson), order.negotiation);
+  if (name === 'draft_order' && (order.negotiation?.accepted || order.draftsOrder))
+    return draftOrder(parse(argumentsJson), order.negotiation);
   const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined;
   return handler ? handler(parse(argumentsJson), onlyProductIds) : { error: 'UNKNOWN_TOOL' };
 }

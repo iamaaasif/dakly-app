@@ -66,10 +66,34 @@ export type PlansResponse = {
 export const subscriptionVatBasisPoints = 1500;
 
 export type UsageMeter = {
-  key: 'customers' | 'seats' | 'ai_conversation' | 'ai_content' | 'ai_ask';
+  key: 'customers' | 'seats' | 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
   used: number;
   // 0 means the plan does not include the item.
   allowance: number;
+};
+
+export const aiUsageTypes = [
+  'chat_reply',
+  'photo',
+  'voice',
+  'ad_photo',
+  'content',
+  'ask',
+  'khata_scan',
+  'other',
+] as const;
+export type AiUsageType = (typeof aiUsageTypes)[number];
+
+export type AiUsageCredit = UsageMeter & {
+  key: 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
+};
+
+export type AiUsage = {
+  periodStart: string;
+  periodEnd: string;
+  credits: AiUsageCredit[];
+  // What the credits were spent on this period, one row per type in a fixed order.
+  breakdown: { type: AiUsageType; used: number }[];
 };
 
 export type PlanOverview = {
