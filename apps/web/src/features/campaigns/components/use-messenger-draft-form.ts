@@ -63,7 +63,7 @@ function errorMessage(issue: { path?: PropertyKey[]; code: string }) {
 }
 
 // The segment is set when Send campaign on the customer list opened the builder.
-function newDraftInput(input: DraftInput, startingSegmentId?: string) {
+function newDraftInput(input: DraftInput, startingSegmentId?: string, startingText?: string) {
   const { name, goal, channelConnectionId } = input;
   return {
     name,
@@ -71,15 +71,16 @@ function newDraftInput(input: DraftInput, startingSegmentId?: string) {
     channel: 'messenger',
     channelConnectionId,
     ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
+    ...(startingText && { content: { text: startingText, imageUrl: null, buttons: [] } }),
   } as const;
 }
 
 export function useMessengerDraftForm(
   pages: ChannelConnection[],
   campaign?: CampaignResponse,
-  options: { onSaved?: () => void; startingSegmentId?: string } = {},
+  options: { onSaved?: () => void; startingSegmentId?: string; startingText?: string } = {},
 ) {
-  const { onSaved, startingSegmentId } = options;
+  const { onSaved, startingSegmentId, startingText } = options;
   const save = useSaveCampaign();
   const router = useRouter();
   const form = useForm<DraftInput, unknown, Draft>({
@@ -91,7 +92,7 @@ export function useMessengerDraftForm(
   const saveThen = (afterSave?: () => void) =>
     form.handleSubmit((input) => {
       if (!campaign) {
-        const created = newDraftInput(input, startingSegmentId);
+        const created = newDraftInput(input, startingSegmentId, startingText);
         save.mutate(
           { input: created },
           { onSuccess: (saved) => router.replace(`/campaigns/${saved.id}`) },

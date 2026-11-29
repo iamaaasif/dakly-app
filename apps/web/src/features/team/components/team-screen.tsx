@@ -29,7 +29,7 @@ export function TeamScreen({
     <StorePage permission="canViewTeam">
       <main className="space-y-6 p-4 md:p-8">
         <div>
-          <h1 className="text-xl font-bold md:text-2xl">Team and permissions</h1>
+          <h1 className="text-page font-bold tracking-tight">Team and permissions</h1>
           <p className="mt-1 text-sm text-text-muted">
             Invite people to help run your store, and choose what each of them can see and do.
           </p>
