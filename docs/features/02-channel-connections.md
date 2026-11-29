@@ -217,6 +217,8 @@ The Integrations page has a Website chat card. A shop adds the chat with the dom
 
 The card also says whether the code is installed. Every session start from an allowed domain saves `channel_connections.widget_seen_at`, at most once an hour, and the card shows "Installed" with the last time, or "Not installed yet" while it is empty, checking again every 10 seconds until it is set. A new key clears it, because the new code is on no page yet.
 
+The shop can also set a different first message for some pages. `settings.widget.pageGreetings` is a list of up to 20 `{ path, greeting }` rules; a path is `/shoes` for one page or `/shop/*` for every page below `/shop`, with no query or fragment. The widget reads the page the visitor is on when it draws, picks the longest matching path, and falls back to the usual first message. Shops saved before this have an empty list. The list lives in `settings`, so it needs no migration. In the dialog it is one line per rule: the page, a space, the message.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).
