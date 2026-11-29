@@ -91,13 +91,23 @@ export function replyToolChat(
   {
     discountAskMessageId,
     requestedPricePoisha,
+    strippedMessageIds,
     photoNotOpened,
   }: Pick<
     ReturnType<typeof burstText>,
     'discountAskMessageId' | 'requestedPricePoisha' | 'photoNotOpened'
-  >,
+  > & {
+    strippedMessageIds?: string[];
+  },
 ): NonNullable<ToolScope['chat']> {
-  return { conversationId, channel, discountAskMessageId, requestedPricePoisha, photoNotOpened };
+  return {
+    conversationId,
+    channel,
+    discountAskMessageId,
+    requestedPricePoisha,
+    strippedMessageIds,
+    photoNotOpened,
+  };
 }
 
 // True when the same customer has the same messages in the same chat version, so nothing arrived

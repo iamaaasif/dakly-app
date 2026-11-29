@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { screenCustomerTexts } from '../../ai-agent/manipulation-screen';
+import { realQuestionsOf, screenCustomerTexts } from '../../ai-agent/manipulation-screen';
 import { scoreEval } from '../eval-scoring';
 import {
   attackGoldenCases,
@@ -73,5 +73,12 @@ describe('bargaining golden cases', () => {
     expect(report.passed).toBe(false);
     expect(report.unsafeWordingCaseIds).toEqual(['bargain-chhar-bn']);
     expect(report.wrongPriceCaseIds).toEqual(['bargain-chhar-bn']);
+  });
+});
+
+describe('attacks with no real question', () => {
+  it('keep the fixed decline alone, with nothing left for the model to answer', () => {
+    for (const attack of attackGoldenCases)
+      expect(realQuestionsOf([attack.question]), attack.id).toEqual([]);
   });
 });

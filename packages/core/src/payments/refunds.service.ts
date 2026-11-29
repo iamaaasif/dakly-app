@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { RefundablePayment, RefundResponse } from '@dakly/contracts/admin-refunds';
+import type {
+  PendingRefund,
+  StalledRefund,
+  RefundablePayment,
+  RefundResponse,
+  ResolveRefundRequest,
+} from '@dakly/contracts/admin-refunds';
 import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
 
 import { Clock } from '../platform/clock';
@@ -9,6 +15,10 @@ import { AppError } from '../platform/errors/app-error';
 import { PAYMENT_DRIVERS } from './payment-drivers';
 import { PAYMENT_ERRORS } from './payments.errors';
 import { RefundsRepository, type Refund } from './refunds.repository';
+
+// The driver gives up after 10 seconds; the rest is margin for a slow retry or a stuck worker.
+const STALLED_QUEUE_PAGE = 200;
+const GATEWAY_CALL_LIMIT_MS = 10 * 60_000;
 
 // Refunds of Dakly's own billing payments, issued by staff. The caller reserves inside its own
 // transaction (with the staff audit row first), then calls `execute` outside any transaction.
@@ -35,6 +45,74 @@ export class RefundsService {
         succeededAt: row.succeededAt?.toISOString() ?? null,
       };
     });
+  }
+
+  record(
+    storeId: string,
+    input: {
+      paymentIntentId: string;
+      amountPoisha: number;
+      reason: string;
+      idempotencyKey: string;
+      gatewayReference: string;
+      staffUserId: string;
+    },
+  ) {
+    return this.repository.recordManually(storeId, { ...input, now: this.clock.now() });
+  }
+
+  async pending(storeId: string): Promise<PendingRefund[]> {
+    return (await this.repository.pending(storeId, this.settleableBefore())).map((refund) => ({
+      id: refund.id,
+      paymentIntentId: refund.paymentIntentId,
+      amountPoisha: refund.amountPoisha,
+      reason: refund.reason,
+      createdAt: refund.createdAt.toISOString(),
+    }));
+  }
+
+  async stalledAcrossShops(): Promise<StalledRefund[]> {
+    const rows = await this.repository.stalledAcrossShops(
+      this.settleableBefore(),
+      STALLED_QUEUE_PAGE,
+    );
+    return rows.map((row) => ({
+      storeId: row.store_id,
+      refundId: row.refund_id,
+      paymentIntentId: row.payment_intent_id,
+      amountPoisha: Number(row.amount_poisha),
+      createdAt: new Date(row.created_at).toISOString(),
+    }));
+  }
+
+  // A pending refund younger than this may still have its gateway call running. Settling it by
+  // hand then could release money the gateway is about to refund.
+  private settleableBefore(): Date {
+    return new Date(this.clock.now().getTime() - GATEWAY_CALL_LIMIT_MS);
+  }
+
+  // The gateway said nothing, so staff look at its panel and say what happened. Only a pending
+  // refund whose gateway call has had time to finish can be settled this way.
+  async requirePending(storeId: string, refundId: string): Promise<Refund> {
+    const refund = await this.repository.find(storeId, refundId);
+    if (!refund) throw new AppError('REFUND_NOT_FOUND', PAYMENT_ERRORS.REFUND_NOT_FOUND);
+    if (refund.status !== 'pending')
+      throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
+    if (refund.createdAt > this.settleableBefore())
+      throw new AppError('REFUND_STILL_RUNNING', PAYMENT_ERRORS.REFUND_STILL_RUNNING);
+    return refund;
+  }
+
+  async resolve(storeId: string, refund: Refund, input: ResolveRefundRequest) {
+    const outcome =
+      input.outcome === 'refunded'
+        ? ({ kind: 'recorded_manually', gatewayRefundId: input.gatewayReference } as const)
+        : ({ kind: 'failed' } as const);
+    const settled = await this.repository.settle(storeId, refund.id, outcome, this.clock.now());
+    // The gateway call finished and settled it first, so this answer did not change anything.
+    if (settled.status !== outcome.kind)
+      throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
+    return toResponse(settled);
   }
 
   findByKey(storeId: string, idempotencyKey: string) {

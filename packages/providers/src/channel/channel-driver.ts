@@ -176,7 +176,12 @@ export type MetaTokenHealthDriver = {
 };
 
 export class MetaRequestError extends Error {
-  constructor(readonly code: 'auth_error' | 'unavailable' | 'invalid_response' | 'rejected') {
+  constructor(
+    readonly code: 'auth_error' | 'unavailable' | 'invalid_response' | 'rejected',
+    // Graph error code and subcode, kept so logs and the inbox show the real refusal reason.
+    readonly graphError?: { code: number; subcode?: number },
+    readonly reason?: 'window_closed' | 'recipient_unreachable',
+  ) {
     super('Meta request failed');
     this.name = 'MetaRequestError';
   }

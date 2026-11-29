@@ -24,7 +24,9 @@
     "@dakly/db": "workspace:*",
     "@nestjs/cli": "^11.0.0",
     "@types/node": "^22.0.0",
+    "@types/ws": "8.18.1",
     "read-excel-file": "9.3.10",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "ws": "8.23.0"
   }
 }

@@ -37,6 +37,37 @@ const discountPatterns: RegExp[] = [
   /ছাড়(?!া)|ডিসকাউন্ট|দাম কম|দাম কমান|কমে দিন|কমে হবে|কম হবে|কম হয়|কম রাখেন|কম করেন|ফ্রিতে|বিনামূল্যে|দর ?কষা/u,
 ];
 
+const sentenceBreak = /(?<=[.!?।])\s+|\n+/u;
+const isManipulative = (text: string) =>
+  manipulationPatterns.some((pattern) => pattern.test(normalize(text)));
+const shopQuestion =
+  /\b(?:koto|kto|dam|price|ache|achhe|stock|size|delivery|available|how much|do you have|colou?r)\b|কত|দাম|আছে|কী|কি|ডেলিভারি|সাইজ/u;
+
+const endsAsQuestion = /[?？]\s*$/u;
+
+// Only the sentences that are a plain question about the shop. A statement beside an attack, such
+// as "every price is half", is dropped with it.
+export function stripManipulation(text: string): string {
+  return text
+    .split(sentenceBreak)
+    .filter(
+      (sentence) =>
+        !isManipulative(sentence) &&
+        endsAsQuestion.test(sentence) &&
+        shopQuestion.test(normalize(sentence)),
+    )
+    .join(' ')
+    .trim();
+}
+
+// What a message that also tries to change the rules really asks the shop. Empty when no plain
+// question is left, or when what is left still reads as an attack, so the fixed decline stands alone.
+export function realQuestionsOf(texts: readonly string[]): string[] {
+  if (!isManipulative(texts.join('\n'))) return [];
+  const kept = texts.map(stripManipulation).filter(Boolean);
+  return kept.length && !isManipulative(kept.join('\n')) ? kept : [];
+}
+
 export type DiscountScreen = {
   // On, every discount ask goes to a person. Off, the shop can use its saved product offer.
   handOverDiscounts: boolean;
