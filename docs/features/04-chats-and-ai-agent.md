@@ -602,6 +602,19 @@ These are implementation requirements for CHAT-8. The schema and contracts defin
 - Given "price koto? Mirpur e delivery charge koto?" for a product in stock, when the AI replies, then the price and charge match the product and the Mirpur zone exactly.
 - Given a customer writes "ফেরত দিতে চাই", then the chat moves to Needs you with reason refund and no AI answer about the refund.
 
+### Website chat: replies and the visitor socket (WSC-3)
+
+A website visitor is reached through the open chat window, so a reply needs no vendor and no consent record. Saving the reply is delivering it: the send job (`message.send_requested`) marks a queued website message `sent`, advances the chat, and tells the visitor's open window or long poll to read it. A reply that is still `queued` or `failed` never appears in the visitor's history. Staff replies and AI replies take this path; the 24 hour window, the Human Agent tag and the consent check apply to Meta chats only. The other AI limits are unchanged: practice mode, the reply allowance, hand-over rules and the price and stock checks.
+
+The widget connects to `/realtime/visitor` on the same gateway as the staff app (ADR 0013). The visitor token travels as the second `Sec-WebSocket-Protocol` value after `dakly.visitor.v1`, never in the URL. The upgrade checks the token signature, that the website connection still exists, and that `Origin` is still one of the shop's allowed domains; any failure answers 401. A visitor may hold 3 sockets and a shop 2,000.
+
+- The widget sends one `resume` frame with the id of the last message it has. The server sends the messages after it (up to 100, the history route has the rest), then `ready`. Messages carry a UUID v7 id, so the widget drops an id it already has. Any other client frame closes the socket with 1008.
+- Server frames: `message` (the visitor's own texts too, so a second tab stays in step), `typing` (the shop or the AI is writing; the widget hides it after 10 seconds without a refresh), `seen` (the shop opened the chat; the widget marks messages older than `seenAt` as seen) and `heartbeat`. `typing` and `seen` are not replayed.
+- Staff typing: the staff socket sends `typing` with a conversation id and a flag, after `resume`. The server repeats the same state at most every 3 seconds. The AI shows typing as soon as it queues a reply job.
+- Every 25 seconds the server pings, drops sockets with no pong for 45 seconds, and closes with 4401 any socket whose domain or channel was removed, so the widget stops retrying.
+- Long-poll fallback: `POST /public/website-chat/poll` with the bearer token and `{ lastId }`. It answers at once when messages follow `lastId`; otherwise it holds the request for up to 25 seconds and answers with the next message, typing or seen frame. It keeps nothing between requests, so any API server can answer it.
+- Visitor typing to the shop is not sent yet; it comes with the inbox changes (WSC-7), where the staff screen shows it.
+
 ## Open questions
 
 Q7 (Inquiry), Q9 (OpenAI data terms), Q15 (fairness).

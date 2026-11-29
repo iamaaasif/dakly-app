@@ -20,9 +20,11 @@ import { AiService } from '../ai/ai.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { CommentsService } from '../comments/comments.service';
 import { KillSwitchesService } from '../kill-switches/kill-switches.service';
+import { ChannelDispatchService } from '../messaging/channel-dispatch.service';
 import { ConversationIntentService } from '../messaging/conversation-intent.service';
 import { InboxService } from '../messaging/inbox.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { WebsiteVisitorMessagingService } from '../messaging/website-visitor-messaging.service';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
@@ -126,6 +128,48 @@ async function member(storeId: string, role: 'owner' | 'admin') {
   );
   return userId;
 }
+
+it('answers a website visitor and delivers the reply without a vendor', async () => {
+  const active = await shop();
+  const connectionId = randomUUID();
+  await admin.pool.query(
+    "insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at, is_ai_live, settings) values ($1::uuid, $2, 'website', $1::text, 'Website', now(), true, '{}')",
+    [connectionId, active.storeId],
+  );
+  const now = new Date();
+  const outcome = await app.get(WebsiteVisitorMessagingService).receive(
+    active.storeId,
+    {
+      channelConnectionId: connectionId,
+      visitorId: randomUUID(),
+      clientMessageId: randomUUID(),
+      text: 'Hello',
+    },
+    now,
+  );
+  expect(outcome).toBe('stored');
+  const {
+    rows: [message],
+  } = await admin.pool.query<{ id: string; conversation_id: string }>(
+    "select id, conversation_id from messages where store_id = $1 and direction = 'in'",
+    [active.storeId],
+  );
+  scriptSequence(
+    { ...classified, output: classification },
+    replyText('Assalamu alaikum, ki lagbe?'),
+  );
+  await agent.reply(active.storeId, message!.conversation_id, message!.id);
+  const { rows: queued } = await admin.pool.query<{ id: string; status: string }>(
+    "select id, status from messages where store_id = $1 and direction = 'out' and author_type = 'ai'",
+    [active.storeId],
+  );
+  expect(queued).toMatchObject([{ status: 'queued' }]);
+  await app.get(ChannelDispatchService).sendQueuedMessage(active.storeId, queued[0]!.id);
+  const { rows: sent } = await admin.pool.query('select status, body from messages where id = $1', [
+    queued[0]!.id,
+  ]);
+  expect(sent).toEqual([{ status: 'sent', body: 'Assalamu alaikum, ki lagbe?' }]);
+});
 
 async function shop(allowance = 1, autoReply = true, isLive = true) {
   const storeId = randomUUID();
