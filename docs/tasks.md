@@ -77,7 +77,7 @@ Task briefs, order and assumed decisions: [plans/core.md](plans/core.md).
 | FILE-1 | R2 storage driver with presigned PUT and GET                                            | Done      |             | #116          | CUS-8 part 2 and PROD-3 depend on it; SeaweedFS stands in for R2 locally and in CI |
 | RT-1   | ADR 0013 and docs: real time moves to WebSockets                                        | Done      |             | #779          | Replaces P1 (ADR 0013)                                                             |
 | RT-2   | Gateway: `ws` on Fastify, upgrade auth, Origin check, heartbeat, Valkey fan-out, limits | In review | RT-1        | #780          |                                                                                    |
-| RT-3   | Long-poll fallback (`POST /realtime/poll`) with mailbox and replay by id, server side   | In review | RT-2        |               |                                                                                    |
+| RT-3   | Long-poll fallback (`POST /realtime/poll`) with mailbox and replay by id, server side   | In review | RT-2        | #781          |                                                                                    |
 | RT-4   | Move the web app to the socket and remove `GET /events/stream`                          | Todo      | RT-3        |               | Inbox must keep showing AI replies and handovers live                              |
 | RT-5   | Network tests: slow 3G, offline toggles, replay, 5,000 connections                      | Todo      | RT-4        |               | The load check is shared with OPS-5                                                |
 
