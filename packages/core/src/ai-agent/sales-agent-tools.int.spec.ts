@@ -209,6 +209,7 @@ it('lists every tool for the model with its words and its non-obvious units in t
     'search_products',
     'browse_products',
     'get_product',
+    'quote_quantity',
     'offer_lower_price',
     'get_delivery_charge',
     'search_knowledge',
