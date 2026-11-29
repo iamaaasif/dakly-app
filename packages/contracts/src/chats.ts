@@ -305,7 +305,13 @@ export type ConversationMessageResponse = {
   createdAt: string;
   sentAt: string | null;
   // Why a send failed, so staff can see a missing Meta permission; null when sent or unconfirmed.
-  failureReason: 'permission_missing' | 'send_rejected' | 'connection_unavailable' | null;
+  failureReason:
+    | 'permission_missing'
+    | 'send_rejected'
+    | 'window_closed'
+    | 'recipient_unreachable'
+    | 'connection_unavailable'
+    | null;
 };
 
 // Folder counts are of open chats; the rest count All conversations. The dashboard reads needsYou.
