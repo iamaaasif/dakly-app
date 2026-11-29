@@ -29,7 +29,8 @@ export function SuggestRulesCard() {
     setNote(null);
     suggest.mutate(sentence, {
       onSuccess: ({ rules, unusedParts }) => {
-        if (rules) form.reset({ name: form.getValues('name'), rules: groupLooseConditions(rules) });
+        // Not reset(): the owner still has to save what Dakly AI wrote, so the form stays dirty.
+        if (rules) form.setValue('rules', groupLooseConditions(rules), { shouldDirty: true });
         setNote(describe(rules !== null, unusedParts));
       },
     });
