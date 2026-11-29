@@ -90,6 +90,7 @@ export class WebsiteChatService {
       expiresAt: expiresAt.toISOString(),
       botCheckSiteKey: this.botCheck?.siteKey ?? null,
       widget: site.widget,
+      isAiLive: site.isAiLive,
     };
   }
 
