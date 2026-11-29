@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
@@ -56,6 +58,9 @@ export function BillingScreen() {
               </p>
             </div>
             <UsageMeters meters={overview.data.usage} />
+            <Link href="/billing/usage" className={buttonVariants({ variant: 'link' })}>
+              See what your AI credits went on
+            </Link>
           </Card>
           {catalogue.data ? (
             <PlanGrid

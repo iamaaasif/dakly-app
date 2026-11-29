@@ -4402,6 +4402,22 @@ fixture('GET /billing/overview', async () => {
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
 });
+fixture('GET /billing/usage', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    "insert into usage_events(id,store_id,unit,quantity,source,reference,period_start) select gen_random_uuid(),$1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+    [a.id, `photo:${randomUUID()}:0`],
+  );
+  const used = (shop: Shop) =>
+    success(shop, 'GET', '/billing/usage', 200).then(
+      (response) =>
+        response.json().breakdown.find((row: { type: string }) => row.type === 'photo')
+          .used as number,
+    );
+  expect(await used(a)).toBe(1);
+  expect(await used(b)).toBe(0);
+  expect((await f.request(a.member, 'GET', '/billing/usage')).statusCode).toBe(403);
+});
 async function invoice(shop: Shop, number: string): Promise<string> {
   const id = randomUUID();
   await f.admin.pool.query(
