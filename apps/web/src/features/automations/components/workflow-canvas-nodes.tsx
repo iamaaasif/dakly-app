@@ -22,7 +22,7 @@ import type {
   AutomationGraph,
   AutomationStep,
 } from '@dakly/contracts/automations/graph';
-import { formatCount } from '@dakly/contracts/money';
+import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { cn } from '@dakly/ui/cn';
 import {
   DropdownMenu,
@@ -205,7 +205,15 @@ function StepMenu({
 
 export type StepStats = AutomationStepStats['steps'];
 
-const noStats = { reached: 0, sent: 0, tapped: 0 };
+const noStats = {
+  reached: 0,
+  sent: 0,
+  delivered: 0,
+  read: 0,
+  tapped: 0,
+  orders: 0,
+  revenuePoisha: 0,
+};
 
 // Sends show what happened to the message; every other step shows how many people got there.
 function StatsChip({
@@ -218,7 +226,18 @@ function StatsChip({
   const counts = stats ?? noStats;
   const parts =
     step.kind === 'send'
-      ? [`${formatCount(counts.sent)} sent`, `${formatCount(counts.tapped)} tapped`]
+      ? [
+          `${formatCount(counts.sent)} sent`,
+          `${formatCount(counts.delivered)} delivered`,
+          `${formatCount(counts.read)} read`,
+          `${formatCount(counts.tapped)} tapped`,
+          ...(counts.orders > 0
+            ? [
+                `${formatCount(counts.orders)} ${counts.orders === 1 ? 'order' : 'orders'}`,
+                formatMoney(BigInt(counts.revenuePoisha)),
+              ]
+            : []),
+        ]
       : [`${formatCount(counts.reached)} ${counts.reached === 1 ? 'entry' : 'entries'}`];
   return (
     <p className="absolute -top-2.5 right-3 rounded-full border border-border bg-surface px-2 text-xs text-text-muted tabular-nums shadow-card">
