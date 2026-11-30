@@ -51,6 +51,10 @@ function build({ connected = true } = {}) {
   });
   const repository = {
     list: async () => [...rows.values()].map(toRow),
+    find: async (_storeId: string, id: string) => {
+      const row = rows.get(id);
+      return row && toRow(row);
+    },
     save: async (_storeId: string, _connectionId: string, template: TemplateToSave) => {
       const row = { ...template, id: `template-${rows.size + 1}` };
       rows.set(row.id, row);
@@ -59,6 +63,17 @@ function build({ connected = true } = {}) {
     replaceFromMeta: async (_storeId: string, _connectionId: string, list: TemplateToSave[]) => {
       rows.clear();
       for (const template of list) rows.set(template.name, { ...template, id: template.name });
+    },
+    updateAfterEdit: async (
+      _storeId: string,
+      id: string,
+      values: Pick<TemplateToSave, 'category' | 'components'>,
+    ) => {
+      const row = rows.get(id);
+      if (!row) return undefined;
+      const updated = { ...row, ...values, status: 'pending' as const, rejectionReason: null };
+      rows.set(id, updated);
+      return toRow(updated);
     },
   } as unknown as WhatsAppTemplatesRepository;
   const connections = {
@@ -104,12 +119,35 @@ describe('WhatsAppTemplatesService', () => {
     expect(items).toEqual([expect.objectContaining({ name: 'eid_offer', status: 'approved' })]);
   });
 
-  it('explains a rejection in plain words', async () => {
+  it('explains a rejection in plain words and lets the shop fix it', async () => {
     const { service } = build();
-    await service.submit('store-1', actor, { ...eidOffer, name: 'reject_eid' });
+    const submitted = await service.submit('store-1', actor, { ...eidOffer, name: 'reject_eid' });
     const [rejected] = (await service.sync('store-1')).items;
     expect(rejected).toMatchObject({ status: 'rejected' });
     expect(rejected?.rejectionReason).toContain('Meta could not read the message layout');
+    const fixed = await service.fix('store-1', actor, rejected?.id ?? submitted.id, {
+      category: 'marketing',
+      body: 'ঈদ মোবারক {{1}}! আজকের অফার দেখুন।',
+      bodyExamples: ['রিনা'],
+      footer: null,
+      buttons: [],
+    });
+    expect(fixed).toMatchObject({ status: 'pending', rejectionReason: null });
+  });
+
+  it('refuses to fix a template that is still in review', async () => {
+    const { service } = build();
+    const { id } = await service.submit('store-1', actor, eidOffer);
+    await expect(service.fix('store-1', actor, id, eidOffer)).rejects.toMatchObject({
+      code: 'WHATSAPP_TEMPLATE_NOT_EDITABLE',
+    });
+  });
+
+  it('refuses to fix a template that does not exist', async () => {
+    const { service } = build();
+    await expect(service.fix('store-1', actor, 'missing', eidOffer)).rejects.toMatchObject({
+      code: 'WHATSAPP_TEMPLATE_NOT_FOUND',
+    });
   });
 
   it('reports a name Meta already has', async () => {
