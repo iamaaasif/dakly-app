@@ -292,7 +292,7 @@ export class KnowledgeRepository {
           SELECT chunk.id, chunk.knowledge_item_id, chunk.content, item.kind = 'url' AS from_website,
             item.kind = 'file' AS from_file,
             chunk.embedding <=> ${vector}::vector AS distance,
-            to_tsvector('simple', normalize(chunk.content)) AS document
+            to_tsvector('simple', normalize(chunk.content) || ' ' || knowledge_search_keys(chunk.content)) AS document
           FROM knowledge_chunks chunk
           JOIN knowledge_items item
             ON item.store_id = chunk.store_id AND item.id = chunk.knowledge_item_id
@@ -302,12 +302,14 @@ export class KnowledgeRepository {
             AND chunk.embedding_model = ${model}
         ),
         terms AS (
-          SELECT plainto_tsquery('simple', normalize(${query}::text)) AS text
+          SELECT replace(
+            plainto_tsquery('simple', normalize(${query}::text) || ' ' || knowledge_search_keys(${query}::text))::text,
+            '&', '|')::tsquery AS text
         ),
         ranks AS (
           SELECT id, row_number() OVER (ORDER BY distance, id) AS rank FROM eligible
           UNION ALL
-          SELECT id, row_number() OVER (ORDER BY ts_rank_cd(document, terms.text) DESC, id)
+          SELECT id, row_number() OVER (ORDER BY ts_rank_cd(document, terms.text, 32) DESC, id)
           FROM eligible CROSS JOIN terms WHERE document @@ terms.text
         ),
         scores AS (

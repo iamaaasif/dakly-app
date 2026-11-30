@@ -578,6 +578,12 @@ queued again. An OpenAI model
 override needs a matching entry in `AI_MODEL_PRICES`. The worker needs the same
 AI settings as other AI callers. The local fake driver uses a fixed vector by
 default so local indexing needs no vendor key.
+
+Search merges two ranks: meaning (embeddings) and words. The word rank matches the
+passage text and the keys from the SQL function `knowledge_search_keys`, which keeps
+consonants only and folds Bangla and Latin spellings together, so "ডেলিভারি",
+"delivery" and "delivary" are one word, and one matching word is enough to rank a
+passage. The keys are computed when searching, so existing passages need no re-index.
 A change marks the item processing and queues a new index. The job only
 replaces chunks for the revision that requested the job. Indexing
 retries with an initial 60-second delay. If AI still fails on the last attempt,
