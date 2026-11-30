@@ -305,3 +305,41 @@ it('stores a call-back request as a message in the visitor language and saves th
   );
   expect(contacts.rows).toEqual([{ phone: '01712345678' }]);
 });
+
+it('fills an empty profile from the details of the shop page and never replaces what is there', async () => {
+  const a = await shop();
+  const details = { name: 'Rahim Uddin', email: 'Rahim@Example.com', phone: '01712345678' };
+  // No message yet means no profile, so nothing is saved and nothing fails.
+  await a.chat.saveVisitorDetails(a.token, 'https://shop.com', details, 'ip');
+  expect(
+    (await admin.pool.query('select 1 from contacts where store_id = $1', [a.storeId])).rows,
+  ).toEqual([]);
+
+  await send(a.chat, a.token, 'hello');
+  await a.chat.saveVisitorDetails(a.token, 'https://shop.com', details, 'ip');
+  const profile = () =>
+    admin.pool
+      .query('select name, email, phone from contacts where store_id = $1', [a.storeId])
+      .then(({ rows }) => rows);
+  expect(await profile()).toEqual([
+    { name: 'Rahim Uddin', email: 'rahim@example.com', phone: '01712345678' },
+  ]);
+
+  await a.chat.saveVisitorDetails(
+    a.token,
+    'https://shop.com',
+    { name: 'Someone Else', email: 'other@example.com', phone: '01898765432' },
+    'ip',
+  );
+  expect(await profile()).toEqual([
+    { name: 'Rahim Uddin', email: 'rahim@example.com', phone: '01712345678' },
+  ]);
+});
+
+it('does not take details from a page that is not an allowed domain', async () => {
+  const a = await shop();
+  await send(a.chat, a.token, 'hello');
+  await expect(
+    a.chat.saveVisitorDetails(a.token, 'https://evil.com', { name: 'Rahim Uddin' }, 'ip'),
+  ).rejects.toMatchObject({ code: 'WEBSITE_CHAT_ORIGIN_NOT_ALLOWED' });
+});

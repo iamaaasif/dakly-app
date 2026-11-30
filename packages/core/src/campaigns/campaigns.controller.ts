@@ -17,6 +17,8 @@ import {
   type CampaignCustomersQuery,
   campaignCustomersQuerySchema,
   type CampaignCustomersResponse,
+  type CampaignEstimateQuery,
+  campaignEstimateQuerySchema,
   type CampaignEstimateResponse,
   type CampaignListQuery,
   campaignListQuerySchema,
@@ -135,8 +137,9 @@ export class CampaignsController {
   estimate(
     @CurrentStore() storeId: string,
     @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @Query(new ZodValidationPipe(campaignEstimateQuerySchema)) query: CampaignEstimateQuery,
   ): Promise<CampaignEstimateResponse> {
-    return this.campaigns.estimate(storeId, campaignId);
+    return this.campaigns.estimate(storeId, campaignId, query);
   }
 
   @Post()

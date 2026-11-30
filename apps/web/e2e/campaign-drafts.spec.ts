@@ -243,7 +243,17 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     const estimateCard = page.getByRole('region', { name: 'Estimate' });
     await expect(estimateCard).toContainText('3 SMS credits');
     await expect(estimateCard).toContainText('1 have not agreed to messages');
+    const breakdown = page.getByRole('region', { name: 'Who gets this campaign' });
+    await expect(breakdown).toContainText('will get it on SMS');
+    await expect(breakdown).toContainText('No SMS consent');
     await capture(page, 'sms-audience-step', true);
+    await page.getByRole('radio', { name: /All customers/ }).check();
+    await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).check();
+    await expect(breakdown).toContainText('All customers');
+    await capture(page, 'sms-audience-all-customers', true);
+    await page.getByRole('radio', { name: /Manual selection/ }).check();
+    await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).uncheck();
+    await page.getByRole('group', { name: 'Send to' }).getByLabel('Dhaka customers').click();
 
     await page.getByRole('link', { name: '4. Schedule' }).click();
     await expect(page.getByRole('heading', { name: 'When should it go out?' })).toBeVisible();

@@ -4,6 +4,7 @@ export const aiTiers = [
   'vision',
   'handwriting',
   'writer',
+  'image',
   'embed',
   'transcribe',
 ] as const;
@@ -30,6 +31,8 @@ export const aiRunPurposes = [
   'order_fill',
   'read_scanned_pdf',
   'knowledge_relevance',
+  'generate_image',
+  'check_post_picture',
 ] as const;
 export const aiRunOutcomes = [
   'completed',

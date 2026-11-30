@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import { Inject, Injectable } from '@nestjs/common';
 import { type z, ZodError } from 'zod';
 
@@ -16,6 +14,7 @@ import {
   joinRestockListTool,
   offerLowerPriceTool,
   quoteQuantityTool,
+  saveCustomerDetailsTool,
   searchKnowledgeTool,
   searchProductsTool,
   sendProductCardTool,
@@ -24,6 +23,7 @@ import { formatMoney } from '@dakly/contracts/money';
 import { isInStock } from '@dakly/contracts/product-editor-fields';
 
 import { KnowledgeSearchService } from '../ai/knowledge-search.service';
+import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { ContactMatchSuggestionsService } from '../contacts/contact-match-suggestions.service';
 import { DeliveryService } from '../delivery/delivery.service';
 import { BuyerOrdersService } from '../orders/buyer-orders.service';
@@ -33,9 +33,11 @@ import { PriceOffersService } from '../price-offers/price-offers.service';
 import { ProductSearchService } from '../product-search/product-search.service';
 import { type ChatProduct, ProductsService } from '../products/products.service';
 import { RestockRequestsService } from '../products/restock-requests.service';
+import { draftKey } from './draft-key';
 import { offerLowerPrice, type OfferQuote } from './offer-lower-price';
 import { describeAlternatives, describePhotoMatch } from './product-match-results';
 import { quoteQuantity } from './quote-quantity';
+import { saveCustomerDetails } from './save-customer-details';
 import type { CompactDeliveryZone } from './shop-block';
 import type { ToolScope } from './tool-scope';
 
@@ -63,6 +65,8 @@ export class SalesAgentToolsService {
     [sendProductCardTool.name]: (scope, raw) => this.sendProductCard(scope, raw),
     [findAlternativesTool.name]: (scope, raw) => this.findAlternatives(scope, raw),
     [joinRestockListTool.name]: (scope, raw) => this.joinRestockList(scope, raw),
+    [saveCustomerDetailsTool.name]: (scope, raw) =>
+      saveCustomerDetails({ identities: this.identities, phones: this.phoneMatches }, scope, raw),
     [draftOrderTool.name]: (scope, raw) => this.draftOrder(scope, raw),
     [confirmOrderTool.name]: (scope, raw) => this.confirmOrder(scope, raw),
     [handOverTool.name]: (_scope, raw) => this.handOver(raw),
@@ -79,6 +83,7 @@ export class SalesAgentToolsService {
     @Inject(ContactMatchSuggestionsService)
     private readonly phoneMatches: ContactMatchSuggestionsService,
     @Inject(PriceOffersService) private readonly priceOffers: PriceOffersService,
+    @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
   ) {}
 
   // The result goes back to the model, so a failure the model can act on is a result, not a throw.
@@ -390,17 +395,6 @@ const taka = (poisha: number) => poisha / 100;
 export const addOnsRule =
   'Mention at most two of these, once, after you say the order is confirmed. Use only their names and the priceTaka shown here. Ask if the customer wants one added; never add it yourself. When addOns is empty, say nothing about other products.';
 
-// The same chat and the same details give the same key, so a retried job or a repeated model call
-// returns the order it already made.
-function draftKey(
-  conversationId: string,
-  input: ReturnType<typeof draftOrderTool.input.parse>,
-  areaId: number,
-) {
-  const items = input.items.map(({ variantId, quantity }) => `${variantId}x${quantity}`).sort();
-  const details = [...items, input.phone, input.address, areaId].join('|');
-  return `ai-order:${conversationId}:${createHash('sha256').update(details).digest('hex').slice(0, 32)}`;
-}
 function productResult(product: ChatProduct) {
   return {
     productId: product.id,

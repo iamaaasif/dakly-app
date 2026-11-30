@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ZodType } from 'zod';
 
 import type { aiRunPurposes } from '@dakly/contracts/ai';
+import type { ImageRequest } from '@dakly/providers/image/image-driver';
 import type {
   LlmErrorCode,
   LlmImage,
@@ -15,7 +16,7 @@ import { AppError } from '../platform/errors/app-error';
 import { UsageService, type ConsumeUsageInput } from '../usage/usage.service';
 import { AiGate } from './ai-gate';
 import { AiRunsService, type AiAttempt } from './ai-runs.service';
-import { AI_CONFIG, aiTimeoutMs, type AiConfig, type AiTier } from './ai.config';
+import { AI_CONFIG, aiTimeoutMs, imageTimeoutMs, type AiConfig, type AiTier } from './ai.config';
 import { aiError } from './ai.errors';
 import { retryTransientFailure } from './transient-retry';
 
@@ -142,6 +143,36 @@ export class AiService {
       result,
       request.signal,
     );
+  }
+
+  // Draws a picture from words. It is not billed here: the caller bills once the picture has
+  // passed its own checks, so a picture that is thrown away costs the shop nothing.
+  async generateImage(
+    storeId: string,
+    request: Pick<ImageRequest, 'prompt' | 'signal'> & { promptVersion: string },
+  ): Promise<
+    | { kind: 'output'; image: { contentType: 'image/png'; bytes: Uint8Array }; aiRunId: string }
+    | { kind: 'failure'; code: GateFailure | LlmErrorCode }
+  > {
+    if (hasDatabaseTransactionScope()) throw aiError('AI_INSIDE_TRANSACTION');
+    if (request.signal?.aborted) return { kind: 'failure', code: 'LLM_ABORTED' };
+    const permit = await this.gate.acquire(storeId);
+    if (permit.kind === 'paused') return { kind: 'failure', code: 'AI_PAUSED' };
+    if (permit.kind === 'busy') return { kind: 'failure', code: 'AI_STORE_BUSY' };
+    const model = this.config.models.image;
+    const { promptVersion, ...imageRequest } = request;
+    try {
+      return await this.runs.generateImage(
+        storeId,
+        { ...imageRequest, model, timeoutMs: imageTimeoutMs },
+        {
+          promptVersion,
+          price: Object.hasOwn(this.config.prices, model) ? this.config.prices[model] : undefined,
+        },
+      );
+    } finally {
+      await this.gate.release(storeId, permit.ticket);
+    }
   }
 
   private async billOutput<R>(

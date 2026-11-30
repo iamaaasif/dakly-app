@@ -103,6 +103,47 @@ describe('Controller', () => {
     expect(startSession).toHaveBeenCalledOnce();
   });
 
+  it('holds the shop page details until the chat has a message, sends them once, and not again on a later page', async () => {
+    const identify = vi.fn(async () => ({ ok: true, value: { saved: true } }));
+    const send = vi.fn(async () => ({ ok: true, value: { stored: true } }));
+    const first = build({ identify, send });
+    await first.controller.identify({ name: 'Rahim Uddin', email: 'rahim@example.com' });
+    expect(identify).not.toHaveBeenCalled();
+    await first.controller.send('hi');
+    expect(identify).toHaveBeenCalledExactlyOnceWith({
+      name: 'Rahim Uddin',
+      email: 'rahim@example.com',
+    });
+    await first.controller.send('hello again');
+    expect(identify).toHaveBeenCalledOnce();
+
+    // The same details on the next page of the visit, and in a chat that already has messages.
+    const next = build({ identify, send }, first.store);
+    await next.controller.send('hi');
+    await next.controller.identify({ name: 'Rahim Uddin', email: 'rahim@example.com' });
+    expect(identify).toHaveBeenCalledOnce();
+    await next.controller.identify({ name: 'Rahim Uddin', phone: '01712345678' });
+    expect(identify).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps details that could not go through a dropped connection and drops refused ones', async () => {
+    const identify = vi
+      .fn()
+      .mockResolvedValueOnce(fail('network'))
+      .mockResolvedValueOnce(fail('invalid'))
+      .mockResolvedValue({ ok: true, value: { saved: true } });
+    const { controller } = build({
+      identify,
+      send: async () => ({ ok: true, value: { stored: true } }),
+    });
+    await controller.send('hi');
+    await controller.identify({ name: 'Rahim Uddin' });
+    await controller.send('again');
+    expect(identify).toHaveBeenCalledTimes(2);
+    await controller.send('and again');
+    expect(identify).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps a message that could not be sent, and sends it again with the same id when back online', async () => {
     const send = vi
       .fn()

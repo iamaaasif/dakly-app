@@ -16,6 +16,7 @@ import {
   type WhatsAppSignupDriver,
   type WhatsAppTemplateDriver,
 } from '../channel-driver';
+import { isWhatsAppMediaLookupUrl, resolveWhatsAppMediaUrl } from '../whatsapp/whatsapp-media';
 import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
 import { listWhatsAppTemplates, submitWhatsAppTemplate } from '../whatsapp/whatsapp-templates';
 import { graphRequest } from './meta-graph-request';
@@ -404,7 +405,14 @@ export class MetaGraphChannelDriver
     }
   }
 
-  async downloadMedia(accessToken: string, url: string, maxBytes: number): Promise<MediaDownload> {
+  async downloadMedia(
+    accessToken: string,
+    sourceUrl: string,
+    maxBytes: number,
+  ): Promise<MediaDownload> {
+    const url = isWhatsAppMediaLookupUrl(sourceUrl)
+      ? await resolveWhatsAppMediaUrl(accessToken, sourceUrl)
+      : sourceUrl;
     if (!isMetaMediaUrl(url)) throw new MetaRequestError('rejected');
     let response: Response;
     try {

@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-import type { ChannelReceipt, InboundMessage, InboundReferral } from '../channel-driver';
+import type {
+  ChannelReceipt,
+  InboundAttachment,
+  InboundAttachmentKind,
+  InboundMessage,
+  InboundReferral,
+} from '../channel-driver';
+import { whatsAppMediaLookupUrl } from './whatsapp-media';
 
 const deliverySchema = z.looseObject({
   object: z.literal('whatsapp_business_account'),
@@ -20,6 +27,11 @@ const referralSchema = z.object({
     .optional(),
 });
 
+const mediaSchema = z.object({
+  id: z.string().regex(/^\d{1,30}$/),
+  caption: z.string().optional(),
+});
+
 const messageSchema = z.looseObject({
   id: z.string().min(1),
   from: z.string().regex(/^\d{5,20}$/),
@@ -33,6 +45,10 @@ const messageSchema = z.looseObject({
       list_reply: z.object({ title: z.string() }).optional(),
     })
     .optional(),
+  image: mediaSchema.optional(),
+  audio: mediaSchema.optional(),
+  video: mediaSchema.optional(),
+  document: mediaSchema.optional(),
   referral: referralSchema.optional(),
 });
 
@@ -46,15 +62,33 @@ const messagesChangeSchema = z.object({
 
 type WhatsAppMessage = z.infer<typeof messageSchema>;
 
-// Pictures, voice notes and files need a second lookup to get a link, so they come with sending.
+// A picture, video or file may carry a caption; it is the customer's text.
 function textOf(message: WhatsAppMessage): string | null {
   const candidates: Record<string, string | undefined> = {
     text: message.text?.body,
     button: message.button?.text,
-    interactive: message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title,
+    interactive: interactiveTitle(message),
+    image: message.image?.caption,
+    video: message.video?.caption,
+    document: message.document?.caption,
   };
   const text = candidates[message.type];
   return text?.trim() ? text : null;
+}
+
+function interactiveTitle({ interactive }: WhatsAppMessage): string | undefined {
+  return interactive?.button_reply?.title ?? interactive?.list_reply?.title;
+}
+
+function attachmentsOf(message: WhatsAppMessage): InboundAttachment[] {
+  const byType: Record<string, [InboundAttachmentKind, { id: string } | undefined]> = {
+    image: ['image', message.image],
+    audio: ['voice', message.audio],
+    video: ['video', message.video],
+    document: ['file', message.document],
+  };
+  const [kind, media] = byType[message.type] ?? [];
+  return kind && media ? [{ kind, url: whatsAppMediaLookupUrl(media.id) }] : [];
 }
 
 function referralOf(message: WhatsAppMessage): InboundReferral | null {
@@ -77,8 +111,10 @@ export function parseWhatsAppMessages(payload: unknown): InboundMessage[] {
       if (!change) return [];
       return change.value.messages.flatMap((rawMessage) => {
         const message = messageSchema.safeParse(rawMessage).data;
-        const text = message && textOf(message);
-        if (!message || !text) return [];
+        if (!message) return [];
+        const text = textOf(message);
+        const attachments = attachmentsOf(message);
+        if (!text && attachments.length === 0) return [];
         return [
           {
             channel: 'whatsapp' as const,
@@ -87,7 +123,7 @@ export function parseWhatsAppMessages(payload: unknown): InboundMessage[] {
             externalMessageId: message.id,
             senderExternalId: message.from,
             text,
-            attachments: [],
+            attachments,
             referral: referralOf(message),
             sentAt: new Date(message.timestamp * 1000),
           },
