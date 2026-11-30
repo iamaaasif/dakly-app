@@ -1,6 +1,6 @@
 {
-  "id": "be34db5d-77f9-4bfb-bfd9-e9909d6df774",
-  "prevId": "87fd2918-1e24-468d-97e1-a8c3f818a19a",
+  "id": "5c8487e5-4ac9-430c-8aa4-539eb10e9fc6",
+  "prevId": "98156d6d-8702-4ef1-9d52-b2312196f7b7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3031,178 +3031,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ai_credit_ledger": {
-      "name": "ai_credit_ledger",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity_delta": {
-          "name": "quantity_delta",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "balance_after": {
-          "name": "balance_after",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "purchase_id": {
-          "name": "purchase_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_credit_ledger_store_id_idempotency_key_key": {
-          "name": "ai_credit_ledger_store_id_idempotency_key_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_ledger_store_id_revision_key": {
-          "name": "ai_credit_ledger_store_id_revision_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "revision",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_ledger_purchase_id_idx": {
-          "name": "ai_credit_ledger_purchase_id_idx",
-          "columns": [
-            {
-              "expression": "purchase_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_credit_ledger_store_id_stores_id_fk": {
-          "name": "ai_credit_ledger_store_id_stores_id_fk",
-          "tableFrom": "ai_credit_ledger",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_credit_ledger_purchase_id_store_fk": {
-          "name": "ai_credit_ledger_purchase_id_store_fk",
-          "tableFrom": "ai_credit_ledger",
-          "tableTo": "ai_credit_purchases",
-          "columnsFrom": [
-            "store_id",
-            "purchase_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_credit_ledger_kind": {
-          "name": "ai_credit_ledger_kind",
-          "value": "\"ai_credit_ledger\".\"kind\" in ('grant', 'spend', 'refund_reversal')"
-        },
-        "ai_credit_ledger_quantity": {
-          "name": "ai_credit_ledger_quantity",
-          "value": "\"ai_credit_ledger\".\"quantity_delta\" <> 0"
-        },
-        "ai_credit_ledger_balance": {
-          "name": "ai_credit_ledger_balance",
-          "value": "\"ai_credit_ledger\".\"balance_after\" >= 0"
-        },
-        "ai_credit_ledger_revision": {
-          "name": "ai_credit_ledger_revision",
-          "value": "\"ai_credit_ledger\".\"revision\" > 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.ai_credit_purchases": {
@@ -8386,6 +8214,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pending_billing_cycle": {
+          "name": "pending_billing_cycle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "renewal_method": {
           "name": "renewal_method",
           "type": "text",
@@ -8630,7 +8464,11 @@
         },
         "subscriptions_billing_cycle": {
           "name": "subscriptions_billing_cycle",
-          "value": "\"subscriptions\".\"billing_cycle\" in ('monthly', 'yearly')"
+          "value": "\"subscriptions\".\"billing_cycle\" in ('monthly', 'quarterly', 'yearly')"
+        },
+        "subscriptions_pending_billing_cycle": {
+          "name": "subscriptions_pending_billing_cycle",
+          "value": "\"subscriptions\".\"pending_billing_cycle\" in ('monthly', 'quarterly', 'yearly')"
         },
         "subscriptions_status": {
           "name": "subscriptions_status",

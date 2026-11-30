@@ -1,6 +1,10 @@
 import { Body, Controller, HttpCode, Inject, Post } from '@nestjs/common';
 
-import { changePlanSchema, type ChangePlanInput } from '@dakly/contracts/billing';
+import {
+  changePlanSchema,
+  type ChangePlanInput,
+  type PlanChangeResult,
+} from '@dakly/contracts/billing';
 
 import { RequirePermission } from '../platform/tenancy/access.decorators';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
@@ -13,14 +17,14 @@ export class SubscriptionController {
   constructor(@Inject(BillingService) private readonly billing: BillingService) {}
 
   @Post('plan-change')
-  @HttpCode(204)
+  @HttpCode(200)
   @RequirePermission('billing.edit')
   changePlan(
     @CurrentStore() storeId: string,
     @CurrentUser() userId: string,
     @Body(new ZodValidationPipe(changePlanSchema)) input: ChangePlanInput,
-  ): Promise<void> {
-    return this.billing.schedulePlanChange(storeId, userId, input.planCode);
+  ): Promise<PlanChangeResult> {
+    return this.billing.schedulePlanChange(storeId, userId, input);
   }
 
   @Post('cancel')

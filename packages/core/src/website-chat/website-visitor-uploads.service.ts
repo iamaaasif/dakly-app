@@ -23,6 +23,8 @@ const UPLOAD_LINK_SECONDS = 300;
 const UPLOAD_CLAIM_SECONDS = 3600;
 const UPLOADS_PER_VISITOR_PER_HOUR = 10;
 const UPLOADS_PER_STORE_PER_HOUR = 300;
+// A visitor who was never challenged can send a few photos; more than this needs the bot check.
+const UNVERIFIED_UPLOADS_PER_VISITOR_PER_HOUR = 3;
 
 const declaredSchema = z.object({
   contentType: z.enum(WEBSITE_CHAT_PHOTO_TYPES),
@@ -42,13 +44,19 @@ export class WebsiteVisitorUploadsService {
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
   ) {}
 
-  // Only a visitor who passed the bot check may store files, so a script cannot fill the bucket.
+  // A visitor who has not passed the bot check gets a few photos, so a script cannot fill the bucket.
   async presign(
     { storeId, visitorId }: VisitorIdentity,
     input: WebsiteChatUploadInput,
   ): Promise<WebsiteChatUpload> {
-    if (!(await this.valkey.connection.exists(`website-chat:verified:${visitorId}`)))
-      throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
+    if (!(await this.valkey.connection.exists(`website-chat:verified:${visitorId}`))) {
+      const unverified = await this.limiter.consume(
+        `website-chat:upload-unverified:${visitorId}`,
+        UNVERIFIED_UPLOADS_PER_VISITOR_PER_HOUR,
+        3600,
+      );
+      if (!unverified.allowed) throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
+    }
     await this.limit(`website-chat:upload:${visitorId}`, UPLOADS_PER_VISITOR_PER_HOUR);
     await this.limit(`website-chat:upload-store:${storeId}`, UPLOADS_PER_STORE_PER_HOUR);
     const uploadId = newId();

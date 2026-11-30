@@ -76,9 +76,12 @@ export function BillingScreen() {
   );
 }
 
+const cycleUnits = { monthly: 'month', quarterly: 'quarter', yearly: 'year' } as const;
+const cycleLabels = { monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' } as const;
+
 function CurrentPlan({ overview }: { overview: PlanOverview }) {
   const status = statusLabels[overview.status];
-  const cycleUnit = overview.billingCycle === 'monthly' ? 'month' : 'year';
+  const cycleUnit = cycleUnits[overview.billingCycle];
   return (
     <Card className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,7 +100,7 @@ function CurrentPlan({ overview }: { overview: PlanOverview }) {
         </a>
       </div>
       <dl className="grid gap-3 md:grid-cols-3">
-        <Fact label="Billing" value={overview.billingCycle === 'monthly' ? 'Monthly' : 'Yearly'} />
+        <Fact label="Billing" value={cycleLabels[overview.billingCycle]} />
         <Fact
           label={overview.isCancellationScheduled ? 'Plan ends' : 'Next bill'}
           value={

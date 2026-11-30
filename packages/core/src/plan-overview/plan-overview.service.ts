@@ -63,6 +63,7 @@ export class PlanOverviewService {
       periodEnd: subscription.currentPeriodEnd.toISOString(),
       isCancellationScheduled: subscription.isCancellationScheduled,
       pendingPlanName: subscription.pendingPlanName,
+      pendingBillingCycle: subscription.pendingBillingCycle,
       renewalMethod: subscription.renewalMethod,
       usage: meters,
       aiCredits: await this.usage.aiCredits(storeId, subscription.currentPeriodEnd),
