@@ -3,24 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import type { AiService } from '../ai.service';
-import { KnowledgeIndexService, splitKnowledgeText } from './knowledge-index.service';
+import { KnowledgeIndexService } from './knowledge-index.service';
 import type { KnowledgeItem, KnowledgeRepository } from './knowledge.repository';
 import type { WebPageFetcher, WebPageResult } from './web-page/web-page-fetcher';
-
-describe('splitKnowledgeText', () => {
-  it('preserves Bangla words and drops blank passages', () => {
-    expect(splitKnowledgeText('  ঢাকায় ডেলিভারি ৬০ টাকা।\n')).toEqual(['ঢাকায় ডেলিভারি ৬০ টাকা।']);
-    expect(splitKnowledgeText(' \n  ')).toEqual([]);
-  });
-
-  it('keeps large inputs bounded without breaking an astral character', () => {
-    const text = String.fromCodePoint(0x10437).repeat(3000);
-    const passages = splitKnowledgeText(text);
-    expect(passages.length).toBeGreaterThan(1);
-    expect(passages.every((passage) => Buffer.byteLength(passage) <= 2000)).toBe(true);
-    expect(passages.join('')).toBe(text);
-  });
-});
 
 describe('KnowledgeIndexService website links', () => {
   const updatedAt = new Date('2026-11-29T08:00:00Z');

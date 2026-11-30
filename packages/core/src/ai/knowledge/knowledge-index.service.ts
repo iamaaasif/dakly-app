@@ -10,6 +10,7 @@ import { LlmError } from '@dakly/providers/llm/llm-driver';
 import { AppError } from '../../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../../platform/file-storage/file-storage.provider';
 import { AiService } from '../ai.service';
+import { splitKnowledgeText } from './knowledge-chunker';
 import {
   KnowledgeRepository,
   type KnowledgeChunk,
@@ -207,30 +208,4 @@ function pdfTextItems(items: object[]): string {
       text += item.str + ('hasEOL' in item && item.hasEOL ? '\n' : ' ');
   }
   return text;
-}
-
-const chunkBytes = 2000;
-const words = new Intl.Segmenter('bn', { granularity: 'word' });
-
-export function splitKnowledgeText(text: string): string[] {
-  const chunks: string[] = [];
-  let chunk = '';
-  let bytes = 0;
-  function append(segment: string): void {
-    const length = Buffer.byteLength(segment);
-    if (bytes + length > chunkBytes) {
-      chunks.push(chunk.trim());
-      chunk = '';
-      bytes = 0;
-    }
-    chunk += segment;
-    bytes += length;
-  }
-
-  for (const { segment } of words.segment(text.trim())) {
-    if (Buffer.byteLength(segment) <= chunkBytes) append(segment);
-    else for (const codePoint of segment) append(codePoint);
-  }
-  chunks.push(chunk.trim());
-  return chunks.filter(Boolean);
 }

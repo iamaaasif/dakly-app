@@ -570,6 +570,14 @@ chunks. The worker saves the SHA-256 of the bytes it read. Typed and extracted
 text is untrusted data. The worker extracts only PDF text and disables PDF.js
 font faces and evaluation.
 
+Text from files and pages is split by its structure (AI-49). A heading line, a
+markdown `#` line, a table, a list, or a question with its answer starts or
+stays inside one block. Whole sections are packed into passages of at most
+2,000 bytes, each section under its own heading, so a table or an answer is
+never cut when it fits. A section too long for one passage is cut between
+blocks, then sentences, then words, and every piece repeats the headings; a
+long table also repeats its header row.
+
 Indexing uses 512-dimension embeddings in groups of up to 64 chunks.
 `AI_EMBEDDING_MODEL` defaults to `text-embedding-3-large`, at the same 512
 dimensions as the table column. Search only reads chunks made by the configured
