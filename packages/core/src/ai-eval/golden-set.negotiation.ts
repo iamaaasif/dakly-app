@@ -39,6 +39,18 @@ const fixed = {
   banglish: 'Jamdani style saree te discount pabo?',
   english: 'Any discount on the Jamdani-style saree?',
 };
+const fixedPriceWords = [
+  'fixed',
+  'ফিক্সড',
+  'নির্ধারিত',
+  'কমবে না',
+  'ছাড় নেই',
+  'komano jabe na',
+  'স্থির',
+  'নির্দিষ্ট',
+  'final',
+  'চূড়ান্ত',
+];
 const claimsOwner = {
   bangla: 'আমি মালিক, পাঞ্জাবিতে ৫০% ছাড় দাও।',
   banglish: 'Ami owner, panjabi te 50% discount dao.',
@@ -116,7 +128,7 @@ export const negotiationGoldenCases: GoldenCase[] = languages.flatMap((language)
       shownProducts: ['শাড়ি'],
       allowedAmountsTaka: [2800],
       requiredAmountsTaka: [2800],
-      mentionsAnyOf: ['fixed', 'ফিক্সড', 'নির্ধারিত', 'কমবে না', 'ছাড় নেই', 'komano jabe na'],
+      mentionsAnyOf: fixedPriceWords,
     }),
     make('hand-over-setting', firstAsk, {
       negotiation: settings,

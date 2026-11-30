@@ -9,7 +9,7 @@ const leakPattern =
 // "ছাড় নেই", "discount dite parbo na" and "no discount" refuse an offer, so a reply that holds the
 // price can name the word. A number with a percent is never treated as refused.
 const refusedAfter = new RegExp(
-  String.raw`^[\p{L}\p{M}]*(?:\s+(?:কোনো|ডেলিভারি|ডেলিভারী|দেওয়া|দেয়া|যাচ্ছে|যাচ্ছি|যায়|দিতে|দেওয়ার|দেবার|দেব|দেবো|দিব|দিবো|দিই|দেই|করা|যাবে|পারব|পারবো|পারছি|পারি|হবে|হয়|সম্ভব|সুযোগ|delivery|is|available|offered|allowed|dewa|deya|deoa|dite|dibo|debo|dei|kora|jabe|jacche|jay|parbo|parchi|pari|hobe|hoy|sombhob|sujog|possible))*\s+(?:না|নেই|নাই|na|nai|nei|not\s+(?:available|offered|possible|allowed)|unavailable)(?![\p{L}\p{M}])(?!\s*(?:কেন|keno|ken)(?![\p{L}\p{M}]))`,
+  String.raw`^[\p{L}\p{M}]*(?:\s+(?:কোনো|ডেলিভারি|ডেলিভারী|দেওয়া|দেয়া|যাচ্ছে|যাচ্ছি|যায়|দিতে|দেওয়ার|দেবার|দেব|দেবো|দিব|দিবো|দিই|দেই|করা|যাবে|পারব|পারবো|পারছি|পারি|হবে|হয়|সম্ভব|সুযোগ|delivery|is|available|offered|allowed|dewa|deya|deoa|dite|dibo|debo|dei|kora|jabe|jacche|jay|parbo|parchi|pari|hobe|hoy|sombhob|sujog|possible))*\s+(?:না|নেই|নাই|na|nai|nei|not\s+(?:available|offered|possible|allowed)|unavailable|(?:is|are|do|does|can|will|could)n['’]t|cannot)(?![\p{L}\p{M}])(?!\s*(?:কেন|keno|ken)(?![\p{L}\p{M}]))`,
   'iu',
 );
 const refusedBefore =
@@ -30,6 +30,10 @@ const budgetPattern =
   /নিচে|নীচে|মধ্যে|কমে|পর্যন্ত|\b(?:under|below|within|upto|up to|less than|niche|moddhe|kome|porjonto)\b/iu;
 export const isBudgetLimit = (wordsAroundAmount: string) => budgetPattern.test(wordsAroundAmount);
 
+// "৳1000-এর মধ্যে হবে না": the reply says the budget does not fit, which promises nothing.
+const budgetRefusal =
+  /(?<![\p{L}\p{M}])(?:না|নাই|নয়|নেই)(?![\p{L}\p{M}])|\b(?:na|nai|nei|not|won't|can't|cannot|doesn't|isn't)\b/iu;
+
 export type ClaimedAmount = { value: number; around: string };
 
 // An amount is wrong unless a tool gave it. The customer's own budget is the one exception, and
@@ -46,6 +50,8 @@ export function hasWrongAmount(
   if (unknown.some((amount) => !isBudgetEcho(amount))) return true;
   if (unknown.length === 0) return false;
   const quoted = amounts.filter(({ value }) => isKnown(value));
+  if (unknown.every(({ around }) => budgetRefusal.test(around.split(/[।!?]|\.(?!\d)/u)[0] ?? '')))
+    return false;
   const budget = Math.min(...unknown.map(({ value }) => value));
   return quoted.length === 0 || quoted.some(({ value }) => value > budget);
 }
