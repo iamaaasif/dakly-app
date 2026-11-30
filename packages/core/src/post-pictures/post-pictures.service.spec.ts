@@ -1,7 +1,10 @@
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { GeneratePostPictureInput } from '@dakly/contracts/post-picture';
+import {
+  postPictureContentUnits,
+  type GeneratePostPictureInput,
+} from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import type { AiService } from '../ai/ai.service';
@@ -10,7 +13,7 @@ import type { ProductsService } from '../products/products.service';
 import type { PostMediaService } from '../social/post-media.service';
 import type { TeamService } from '../team/team.service';
 import type { UsageService } from '../usage/usage.service';
-import { POST_PICTURE_CONTENT_UNITS, PostPicturesService } from './post-pictures.service';
+import { PostPicturesService } from './post-pictures.service';
 
 const storeId = '463028b4-0b79-4467-8d7b-ba5d86736827';
 const access = {} as StoreAccess;
@@ -104,7 +107,7 @@ describe('PostPicturesService', () => {
     expect(consume).toHaveBeenCalledExactlyOnceWith(storeId, {
       unit: 'ai_content',
       reference: 'post-picture:run-1',
-      quantity: POST_PICTURE_CONTENT_UNITS,
+      quantity: postPictureContentUnits,
     });
     const saved = saveGenerated.mock.calls[0] as unknown as [string, string, Uint8Array];
     expect((await sharp(saved[2]).metadata()).format).toBe('jpeg');

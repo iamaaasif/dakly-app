@@ -9,13 +9,15 @@ type AskDaklyBoxProps = {
   pending: boolean;
   error: string | null;
   canAsk: boolean;
+  canRegenerate: boolean;
+  regenerateNote?: string;
   onRegenerate: () => void;
   onChange: (instruction: string, then: () => void) => void;
 };
 
 // The "Ask Dakly AI to change it" box shared by the wizard steps that AI writes or draws for.
 export function AskDaklyBox(props: AskDaklyBoxProps) {
-  const { label, placeholder, pending, error, canAsk, onRegenerate, onChange } = props;
+  const { label, placeholder, pending, error, canAsk, onChange } = props;
   const [instruction, setInstruction] = useState('');
   const trimmed = instruction.trim();
   return (
@@ -23,19 +25,7 @@ export function AskDaklyBox(props: AskDaklyBoxProps) {
       aria-labelledby="ask-dakly"
       className="rounded-2xl shadow-sm overflow-hidden border border-primary bg-surface"
     >
-      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <span aria-hidden="true" className="size-7 shrink-0 rounded-lg bg-primary" />
-        <div className="min-w-0 flex-1">
-          <h2 id="ask-dakly" className="text-sm font-semibold">
-            Ask Dakly AI to change it
-          </h2>
-          <p className="text-xs text-text-muted">Tell it what to change, in any language</p>
-        </div>
-        <Button variant="secondary" size="sm" loading={pending} onClick={onRegenerate}>
-          <RefreshCw aria-hidden="true" size={14} strokeWidth={1.75} />
-          Regenerate
-        </Button>
-      </header>
+      <AskHeader {...props} />
       <form
         className="flex items-center gap-3 p-3"
         onSubmit={(event) => {
@@ -67,5 +57,31 @@ export function AskDaklyBox(props: AskDaklyBoxProps) {
         </p>
       )}
     </section>
+  );
+}
+
+function AskHeader(props: AskDaklyBoxProps) {
+  const { pending, canRegenerate, regenerateNote, onRegenerate } = props;
+  return (
+    <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+      <span aria-hidden="true" className="size-7 shrink-0 rounded-lg bg-primary" />
+      <div className="min-w-0 flex-1">
+        <h2 id="ask-dakly" className="text-sm font-semibold">
+          Ask Dakly AI to change it
+        </h2>
+        <p className="text-xs text-text-muted">Tell it what to change, in any language</p>
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        loading={pending}
+        disabled={!canRegenerate}
+        onClick={onRegenerate}
+      >
+        <RefreshCw aria-hidden="true" size={14} strokeWidth={1.75} />
+        Regenerate
+        {regenerateNote && <span className="text-text-muted">{regenerateNote}</span>}
+      </Button>
+    </header>
   );
 }

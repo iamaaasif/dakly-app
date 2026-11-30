@@ -2,7 +2,11 @@ import { Loader2, Upload } from 'lucide-react';
 import Image from 'next/image';
 import { useRef } from 'react';
 
-import { postPictureStyles, type PostPictureStyle } from '@dakly/contracts/post-picture';
+import {
+  postPictureContentUnits,
+  postPictureStyles,
+  type PostPictureStyle,
+} from '@dakly/contracts/post-picture';
 import { cn } from '@dakly/ui/cn';
 
 import { useUploadPostPhoto } from '../../api/upload-post-photo';
@@ -53,7 +57,7 @@ export function PictureStyleGrid({ drawing, onUploadError }: PictureStyleGridPro
                   styleSwatches[style],
                 )}
               >
-                Tap to draw
+                Tap to draw · {postPictureContentUnits} credits
               </span>
             )}
             {drawingStyle === style && <Drawing />}
@@ -111,7 +115,7 @@ function Tile({ label, picked, disabled, dashed, onClick, children }: TileProps)
         className={cn(
           'rounded-xl relative block aspect-square w-full overflow-hidden border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60',
           dashed ? 'border-dashed border-input-border bg-surface' : 'border-transparent',
-          picked && 'border-inverse',
+          picked && 'border-inverse ring-2 ring-inverse ring-offset-2 ring-offset-background',
         )}
       >
         {children}

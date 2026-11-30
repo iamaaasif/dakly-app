@@ -5,6 +5,8 @@ import { postLanguages } from './social';
 export const postPictureStyles = ['clean', 'bold', 'sale', 'festive'] as const;
 export const postPictureInstructionMaxLength = 300;
 export const postPictureInstructionLimit = 5;
+// Placeholder weight until docs/plans/ai-credit-pricing.md prices pictures. The screen shows it.
+export const postPictureContentUnits = 4;
 
 // The price and the discount on the picture come from the product and from this discount, which
 // the owner chose in step 1. Nothing the owner types can change them.

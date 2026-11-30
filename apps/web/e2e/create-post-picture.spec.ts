@@ -53,7 +53,7 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await page.route('**/api/products?limit=50', (route) =>
     route.fulfill({
       headers,
-      json: { items: [{ id: productId, name: 'Winter Kurti' }], nextCursor: null },
+      json: { items: [{ id: productId, name: 'Glass Perfume Bottle' }], nextCursor: null },
     }),
   );
   await page.route('**/api/post-pictures', (route) => {
@@ -64,25 +64,17 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await page.route('**/test-pictures/*.jpg', async (route) =>
     route.fulfill({
       contentType: 'image/jpeg',
-      body: await readFile(
-        resolve(
-          sample,
-          `case-${
-            route
-              .request()
-              .url()
-              .match(/(\d)\.jpg/)![1]
-          }-result.jpg`,
-        ),
-      ),
+      body: await readFile(resolve(sample, `case-1-result.jpg`)),
     }),
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/social/posts/new');
   await page.getByRole('combobox', { name: 'Product' }).click();
-  await page.getByRole('option', { name: 'Winter Kurti' }).click();
+  await page.getByRole('option', { name: 'Glass Perfume Bottle' }).click();
   await page.getByRole('button', { name: /Write my Post/ }).click();
-  await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Winter kurti, 15% off.');
+  await page
+    .getByRole('textbox', { name: 'Caption', exact: true })
+    .fill('New perfume bottle, 15% off. Cash on delivery.');
   await page.getByRole('button', { name: /Continue to Picture/ }).click();
 
   await expect(page.getByRole('heading', { name: 'Make the picture' })).toBeVisible();

@@ -94,3 +94,10 @@ it('asks for a product in step 1 when the post has none', async () => {
   expect(await screen.findByText(/Pick a product in step 1/)).toBeTruthy();
   expect(drawings).toHaveLength(0);
 });
+
+it('shows what a picture costs before it is drawn', async () => {
+  show();
+  await vi.waitFor(() => expect(drawings).toHaveLength(1));
+  expect(screen.getAllByText(/Tap to draw · 4 credits/).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: /Regenerate/ }).textContent).toContain('4 credits');
+});

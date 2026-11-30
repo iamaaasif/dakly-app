@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { postPictureContentUnits } from '@dakly/contracts/post-picture';
+
 import { AskDaklyBox } from './ask-dakly-box';
 import { PictureStyleGrid } from './picture-style-grid';
 import { usePictureDrawing } from './use-picture-drawing';
@@ -25,10 +27,12 @@ export function PictureStep({ preview }: WizardStepProps) {
       {drawing.productId && (
         <AskDaklyBox
           label="What should Dakly AI change?"
-          placeholder="e.g. Make it shorter, write in English, add the price ৳1,850"
+          placeholder="e.g. Use a blue background, add flowers"
           pending={drawing.pending}
           error={drawing.error}
           canAsk={drawing.selected !== 'own' && drawing.canChange}
+          canRegenerate={drawing.selected !== 'own'}
+          regenerateNote={`· ${postPictureContentUnits} credits`}
           onRegenerate={drawing.regenerate}
           onChange={drawing.change}
         />
