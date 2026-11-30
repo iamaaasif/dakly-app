@@ -88,8 +88,12 @@ test('builds options with chips, applies a price to all and flags a price below 
   await page.getByRole('button', { name: 'Apply to 4' }).click();
   await expect(page.getByLabel('Price for Black / S')).toHaveValue('1500');
 
-  await page.getByLabel('Cost for Black / S').fill('1600');
-  await expect(page.getByText('Price is below cost.')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit variant Black / S' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Cost', { exact: true }).fill('1600');
+  await expect(dialog.getByText('Price is below cost.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
   await capture('variant-table', () =>
     page.getByRole('region', { name: 'Black variants' }).scrollIntoViewIfNeeded(),
   );
