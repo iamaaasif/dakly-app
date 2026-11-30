@@ -14,6 +14,7 @@ import { AdsTab } from './ads-tab';
 import { AgentSettingsTab } from './agent-settings-tab';
 import { FeedbackTab } from './feedback-tab';
 import { GoLivePanel } from './go-live-panel';
+import { GoLiveProgressBanner } from './go-live-progress-banner';
 import { AddKnowledgeLink, KnowledgeTab } from './knowledge-tab';
 import { TestAgentTab } from './test-agent-tab';
 import { useSessionContext } from '@/lib/session-context';
@@ -25,6 +26,7 @@ const tabLabels: Record<AgentTab, string> = {
   feedback: 'Feedback',
   ads: 'Ads',
   test: 'Test the Agent',
+  'go-live': 'Go live',
 };
 
 export function AiAgentScreen({ view: initial }: { view: AgentView }) {
@@ -40,6 +42,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
         description="Every order from Messenger, Instagram, WhatsApp and calls — from first question to money in hand."
         actions={view.tab === 'knowledge' && canEdit ? <AddKnowledgeLink /> : null}
       />
+      {view.tab === 'go-live' ? null : <GoLiveProgressBanner />}
       <Tabs
         value={view.tab}
         onValueChange={(next) => {
@@ -60,7 +63,6 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
         </TabsContent>
         <TabsContent value="settings">
           <AgentSettingsTab canEdit={canEdit} onDirtyChange={setDirty} leave={leave} />
-          <GoLivePanel canEdit={canEdit} />
         </TabsContent>
         <TabsContent value="feedback">
           <FeedbackTab
@@ -75,6 +77,9 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
         </TabsContent>
         <TabsContent value="test">
           <TestAgentTab canEdit={canEdit} />
+        </TabsContent>
+        <TabsContent value="go-live">
+          <GoLivePanel canEdit={canEdit} />
         </TabsContent>
       </Tabs>
     </main>
