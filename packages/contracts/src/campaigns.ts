@@ -199,6 +199,12 @@ export const campaignListQuerySchema = z
     { path: ['createdThrough'], message: 'End date must be on or after the start date' },
   );
 
+// The tab counts follow the search and the channel, never the status.
+export const campaignStatusCountsQuerySchema = z.strictObject({
+  search: searchText.max(100).optional(),
+  channel: z.enum(campaignChannels).optional(),
+});
+
 export const campaignOutcomes = [
   'ordered',
   'tapped',
@@ -224,6 +230,8 @@ export type CampaignContent = SmsCampaignContent | MessengerCampaignContent;
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type ChangeCampaignInput = z.infer<typeof changeCampaignSchema>;
 export type CampaignListQuery = z.infer<typeof campaignListQuerySchema>;
+export type CampaignStatusCountsQuery = z.infer<typeof campaignStatusCountsQuerySchema>;
+export type CampaignStatusCountsResponse = Record<CampaignStatus | 'all', number>;
 export type CampaignResponse = {
   id: string;
   name: string;
@@ -246,6 +254,8 @@ export type CampaignResponse = {
   finishedAt: string | null;
   counts: CampaignCounts;
   attribution?: { orders: string; revenuePoisha: string };
+  // The member who made the last change; only the list fills it, and null for a system change.
+  updatedByName?: string | null;
   createdAt: string;
   updatedAt: string;
 };

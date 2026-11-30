@@ -40,6 +40,8 @@ import { CampaignSendingRepository } from './campaign-sending.repository';
 import { CampaignSmsService } from './campaign-sms.service';
 import { CampaignSourceAudienceRepository } from './campaign-source-audience.repository';
 import { CampaignSourceService } from './campaign-source.service';
+import { CampaignStatusCountsRepository } from './campaign-status-counts.repository';
+import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignSweepService } from './campaign-sweep.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
 import { CampaignsController } from './campaigns.controller';
@@ -76,6 +78,8 @@ import { CampaignsService } from './campaigns.service';
     CampaignCountsRepository,
     CampaignCountsService,
     CampaignDuplicateService,
+    CampaignStatusCountsRepository,
+    CampaignStatusCountsService,
     CampaignMessageTotalsRepository,
     CampaignResultsRepository,
     CampaignResultsService,
