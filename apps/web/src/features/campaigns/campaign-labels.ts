@@ -7,13 +7,6 @@ export const campaignChannelLabels: Record<CampaignChannel, string> = {
   messenger: 'Facebook Messenger',
 };
 
-// The pill in the list is narrower than the full channel name.
-export const campaignChannelPillLabels: Record<CampaignChannel, string> = {
-  sms: 'SMS',
-  whatsapp: 'WhatsApp',
-  messenger: 'Messenger',
-};
-
 export const campaignStatusLabels: Record<CampaignStatus, string> = {
   draft: 'Draft',
   waiting_approval: 'Waiting for approval',

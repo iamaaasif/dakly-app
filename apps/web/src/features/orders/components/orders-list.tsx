@@ -10,13 +10,13 @@ import {
   orderTabQuery,
   type OrdersNavigationQuery,
 } from '../orders-url';
+import { usePageTrail } from '../use-page-trail';
 import { OrderRow } from './order-row';
 import { OrdersEmpty } from './orders-empty';
 import { OrdersLoading } from './orders-loading';
 import { OrdersPager } from './orders-pager';
 import { Refreshing } from '@/components/refreshing';
 import { useSessionContext } from '@/lib/session-context';
-import { usePageTrail } from '@/lib/use-page-trail';
 import { useUrlRouter } from '@/lib/use-url-query';
 
 type OrdersListProps = {
