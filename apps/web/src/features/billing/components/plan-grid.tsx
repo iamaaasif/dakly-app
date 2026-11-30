@@ -82,8 +82,6 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
   );
 }
 
-const savings = { monthly: null, quarterly: 'Save 10%', yearly: 'Save 20%' };
-
 function CycleSwitch({
   cycle,
   onChange,
@@ -113,9 +111,6 @@ function CycleSwitch({
           )}
         >
           {cycleLabels[value]}
-          {supportsQuarterly && savings[value] && (
-            <Badge variant={value === 'quarterly' ? 'warning' : 'info'}>{savings[value]}</Badge>
-          )}
         </Button>
       ))}
     </div>
@@ -175,7 +170,8 @@ function PlanCard({
         {limits.map(([key, label]) => (
           <li key={key} className="flex items-center gap-2">
             <Check size={16} aria-hidden="true" className="shrink-0 text-success" />
-            {formatCount(plan.limits[key] ?? 0)} {label.toLowerCase()}
+            {formatCount(plan.limits[key] ?? 0)}{' '}
+            {key === 'ai_conversation' ? 'AI credits a month' : label.toLowerCase()}
           </li>
         ))}
       </ul>
@@ -196,14 +192,14 @@ function PendingPlan({
 }) {
   const name = pendingPlanName(plans, overview, change);
   const cycle = change ? change.pendingBillingCycle : overview.pendingBillingCycle;
-  const { effectiveAt = overview.periodEnd, nextBillPoisha = overview.nextBillPoisha } =
-    change ?? {};
+  const { effectiveAt = overview.periodEnd, nextBillPoisha } = change ?? {};
   if (!(name ?? cycle)) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p role="status" className="text-sm font-medium">
         {name ?? overview.planName} · {cycleLabels[cycle ?? overview.billingCycle]} · Effective{' '}
-        {formatLongDate(effectiveAt)} · Next bill {formatMoney(nextBillPoisha)}
+        {formatLongDate(effectiveAt)}
+        {nextBillPoisha !== undefined && ` · Next bill ${formatMoney(nextBillPoisha)}`}
       </p>
       {children}
     </div>

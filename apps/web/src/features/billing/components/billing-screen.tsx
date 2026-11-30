@@ -15,7 +15,6 @@ import { usePlanOverview } from '../api/plan-overview';
 import { type BillingOverview, useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
-import { CreditPoolSummary } from './credit-pool';
 import { CreditTopUp } from './credit-top-up';
 import { PaymentHistory } from './payment-history';
 import { UsageBar } from './usage-meters';
@@ -45,12 +44,12 @@ export function BillingScreen() {
         <>
           <PlanSummary overview={overview.data} canEdit={canEdit} />
           <Card className="space-y-4 p-5 shadow-none">
-            {overview.data.aiCredits ? (
-              <CreditPoolSummary pool={overview.data.aiCredits} overview />
-            ) : (
-              <Credits overview={overview.data} />
+            <Credits overview={overview.data} />
+            {canEdit && (
+              <CreditTopUp
+                available={'aiCredits' in overview.data && Boolean(overview.data.aiCredits)}
+              />
             )}
-            {canEdit && <CreditTopUp available={Boolean(overview.data.aiCredits)} />}
           </Card>
         </>
       )}
