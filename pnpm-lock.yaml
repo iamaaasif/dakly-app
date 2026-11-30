@@ -424,6 +424,9 @@ importers:
       '@dakly/contracts':
         specifier: workspace:*
         version: link:../contracts
+      argon2:
+        specifier: 0.45.2
+        version: 0.45.2
       drizzle-orm:
         specifier: ^0.45.0
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)

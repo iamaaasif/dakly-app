@@ -65,7 +65,11 @@ export function MessageBubble({ message }: { message: ConversationMessageRespons
             Internal note
           </span>
         ) : null}
-        {message.body || kindLabels[message.kind] || ''}
+        {message.removedAt ? (
+          <span className="text-text-muted italic">The customer unsent this message.</span>
+        ) : (
+          message.body || kindLabels[message.kind] || ''
+        )}
       </div>
       <MessageMeta message={message} />
     </li>

@@ -164,7 +164,7 @@ Webhook intake
 1. `GET /webhooks/meta` returns the challenge as plain text when the subscription token matches `META_WEBHOOK_VERIFY_TOKEN`.
 2. `POST /webhooks/meta` checks `X-Hub-Signature-256` against the exact request bytes using `META_APP_SECRET`. A bad signature on a valid JSON request returns 401 and logs a security event. Fastify refuses malformed JSON and bodies over 1 MiB.
 3. The handler saves one payload per signed delivery in `webhook_events`. Its external id is the SHA-256 hex digest of the verified bytes. The handler queues one `process-webhook-event` job by row id and returns 200. An identical retry restores a missing job for an unprocessed row.
-4. The worker parses Messenger and Instagram messages with the driver and looks up each connected store through `store_id_for_channel_account(kind, externalId)`. It passes text messages for known accounts to `MessagingService.receiveInboundMessage`. Messaging checks when Dakly received the delivery and when Meta sent the message against the current connection’s start time. It ignores messages in the first minute of a connection to cover clock skew and keep a previous shop’s messages private after a transfer. The worker records a result and clears the payload. A tap on a button the shop sent arrives as a postback. The worker passes it to `MessagingService.receivePostback`, which finds the contact and chat by the sender's Page-scoped id and emits `message.postback_received` with the button's payload string. A tap is not stored as a message, but it counts as the customer acting: it moves the last inbound time and the 24-hour window like a message does. A tap from someone with no chat on that Page is ignored. CHAT-2 adds receipt handling. CHAT-7 adds stored media and attachment-only messages before live intake.
+4. The worker parses Messenger and Instagram messages with the driver and looks up each connected store through `store_id_for_channel_account(kind, externalId)`. It passes text messages for known accounts to `MessagingService.receiveInboundMessage`. Messaging checks when Dakly received the delivery and when Meta sent the message against the current connection’s start time. It ignores messages in the first minute of a connection to cover clock skew and keep a previous shop’s messages private after a transfer. The worker records a result and clears the payload. A tap on a button the shop sent arrives as a postback. The worker passes it to `MessagingService.receivePostback`, which finds the contact and chat by the sender's Page-scoped id and emits `message.postback_received` with the button's payload string. A tap is not stored as a message, but it counts as the customer acting: it moves the last inbound time and the 24-hour window like a message does. A tap from someone with no chat on that Page is ignored. CHAT-2 adds receipt handling. CHAT-7 adds stored media and attachment-only messages before live intake. When an Instagram customer unsends a message, Meta sends the same `messages` event with `is_deleted`. The worker passes it to `InboundRemovalService`, which finds the stored message by sender and Meta message id, clears its text, transcript, attachments and card, and sets `messages.removed_at`. The chat shows "The customer unsent this message." The AI and staff then read an empty message. Photo files already saved stay in storage until the shop is erased, and the staff view does not refresh until the thread is read again. Messenger does not send this event.
 
 For Facebook comment intake, subscribe to `feed` on the Page object in the Meta app. Public replies also require `pages_manage_engagement` and a Page access token granted by someone with the `MODERATE` task. Reconnect affected Pages after adding the permission to Facebook Login for Business. [Meta comment permissions](https://developers.facebook.com/docs/graph-api/reference/object/comments/)
 
@@ -247,6 +247,19 @@ History and the socket carry the shop's photo (`imageUrl`, a link good for one h
 
 - Given a connected Page, when a customer sends a message, then it shows in Chats within 5 seconds.
 - Given an expired Page token, when a send fails, then the Integrations card and the Chats header show Reconnect.
+
+## Meta App Review shop
+
+Meta reviewers get no role on the Dakly app, so they sign in to one ordinary shop with an owner email and password. Sign-up codes, invites and phone steps do not apply because the shop is created by a script, not the sign-up flow.
+
+Run `pnpm --filter @dakly/db build && pnpm --filter @dakly/db db:seed:review` with `DATABASE_ADMIN_URL`, `REVIEW_SHOP_EMAIL` and `REVIEW_SHOP_PASSWORD` set (the password follows the normal rules). It creates or updates the "Dakly Review Shop" owner, a paid year of the Growth plan, one product and, for each customer listed in `REVIEW_CHAT_CUSTOMERS` (for example `messenger:<page scoped id>,whatsapp:8801700000000`), a chat whose last customer message is three days old. That is past the 24 hour window and inside the seven day Human Agent window, so the composer shows the days left and a hand-written reply goes out with the Human Agent tag.
+
+Rules for the script:
+
+- Connect the shop's Page, Instagram account or WhatsApp number first. A channel with no active connection is skipped and reported; run the script again after connecting.
+- The customer id must be a real Page-scoped id or WhatsApp number of a test account, or the reply cannot be delivered.
+- Run it again before each recording. It moves the chat back to three days old and keeps one chat per customer.
+- It never runs in the sign-up path and holds no secrets; the password comes only from the environment.
 
 ## Open questions
 
