@@ -30,7 +30,7 @@ export function useSignUpVerification(
   const request = useRequestCode();
   function complete() {
     if (options.onAuthenticated) options.onAuthenticated();
-    else window.location.replace('/setup');
+    else window.location.replace('/sign-up/business');
   }
   const submit = form.handleSubmit(async (input) => {
     try {

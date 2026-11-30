@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
   const path = ((await headers()).get('x-dakly-path') ?? '').split('?')[0];
   // A user with no shop at all creates one in onboarding; the redirect happens before any paint.
-  if (!session.hasMemberships && path !== '/setup' && path !== '/security') redirect('/setup');
+  if (!session.hasMemberships && path !== '/security') redirect('/sign-up/business');
   return (
     <AppShell
       initialContext={session}

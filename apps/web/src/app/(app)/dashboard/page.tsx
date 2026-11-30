@@ -13,7 +13,7 @@ export default async function DashboardPage({
   searchParams: Promise<{ period?: string | string[] }>;
 }) {
   const session = await requireSession();
-  if (!session.hasMemberships) redirect('/setup');
+  if (!session.hasMemberships) redirect('/sign-up/business');
   const parsed = dashboardQuerySchema.safeParse({ period: (await searchParams).period });
   return (
     <DashboardScreen

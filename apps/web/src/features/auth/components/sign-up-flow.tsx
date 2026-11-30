@@ -34,7 +34,7 @@ const copy = {
 };
 // A new Google account is created at once; anything else finishes on the sign-in page.
 const afterGoogle = (result: GoogleSignInResponse) =>
-  window.location.assign(result ? '/sign-in' : '/setup');
+  window.location.assign(result ? '/sign-in' : '/sign-up/business');
 function SignUpSocial({ config }: { config: AuthConfig }) {
   return (
     <SignInSocial
@@ -50,8 +50,8 @@ function SignUpSocial({ config }: { config: AuthConfig }) {
 type Stage = 'account' | 'business' | 'verify' | 'creating';
 type LegalConfig = AuthConfig & { legal: NonNullable<AuthConfig['legal']> };
 
-// The account exists once the code is right. If the shop cannot be created, the setup screen
-// asks for it the usual way, so the owner is never stuck.
+// The account exists once the code is right. If the shop cannot be created, the business step
+// asks for it again, so the owner is never stuck.
 function useOpenFirstShop(onStart: () => void) {
   const createShop = useCreateFirstShop();
   return async (shop: BusinessDetails) => {
@@ -60,7 +60,7 @@ function useOpenFirstShop(onStart: () => void) {
       await createShop.mutateAsync(firstShopInput(shop));
       window.location.replace('/dashboard');
     } catch {
-      window.location.replace('/setup');
+      window.location.replace('/sign-up/business');
     }
   };
 }
