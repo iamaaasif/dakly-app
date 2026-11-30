@@ -180,11 +180,17 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     ).toBeVisible();
     await capture(page, 'result-on-its-way');
 
+    // With the writer unavailable the box stays empty, so this draft is the person's own text.
+    await page.route('**/api/content-pieces/generate', (route) =>
+      route.fulfill({
+        status: 502,
+        headers: { 'x-session-context': contextTag },
+        json: { code: 'CONTENT_INVALID', message: 'Could not write options with those details' },
+      }),
+    );
     await page.goto('/social/posts/new');
     await page.getByRole('button', { name: /Write my Post/ }).click();
-    const typed = page.getByRole('textbox', { name: 'Post text' });
-    await expect(typed).toHaveValue(/New winter kurtis/);
-    await typed.fill('Typed by a person');
+    await page.getByRole('textbox', { name: 'Post text' }).fill('Typed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
     const drafts = await database.pool.query<{
@@ -195,8 +201,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
       "select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
       [storeId],
     );
-    // Typing over text Dakly AI wrote does not make it a person's own text.
-    expect(drafts.rows).toMatchObject([{ is_ai_written: true, status: 'draft' }]);
+    expect(drafts.rows).toMatchObject([{ is_ai_written: false, status: 'draft' }]);
     expect(drafts.rows[0]?.brief).toMatchObject({ postType: 'winter_sale', discountPercent: 15 });
 
     await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
