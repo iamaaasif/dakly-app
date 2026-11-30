@@ -168,43 +168,50 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('button', { name: /Write my Post/ }).click();
     const written = page.getByRole('textbox', { name: 'Post text' });
     await expect(written).toHaveValue(/New winter kurtis/);
-    await written.fill('Typed by a person');
-    await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
-    const drafts = await database.pool.query<{ is_ai_written: boolean; status: string }>(
-      "select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
-      [storeId],
-    );
-    // Typing over a draft Dakly AI started does not make it a person's own text.
-    expect(drafts.rows).toEqual([{ is_ai_written: true, status: 'draft' }]);
-
-    await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
-    await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
-    await page.getByLabel('Short description').fill('Edited brief');
-    await page.getByRole('button', { name: /Write my Post/ }).click();
-    const caption = page.getByRole('textbox', { name: 'Post text' });
-    await expect(caption).toHaveValue('Typed by a person');
-    await caption.fill('Changed by a person');
+    await written.fill('Posted by a person');
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
     await page.getByRole('button', { name: /Continue to Publish/ }).click();
     await page.getByRole('button', { name: 'Post Now' }).click();
-    await expect(page.getByRole('heading', { name: 'Your post is live' })).toBeVisible();
-    await expect(page.getByText(/^It’s on Urban Trend.* now\.$/)).toBeVisible();
-    await capture(page, 'result-live');
-    const edited = await database.pool.query<{
-      caption: string;
+    await expect(page.getByRole('heading', { name: 'Your post is on its way' })).toBeVisible();
+    await expect(
+      page.getByText(
+        /^It goes out on Urban Trend.* within a minute\. You can check it in the calendar\.$/,
+      ),
+    ).toBeVisible();
+    await capture(page, 'result-on-its-way');
+
+    await page.goto('/social/posts/new');
+    await page.getByRole('button', { name: /Write my Post/ }).click();
+    const typed = page.getByRole('textbox', { name: 'Post text' });
+    await expect(typed).toHaveValue(/New winter kurtis/);
+    await typed.fill('Typed by a person');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
+    const drafts = await database.pool.query<{
+      is_ai_written: boolean;
       status: string;
-      brief: { description: string };
+      brief: unknown;
     }>(
-      "select p.caption, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption like '% by a person'",
+      "select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
       [storeId],
     );
-    expect(edited.rows).toHaveLength(1);
-    expect(edited.rows[0]).toMatchObject({
-      caption: 'Changed by a person',
-      brief: { description: 'Edited brief' },
-    });
-    expect(['scheduled', 'publishing', 'published', 'failed']).toContain(edited.rows[0]?.status);
+    // Typing over text Dakly AI wrote does not make it a person's own text.
+    expect(drafts.rows).toMatchObject([{ is_ai_written: true, status: 'draft' }]);
+    expect(drafts.rows[0]?.brief).toMatchObject({ postType: 'winter_sale', discountPercent: 15 });
+
+    await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
+    await expect(page.getByRole('heading', { name: 'Edit draft', level: 1 })).toBeVisible();
+    const caption = page.getByRole('textbox', { name: 'Post text' });
+    await expect(caption).toHaveValue('Typed by a person');
+    await caption.fill('Changed by a person');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
+    const edited = await database.pool.query<{ caption: string; status: string; brief: unknown }>(
+      "select p.caption, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Changed by a person'",
+      [storeId],
+    );
+    expect(edited.rows).toMatchObject([{ caption: 'Changed by a person', status: 'draft' }]);
+    expect(edited.rows[0]?.brief).toMatchObject({ postType: 'winter_sale' });
   } finally {
     await database.pool.query('delete from post_targets where store_id=$1', [storeId]);
     await database.pool.query('delete from posts where store_id=$1', [storeId]);
