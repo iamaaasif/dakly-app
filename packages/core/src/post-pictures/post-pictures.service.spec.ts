@@ -103,6 +103,7 @@ describe('PostPicturesService', () => {
     await expect(service.generate(storeId, 'user-1', access, input)).resolves.toEqual({
       id: 'file-1',
       url: 'https://files/file-1',
+      layout: 'cutout',
     });
 
     expect(generateImage).toHaveBeenCalledOnce();
@@ -158,14 +159,15 @@ describe('PostPicturesService', () => {
     expect(bgR).toBeGreaterThan(150);
   });
 
-  it('refuses a photo with no product in it before drawing anything', async () => {
-    const { service, generateImage, consume } = await fixture({ emptyPhoto: true });
+  it('puts the whole photo on the picture as a framed card when no product can be cut out', async () => {
+    const { service, saveGenerated, consume } = await fixture({ emptyPhoto: true });
 
-    await expect(service.generate(storeId, 'user-1', access, input)).rejects.toMatchObject({
-      code: 'POST_PICTURE_CUTOUT_FAILED',
+    await expect(service.generate(storeId, 'user-1', access, input)).resolves.toMatchObject({
+      layout: 'card',
     });
-    expect(generateImage).not.toHaveBeenCalled();
-    expect(consume).not.toHaveBeenCalled();
+    expect(consume).toHaveBeenCalledOnce();
+    const saved = (saveGenerated.mock.calls[0] as unknown as [string, string, Uint8Array])[2];
+    expect((await sharp(saved).metadata()).format).toBe('jpeg');
   });
 
   it('charges nothing when the picture cannot be saved', async () => {

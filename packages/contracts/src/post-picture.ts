@@ -22,4 +22,6 @@ export const generatePostPictureSchema = z.strictObject({
 
 export type PostPictureStyle = (typeof postPictureStyles)[number];
 export type GeneratePostPictureInput = z.infer<typeof generatePostPictureSchema>;
-export type PostPictureResponse = { id: string; url: string };
+// A card means the product could not be cut out of its photo, so the whole photo sits on the
+// picture in a frame.
+export type PostPictureResponse = { id: string; url: string; layout: 'cutout' | 'card' };

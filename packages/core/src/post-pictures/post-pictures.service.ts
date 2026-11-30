@@ -63,11 +63,10 @@ export class PostPicturesService {
     const source = await this.readSource(file.objectKey);
     const mask = await this.remover.foregroundMask(source.bytes);
     const cutOut = mask && usableCutOut(mask);
-    if (!cutOut) throw postPictureError('POST_PICTURE_CUTOUT_FAILED');
     const drawn = await this.drawAccepted(storeId, input);
     const staged = await composeProduct(drawn.bytes, source.bytes, cutOut);
     const picture = await drawOverlay(
-      staged,
+      staged.picture,
       input.style,
       overlayText({
         language: input.language,
@@ -80,7 +79,7 @@ export class PostPicturesService {
     // leaves only an unused file.
     const saved = await this.media.saveGenerated(storeId, userId, picture);
     await this.charge(storeId, drawn.aiRunId);
-    return saved;
+    return { ...saved, layout: staged.layout };
   }
 
   private async readSource(objectKey: string) {
