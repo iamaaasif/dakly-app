@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
 
 import { invoiceCounters, invoices, plans } from '@dakly/db/schema/billing';
 import { stores } from '@dakly/db/schema/stores';
@@ -20,6 +20,11 @@ type NewInvoice = Pick<
   | 'status'
   | 'issuedAt'
   | 'paidAt'
+  | 'periodStart'
+  | 'periodEnd'
+  | 'paymentMethod'
+  | 'paymentReference'
+  | 'purchaseKind'
 >;
 
 @Injectable()
@@ -70,15 +75,33 @@ export class InvoicesRepository {
     );
   }
 
-  list(storeId: string) {
-    return this.tenant.forStore(storeId, (tx) =>
-      tx
+  // Newest first. The cursor is the last invoice id of the previous page; asking for one extra
+  // row tells the caller whether another page exists.
+  list(storeId: string, { limit, cursor }: { limit: number; cursor?: string }) {
+    return this.tenant.forStore(storeId, async (tx) => {
+      const [after] = cursor
+        ? await tx
+            .select({ issuedAt: invoices.issuedAt, id: invoices.id })
+            .from(invoices)
+            .where(and(eq(invoices.storeId, storeId), eq(invoices.id, cursor)))
+        : [];
+      return tx
         .select()
         .from(invoices)
-        .where(eq(invoices.storeId, storeId))
-        .orderBy(desc(invoices.issuedAt))
-        .limit(100),
-    );
+        .where(
+          and(
+            eq(invoices.storeId, storeId),
+            after
+              ? or(
+                  lt(invoices.issuedAt, after.issuedAt),
+                  and(eq(invoices.issuedAt, after.issuedAt), lt(invoices.id, after.id)),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(invoices.issuedAt), desc(invoices.id))
+        .limit(limit + 1);
+    });
   }
 
   async find(storeId: string, id: string) {

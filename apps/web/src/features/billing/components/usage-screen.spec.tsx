@@ -25,8 +25,6 @@ const usage: AiUsage = {
     { type: 'ad_photo', used: 0 },
     { type: 'content', used: 4 },
     { type: 'answer_polish', used: 2 },
-    { type: 'ask', used: 0 },
-    { type: 'khata_scan', used: 0 },
     { type: 'other', used: 0 },
   ],
 };
