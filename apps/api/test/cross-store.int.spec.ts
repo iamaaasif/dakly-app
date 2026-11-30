@@ -5115,6 +5115,7 @@ fixture('POST /whatsapp-templates', async () => {
 
 fixture('PUT /whatsapp-templates/:templateId', async () => {
   const { a, b } = await pair();
+  const template = eidTemplate();
   const fix = {
     category: 'marketing',
     body: 'ঈদ মোবারক {{1}}! আজকের অফার দেখুন।',
