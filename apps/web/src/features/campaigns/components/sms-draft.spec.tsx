@@ -55,8 +55,24 @@ const estimate: CampaignEstimateResponse = {
   costPoisha: 0,
 };
 const segments = [
-  { id: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e81', name: 'Dhaka buyers' },
-  { id: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e82', name: 'Stopped buying' },
+  {
+    id: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e81',
+    name: 'Dhaka buyers',
+    contactCount: 420,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'total_spent', operator: 'at_least', amountPoisha: 500000 }],
+    },
+  },
+  {
+    id: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e82',
+    name: 'Stopped buying',
+    contactCount: 128,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'order_count', operator: 'at_most', count: 1 }],
+    },
+  },
 ];
 
 function show() {
@@ -104,17 +120,19 @@ describe('SMS audience step', () => {
     const patches = show();
     const user = userEvent.setup();
     const sendTo = await screen.findByRole('group', { name: 'Send to' });
-    await user.click(within(sendTo).getByRole('checkbox', { name: 'Dhaka buyers' }));
-    const leaveOut = screen.getByRole('group', { name: 'Leave out' });
-    expect(within(leaveOut).getByRole('checkbox', { name: 'Dhaka buyers' })).toHaveProperty(
-      'disabled',
-      true,
-    );
-    await user.click(within(leaveOut).getByRole('checkbox', { name: 'Stopped buying' }));
-    const card = await screen.findByRole('region', { name: 'Estimate' });
+    await user.click(within(sendTo).getByRole('checkbox', { name: /Dhaka buyers/ }));
+    expect(within(sendTo).getByText('1 segment selected')).toBeTruthy();
+    expect(within(sendTo).getByText('Spent ৳5,000 or more')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Leave out a segment/ }));
+    const dhaka = await screen.findByRole('menuitemcheckbox', { name: 'Dhaka buyers' });
+    expect(dhaka.getAttribute('aria-disabled')).toBe('true');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Stopped buying' }));
+    await user.keyboard('{Escape}');
+    const card = await screen.findByRole('region', { name: 'Who gets this campaign' });
+    await waitFor(() => expect(card.textContent).toContain('1,832'));
     expect(card.textContent).toContain('1,840');
-    expect(card.textContent).toContain('1,832 SMS credits');
-    expect(card.textContent).toContain('2 have no phone number');
+    expect(card.textContent).toContain('No SMS consent');
+    expect(card.textContent).toContain('Invalid or missing number');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]).toEqual({

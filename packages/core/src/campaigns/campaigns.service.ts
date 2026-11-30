@@ -7,6 +7,7 @@ import {
 } from '@dakly/contracts/campaigns';
 import type {
   CampaignChannel,
+  CampaignEstimateQuery,
   CampaignEstimateResponse,
   CampaignListQuery,
   CampaignListResponse,
@@ -186,10 +187,12 @@ export class CampaignsService {
       throw await this.refusal(storeId, campaignId, 'CAMPAIGN_NOT_DRAFT');
   }
 
-  async estimate(storeId: string, campaignId: string): Promise<CampaignEstimateResponse> {
+  // The lists in `pick` replace the draft's own, so the audience step can count a choice that is
+  // not saved yet with the same send checks approval uses.
+  async estimate(storeId: string, campaignId: string, pick: CampaignEstimateQuery = {}) {
     const campaign = await this.find(storeId, campaignId);
     if (campaign.status !== 'draft') throw campaignError('CAMPAIGN_NOT_DRAFT');
-    const { recipients, isComplete } = await this.sampleAudience(storeId, campaign);
+    const { recipients, isComplete } = await this.sampleAudience(storeId, { ...campaign, ...pick });
     const smsParts =
       campaign.channel === 'sms' ? this.sms.estimate(campaign.content.text).smsParts : 0;
     return toEstimate(recipients, smsParts, isComplete);
