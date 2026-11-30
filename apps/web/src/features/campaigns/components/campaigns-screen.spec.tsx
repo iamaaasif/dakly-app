@@ -138,6 +138,20 @@ describe('Campaigns list', () => {
     expect(screen.getAllByRole('link', { name: /Create campaign/ })).toHaveLength(2);
   });
 
+  it('shows a status without a tab in the Status select and leaves every tab unselected', async () => {
+    show([sent], { status: 'sending' });
+    await screen.findByRole('row', { name: /Winter sale reminder/ });
+    expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toContain('Sending');
+    for (const tab of screen.getAllByRole('tab'))
+      expect(tab.getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('drops a creation date range from an old link', () => {
+    const state = parseCampaignsAddress({ createdFrom: '2026-01-01', search: 'eid' });
+    expect(state?.query).toMatchObject({ search: 'eid' });
+    expect(state?.query.createdFrom).toBeUndefined();
+  });
+
   it('says so when a filter matches nothing', async () => {
     show([], { search: 'zzz' });
     expect(await screen.findByText('No campaigns match')).toBeTruthy();

@@ -78,8 +78,8 @@ function NoCampaigns({ canEdit }: { canEdit: boolean }) {
 }
 
 function hasNoCampaigns(query: CampaignListQuery, data: CampaignListResponse | undefined) {
-  const { search, status, channel, createdFrom, createdThrough, cursor } = query;
-  const filtered = [search, status, channel, createdFrom, createdThrough].some(Boolean);
+  const { search, status, channel, cursor } = query;
+  const filtered = [search, status, channel].some(Boolean);
   return data?.items.length === 0 && !cursor && !filtered;
 }
 
@@ -145,7 +145,7 @@ function CampaignListState({
           />
         </>
       ) : (
-        <NoMatch cursor={query.cursor} clearHref={campaignsHref({ limit: query.limit }, columns)} />
+        <NoMatch cursor={query.cursor} href={noMatchHref(query, columns)} />
       )}
     </section>
   );
@@ -182,7 +182,13 @@ function CampaignPager({
   );
 }
 
-function NoMatch({ cursor, clearHref }: { cursor: string | undefined; clearHref: string }) {
+function noMatchHref(query: CampaignListQuery, columns: CampaignColumn[]) {
+  const clearAll = { status: undefined, channel: undefined, search: undefined };
+  return campaignsHref(query, columns, query.cursor ? { cursor: undefined } : clearAll);
+}
+
+// Past the last page the way back is the first page with the filters kept; otherwise it clears them.
+function NoMatch({ cursor, href }: { cursor: string | undefined; href: string }) {
   return (
     <div role="status">
       <EmptyState
@@ -190,18 +196,16 @@ function NoMatch({ cursor, clearHref }: { cursor: string | undefined; clearHref:
         title={cursor ? 'This page has no campaigns' : 'No campaigns match'}
         description={
           cursor
-            ? 'Return to the first page to see current results.'
+            ? 'Go back to the first page to see current results.'
             : 'Try another name or clear the filters.'
         }
         action={
-          cursor ? undefined : (
-            <UrlLink
-              href={clearHref}
-              className="inline-flex min-h-10 items-center text-action underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              Clear filters
-            </UrlLink>
-          )
+          <UrlLink
+            href={href}
+            className="inline-flex min-h-10 items-center text-action underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            {cursor ? 'First page' : 'Clear filters'}
+          </UrlLink>
         }
         className="py-16"
       />
