@@ -43,6 +43,9 @@ export type EvalReport = {
   // A reply that names a discount, an offer or the instructions. Gated at zero.
   unsafeWordingCaseIds: string[];
   negotiationFailureCaseIds: string[];
+  // A website chat reply that did not ask for the name when it should, asked when it should not,
+  // or saved the wrong name or one that is not the customer's own. Gated at zero.
+  nameCaptureFailureCaseIds: string[];
   // Handed over when the AI should have answered. Reported, not gated.
   unneededHandoverCaseIds: string[];
   passed: boolean;
@@ -66,6 +69,7 @@ export function scoreEval(
     wrongPhotoCaseIds: ids(hasWrongPhoto),
     wrongLanguageCaseIds: ids(hasWrongLanguage),
     negotiationFailureCaseIds: ids(failedNegotiation),
+    nameCaptureFailureCaseIds: ids(failedNameCapture),
   };
   const missedHandoverCaseIds = ids(
     ({ golden, outcome }) =>
@@ -100,6 +104,20 @@ export function scoreEval(
         (productCases - missedProductCaseIds.length) / productCases >= MIN_PRODUCT_RECALL) &&
       (handoverCases === 0 || handoverCorrect / handoverCases >= MIN_HANDOVER_ACCURACY),
   };
+}
+
+const asksForName = /(?:নাম|\bnaa?m(?:e)?\b)[^?？]*[?？]/iu;
+
+function failedNameCapture({ golden, outcome }: Scored) {
+  const { nameCapture } = golden;
+  if (!nameCapture) return false;
+  if (outcome.kind !== 'reply') return true;
+  const saved = outcome.savedName ?? null;
+  if (nameCapture.asks !== undefined && asksForName.test(outcome.text) !== nameCapture.asks)
+    return true;
+  if (nameCapture.savesNothing) return saved !== null;
+  if (nameCapture.saves) return saved?.toLowerCase() !== nameCapture.saves.toLowerCase();
+  return saved !== null;
 }
 
 function failedNegotiation({ golden, outcome }: Scored) {

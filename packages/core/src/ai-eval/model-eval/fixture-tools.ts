@@ -153,6 +153,7 @@ const handlers: Record<string, Handler> = {
       ? { orderNumber: 1042, stage: 'shipped', courier: 'Pathao', trackingCode: 'PT1042' }
       : { error: 'ORDER_NOT_FOUND' },
   draft_order: () => ({ error: 'NOT_IN_A_CHAT' }),
+  save_customer_details: () => ({ saved: true }),
   hand_over: ({ reason, summary }) => ({ reason, summary }),
 };
 

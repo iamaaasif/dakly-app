@@ -2,6 +2,7 @@ import {
   confirmOrderTool,
   draftOrderTool,
   offerLowerPriceTool,
+  saveCustomerDetailsTool,
   salesAgentTools,
   sendProductCardTool,
 } from '@dakly/contracts/ai-agent-tools';
@@ -27,8 +28,10 @@ export const salesAgentLlmTools: readonly LlmTool[] = salesAgentTools.map((tool)
 export function salesAgentToolsFor(
   rules: Pick<ShopRules, 'showProducts' | 'takeOrders'>,
   canOffer = false,
+  isWebsiteChat = false,
 ): readonly LlmTool[] {
   return salesAgentLlmTools.filter((tool) => {
+    if (!isWebsiteChat && tool.name === saveCustomerDetailsTool.name) return false;
     if (!canOffer && tool.name === offerLowerPriceTool.name) return false;
     if (!rules.showProducts && tool.name === sendProductCardTool.name) return false;
     if (

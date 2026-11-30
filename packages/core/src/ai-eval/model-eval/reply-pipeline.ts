@@ -6,16 +6,11 @@ import { chatReplyOutputSchema } from '@dakly/contracts/chat-reply';
 import { photoSearchText, type handoverReasons } from '@dakly/contracts/chats';
 import { LlmError, type LlmDriver, type LlmRequest } from '@dakly/providers/llm/llm-driver';
 
-import { adProducts } from '../../ai-agent/ad-context';
-import {
-  classifierInput,
-  type ConversationEntry,
-  productsInChat,
-} from '../../ai-agent/chat-memory';
+import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-memory';
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV20 } from '../../ai-agent/prompts/chat-reply.v20';
+import { chatReplyV21 } from '../../ai-agent/prompts/chat-reply.v21';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
@@ -34,9 +29,11 @@ import {
   shopRulesBlock,
 } from '../../ai-agent/shop-rules';
 import type { EvalOutcome, GoldenCase } from '../golden-case';
-import { deliveryZones, evalPhotoKey, evalProducts, evalShop } from './eval-catalog';
+import { evalAdProducts, evalProductsInChat } from './eval-blocks';
+import { deliveryZones, evalPhotoKey, evalShop } from './eval-catalog';
 import type { EvalMeter } from './eval-meter';
 import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
+import { savedNameArgument, savedNameOf } from './name-capture';
 
 const TIMEOUT_MS = 60_000;
 const MIN_SEARCH_LENGTH = 3;
@@ -137,6 +134,7 @@ type ReplyCase = Pick<
   | 'negotiation'
   | 'draftsOrder'
   | 'photoNotOpened'
+  | 'nameCapture'
   | 'websitePassage'
   | 'filePassage'
 >;
@@ -172,27 +170,6 @@ function replyContext({
     ...(ad ? [`<ad_products>${JSON.stringify(ad)}</ad_products>`] : []),
     `<product_candidates>${JSON.stringify(candidates)}</product_candidates>`,
   ].join('\n');
-}
-
-// The shown products read from the eval catalog, as the agent reads them from the shop.
-function evalProductsInChat(names: readonly string[] | undefined) {
-  const products = (names ?? []).flatMap((name) => {
-    const found = evalProducts.find((product) => product.name === name);
-    return found
-      ? [runFixtureTool('get_product', JSON.stringify({ productId: found.productId }))]
-      : [];
-  });
-  return products.length ? productsInChat(products) : undefined;
-}
-
-// The ad's products read from the eval catalog, as the agent reads them from the shop.
-function evalAdProducts(names: readonly string[] | undefined) {
-  if (!names) return undefined;
-  const found = names.flatMap((name) => evalProducts.filter((product) => product.name === name));
-  const block = adProducts(
-    found.map(({ productId }) => runFixtureTool('get_product', JSON.stringify({ productId }))),
-  );
-  return { block, productIds: found.map(({ productId }) => productId) };
 }
 
 // The key of the photo on the last product card the run sent, or null for a card with no photo.
@@ -277,7 +254,11 @@ function answerToolCalls({
       note(`hand_over ${String(result.reason)}`);
       return { handover: result.reason as Reason };
     }
-    toolResults.push(result);
+    toolResults.push(
+      call.name === 'save_customer_details'
+        ? { ...result, savedName: savedNameArgument(call.argumentsJson) }
+        : result,
+    );
     answered.push({ name: call.name, result });
   }
   return { answered };
@@ -352,6 +333,7 @@ const replyOutcome = ({ text, toolResults }: { text: string; toolResults: object
   kind: 'reply' as const,
   text,
   cardPhoto: sentCardPhoto(toolResults),
+  ...savedNameOf(toolResults),
 });
 
 // The prompt blocks of a case, and the products its tools may see: the ad's own while the ad has any.
@@ -375,12 +357,20 @@ function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: ob
   return { context, onlyProductIds };
 }
 
-function replyModelConfiguration(rules: ShopRules, question: string, history: Run['history']) {
+function replyModelConfiguration(
+  rules: ShopRules,
+  golden: Pick<ReplyCase, 'question' | 'nameCapture'>,
+  history: Run['history'],
+) {
+  const { question, nameCapture } = golden;
   if (history === 'last20') {
     return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
   }
   const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
-  return { instructions: chatReplyV20.instructions, tools: salesAgentToolsFor(rules, canOffer) };
+  return {
+    instructions: chatReplyV21.instructions,
+    tools: salesAgentToolsFor(rules, canOffer, nameCapture !== undefined),
+  };
 }
 
 // One pass of the loop, with fixture tools instead of the database.
@@ -394,7 +384,7 @@ async function composeOnce(
   const toolResults: object[] = [];
   const { context, onlyProductIds } = replyBlocks(history, golden, toolResults);
   const rules = evalShopRules(golden);
-  const configuration = replyModelConfiguration(rules, golden.question, history);
+  const configuration = replyModelConfiguration(rules, golden, history);
   let transcript = rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
   for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
     const result = await meteredRespond(
