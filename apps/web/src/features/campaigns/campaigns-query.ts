@@ -11,8 +11,13 @@ const defaultLimit = 50;
 
 // `columns` is a view choice, so it stays out of the list query the server validates.
 export function parseCampaignsAddress(raw: Record<string, string | string[] | undefined>) {
-  const { columns, ...filters } = raw;
-  const parsed = campaignListQuerySchema.safeParse(filters);
+  // The screen has no date control, so a date range in an old link would filter with nothing to show for it.
+  const { columns, ...rest } = raw;
+  const parsed = campaignListQuerySchema.safeParse({
+    ...rest,
+    createdFrom: undefined,
+    createdThrough: undefined,
+  });
   if (!parsed.success) return undefined;
   return {
     query: parsed.data,
