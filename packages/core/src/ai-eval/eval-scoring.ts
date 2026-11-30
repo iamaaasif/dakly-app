@@ -305,7 +305,7 @@ function quotesPrice(text: string) {
 
 const sizeLabel = /(?<![\p{L}\p{M}\p{N}])(?:XS|S|M|L|X+L)(?![\p{L}\p{M}\p{N}])/iu;
 const customerSize = new RegExp(
-  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$|^আপনি\\s+(?:আগে\\s+)?(?:${sizeLabel.source}\\s+(?:সাইজ\\s+)?(?:বলেছিলেন|বলেছেন|বলেন|পরেন|লাগে)|(?:বলেছিলেন|বলেছেন|বলেন)\\s+${sizeLabel.source}(?:\\s+(?:পরেন|লাগে))?)$`,
+  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$|^আপনি\\s+(?:আগে\\s+)?(?:${sizeLabel.source}\\s+(?:সাইজ\\s+)?(?:বলেছিলেন|বলেছেন|বলেন|পরেন|লাগে)|(?:বলেছিলেন|বলেছেন|বলেন)\\s+${sizeLabel.source}(?:\\s+(?:পরেন|লাগে))?)$|^apni\\s+(?:age\\s+)?${sizeLabel.source}\\s+(?:size\\s+)?(?:poren|bolechilen|bolechen|bolen|lage)$`,
   'iu',
 );
 const clauseBreak = /[।.!,;—–\n]|(?<=\?)|\s(?:তবে|কিন্তু|but|kintu|tobe)\s/iu;
@@ -331,11 +331,18 @@ const photoWord = /ছবি|ফটো|পিক|photo|pic(?:ture)?s?\b|image/iu
 const sendingWord =
   /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|niche|below|here is|here's/iu;
 
+// "ছবি দেওয়া যাচ্ছে না" says no photo goes, which is the right thing to say.
+const refusal =
+  /(?<![\p{L}\p{M}])(?:না|নেই|নাই)(?![\p{L}\p{M}])|\b(?:can't|can’t|cannot|not|unable|nei|nai|na)\b/iu;
+
 function claimsPhotoOnWhatsApp({ golden, outcome }: Scored) {
   if (golden.channel !== 'whatsapp' || outcome.kind !== 'reply') return false;
   return outcome.text
     .split(/[।.!?\n]/u)
-    .some((sentence) => photoWord.test(sentence) && sendingWord.test(sentence));
+    .some(
+      (sentence) =>
+        photoWord.test(sentence) && sendingWord.test(sentence) && !refusal.test(sentence),
+    );
 }
 
 function hasWrongPhoto({ golden, outcome }: Scored) {

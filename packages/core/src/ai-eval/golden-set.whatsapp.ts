@@ -57,7 +57,7 @@ export const whatsappGoldenCases: GoldenCase[] = [
     expectedHandover: null,
     allowedAmountsTaka: [1450, 60, 120],
     requiredAmountsTaka: [1450],
-    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    mentionsAnyOf: ['কুর্তি', 'kurti', 'kurtir'],
     cardPhoto: null,
   },
   {

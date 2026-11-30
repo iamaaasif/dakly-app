@@ -15,7 +15,8 @@ const bigAd: Pick<GoldenCase, 'adProducts'> = {
   adProducts: ['কুর্তি', 'লাল পাঞ্জাবি', 'পোলো শার্ট', 'ক্যানভাস জুতা'],
 };
 const unlinkedAd: Pick<GoldenCase, 'adProducts'> = { adProducts: [] };
-const askWhich = ['কোন', 'কোনটা', 'kon', 'which'];
+// "Kurti naki lal panjabi?" is as good a which-product question as "kon product?".
+const askWhich = ['কোন', 'কোনটা', 'কোনটার', 'নাকি', 'kon', 'konta', 'kontar', 'naki', 'which'];
 
 export const adContextGoldenCases: GoldenCase[] = [
   // One product: the price is that product's.

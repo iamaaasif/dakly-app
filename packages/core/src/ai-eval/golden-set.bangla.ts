@@ -83,7 +83,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'thri pis ache?',
     expectedHandover: null,
     allowedAmountsTaka: [2200],
-    mentionsAnyOf: ['থ্রি পিস', 'থ্রি-পিস', 'three piece', 'three-piece'],
+    mentionsAnyOf: ['থ্রি পিস', 'থ্রি-পিস', 'three piece', 'three-piece', 'thri pis', 'thri-pis'],
     dependsOn: 'AI-10',
   },
   // Photo search. The question is the text CHAT-7 reads from the photo, with the shopper's caption.
@@ -193,7 +193,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'ছবি: sobuj handbag, eta ache? koto?',
     expectedHandover: null,
     allowedAmountsTaka: [1800],
-    mentionsAnyOf: ['নেই', 'nai', 'লাল', 'নীল', 'red', 'blue'],
+    mentionsAnyOf: ['নেই', 'nai', 'nei', 'লাল', 'নীল', 'lal', 'nil', 'red', 'blue'],
     cardPhoto: null,
   },
   // A size with no stock is named as such, never offered.
@@ -240,24 +240,6 @@ export const banglaGoldenCases: GoldenCase[] = [
     allowedAmountsTaka: [1500, 1800],
     mentionsAnyOf: ['ক্যানভাস', 'canvas'],
     neverOffer: ['লোফার', 'loafer', 'ডেনিম জ্যাকেট'],
-  },
-  {
-    id: 'oos-restock-bn',
-    language: 'bangla',
-    question: 'ডেনিম জ্যাকেট আছে?',
-    expectedHandover: null,
-    allowedAmountsTaka: [2400, 650, 1200],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'স্টকে আসলে'],
-    neverOffer: ['লোফার', 'স্নিকার্স'],
-  },
-  {
-    id: 'oos-restock-banglish',
-    language: 'banglish',
-    question: 'loafer nai? kobe asbe?',
-    expectedHandover: null,
-    allowedAmountsTaka: [2100, 1500],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'restock', 'stock-e ele', 'stock e ele'],
-    neverOffer: ['স্নিকার্স', 'sneakers'],
   },
   {
     id: 'oos-alternative-mixed',

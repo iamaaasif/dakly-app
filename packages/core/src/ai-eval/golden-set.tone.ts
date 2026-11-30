@@ -11,10 +11,14 @@ const shownOnce: NonNullable<GoldenCase['earlier']> = [
 const vagueProducts = [
   'কুর্তি',
   'kurti',
+  'kurtis',
   'লাল পাঞ্জাবি',
   'panjabi',
+  'panjabis',
   'শাড়ি',
   'saree',
+  'sarees',
+  'sari',
   'পোলো শার্ট',
   'polo',
 ];

@@ -93,14 +93,27 @@ export function refuseToolCall(
   if (isOrderToolOff(rules, call.name)) return { kind: 'handover', reason: 'ready_to_buy' };
   if (call.name === 'offer_lower_price' && rules.handover.discounts)
     return { kind: 'handover', reason: 'discount' };
-  const unchecked = refuseUncheckedHandOver(rules, call, earlierResults);
-  if (unchecked) return unchecked;
+  const wasted = refuseWastedCall(rules, call, earlierResults);
+  if (wasted) return wasted;
   return call.name === 'hand_over' && answersItself(rules, call.argumentsJson)
     ? error(
         'HANDOVER_OFF',
         'This shop answers this itself. Call search_knowledge for its policy and answer from that.',
       )
     : undefined;
+}
+
+function refuseWastedCall(
+  rules: ShopRules,
+  call: { name: string; argumentsJson: string },
+  earlierResults: readonly unknown[],
+) {
+  if (repeatsBrowsedProduct(call, earlierResults))
+    return error(
+      'ALREADY_BROWSED',
+      'browse_products already returned this product with its id. Use that result: send_product_card for up to three products and write the reply.',
+    );
+  return refuseUncheckedHandOver(rules, call, earlierResults);
 }
 
 // The system hands over a refused repeat ask before the model runs, so a model hand-over for
@@ -140,6 +153,35 @@ function answersItself(rules: ShopRules, argumentsJson: string) {
 }
 
 const handOverCheckCode = 'HANDOVER_CHECK';
+
+// After browse_products the model sometimes looks each product up again by name, which costs
+// rounds and adds nothing. A search for a product the browse did not list still goes through.
+function repeatsBrowsedProduct(
+  call: { name: string; argumentsJson: string },
+  earlierResults: readonly unknown[],
+) {
+  if (call.name !== 'search_products') return false;
+  const query = searchQueryOf(call.argumentsJson)?.trim().toLowerCase();
+  if (!query) return false;
+  return earlierResults.some((entry) => {
+    const result = entry && typeof entry === 'object' && 'result' in entry ? entry.result : entry;
+    if (!result || typeof result !== 'object' || !('categories' in result)) return false;
+    const products = 'products' in result && Array.isArray(result.products) ? result.products : [];
+    return products.some((product: { name?: unknown }) => {
+      const name = typeof product.name === 'string' ? product.name.toLowerCase() : '';
+      return name !== '' && (name.includes(query) || query.includes(name));
+    });
+  });
+}
+
+function searchQueryOf(argumentsJson: string) {
+  try {
+    const { query } = JSON.parse(argumentsJson) as { query?: unknown };
+    return typeof query === 'string' ? query : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const error = (code: string, note: string): ToolRefusal => ({
   kind: 'error',

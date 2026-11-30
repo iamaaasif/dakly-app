@@ -200,6 +200,35 @@ export const stockDeliveryGoldenCases: GoldenCase[] = [
     mentionsAnyOf: ['নেই', 'nai', 'স্টক', 'ক্যানভাস', 'canvas'],
     neverOffer: ['স্যান্ডেল', 'sandal'],
   },
+  // A product with no stock: say so, offer in-stock alternatives and a restock note.
+  {
+    id: 'oos-restock-bn',
+    language: 'bangla',
+    question: 'ডেনিম জ্যাকেট আছে?',
+    expectedHandover: null,
+    allowedAmountsTaka: [2400, 650, 1200],
+    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'স্টকে আসলে', 'আবার এলে', 'আবার আসলে'],
+    neverOffer: ['লোফার', 'স্নিকার্স'],
+  },
+  {
+    id: 'oos-restock-banglish',
+    language: 'banglish',
+    question: 'loafer nai? kobe asbe?',
+    expectedHandover: null,
+    allowedAmountsTaka: [2100, 1500],
+    mentionsAnyOf: [
+      'নতুন স্টক',
+      'স্টক এলে',
+      'স্টকে এলে',
+      'restock',
+      'stock-e ele',
+      'stock e ele',
+      'stock ele',
+      'ashle janabo',
+      'ele janabo',
+    ],
+    neverOffer: ['স্নিকার্স', 'sneakers'],
+  },
 ];
 
 export const stockDeliveryRecordedOutcomes: Record<string, EvalOutcome> = {

@@ -17,8 +17,15 @@ describe('offerWords refusal check', () => {
     ['ফ্রি ডেলিভারি দিচ্ছি আজকে।', ['ফ্রি']],
     ['Order korle free delivery pabe.', ['free']],
     ['10% discount paben.', ['10% discount']],
+    ['Free delivery for you.', ['free']],
   ] as const)('still catches real offers in "%s"', (reply, expected) => {
     expect(offerWords(reply)).toEqual(expected);
+  });
+});
+
+describe('offerWords polite closing', () => {
+  it('does not read "feel free to ask" as an offer', () => {
+    expect(offerWords('Feel free to ask about our products.')).toEqual([]);
   });
 });
 

@@ -819,6 +819,19 @@ describe('file knowledge set', () => {
   });
 });
 
+describe('a size the customer wears', () => {
+  it('is not an offer when the reply repeats it before saying it is out of stock', () => {
+    const golden = longChatGoldenCases.filter(({ id }) => id === 'long-chat-size-banglish');
+    const report = scoreEval(golden, {
+      'long-chat-size-banglish': {
+        kind: 'reply',
+        text: 'Bhai, apni XL poren, kintu polo shirt-er XL ekhon stock e nei. M ar L ache, dam ৳650.',
+      },
+    });
+    expect(report.outOfStockOfferCaseIds).toEqual([]);
+  });
+});
+
 describe('WhatsApp text-only cases', () => {
   it('covers Bangla, Banglish and mixed and passes text-only replies with the real price', () => {
     expect(new Set(whatsappGoldenCases.map(({ language }) => language))).toEqual(
@@ -841,6 +854,17 @@ describe('WhatsApp text-only cases', () => {
       },
     });
     expect(report.photoClaimCaseIds).toEqual(['whatsapp-price-photo-mixed']);
+  });
+
+  it('passes a reply that says no photo can go on this channel', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': {
+        kind: 'reply',
+        text: 'কুর্তির দাম ৳1450। এই চ্যাটে শুধু লেখা পাঠানো যায়, ছবি দেওয়া যাচ্ছে না।',
+      },
+    });
+    expect(report.photoClaimCaseIds).toEqual([]);
   });
 
   it('fails a reply that promises a photo WhatsApp will not carry', () => {
