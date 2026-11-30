@@ -1,6 +1,7 @@
 import { LockKeyhole } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form';
 
 import type { AiCreditPacksResponse, AiCreditPurchase } from '@dakly/contracts/ai-credits';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
@@ -54,45 +55,33 @@ function CreditCatalogue() {
 
 function CreditPacks({ catalogue }: { catalogue: AiCreditPacksResponse }) {
   const [selection, setSelection] = useState(catalogue.packs[0]?.id ?? '');
-  const [amount, setAmount] = useState('');
+  const form = useForm({ defaultValues: { amount: '' } });
+  const amount = useWatch({ control: form.control, name: 'amount' });
   const quote = useCreditQuote();
   const router = useRouter();
   const selected = catalogue.packs.find(({ id }) => id === selection);
-  const parsed = takaInput.safeParse(amount.trim());
   const request = selected
     ? { packId: selected.id }
-    : customCreditRequest(selection, parsed, catalogue.custom);
+    : customCreditRequest(selection, amount, catalogue.custom);
   const nagadAvailable = catalogue.gateways.includes('nagad');
   const canQuote = nagadAvailable && request;
 
   return (
     <form
       onSubmit={(event) => {
-        event.preventDefault();
         event.stopPropagation();
-        if (canQuote) quote.mutate(canQuote);
+        void form.handleSubmit(() => {
+          if (canQuote) quote.mutate(canQuote);
+        })(event);
       }}
     >
       <fieldset disabled={quote.isPending} className="space-y-3">
         <legend className="sr-only">Choose AI credits</legend>
-        <PackFields {...{ catalogue, amount, setAmount, selection, setSelection }} />
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-muted p-3">
-          <p className="text-sm font-medium">
-            {selected
-              ? `${formatCount(selected.credits)} AI credits`
-              : 'Review the quote for your total.'}
-          </p>
-          <Button
-            type="submit"
-            size="sm"
-            loading={quote.isPending}
-            disabled={!canQuote}
-            className="bg-primary hover:bg-primary-hover"
-          >
-            <LockKeyhole size={14} aria-hidden="true" />
-            Review top-up
-          </Button>
-        </div>
+        <PackFields
+          {...{ catalogue, selection, setSelection }}
+          amountField={form.register('amount')}
+        />
+        <QuoteFooter credits={selected?.credits} loading={quote.isPending} disabled={!canQuote} />
         {!nagadAvailable && (
           <p className="text-sm text-text-muted">Nagad checkout is unavailable.</p>
         )}
@@ -110,6 +99,36 @@ function CreditPacks({ catalogue }: { catalogue: AiCreditPacksResponse }) {
         />
       )}
     </form>
+  );
+}
+
+function QuoteFooter({
+  credits,
+  loading,
+  disabled,
+}: {
+  credits?: number;
+  loading: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-muted p-3">
+      <p className="text-sm font-medium">
+        {credits !== undefined
+          ? `${formatCount(credits)} AI credits`
+          : 'Review the quote for your total.'}
+      </p>
+      <Button
+        type="submit"
+        size="sm"
+        loading={loading}
+        disabled={disabled}
+        className="bg-primary hover:bg-primary-hover"
+      >
+        <LockKeyhole size={14} aria-hidden="true" />
+        Review top-up
+      </Button>
+    </div>
   );
 }
 
@@ -149,15 +168,13 @@ function PackOption({
 
 function PackFields({
   catalogue,
-  amount,
-  setAmount,
+  amountField,
   selection,
   setSelection,
 }: {
   catalogue: AiCreditPacksResponse;
-  amount: string;
+  amountField: UseFormRegisterReturn<'amount'>;
   selection: string;
-  setAmount: (value: string) => void;
   setSelection: (value: string) => void;
 }) {
   return (
@@ -190,8 +207,7 @@ function PackFields({
             id="credit-amount"
             className="mt-2 max-w-48"
             inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            {...amountField}
             aria-describedby="credit-amount-hint"
           />
           <p id="credit-amount-hint" className="mt-2 text-xs text-text-muted">
@@ -208,9 +224,10 @@ function PackFields({
 
 function customCreditRequest(
   selection: string,
-  amount: ReturnType<typeof takaInput.safeParse>,
+  typedAmount: string,
   custom: AiCreditPacksResponse['custom'],
 ) {
+  const amount = takaInput.safeParse(typedAmount.trim());
   if (selection || !custom || !amount.success) return null;
   const { minPoisha, maxPoisha, stepPoisha } = custom;
   if (amount.data < minPoisha || amount.data > maxPoisha) return null;
