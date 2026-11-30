@@ -30,6 +30,7 @@ import { TeamService } from '../team/team.service';
 import { InboxShownProductsRepository } from './inbox-shown-products.repository';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
+import { StaffReplyRepository } from './staff-reply.repository';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ConversationRow = NonNullable<Awaited<ReturnType<InboxRepository['find']>>>;
@@ -52,6 +53,7 @@ export class InboxService {
     @Inject(InboxShownProductsRepository)
     private readonly shownProducts: InboxShownProductsRepository,
     @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
+    @Inject(StaffReplyRepository) private readonly staffReplies: StaffReplyRepository,
   ) {}
 
   async list(storeId: string, query: ConversationListQuery, access: StoreAccess, actor: UserActor) {
@@ -336,6 +338,12 @@ export class InboxService {
   async handedOverTurn(storeId: string, id: string) {
     const turn = await this.repository.aiReplyTurn(storeId, id, false, 'human');
     return turn?.windowExpiresAt && turn.windowExpiresAt > this.clock.now() ? turn : undefined;
+  }
+
+  // What a person answered and what the customer had asked, for the AI to learn from.
+  async staffReplyContext(storeId: string, messageId: string) {
+    await this.requireChats(storeId);
+    return this.staffReplies.context(storeId, messageId);
   }
 
   // A staff reply puts the chat with people and restarts the return timer, unless staff took over
