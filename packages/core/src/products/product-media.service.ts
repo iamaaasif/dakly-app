@@ -92,6 +92,20 @@ export class ProductMediaService {
       });
   }
 
+  // The file behind the first photo of a product, for a picture the AI draws from it.
+  async firstPhotoFile(storeId: string, productId: string) {
+    const product = await this.repository.findById(storeId, productId);
+    if (!product) throw productError('PRODUCT_NOT_FOUND');
+    const [photo] = product.photos;
+    return (
+      photo && {
+        objectKey: photo.objectKey,
+        contentType: photo.contentType,
+        sizeBytes: photo.sizeBytes,
+      }
+    );
+  }
+
   private async assertRoomForPhoto(storeId: string): Promise<void> {
     if ((await this.pending.countPendingPhotos(storeId, this.clock.now())) >= MAX_UNATTACHED_PHOTOS)
       throw productError('PRODUCT_MEDIA_PENDING_LIMIT');

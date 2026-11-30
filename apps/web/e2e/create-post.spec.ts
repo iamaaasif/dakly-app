@@ -118,7 +118,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
       mimeType: 'image/jpeg',
       buffer: Buffer.from(photo, 'base64'),
     });
-    await expect(page.getByText('1 / 10')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'My own photo', pressed: true })).toBeVisible();
     await expect(
       page.getByRole('complementary', { name: 'Live preview' }).locator('img'),
     ).toBeVisible();
