@@ -1,60 +1,43 @@
+'use client';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
-import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
+import { type CampaignColumn, campaignColumnLabels } from '../campaign-columns';
 import {
-  campaignChannelLabels,
+  campaignChannelPillLabels,
   campaignStatusColors,
   campaignStatusLabels,
 } from '../campaign-labels';
+import { campaignAudience, campaignDate, campaignMetrics } from '../campaign-metrics';
+import { CampaignRowActions } from './campaign-row-actions';
+import { formatDateAtTime } from '@/lib/format-date';
 
-const campaignMetrics = ['Sent', 'Clicked', 'Orders', 'Revenue'] as const;
+type CampaignTableProps = {
+  campaigns: CampaignResponse[];
+  columns: CampaignColumn[];
+};
 
-export function CampaignTable({ campaigns }: { campaigns: CampaignResponse[] }) {
+const headClass =
+  'px-2 text-xs font-semibold tracking-wide whitespace-nowrap text-text-muted uppercase';
+
+export function CampaignTable({ campaigns, columns }: CampaignTableProps) {
   return (
     <>
-      <ul aria-label="Campaigns" className="space-y-3 md:hidden">
+      <ul aria-label="Campaigns" className="divide-y divide-border md:hidden">
         {campaigns.map((campaign) => (
           <CampaignCard key={campaign.id} campaign={campaign} />
         ))}
       </ul>
       <div className="hidden md:block">
-        <Table aria-label="Campaigns">
-          <TableHeader className="bg-surface uppercase [&_th]:text-text-muted">
-            <TableRow>
-              <TableHead className="w-1/2">Campaign</TableHead>
-              <TableHead>Status</TableHead>
-              {campaignMetrics.map((metric) => (
-                <TableHead key={metric} className="text-right">
-                  {metric}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
+        <Table aria-label="Campaigns" bare className="text-sm">
+          <CampaignTableHead columns={columns} />
           <TableBody>
             {campaigns.map((campaign) => (
-              <TableRow key={campaign.id} className="relative">
-                <TableCell className="whitespace-normal">
-                  <Link
-                    href={`/campaigns/${campaign.id}`}
-                    className="inline-flex min-h-10 min-w-10 items-center text-base font-semibold wrap-anywhere text-text after:absolute after:inset-0 hover:underline focus-visible:outline-hidden focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
-                  >
-                    {campaign.name}
-                  </Link>
-                  <CampaignSubtitle campaign={campaign} />
-                </TableCell>
-                <TableCell>
-                  <CampaignStatus status={campaign.status} />
-                </TableCell>
-                {campaignMetrics.map((metric) => (
-                  <TableCell key={metric} className="text-right tabular-nums">
-                    <CampaignMetric campaign={campaign} metric={metric} />
-                  </TableCell>
-                ))}
-              </TableRow>
+              <CampaignTableRow key={campaign.id} campaign={campaign} columns={columns} />
             ))}
           </TableBody>
         </Table>
@@ -63,70 +46,142 @@ export function CampaignTable({ campaigns }: { campaigns: CampaignResponse[] }) 
   );
 }
 
-function CampaignCard({ campaign }: { campaign: CampaignResponse }) {
-  const nameId = `campaign-card-name-${campaign.id}`;
+function CampaignTableHead({ columns }: { columns: CampaignColumn[] }) {
   return (
-    <li>
-      <Link
-        href={`/campaigns/${campaign.id}`}
-        aria-labelledby={nameId}
-        className="group block rounded-lg border border-border bg-surface px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <span
-              id={nameId}
-              className="inline-flex min-h-10 min-w-10 items-center text-base font-semibold wrap-anywhere text-text group-hover:underline"
-            >
-              {campaign.name}
-            </span>
-            <CampaignSubtitle campaign={campaign} />
-          </div>
-          <CampaignStatus status={campaign.status} />
-        </div>
-        <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-          {campaignMetrics.map((metric) => (
-            <div key={metric} className="flex justify-between gap-2">
-              <dt className="text-text-muted">{metric}</dt>
-              <dd>
-                <CampaignMetric campaign={campaign} metric={metric} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Link>
-    </li>
+    <TableHeader className="bg-surface-muted">
+      <TableRow className="hover:bg-transparent">
+        <TableHead className={headClass}>Campaign name</TableHead>
+        {columns.map((column) => (
+          <TableHead key={column} className={headClass}>
+            {campaignColumnLabels[column]}
+          </TableHead>
+        ))}
+        <TableHead className={`${headClass} sticky right-0 bg-surface-muted text-right`}>
+          Actions
+        </TableHead>
+      </TableRow>
+    </TableHeader>
   );
 }
 
-function CampaignSubtitle({ campaign }: { campaign: CampaignResponse }) {
-  return <p className="text-sm text-text-muted">{campaignChannelLabels[campaign.channel]}</p>;
-}
-
-function CampaignMetric({
+function CampaignTableRow({
   campaign,
-  metric,
-}: {
+  columns,
+}: Omit<CampaignTableProps, 'campaigns'> & {
   campaign: CampaignResponse;
-  metric: (typeof campaignMetrics)[number];
 }) {
-  const attribution = campaign.attribution;
-  if (attribution && campaign.status !== 'draft') {
-    if (metric === 'Orders') return formatCount(BigInt(attribution.orders));
-    if (metric === 'Revenue') return formatMoney(BigInt(attribution.revenuePoisha));
-  }
-  return <UnavailableMetric />;
+  return (
+    <TableRow className="bg-surface">
+      <TableCell className="min-w-40 px-2 whitespace-normal">
+        <CampaignName campaign={campaign} />
+      </TableCell>
+      {columns.map((column) => (
+        <TableCell key={column} className="px-2 whitespace-nowrap">
+          <ColumnValue campaign={campaign} column={column} />
+        </TableCell>
+      ))}
+      <TableCell className="sticky right-0 bg-inherit px-2">
+        <CampaignRowActions campaign={campaign} />
+      </TableCell>
+    </TableRow>
+  );
 }
 
-function UnavailableMetric() {
+function CampaignName({ campaign }: { campaign: CampaignResponse }) {
   return (
     <>
-      <span className="sr-only">Unavailable</span>
-      <span aria-hidden="true">—</span>
+      <Link
+        href={`/campaigns/${campaign.id}`}
+        className="inline-flex min-h-10 items-center text-base font-semibold wrap-anywhere text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        {campaign.name}
+      </Link>
+      <p className="text-sm text-text-muted">
+        {campaignChannelPillLabels[campaign.channel]} · {campaignAudience(campaign)}
+      </p>
     </>
   );
 }
 
-function CampaignStatus({ status }: { status: CampaignResponse['status'] }) {
+function CampaignCard({ campaign }: { campaign: CampaignResponse }) {
+  const metrics = campaignMetrics(campaign);
+  const rows = [
+    ['Sent', metrics.sent],
+    ['Click rate', metrics.clickRate],
+    ['Open rate', metrics.openRate],
+    ['Revenue', metrics.revenue],
+  ] as const;
+  return (
+    <li className="space-y-3 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <CampaignName campaign={campaign} />
+        </div>
+        <CampaignRowActions campaign={campaign} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <ChannelPill campaign={campaign} />
+        <StatusPill status={campaign.status} />
+        <time dateTime={campaignDate(campaign)} className="text-sm text-text-muted">
+          {formatDateAtTime(campaignDate(campaign))}
+        </time>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-2">
+            <dt className="text-text-muted">{label}</dt>
+            <dd className="tabular-nums">{value ?? <NoValue />}</dd>
+          </div>
+        ))}
+      </dl>
+      {campaign.updatedByName ? (
+        <p className="text-sm text-text-muted">Last updated by {campaign.updatedByName}</p>
+      ) : null}
+    </li>
+  );
+}
+
+function ChannelPill({ campaign }: { campaign: CampaignResponse }) {
+  return (
+    <span className="inline-flex min-h-6 items-center rounded-full border border-text px-3 text-xs font-medium whitespace-nowrap text-text">
+      {campaignChannelPillLabels[campaign.channel]}
+    </span>
+  );
+}
+
+function StatusPill({ status }: { status: CampaignResponse['status'] }) {
   return <Badge variant={campaignStatusColors[status]}>{campaignStatusLabels[status]}</Badge>;
+}
+
+function NoValue() {
+  return (
+    <>
+      <span className="sr-only">Unavailable</span>
+      <span aria-hidden="true">-</span>
+    </>
+  );
+}
+
+function ColumnValue({
+  campaign,
+  column,
+}: {
+  campaign: CampaignResponse;
+  column: CampaignColumn;
+}): ReactNode {
+  const metrics = campaignMetrics(campaign);
+  switch (column) {
+    case 'channel':
+      return <ChannelPill campaign={campaign} />;
+    case 'status':
+      return <StatusPill status={campaign.status} />;
+    case 'date':
+      return (
+        <time dateTime={campaignDate(campaign)}>{formatDateAtTime(campaignDate(campaign))}</time>
+      );
+    case 'updatedBy':
+      return campaign.updatedByName ?? <NoValue />;
+    default:
+      return metrics[column] ?? <NoValue />;
+  }
 }
