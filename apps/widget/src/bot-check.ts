@@ -1,47 +1,52 @@
-// Cloudflare Turnstile, loaded only when the shop's chat asks for it and only when a first
-// message is refused. It renders outside the shadow root because Turnstile cannot run inside one.
-type TurnstileApi = {
-  render: (
-    container: HTMLElement,
-    options: {
-      sitekey: string;
-      callback: (token: string) => void;
-      'error-callback': () => void;
-      appearance: 'interaction-only';
-    },
-  ) => string;
-  remove: (id: string) => void;
-};
+// Turnstile runs inside an iframe served by Dakly's API, so Cloudflare only ever sees Dakly's host
+// and no shop site has to be added to the Turnstile hostname list. The iframe sends the token back
+// with postMessage; only a message from that iframe and that origin is read.
+const TIMEOUT_MS = 120_000;
+const HIDDEN = 'position:fixed;width:0;height:0;border:0;bottom:80px;right:16px;z-index:2147483001';
+const SHOWN =
+  'position:fixed;width:300px;height:65px;border:0;bottom:80px;right:16px;z-index:2147483001';
 
-type TurnstileWindow = Window & { turnstile?: TurnstileApi };
+type FrameMessage = { type: 'token'; token: string } | { type: 'show' | 'hide' | 'error' };
 
-const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const SIGNALS = ['show', 'hide', 'error'];
 
-export function solveBotCheck(siteKey: string): Promise<string | undefined> {
+export function readFrameMessage(data: unknown): FrameMessage | undefined {
+  if (typeof data !== 'object' || data === null) return undefined;
+  const { source, type, token } = data as Record<string, unknown>;
+  if (source !== 'dakly-bot-check') return undefined;
+  if (type === 'token') return isToken(token) ? { type, token } : undefined;
+  return typeof type === 'string' && SIGNALS.includes(type)
+    ? ({ type } as FrameMessage)
+    : undefined;
+}
+
+const isToken = (token: unknown): token is string =>
+  typeof token === 'string' && token.length > 0 && token.length <= 4096;
+
+export function solveBotCheck(apiBase: string): Promise<string | undefined> {
   return new Promise((resolve) => {
-    const load = () => {
-      const turnstile = (window as TurnstileWindow).turnstile;
-      if (!turnstile) return resolve(undefined);
-      const container = document.createElement('div');
-      container.style.cssText = 'position:fixed;bottom:80px;right:16px;z-index:2147483001';
-      document.body.append(container);
-      const done = (token: string | undefined) => {
-        container.remove();
-        resolve(token);
-      };
-      turnstile.render(container, {
-        sitekey: siteKey,
-        appearance: 'interaction-only',
-        callback: (token) => done(token),
-        'error-callback': () => done(undefined),
-      });
+    const url = new URL(`${apiBase}/public/website-chat/bot-check`);
+    url.searchParams.set('parent', location.origin);
+    const frame = document.createElement('iframe');
+    frame.title = 'Security check';
+    frame.style.cssText = HIDDEN;
+    frame.src = url.href;
+    const finish = (token: string | undefined) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+      frame.remove();
+      resolve(token);
     };
-    if ((window as TurnstileWindow).turnstile) return load();
-    const script = document.createElement('script');
-    script.src = SCRIPT;
-    script.async = true;
-    script.onload = load;
-    script.onerror = () => resolve(undefined);
-    document.head.append(script);
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== url.origin || event.source !== frame.contentWindow) return;
+      const message = readFrameMessage(event.data);
+      if (!message) return;
+      if (message.type === 'token') return finish(message.token);
+      if (message.type === 'error') return finish(undefined);
+      frame.style.cssText = message.type === 'show' ? SHOWN : HIDDEN;
+    };
+    const timer = setTimeout(() => finish(undefined), TIMEOUT_MS);
+    window.addEventListener('message', onMessage);
+    document.body.append(frame);
   });
 }

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   subscriptionVatBasisPoints,
+  type billingCycles,
   type InvoiceListQuery,
   type InvoiceBillTo,
   type InvoiceDetail,
@@ -38,7 +39,7 @@ export class InvoicesService {
     storeId: string,
     input: {
       planId: string;
-      billingCycle: 'monthly' | 'yearly';
+      billingCycle: (typeof billingCycles)[number];
       periodStart: Date;
       periodEnd: Date;
       subtotalPoisha: number;

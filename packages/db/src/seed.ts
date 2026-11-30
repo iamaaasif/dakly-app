@@ -1,5 +1,7 @@
 import { eq } from 'drizzle-orm';
 
+import { cyclePricePoisha, planCatalogue, type PlanDetails } from '@dakly/contracts/plan-pricing';
+
 import { createDatabase } from './client';
 import { platformSettings } from './schema/admin';
 import { aiAgentSettings } from './schema/ai';
@@ -54,12 +56,7 @@ async function seed(): Promise<void> {
 async function seedPlatform(db: Database): Promise<void> {
   await db
     .insert(plans)
-    .values([
-      planRow('free', 'Free', 0, 0, 0),
-      planRow('starter', 'Starter', 149_000, 1_490_000, 1),
-      planRow('growth', 'Growth', 349_000, 3_490_000, 2),
-      planRow('pro', 'Pro', 799_000, 7_990_000, 3),
-    ])
+    .values([...planCatalogue.map((plan, position) => planRow(plan, position))])
     .onConflictDoNothing({ target: plans.code });
 
   await db
@@ -198,25 +195,15 @@ async function seedContacts(tx: Transaction, storeId: string): Promise<void> {
   ]);
 }
 
-function planRow(code: string, name: string, monthly: number, yearly: number, position: number) {
-  const limits = {
-    customers: [500, 2_000, 10_000, 50_000][position],
-    seats: [1, 2, 5, 15][position],
-    ai_conversation: [0, 300, 1_500, 5_000][position],
-    ai_content: [20, 100, 400, 1_500][position],
-    ai_ask: [20, 100, 400, 1_500][position],
-    ai_reply_draft: [10, 50, 200, 500][position],
-    ai_reply_draft_credits: 1,
-    // Placeholder for local data; the real per-plan page quota is set in the plan catalogue.
-    ai_scan: [10, 50, 200, 800][position],
-  };
+function planRow(plan: PlanDetails, position: number) {
   return {
-    code,
-    name,
-    trialDays: code === 'free' ? 0 : 14,
-    monthlyPricePoisha: monthly,
-    yearlyPricePoisha: yearly,
-    limits,
+    code: plan.code,
+    name: plan.name,
+    trialDays: plan.trialDays,
+    monthlyPricePoisha: plan.monthlyPricePoisha,
+    // Not read for pricing: yearly and quarterly prices come from plan-pricing.ts.
+    yearlyPricePoisha: cyclePricePoisha(plan.monthlyPricePoisha, 'yearly'),
+    limits: plan.limits,
     position,
   };
 }
