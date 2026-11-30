@@ -63,7 +63,7 @@ export function ShellNavigation({
     .filter((group) => group.links.length > 0);
   const settings = {
     href: '/settings',
-    label: 'Settings',
+    label: 'Account',
     icon: Settings,
     related: ['/security', '/team/ownership', '/support-access', '/activity'],
   };
