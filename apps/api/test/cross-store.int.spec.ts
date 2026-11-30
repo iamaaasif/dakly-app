@@ -5160,7 +5160,10 @@ fixture('POST /whatsapp-templates/sync', async () => {
   await connectWhatsApp(a);
   await success(a, 'POST', templatePath, 201, template);
   const synced = await success(a, 'POST', `${templatePath}/sync`, 200);
-  expect(synced.json().items).toMatchObject([{ name: template.name, status: 'approved' }]);
+  // The fake Meta account lists every fixture's templates, so look for this one.
+  expect(synced.json().items).toContainEqual(
+    expect.objectContaining({ name: template.name, status: 'approved' }),
+  );
   expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
   await denyMarketer(a, 'POST', `${templatePath}/sync`);
   await releaseWhatsApp();

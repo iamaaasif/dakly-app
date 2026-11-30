@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -41,6 +42,7 @@ export class WhatsAppTemplatesController {
   }
 
   @Post('sync')
+  @HttpCode(200)
   @RequirePermission('storeSettings.edit')
   sync(@CurrentStore() storeId: string) {
     return this.templates.sync(storeId);
