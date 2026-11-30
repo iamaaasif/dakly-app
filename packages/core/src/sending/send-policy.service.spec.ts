@@ -19,6 +19,7 @@ const settings: StoreSendingSettings = {
   frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
   onlyOwnersAndAdminsApprove: true,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 
 type MarketingSend = { channel: string; sentAt: Date };
@@ -439,6 +440,16 @@ describe('SendPolicyService', () => {
     it('lets marketing SMS go out at night when quiet hours are off for SMS only', async () => {
       current = { ...settings, sms: { quietHoursOn: false, dailyLimit: { on: false, perDay: 1 } } };
       expect(await service.check(STORE_ID, request({ at: NIGHT }))).toEqual({ action: 'send' });
+      expect((await messengerAt(NIGHT)).action).toBe('defer');
+    });
+
+    it('keeps SMS and Messenger rules when only the WhatsApp rules are changed', async () => {
+      current = {
+        ...settings,
+        whatsapp: { quietHoursOn: false, dailyLimit: { on: false, perDay: 1 } },
+      };
+      smsSentToday = 2000;
+      expect((await service.check(STORE_ID, request())).action).toBe('defer');
       expect((await messengerAt(NIGHT)).action).toBe('defer');
     });
 
