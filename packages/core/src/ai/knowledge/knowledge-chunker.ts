@@ -107,7 +107,7 @@ function addLine(section: Section, line: Line): void {
 
 function sectionPassages(section: Section): string[] {
   const prefix = section.path.join('\n');
-  const room = passageBytes - Buffer.byteLength(prefix) - 1;
+  const room = prefix ? passageBytes - Buffer.byteLength(prefix) - 1 : passageBytes;
   const passages: string[] = [];
   let body = '';
   const flush = () => {
