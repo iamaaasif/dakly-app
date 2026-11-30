@@ -11,9 +11,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RefundResponse } from '@dakly/contracts/admin-refunds';
 import { createDatabase } from '@dakly/db/client';
 
+import { AiCreditPoolService } from '../ai-credits/ai-credit-pool.service';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StaffTransaction } from '../platform/database/staff-transaction';
+import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { createHttpServer } from '../platform/http/http-server';
 import { registerSessionCookies } from '../platform/http/session-cookie';
@@ -164,7 +166,20 @@ beforeAll(async () => {
   await app.getHttpAdapter().getInstance().ready();
 });
 afterAll(async () => {
-  for (const table of ['refunds', 'payment_events', 'payment_intents', 'audit_log'])
+  for (const table of ['ai_credit_ledger', 'ai_credit_purchases'])
+    await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
+  await database.pool.query(
+    'delete from invoices where credited_invoice_id is not null and store_id=any($1::uuid[])',
+    [storeIds],
+  );
+  for (const table of [
+    'ai_credit_quotes',
+    'invoices',
+    'refunds',
+    'payment_events',
+    'payment_intents',
+    'audit_log',
+  ])
     await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
   for (const table of [
     'staff_identity_contacts',
@@ -434,5 +449,189 @@ describe('Staff refunds of billing payments over Fastify and Postgres', () => {
       "select has_function_privilege('dakly_app', 'pending_refunds_before(timestamptz,integer)', 'execute') as app, has_function_privilege('public', 'pending_refunds_before(timestamptz,integer)', 'execute') as everyone",
     );
     expect(rows[0]).toEqual({ app: true, everyone: false });
+  });
+});
+
+// A paid top-up of 1,000 credits for 200 taka, granted `grantedDaysAgo` days ago.
+async function topUp(storeId: string, grantedDaysAgo = 1) {
+  const intentId = await payment(storeId, 20_000);
+  await database.pool.query("update payment_intents set purpose='ai_top_up' where id=$1", [
+    intentId,
+  ]);
+  const quoteId = randomUUID(),
+    invoiceId = randomUUID(),
+    purchaseId = randomUUID();
+  await database.pool.query(
+    `insert into ai_credit_quotes (id, store_id, credits, subtotal_poisha, vat_rate_basis_points, vat_poisha, total_poisha, expires_at)
+     values ($1,$2,1000,20000,0,0,20000, now() + interval '1 day')`,
+    [quoteId, storeId],
+  );
+  await database.pool.query(
+    `insert into invoices (id, store_id, number, financial_year, lines, bill_to, subtotal_poisha, vat_rate_basis_points, vat_poisha, total_poisha, status, paid_at, purchase_kind)
+     values ($1,$2,$3,'2026-27','[{"name":"AI credits, 1,000 credits","amountPoisha":20000}]','{"name":"Shop"}',20000,0,0,20000,'paid',now(),'ai_top_up')`,
+    [invoiceId, storeId, `DK-TEST-${invoiceId}`],
+  );
+  await database.pool.query(
+    `insert into ai_credit_purchases (id, store_id, quote_id, payment_intent_id, gateway, credits, total_poisha, invoice_id, granted_at)
+     values ($1,$2,$3,$4,'bkash',1000,20000,$5, now() - $6 * interval '1 day')`,
+    [purchaseId, storeId, quoteId, intentId, invoiceId, grantedDaysAgo],
+  );
+  await database.pool.query(
+    `insert into ai_credit_ledger (id, store_id, revision, kind, quantity_delta, balance_after, purchase_id, idempotency_key)
+     values ($4,$1,1,'grant',1000,1000,$2,$3)`,
+    [storeId, purchaseId, `purchase:${purchaseId}:grant`, randomUUID()],
+  );
+  return { intentId, purchaseId, invoiceId };
+}
+async function balance(storeId: string) {
+  return (
+    (
+      await database.pool.query(
+        'select balance_after::int b from ai_credit_ledger where store_id=$1 order by revision desc limit 1',
+        [storeId],
+      )
+    ).rows[0]?.b ?? 0
+  );
+}
+async function spendCredits(storeId: string, credits: number) {
+  return app
+    .get(StoreTransaction)
+    .run(storeId, () =>
+      app.get(AiCreditPoolService).spend(storeId, credits, `usage:test:${randomUUID()}`),
+    );
+}
+async function refundOf(purchaseId: string) {
+  return (
+    await database.pool.query(
+      'select refunded_at is not null refunded, credit_note_id from ai_credit_purchases where id=$1',
+      [purchaseId],
+    )
+  ).rows[0];
+}
+
+describe('Staff refunds of AI top-ups', () => {
+  it('takes back unused credits and issues a credit note for the same invoice', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId, invoiceId } = await topUp(f.storeId);
+    refundReply = completed;
+    const response = await refund(f, intentId, 20_000);
+    expect(response.statusCode, response.body).toBe(201);
+    expect(await balance(f.storeId)).toBe(0);
+    const note = (
+      await database.pool.query(
+        "select id, kind, total_poisha::int total, credited_invoice_id from invoices where store_id=$1 and kind='credit_note'",
+        [f.storeId],
+      )
+    ).rows;
+    expect(note).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'credit_note',
+        total: 20_000,
+        credited_invoice_id: invoiceId,
+      },
+    ]);
+    expect(await refundOf(purchaseId)).toEqual({ refunded: true, credit_note_id: note[0].id });
+    expect((await state(intentId)).intent.status).toBe('refunded');
+  });
+
+  it('shows staff why a refund is blocked, and refuses it without touching anything', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId } = await topUp(f.storeId);
+    expect(await spendCredits(f.storeId, 10)).toBe(true);
+    const list = await app.inject({
+      method: 'GET',
+      url: `/admin/stores/${f.storeId}/refunds/payments`,
+      headers: f.headers,
+    });
+    expect(list.json().payments[0].aiTopUp).toEqual({
+      credits: 1000,
+      blockedReason: 'credits_used',
+    });
+    refundReply = completed;
+    const before = refundCalls.length;
+    const response = await refund(f, intentId, 20_000);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'AI_TOP_UP_REFUND_NOT_ALLOWED' } });
+    expect(await balance(f.storeId)).toBe(990);
+    expect(refundCalls.length).toBe(before);
+    expect(await audits(f.storeId)).toBe(0);
+    expect(await refundOf(purchaseId)).toMatchObject({ refunded: false });
+  });
+
+  it('refuses after the refund window', async () => {
+    const f = await fixture();
+    const { intentId } = await topUp(f.storeId, 8);
+    refundReply = completed;
+    const response = await refund(f, intentId, 20_000);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      error: { message: 'The refund window for this top-up has passed' },
+    });
+    expect(await balance(f.storeId)).toBe(1000);
+  });
+
+  it('refuses a part of the amount', async () => {
+    const f = await fixture();
+    const { intentId } = await topUp(f.storeId);
+    refundReply = completed;
+    const response = await refund(f, intentId, 5000);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'AI_TOP_UP_REFUND_NOT_ALLOWED' } });
+    expect(await balance(f.storeId)).toBe(1000);
+  });
+
+  it('gives the credits back when the gateway refuses, so the refund can be tried again', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId } = await topUp(f.storeId);
+    refundReply = () => Response.json({ statusCode: '2062', statusMessage: 'Window closed' });
+    expect((await refund(f, intentId, 20_000)).statusCode).toBe(409);
+    expect(await balance(f.storeId)).toBe(1000);
+    expect(await refundOf(purchaseId)).toMatchObject({ refunded: false, credit_note_id: null });
+    refundReply = completed;
+    expect((await refund(f, intentId, 20_000)).statusCode).toBe(201);
+    expect(await balance(f.storeId)).toBe(0);
+  });
+
+  it('keeps the credits out and waits for the credit note while the gateway is silent', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId } = await topUp(f.storeId);
+    refundReply = () => new Response('down', { status: 500 });
+    const response = await refund(f, intentId, 20_000);
+    expect(response.json<RefundResponse>().status).toBe('pending');
+    expect(await balance(f.storeId)).toBe(0);
+    expect(await refundOf(purchaseId)).toEqual({ refunded: true, credit_note_id: null });
+    const second = await refund(f, intentId, 20_000);
+    expect(second.json()).toMatchObject({ error: { code: 'AI_TOP_UP_REFUND_NOT_ALLOWED' } });
+  });
+
+  it('lets exactly one of a spend and a refund started together win', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId } = await topUp(f.storeId);
+    refundReply = completed;
+    const [response, spent] = await Promise.all([
+      refund(f, intentId, 20_000),
+      spendCredits(f.storeId, 1000),
+    ]);
+    const refunded = response.statusCode === 201;
+    expect(refunded).not.toBe(spent);
+    expect(await balance(f.storeId)).toBe(0);
+    expect((await refundOf(purchaseId)).refunded).toBe(refunded);
+  });
+
+  it('records a refund made in the gateway panel and takes the credits back with it', async () => {
+    const f = await fixture();
+    const { intentId, purchaseId } = await topUp(f.storeId);
+    const response = await post(f, '/record', {
+      paymentIntentId: intentId,
+      amountPoisha: 20_000,
+      reason,
+      idempotencyKey: randomUUID(),
+      confirmed: true,
+      gatewayReference: 'NAGAD-123',
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(await balance(f.storeId)).toBe(0);
+    expect((await refundOf(purchaseId)).credit_note_id).toEqual(expect.any(String));
   });
 });

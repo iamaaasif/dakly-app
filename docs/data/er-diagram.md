@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0152_snapshot.json`: **124 tables, 1596 columns, 478 explicit indexes and 376 foreign keys**.
+Built from `packages/db/migrations/meta/0153_snapshot.json`: **124 tables, 1598 columns, 479 explicit indexes and 377 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1954,6 +1954,7 @@ erDiagram
     stores ||..o{ ai_credit_quotes : "store_id"
     stores ||..o{ ai_credit_purchases : "store_id"
     payment_intents ||..o| ai_credit_purchases : "payment_intent_id"
+    invoices |o..o{ ai_credit_purchases : "store_id, credit_note_id"
     ai_credit_quotes ||..o| ai_credit_purchases : "store_id, quote_id"
     invoices |o..o{ ai_credit_purchases : "store_id, invoice_id"
     stores ||..o{ ai_credit_ledger : "store_id"
@@ -2110,6 +2111,8 @@ erDiagram
         text redirect_url "NULL; text"
         uuid invoice_id FK "NULL; uuid"
         timestamp_with_time_zone granted_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone refunded_at "NULL; timestamp with time zone"
+        uuid credit_note_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -2330,6 +2333,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_credit_ledger_purchase_id_store_fk`                              | `ai_credit_ledger(store_id, purchase_id)`                 | `ai_credit_purchases(store_id, id)`         | no action |
 | `ai_credit_purchases_store_id_stores_id_fk`                          | `ai_credit_purchases(store_id)`                           | `stores(id)`                                | no action |
 | `ai_credit_purchases_payment_intent_id_payment_intents_id_fk`        | `ai_credit_purchases(payment_intent_id)`                  | `payment_intents(id)`                       | no action |
+| `ai_credit_purchases_credit_note_id_store_fk`                        | `ai_credit_purchases(store_id, credit_note_id)`           | `invoices(store_id, id)`                    | no action |
 | `ai_credit_purchases_quote_id_store_fk`                              | `ai_credit_purchases(store_id, quote_id)`                 | `ai_credit_quotes(store_id, id)`            | no action |
 | `ai_credit_purchases_invoice_id_store_fk`                            | `ai_credit_purchases(store_id, invoice_id)`               | `invoices(store_id, id)`                    | no action |
 | `ai_credit_quotes_store_id_stores_id_fk`                             | `ai_credit_quotes(store_id)`                              | `stores(id)`                                | no action |

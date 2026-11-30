@@ -4,6 +4,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import type {
   AiCreditPacksResponse,
+  AiTopUpRefundBlock,
   AiCreditPurchase,
   AiCreditQuote,
   AiCreditQuoteInput,
@@ -21,7 +22,8 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
 import { AiCreditPoolService } from './ai-credit-pool.service';
 import { priceTopUp } from './ai-credit-quote';
-import { aiCreditsError } from './ai-credits.errors';
+import { aiTopUpRefundBlock } from './ai-credit-refund';
+import { aiCreditsError, aiTopUpRefundNotAllowed } from './ai-credits.errors';
 import { AiCreditsRepository } from './ai-credits.repository';
 
 type Purchase = NonNullable<Awaited<ReturnType<AiCreditsRepository['findPurchase']>>>;
@@ -146,6 +148,80 @@ export class AiCreditsService {
       paymentGateway: purchase.gateway,
     });
     await this.repository.markGranted(storeId, purchase.id, invoiceId, this.clock.now());
+  }
+
+  // For the staff refund screen: which of these payments bought AI credits, and why a refund is
+  // blocked, if it is. Payments that are not top-ups are left out.
+  async refundStatusByIntent(
+    storeId: string,
+    paymentIntentIds: string[],
+  ): Promise<Map<string, { credits: number; blockedReason: AiTopUpRefundBlock | null }>> {
+    const purchases = await this.repository.purchasesByIntent(storeId, paymentIntentIds);
+    const status = new Map<string, { credits: number; blockedReason: AiTopUpRefundBlock | null }>();
+    for (const purchase of purchases) {
+      status.set(purchase.paymentIntentId, {
+        credits: purchase.credits,
+        blockedReason: await this.refundBlock(storeId, purchase),
+      });
+    }
+    return status;
+  }
+
+  private async refundBlock(storeId: string, purchase: Purchase) {
+    return aiTopUpRefundBlock({
+      purchase,
+      config: pricing.refund,
+      isUsed: purchase.grantedAt ? await this.pool.isUsedSince(storeId, purchase.id) : false,
+      now: this.clock.now(),
+    });
+  }
+
+  // Called inside the transaction that reserves a staff refund. A payment that did not buy AI
+  // credits is left alone. Under the purchase row lock and then the ledger lock, the same ones
+  // settlement and spending take, it checks the refund rules and takes the credits back, so a
+  // spend and a refund started together serialise and only one of them wins.
+  async takeBackForRefund(
+    storeId: string,
+    input: { paymentIntentId: string; amountPoisha: number; refundKey: string },
+  ): Promise<void> {
+    const purchase = await this.repository.lockPurchaseByIntent(storeId, input.paymentIntentId);
+    if (!purchase) return;
+    const blocked = await this.refundBlock(storeId, purchase);
+    if (blocked) throw aiTopUpRefundNotAllowed(blocked);
+    if (input.amountPoisha !== purchase.totalPoisha)
+      throw aiTopUpRefundNotAllowed('partial_amount');
+    const reversed = await this.pool.reverseUnused(storeId, {
+      purchaseId: purchase.id,
+      credits: purchase.credits,
+      idempotencyKey: `purchase:${purchase.id}:refund:${input.refundKey}:reversal`,
+    });
+    if (!reversed) throw aiTopUpRefundNotAllowed('credits_used');
+    await this.repository.markRefunded(storeId, purchase.id, this.clock.now(), this.clock.now());
+  }
+
+  // The refund went through: issue the credit note for the same invoice the purchase was paid
+  // with. A second call finds the note and does nothing.
+  async completeRefund(storeId: string, paymentIntentId: string): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const purchase = await this.repository.lockPurchaseByIntent(storeId, paymentIntentId);
+      if (!purchase?.refundedAt || purchase.creditNoteId || !purchase.invoiceId) return;
+      const creditNoteId = await this.invoices.issueCreditNote(storeId, purchase.invoiceId);
+      await this.repository.saveCreditNote(storeId, purchase.id, creditNoteId, this.clock.now());
+    });
+  }
+
+  // The gateway refused the refund, so the credits go back and the top-up can be refunded again.
+  async releaseRefund(storeId: string, paymentIntentId: string, refundKey: string): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const purchase = await this.repository.lockPurchaseByIntent(storeId, paymentIntentId);
+      if (!purchase?.refundedAt || purchase.creditNoteId) return;
+      await this.pool.restore(storeId, {
+        purchaseId: purchase.id,
+        credits: purchase.credits,
+        idempotencyKey: `purchase:${purchase.id}:refund:${refundKey}:restore`,
+      });
+      await this.repository.markRefunded(storeId, purchase.id, null, this.clock.now());
+    });
   }
 
   async purchase(storeId: string, id: string): Promise<AiCreditPurchase> {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import { aiCreditPurchases, aiCreditQuotes } from '@dakly/db/schema/ai-credits';
 
@@ -85,6 +85,39 @@ export class AiCreditsRepository {
         .for('no key update'),
     );
     return purchase;
+  }
+
+  async purchasesByIntent(storeId: string, paymentIntentIds: string[]) {
+    if (paymentIntentIds.length === 0) return [];
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select()
+        .from(aiCreditPurchases)
+        .where(
+          and(
+            eq(aiCreditPurchases.storeId, storeId),
+            inArray(aiCreditPurchases.paymentIntentId, paymentIntentIds),
+          ),
+        ),
+    );
+  }
+
+  async markRefunded(storeId: string, id: string, refundedAt: Date | null, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(aiCreditPurchases)
+        .set({ refundedAt, updatedAt: now })
+        .where(and(eq(aiCreditPurchases.storeId, storeId), eq(aiCreditPurchases.id, id))),
+    );
+  }
+
+  async saveCreditNote(storeId: string, id: string, creditNoteId: string, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(aiCreditPurchases)
+        .set({ creditNoteId, updatedAt: now })
+        .where(and(eq(aiCreditPurchases.storeId, storeId), eq(aiCreditPurchases.id, id))),
+    );
   }
 
   async markGranted(storeId: string, id: string, invoiceId: string, now: Date) {

@@ -1,3 +1,5 @@
+import { aiTopUpRefundBlockMessages, type AiTopUpRefundBlock } from '@dakly/contracts/ai-credits';
+
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const AI_CREDITS_ERRORS = {
@@ -17,4 +19,11 @@ const AI_CREDITS_ERRORS = {
 
 export function aiCreditsError(code: keyof typeof AI_CREDITS_ERRORS): AppError {
   return new AppError(code, AI_CREDITS_ERRORS[code]);
+}
+
+export function aiTopUpRefundNotAllowed(reason: AiTopUpRefundBlock): AppError {
+  return new AppError('AI_TOP_UP_REFUND_NOT_ALLOWED', {
+    status: 409,
+    message: aiTopUpRefundBlockMessages[reason],
+  });
 }
