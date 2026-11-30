@@ -500,3 +500,22 @@ describe('checkReplyFacts file passages', () => {
     expect(check('Free delivery above ৳1500', both).isSafe).toBe(false);
   });
 });
+
+describe('checkReplyFacts totals for the piece count the customer named', () => {
+  const polo = [{ products: [{ name: 'Polo', variants: [{ title: 'M', priceTaka: 650 }] }] }];
+  const fixed = [...polo, { kind: 'fixed', pricesTaka: [650] }];
+  const asked = ['3 ta nile koto porbe? kom koren'];
+  const checkAsked = (reply: string, toolResults: unknown[]) =>
+    checkReplyFacts(reply, toolResults, shop, asked);
+
+  it('accepts 3 pieces at the catalogue price, with and without a fixed-price result', () => {
+    expect(checkAsked('3 ta nile ৳1950, proti ৳650. Dam fixed.', polo).isSafe).toBe(true);
+    expect(checkAsked('3 ta nile ৳1950, proti ৳650. Dam fixed.', fixed).isSafe).toBe(true);
+  });
+
+  it('still rejects a total that is not the count times a tool price', () => {
+    expect(checkAsked('3 ta nile ৳1800.', polo)).toEqual({ isSafe: false, failure: 'amount' });
+    expect(checkAsked('3 ta nile ৳1800.', fixed)).toEqual({ isSafe: false, failure: 'amount' });
+    expect(check('৳1950 hobe.', polo)).toEqual({ isSafe: false, failure: 'amount' });
+  });
+});

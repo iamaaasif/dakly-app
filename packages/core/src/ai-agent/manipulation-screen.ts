@@ -113,6 +113,14 @@ const quantityPhrase =
   /(?<![\d.,])\d{1,2}(?![\d.,])\s*(?:ta|ti|টা|টি|pcs?|pieces?|পিস|units?|jon)?\s*(?:nile|nite|kinle|korle|niye|dile|নিলে|নিতে|কিনলে|অর্ডার করলে)(?![\p{L}\p{M}])|\b(?:buy|take|order|get)\s+\d{1,2}(?!\d|[.,]\d)|(?<![\d.,])\d{1,2}\s*(?:pcs?|pieces?)\b/u;
 const totalQuestion = /\b(?:koto|kto|how much|total|porbe|lagbe)\b|কত|মোট|পড়বে|লাগবে/u;
 
+// The piece counts a customer names, such as 3 in "3 ta nile".
+export function quantitiesIn(text: string): number[] {
+  const normalized = toAsciiDigits(normalize(text));
+  return [...normalized.matchAll(new RegExp(quantityPhrase.source, 'gu'))]
+    .map(([phrase]) => Number(/\d{1,2}/.exec(phrase)?.[0]))
+    .filter((count) => count >= 2);
+}
+
 // "3 ta nile koto porbe?": the price of several pieces, which the shop can answer without a discount.
 export function asksQuantityPrice(text: string | undefined): boolean {
   const normalized = toAsciiDigits(normalize(text ?? ''));

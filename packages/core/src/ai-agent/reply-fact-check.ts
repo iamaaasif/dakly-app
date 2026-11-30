@@ -9,6 +9,7 @@ import {
 } from '@dakly/contracts/reply-wording';
 
 import { quotedOfferRefs, type OfferQuote } from './offer-lower-price';
+import { quotedTotalsTaka } from './quantity-totals';
 
 const MAX_REPLY_LENGTH = 600;
 const banglaDigits = '০১২৩৪৫৬৭৮৯';
@@ -86,6 +87,7 @@ export function checkReplyFacts(
   if (
     hasIncorrectAmount(text, toolResults, {
       known: amountsIn(toolResults),
+      quotedTotals: quotedTotalsTaka(toolResults, customerTexts),
       customerNumbers: numbersIn(customerTexts),
       offerQuotes: shop.offerQuotes ?? [],
     })
@@ -136,20 +138,28 @@ function hasIncorrectAmount(
   toolResults: readonly unknown[],
   {
     known,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   }: {
     known: ReadonlySet<number>;
+    quotedTotals: ReadonlySet<number>;
     customerNumbers: ReadonlySet<number>;
     offerQuotes: readonly OfferQuote[];
   },
 ) {
   const amounts = claimedAmounts(text);
   const results = toolResults.filter(isNegotiationResult);
-  if (!results.length) return hasWrongAmount(amounts, (value) => known.has(value), customerNumbers);
+  if (!results.length)
+    return hasWrongAmount(
+      amounts,
+      (value) => known.has(value) || quotedTotals.has(value),
+      customerNumbers,
+    );
   amounts.push(...claimedAmounts(text, [bareOfferPattern]));
   return negotiationAmountIsWrong(text, amounts, results, {
     toolResults,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   });
@@ -161,10 +171,12 @@ function negotiationAmountIsWrong(
   results: readonly NegotiationResult[],
   {
     toolResults,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   }: {
     toolResults: readonly unknown[];
+    quotedTotals: ReadonlySet<number>;
     customerNumbers: ReadonlySet<number>;
     offerQuotes: readonly OfferQuote[];
   },
@@ -189,7 +201,7 @@ function negotiationAmountIsWrong(
   const prices = new Set(
     results.flatMap((result) => (result.kind === 'fixed' ? result.pricesTaka : [])),
   );
-  return amounts.some(({ value }) => !prices.has(value));
+  return amounts.some(({ value }) => !prices.has(value) && !quotedTotals.has(value));
 }
 
 function deliveryChargesIn(value: unknown): number[] {
