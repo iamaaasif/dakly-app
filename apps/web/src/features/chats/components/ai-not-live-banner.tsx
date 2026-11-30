@@ -60,7 +60,7 @@ function Fix({ blocker }: { blocker: AiBlocker }) {
   if (blocker === 'auto_reply_off') return <TurnOnAutoReply />;
   return (
     <Link
-      href={agentHref({ tab: 'settings' })}
+      href={agentHref({ tab: 'go-live' })}
       className={buttonVariants({ variant: 'secondary', size: 'sm' })}
     >
       Go live

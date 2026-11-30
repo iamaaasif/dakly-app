@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { aiFeedbackFilters } from '@dakly/contracts/ai-feedback';
 
 // The order follows the design.
-export const agentTabs = ['knowledge', 'settings', 'feedback', 'ads', 'test'] as const;
+export const agentTabs = ['knowledge', 'settings', 'feedback', 'ads', 'test', 'go-live'] as const;
 export type AgentTab = (typeof agentTabs)[number];
 
 export const agentViewSchema = z.object({

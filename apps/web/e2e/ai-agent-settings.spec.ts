@@ -133,7 +133,7 @@ test('shows practice mode, keeps the person informed during Go live and survives
       await route.fulfill({ status: 502, body: 'Bad gateway' });
     });
 
-    await page.goto('/ai-agent?tab=settings');
+    await page.goto('/ai-agent?tab=go-live');
     const drawer = page.getByRole('main');
     await expect(drawer.getByText('Practice')).toBeVisible();
     await drawer
