@@ -50,7 +50,14 @@ export type KnowledgeHit = {
   content: string;
   fromWebsite: boolean;
   fromFile: boolean;
+  // Used only to decide whether to list the question as unanswered; no passage is dropped by it.
+  close: boolean;
 };
+
+// Cosine distance under which a passage counts as close to the question. It only decides what is
+// listed as unanswered: a fixed distance cannot tell an answer from a near miss, so it never
+// removes a passage from the search result.
+export const CLOSE_DISTANCE = 0.65;
 
 @Injectable()
 export class KnowledgeRepository {
@@ -299,7 +306,7 @@ export class KnowledgeRepository {
           SELECT chunk.id, chunk.knowledge_item_id, chunk.content, item.kind = 'url' AS from_website,
             item.kind = 'file' AS from_file,
             chunk.embedding <=> ${vector}::vector AS distance,
-            to_tsvector('simple', normalize(chunk.content)) AS document
+            to_tsvector('simple', normalize(chunk.content) || ' ' || chunk.search_keys) AS document
           FROM knowledge_chunks chunk
           JOIN knowledge_items item
             ON item.store_id = chunk.store_id AND item.id = chunk.knowledge_item_id
@@ -309,19 +316,22 @@ export class KnowledgeRepository {
             AND chunk.embedding_model = ${model}
         ),
         terms AS (
-          SELECT plainto_tsquery('simple', normalize(${query}::text)) AS text
+          SELECT replace(
+            plainto_tsquery('simple', normalize(${query}::text) || ' ' || knowledge_search_keys(${query}::text))::text,
+            '&', '|')::tsquery AS text
         ),
         ranks AS (
           SELECT id, row_number() OVER (ORDER BY distance, id) AS rank FROM eligible
           UNION ALL
-          SELECT id, row_number() OVER (ORDER BY ts_rank_cd(document, terms.text) DESC, id)
+          SELECT id, row_number() OVER (ORDER BY ts_rank_cd(document, terms.text, 32) DESC, id)
           FROM eligible CROSS JOIN terms WHERE document @@ terms.text
         ),
         scores AS (
           SELECT id, sum(1.0 / (60 + rank)) AS score FROM ranks GROUP BY id
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
-          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile"
+          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
+          eligible.distance <= ${CLOSE_DISTANCE} AS close
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}

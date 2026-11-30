@@ -37,6 +37,7 @@ function item(overrides: Partial<KnowledgeItemResponse>): KnowledgeItemResponse 
 function stubApi(items: KnowledgeItemResponse[]) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     calls.push({ path, method: init?.method, body: init?.body as string | undefined });
+    if (path.endsWith('/ai-unanswered-questions')) return Response.json({ items: [] }, { headers });
     if (path.endsWith('/knowledge-items/polish'))
       return Response.json({ answer: 'Showroom ache Dhanmondi te.' }, { headers });
     if (path.endsWith('/knowledge-items/keywords'))
@@ -180,7 +181,7 @@ describe('Knowledge tab', () => {
     show();
     expect(await screen.findByText('Page 1 of 25')).toBeTruthy();
     expect(screen.getByText('Showing 10 items of 250')).toBeTruthy();
-    expect(calls).toHaveLength(3);
+    expect(calls.filter((call) => call.path.includes('/knowledge-items'))).toHaveLength(3);
   });
 
   it('keeps the dialog open and says which item could not be deleted', async () => {

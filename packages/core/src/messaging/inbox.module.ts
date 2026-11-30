@@ -24,6 +24,7 @@ import { OrderInquiriesController } from './order-inquiries.controller';
 import { OrderInquiriesRepository } from './order-inquiries.repository';
 import { OrderInquiriesService } from './order-inquiries.service';
 import { OrderTabCountsService } from './order-tab-counts.service';
+import { StaffReplyRepository } from './staff-reply.repository';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { OrderTabCountsService } from './order-tab-counts.service';
     OrderInquiriesRepository,
     OrderInquiriesService,
     OrderTabCountsService,
+    StaffReplyRepository,
   ],
   exports: [ConversationIntentService, ConversationReplyService, InboxRepository, InboxService],
 })

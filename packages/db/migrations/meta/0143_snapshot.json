@@ -1,5 +1,5 @@
 {
-  "id": "40a98996-686e-4615-876e-48f4438cc4ee",
+  "id": "5e80d3b8-e6f4-4406-8e51-45f3afc33f44",
   "prevId": "4bad7610-0556-4c9e-bb68-97036c292406",
   "version": "7",
   "dialect": "postgresql",
@@ -3033,205 +3033,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.ai_regression_cases": {
-      "name": "ai_regression_cases",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "question": {
-          "name": "question",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected_handover": {
-          "name": "expected_handover",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "allowed_amounts_taka": {
-          "name": "allowed_amounts_taka",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "rating_reason": {
-          "name": "rating_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_by_user_id": {
-          "name": "decided_by_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_regression_cases_store_message_key": {
-          "name": "ai_regression_cases_store_message_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "message_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_regression_cases_store_status_idx": {
-          "name": "ai_regression_cases_store_status_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_regression_cases_decided_by_idx": {
-          "name": "ai_regression_cases_decided_by_idx",
-          "columns": [
-            {
-              "expression": "decided_by_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_regression_cases_store_id_stores_id_fk": {
-          "name": "ai_regression_cases_store_id_stores_id_fk",
-          "tableFrom": "ai_regression_cases",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_regression_cases_decided_by_user_id_users_id_fk": {
-          "name": "ai_regression_cases_decided_by_user_id_users_id_fk",
-          "tableFrom": "ai_regression_cases",
-          "tableTo": "users",
-          "columnsFrom": [
-            "decided_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_regression_cases_status": {
-          "name": "ai_regression_cases_status",
-          "value": "\"ai_regression_cases\".\"status\" in ('pending', 'approved', 'rejected')"
-        },
-        "ai_regression_cases_language": {
-          "name": "ai_regression_cases_language",
-          "value": "\"ai_regression_cases\".\"language\" in ('bangla', 'banglish', 'mixed', 'english')"
-        },
-        "ai_regression_cases_decided": {
-          "name": "ai_regression_cases_decided",
-          "value": "(\"ai_regression_cases\".\"status\" = 'pending') = (\"ai_regression_cases\".\"decided_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.ai_agent_settings": {
       "name": "ai_agent_settings",
       "schema": "",
@@ -4021,6 +3822,16 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "search_keys": {
+          "name": "search_keys",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "knowledge_search_keys(content)",
+            "type": "stored"
+          }
         },
         "embedding": {
           "name": "embedding",
