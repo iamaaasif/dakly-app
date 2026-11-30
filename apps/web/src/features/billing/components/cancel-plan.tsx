@@ -28,7 +28,8 @@ export function CancelPlan({ overview }: { overview: PlanOverview }) {
     );
 
   return (
-    <>
+    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      <p className="text-sm text-text-muted">You keep your plan until {endDate} if you cancel.</p>
       <Button variant="link" className="text-danger" onClick={() => setConfirming(true)}>
         Cancel plan
       </Button>
@@ -48,6 +49,6 @@ export function CancelPlan({ overview }: { overview: PlanOverview }) {
           </Button>
         </Dialog>
       ) : null}
-    </>
+    </div>
   );
 }

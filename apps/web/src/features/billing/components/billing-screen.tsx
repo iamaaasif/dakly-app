@@ -1,123 +1,124 @@
 'use client';
 
+import { Zap } from 'lucide-react';
 import Link from 'next/link';
 
 import type { PlanOverview } from '@dakly/contracts/billing';
-import { formatMoney } from '@dakly/contracts/money';
+import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
 import { buttonVariants } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
-import { PageHeader } from '@dakly/ui/page-header';
+import { cn } from '@dakly/ui/cn';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
-import { usePlanCatalogue, usePlanOverview } from '../api/plan-overview';
+import { usePlanOverview } from '../api/plan-overview';
+import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
-import { PlanGrid } from './plan-grid';
-import { UsageMeters } from './usage-meters';
-import { formatLongDate, formatShortDate } from '@/lib/format-date';
+import { PaymentHistory } from './payment-history';
+import { UsageBar } from './usage-meters';
+import { formatLongDate } from '@/lib/format-date';
 
-const statusLabels: Record<
-  PlanOverview['status'],
-  { label: string; variant: BadgeProps['variant'] }
-> = {
-  trialing: { label: 'Free trial', variant: 'info' },
-  active: { label: 'Active', variant: 'success' },
-  past_due: { label: 'Payment due', variant: 'warning' },
-  read_only: { label: 'Read-only', variant: 'danger' },
-  cancelled: { label: 'Cancelled', variant: 'neutral' },
-};
-
-const renewalLabels: Record<PlanOverview['renewalMethod'], string> = {
-  bkash_agreement: 'bKash auto-pay',
-  pay_link: 'Payment link by SMS',
-};
+const statuses: Record<PlanOverview['status'], { label: string; variant: BadgeProps['variant'] }> =
+  {
+    trialing: { label: 'Free trial', variant: 'info' },
+    active: { label: 'Active', variant: 'success' },
+    past_due: { label: 'Payment due', variant: 'warning' },
+    read_only: { label: 'Read-only', variant: 'danger' },
+    cancelled: { label: 'Cancelled', variant: 'neutral' },
+  };
 
 export function BillingScreen() {
   const overview = usePlanOverview();
-  const catalogue = usePlanCatalogue();
   return (
-    <main className="space-y-6 p-4 md:p-8">
-      <PageHeader
-        title="Plan and usage"
-        description="Your plan, what you have used and what it costs."
-      />
+    <BillingLayout active="Overview">
       {overview.isError && (
         <QueryError message="Could not load your plan." onRetry={() => void overview.refetch()} />
       )}
       {!overview.isError && !overview.data && <Skeleton className="h-64 w-full" />}
       {overview.data && (
         <>
-          <CurrentPlan overview={overview.data} />
-          <Card className="space-y-5">
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold">Usage this billing period</h2>
-              <p className="text-sm text-text-muted">
-                {formatShortDate(overview.data.periodStart)} –{' '}
-                {formatLongDate(overview.data.periodEnd)} · AI credits reset each period
-              </p>
-            </div>
-            <UsageMeters meters={overview.data.usage} />
-            <Link href="/billing/usage" className={buttonVariants({ variant: 'link' })}>
-              See what your AI credits went on
-            </Link>
-          </Card>
-          {catalogue.data ? (
-            <PlanGrid
-              plans={catalogue.data.plans}
-              currentCode={overview.data.planCode}
-              pendingPlanName={overview.data.pendingPlanName}
-              vatPercent={overview.data.vatRateBasisPoints / 100}
-            />
-          ) : null}
+          <PlanSummary overview={overview.data} />
+          <Credits overview={overview.data} />
         </>
       )}
-    </main>
+      <PaymentHistory />
+      {overview.data && <CancelPlan overview={overview.data} />}
+    </BillingLayout>
   );
 }
 
-function CurrentPlan({ overview }: { overview: PlanOverview }) {
-  const status = statusLabels[overview.status];
-  const cycleUnit = overview.billingCycle === 'monthly' ? 'month' : 'year';
+function PlanSummary({ overview }: { overview: PlanOverview }) {
+  const status = statuses[overview.status];
+  const unit = overview.billingCycle === 'monthly' ? 'month' : 'year';
+  const date = formatLongDate(overview.periodEnd);
+  const renewal =
+    overview.renewalMethod === 'bkash_agreement' ? 'bKash auto-pay' : 'Payment link by SMS';
   return (
-    <Card className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <Card className="flex flex-wrap items-center justify-between gap-4 p-5 shadow-none">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="bg-action-soft grid size-11 shrink-0 place-items-center rounded-lg text-action">
+          <Zap size={19} aria-hidden="true" />
+        </span>
         <div className="space-y-1">
-          <p className="text-sm text-text-muted">Current plan</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-2xl font-bold">{overview.planName}</h2>
-            <Badge variant={status.variant}>{status.label}</Badge>
-          </div>
-          <p className="text-text-muted">
-            {formatMoney(overview.pricePoisha)} a {cycleUnit} + VAT
+          <h2 className="text-base font-semibold">
+            {overview.planName} plan{' '}
+            <span className="text-sm font-medium text-text-muted">
+              · {formatMoney(overview.pricePoisha)} / {unit}
+            </span>
+          </h2>
+          <p className="text-sm text-text-muted">
+            {overview.isCancellationScheduled ? `Plan ends ${date}` : `Renews ${date} · ${renewal}`}
           </p>
+          {overview.status !== 'active' && <Badge variant={status.variant}>{status.label}</Badge>}
+          {!overview.isCancellationScheduled && overview.nextBillPoisha > 0 && (
+            <p className="text-xs text-text-muted">
+              Next bill {formatMoney(overview.nextBillPoisha)} including VAT
+            </p>
+          )}
         </div>
-        <a href="#plans" className={buttonVariants()}>
-          Change plan
-        </a>
       </div>
-      <dl className="grid gap-3 md:grid-cols-3">
-        <Fact label="Billing" value={overview.billingCycle === 'monthly' ? 'Monthly' : 'Yearly'} />
-        <Fact
-          label={overview.isCancellationScheduled ? 'Plan ends' : 'Next bill'}
-          value={
-            overview.isCancellationScheduled
-              ? formatLongDate(overview.periodEnd)
-              : `${formatMoney(overview.nextBillPoisha)} on ${formatLongDate(overview.periodEnd)}`
-          }
-        />
-        <Fact label="Pays with" value={renewalLabels[overview.renewalMethod]} />
-      </dl>
-      <CancelPlan overview={overview} />
+      <Link
+        href="/billing/plans"
+        className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
+      >
+        Upgrade plan
+      </Link>
     </Card>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Credits({ overview }: { overview: PlanOverview }) {
+  const meter = overview.usage.find(({ key }) => key === 'ai_conversation');
   return (
-    <div className="rounded-md bg-surface-muted p-4">
-      <dt className="text-sm text-text-muted">{label}</dt>
-      <dd className="mt-1 font-semibold">{value}</dd>
-    </div>
+    <Card className="space-y-3 p-5 shadow-none">
+      <div className="flex justify-between gap-3">
+        <h2 className="text-base font-semibold">AI chat credits left</h2>
+        <Link
+          href="/billing/usage"
+          className="shrink-0 text-sm font-medium underline underline-offset-2"
+        >
+          See usage
+        </Link>
+      </div>
+      {meter ? (
+        <>
+          <p className="text-3xl leading-none font-bold tabular-nums">
+            {formatCount(Math.max(0, meter.allowance - meter.used))}
+          </p>
+          <p className="text-sm text-text-muted">
+            From your plan · resets {formatLongDate(overview.periodEnd)}
+          </p>
+          <UsageBar
+            value={meter.used}
+            max={meter.allowance}
+            label="AI chat credits used"
+            className="bg-action"
+          />
+        </>
+      ) : (
+        <p className="text-sm text-text-muted">Your plan does not include AI chat credits.</p>
+      )}
+    </Card>
   );
 }
