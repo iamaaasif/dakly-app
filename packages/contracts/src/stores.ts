@@ -41,16 +41,21 @@ export const notificationPreferencesSchema = z.strictObject({
 });
 export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
-const smsDailyLimitSchema = z.strictObject({
-  on: z.boolean().default(true),
-  perDay: z.number().int().min(1).max(1_000_000).default(2000),
-});
-// SMS rules from the SMS settings tab. Off for quiet hours only frees marketing SMS; the other
-// channels keep their hours. The limit counts marketing SMS sent since local midnight.
-const smsSendingSchema = z.strictObject({
-  quietHoursOn: z.boolean().default(true),
-  dailyLimit: smsDailyLimitSchema.default({ on: true, perDay: 2000 }),
-});
+const dailyLimitSchema = (perDay: number) =>
+  z.strictObject({
+    on: z.boolean().default(true),
+    perDay: z.number().int().min(1).max(1_000_000).default(perDay),
+  });
+// Rules from the SMS and WhatsApp settings tabs. Off for quiet hours only frees that channel's
+// marketing; the other channels keep their hours. The limit counts marketing sent since local
+// midnight.
+const channelSendingSchema = (perDay: number) =>
+  z.strictObject({
+    quietHoursOn: z.boolean().default(true),
+    dailyLimit: dailyLimitSchema(perDay).default({ on: true, perDay }),
+  });
+const smsSendingSchema = channelSendingSchema(2000);
+const whatsappSendingSchema = channelSendingSchema(1000);
 
 // The settings.sending section. Quiet hours are whole hours in store time and always span
 // midnight (feature 09 allows 8-10 pm to 8-10 am); the cap follows CAMP-R3 and D41.
@@ -70,6 +75,10 @@ export const sendingSettingsSchema = z.strictObject({
   // Feature 09: while on, only an Owner or Admin approves a campaign.
   onlyOwnersAndAdminsApprove: z.boolean().default(true),
   sms: smsSendingSchema.default({ quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } }),
+  whatsapp: whatsappSendingSchema.default({
+    quietHoursOn: true,
+    dailyLimit: { on: true, perDay: 1000 },
+  }),
 });
 export type SendingSettings = z.infer<typeof sendingSettingsSchema>;
 
@@ -136,7 +145,10 @@ export const changeStoreSettingsSchema = z
     sending: sendingSettingsSchema
       .required()
       .extend({
-        sms: smsSendingSchema.required().extend({ dailyLimit: smsDailyLimitSchema.required() }),
+        sms: smsSendingSchema.required().extend({ dailyLimit: dailyLimitSchema(2000).required() }),
+        whatsapp: whatsappSendingSchema
+          .required()
+          .extend({ dailyLimit: dailyLimitSchema(1000).required() }),
       })
       .optional(),
     stock: stockSettingsSchema.required().optional(),
