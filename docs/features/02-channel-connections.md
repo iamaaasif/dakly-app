@@ -153,7 +153,8 @@ WhatsApp templates (CAMP-1 part 1, API)
 4. `PUT /whatsapp-templates/:id` is the Fix action for an approved, paused or rejected template: it sends the new content to Meta and puts the template back in review. A template with a header made in Meta's tools cannot be changed here, because the edit would drop the header.
 5. A rejection reason is stored as Meta's code and shown in plain words: format, abusive wording, category mismatch, scam, or a generic line when Meta gives none.
 6. Reading needs `storeSettings.view`; sync, submit and fix need `storeSettings.edit`. Submit and fix are written to the audit log.
-7. Left for later parts: the template manager screen (CAMP-1 part 2), a header image (needs Meta's upload step), a status webhook and scheduled sync, and the campaign builder reading approved templates.
+7. The template manager is at `/integrations/whatsapp-templates`, linked from the WhatsApp card as Message templates (CAMP-1 part 2). Tabs All, Approved, In review and Rejected keep their state in the URL (`?status=`). Opening the page reads Meta once, and Refresh from Meta reads it again. A rejected template shows Meta's reason and a Fix and send again button that opens the form with the name and language locked. The form shows one example field per variable and a live preview. Members without store settings edit rights see the list only. There is no design image for this screen; it follows the Integrations page and the shared components.
+8. Left for later parts: a header image (needs Meta's upload step), a status webhook and scheduled sync, and the campaign builder reading approved templates.
 
 Messenger and Instagram
 

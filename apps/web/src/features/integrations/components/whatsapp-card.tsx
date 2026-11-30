@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import type { ChannelConnection } from '@dakly/contracts/channels';
@@ -52,6 +53,7 @@ export function WhatsAppCard({ connections, canEdit, onNotice }: WhatsAppCardPro
             The number customers get your WhatsApp messages from.
           </p>
         </div>
+        {mine.length ? <TemplatesLink /> : null}
         {canEdit ? (
           <Button
             variant={mine.length ? 'secondary' : 'primary'}
@@ -82,6 +84,17 @@ export function WhatsAppCard({ connections, canEdit, onNotice }: WhatsAppCardPro
         onNotice={onNotice}
       />
     </section>
+  );
+}
+
+function TemplatesLink() {
+  return (
+    <Link
+      href="/integrations/whatsapp-templates"
+      className="inline-flex min-h-10 items-center text-sm font-semibold text-action underline"
+    >
+      Message templates
+    </Link>
   );
 }
 
