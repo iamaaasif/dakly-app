@@ -7149,11 +7149,11 @@ describe('every production shop route isolates its data', () => {
         finalAttempt: true,
       });
     const taught = items.find((item) => item.question === 'Panjabi er kapor ki?').id;
-    const search = new KnowledgeSearchService(repository, ai);
+    const search = new KnowledgeSearchService(repository, ai, undefined as never);
     // None of these is the question the customer typed; each reaches the answer by a word the
     // team added, in Bangla letters, English letters or both.
     for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়'])
-      expect((await search.search(shop.id, question, 1))[0]?.itemId, question).toBe(taught);
+      expect((await search.search(shop.id, question, 1, false))[0]?.itemId, question).toBe(taught);
   });
   it('returns the phone limit error to a masked member on contact search, create and edit', async () => {
     const shop = await f.shop();

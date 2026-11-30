@@ -154,6 +154,8 @@ atomically and retain business data when an extension is disabled.
 | `GET /knowledge-items`, `GET /knowledge-items/:knowledgeItemId`                                                   | `storeSettings`                            |
 | `POST /knowledge-items`, `PATCH /knowledge-items/:knowledgeItemId`, `DELETE /knowledge-items/:knowledgeItemId`    | `storeSettings`                            |
 | `POST /knowledge-items/uploads` (returns a file ID and signed PUT URL for PDF or plain text)                      | `storeSettings`                            |
+| `GET /ai-unanswered-questions`                                                                                    | `storeSettings`                            |
+| `POST /ai-unanswered-questions/:id/answer`, `POST /ai-unanswered-questions/:id/dismiss`                           | `storeSettings`                            |
 | `GET /ai-agent/knowledge-summary` (product and store rule counts for the Knowledge tab)                           | `storeSettings`                            |
 | `GET /realtime` (WebSocket upgrade), `POST /realtime/poll` (long-poll fallback)                                   | any member; new messages and notifications |
 

@@ -29,10 +29,11 @@ import {
   aiRuleChangeSources,
   aiRuleTargets,
 } from '@dakly/contracts/ai';
+import { unansweredCauses, unansweredStatuses } from '@dakly/contracts/ai-unanswered-questions';
 
 import { uuidv7 } from '../uuid-v7';
 import { users } from './auth';
-import { createdAt, id, isOneOf, poisha, updatedAt } from './columns';
+import { createdAt, id, isOneOf, poisha, timestamptz, updatedAt } from './columns';
 import { files } from './platform';
 import { stores } from './stores';
 
@@ -252,5 +253,44 @@ export const assistantMessages = pgTable(
     index('assistant_messages_user_id_idx').on(table.userId),
     index('assistant_messages_created_at_idx').on(table.createdAt),
     check('assistant_messages_role', isOneOf(table.role, assistantRoles)),
+  ],
+);
+
+// Questions the AI could not answer from Knowledge. Similar questions share one row, found by
+// the distance between their embeddings, so the owner writes one answer for a whole group.
+export const aiUnansweredQuestions = pgTable(
+  'ai_unanswered_questions',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id),
+    question: text('question').notNull(),
+    embedding: vector('embedding', { dimensions: 512 }).notNull(),
+    // Grouping compares only questions embedded by the same model.
+    embeddingModel: text('embedding_model').notNull(),
+    cause: text('cause', { enum: unansweredCauses }).notNull(),
+    status: text('status', { enum: unansweredStatuses }).notNull().default('open'),
+    timesAsked: integer('times_asked').notNull().default(1),
+    firstAskedAt: timestamptz('first_asked_at').notNull(),
+    lastAskedAt: timestamptz('last_asked_at').notNull(),
+    knowledgeItemId: uuid('knowledge_item_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex('ai_unanswered_questions_store_id_id_key').on(table.storeId, table.id),
+    foreignKey({
+      name: 'ai_unanswered_questions_knowledge_item_id_store_fk',
+      columns: [table.storeId, table.knowledgeItemId],
+      foreignColumns: [knowledgeItems.storeId, knowledgeItems.id] as [AnyPgColumn, AnyPgColumn],
+    }),
+    index('ai_unanswered_questions_store_id_status_idx').on(
+      table.storeId,
+      table.status,
+      table.lastAskedAt,
+    ),
+    check('ai_unanswered_questions_cause', isOneOf(table.cause, unansweredCauses)),
+    check('ai_unanswered_questions_status', isOneOf(table.status, unansweredStatuses)),
   ],
 );

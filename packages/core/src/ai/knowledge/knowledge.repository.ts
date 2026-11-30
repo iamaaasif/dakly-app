@@ -43,7 +43,12 @@ export type KnowledgeHit = {
   content: string;
   fromWebsite: boolean;
   fromFile: boolean;
+  // False when the passage is too far from the question to be trusted as an answer.
+  related: boolean;
 };
+
+// Cosine distance past which a passage no longer answers the question; tuned with the eval set.
+export const RELATED_DISTANCE = 0.65;
 
 @Injectable()
 export class KnowledgeRepository {
@@ -314,7 +319,9 @@ export class KnowledgeRepository {
           SELECT id, sum(1.0 / (60 + rank)) AS score FROM ranks GROUP BY id
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
-          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile"
+          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
+          (eligible.distance <= ${RELATED_DISTANCE}
+            OR eligible.document @@ (SELECT text FROM terms)) AS related
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}
