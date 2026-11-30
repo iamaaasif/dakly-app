@@ -3273,6 +3273,31 @@ async function approvableCampaign(shop: Shop) {
   };
   return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
 }
+fixture('GET /campaigns/recommended-time', async () => {
+  const { a, b } = await pair();
+  const campaign = randomUUID();
+  await f.admin.pool.query(
+    "insert into campaigns(id,store_id,name,channel,content,started_at) values($1,$2,'অফার','sms','{}',now())",
+    [campaign, a.id],
+  );
+  // Thirty delivered messages are the least history that gives a suggestion.
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) select gen_random_uuid(),$1,'গ্রাহক','manual','customer' from generate_series(1,30)",
+    [a.id],
+  );
+  await f.admin.pool.query(
+    `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,delivered_at)
+     select gen_random_uuid(),$1,$2,id,'sent',now() from contacts where store_id=$1`,
+    [a.id, campaign],
+  );
+  const own = (await success(a, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json();
+  expect(own).toMatchObject({ basis: 'delivered' });
+  expect(typeof own.scheduledFor).toBe('string');
+  expect((await success(b, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json()).toEqual({
+    scheduledFor: null,
+    basis: null,
+  });
+});
 fixture('GET /campaigns/channel-reach', async () => {
   const { a, b } = await pair();
   const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
