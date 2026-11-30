@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { Badge } from '@dakly/ui/badge';
+import { Checkbox } from '@dakly/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
 import { type CampaignColumn, campaignColumnLabels } from '../campaign-columns';
@@ -26,6 +27,13 @@ const headClass =
   'px-2 text-xs font-semibold tracking-wide whitespace-nowrap text-text-muted uppercase';
 
 export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProps) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    setSelected(next);
+  };
   return (
     <>
       <ul aria-label="Campaigns" className="divide-y divide-border md:hidden">
@@ -35,7 +43,13 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
       </ul>
       <div className="hidden md:block">
         <Table aria-label="Campaigns" bare className="text-sm">
-          <CampaignTableHead columns={columns} />
+          <CampaignTableHead
+            columns={columns}
+            selectAll={selectAllState(campaigns, selected)}
+            onSelectAll={(on) =>
+              setSelected(on ? new Set(campaigns.map(({ id }) => id)) : new Set())
+            }
+          />
           <TableBody>
             {campaigns.map((campaign) => (
               <CampaignTableRow
@@ -43,6 +57,8 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
                 campaign={campaign}
                 columns={columns}
                 canEdit={canEdit}
+                selected={selected.has(campaign.id)}
+                onToggle={(on) => toggle(campaign.id, on)}
               />
             ))}
           </TableBody>
@@ -52,10 +68,30 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
   );
 }
 
-function CampaignTableHead({ columns }: { columns: CampaignColumn[] }) {
+function selectAllState(campaigns: CampaignResponse[], selected: ReadonlySet<string>) {
+  if (campaigns.every(({ id }) => selected.has(id))) return true;
+  return selected.size ? 'indeterminate' : false;
+}
+
+function CampaignTableHead({
+  columns,
+  selectAll,
+  onSelectAll,
+}: {
+  columns: CampaignColumn[];
+  selectAll: boolean | 'indeterminate';
+  onSelectAll: (on: boolean) => void;
+}) {
   return (
     <TableHeader className="bg-surface-muted">
       <TableRow className="hover:bg-transparent">
+        <TableHead className="w-10 pr-0 pl-4">
+          <Checkbox
+            aria-label="Select all campaigns on this page"
+            checked={selectAll}
+            onCheckedChange={(on) => onSelectAll(on === true)}
+          />
+        </TableHead>
         <TableHead className={headClass}>Campaign name</TableHead>
         {columns.map((column) => (
           <TableHead key={column} className={headClass}>
@@ -74,9 +110,25 @@ function CampaignTableRow({
   campaign,
   columns,
   canEdit,
-}: Omit<CampaignTableProps, 'campaigns'> & { campaign: CampaignResponse }) {
+  selected,
+  onToggle,
+}: Omit<CampaignTableProps, 'campaigns'> & {
+  campaign: CampaignResponse;
+  selected: boolean;
+  onToggle: (on: boolean) => void;
+}) {
   return (
-    <TableRow className="bg-surface">
+    <TableRow
+      data-state={selected ? 'selected' : undefined}
+      className="bg-surface data-[state=selected]:bg-primary-soft"
+    >
+      <TableCell className="w-10 pr-0 pl-4">
+        <Checkbox
+          aria-label={`Select ${campaign.name}`}
+          checked={selected}
+          onCheckedChange={(on) => onToggle(on === true)}
+        />
+      </TableCell>
       <TableCell className="min-w-40 px-2 whitespace-normal">
         <CampaignName campaign={campaign} />
       </TableCell>
