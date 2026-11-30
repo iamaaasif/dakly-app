@@ -106,6 +106,17 @@ export function formatShortDateTime(value: string, timeZone = 'Asia/Dhaka'): str
   return `${formatShortDate(value, timeZone)}, ${formatTime(value, timeZone)}`;
 }
 
+// "Friday, Nov 6 at 7:30 pm" on the shop's clock.
+export function formatWeekdayDateTime(value: string, timeZone = 'Asia/Dhaka'): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  }).format(parseInstant(value));
+  return `${day} at ${formatTime(value, timeZone)}`;
+}
+
 export function formatTimeZone(timeZone: string): string {
   const offset = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' })
     .formatToParts(new Date())

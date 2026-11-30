@@ -4,7 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CampaignEstimateResponse, CampaignResponse } from '@dakly/contracts/campaigns';
+import type {
+  CampaignEstimateResponse,
+  CampaignRecommendedTimeResponse,
+  CampaignResponse,
+} from '@dakly/contracts/campaigns';
 import type { SessionContext } from '@dakly/contracts/sessions';
 
 import { CampaignDetail } from './campaign-detail';
@@ -86,6 +90,7 @@ type ShowOptions = {
   approvalError?: string;
   testRefused?: string;
   start?: Partial<CampaignResponse>;
+  recommended?: CampaignRecommendedTimeResponse;
 };
 
 function otherResponse(url: string, options: ShowOptions, saved: CampaignResponse) {
@@ -93,6 +98,8 @@ function otherResponse(url: string, options: ShowOptions, saved: CampaignRespons
   if (url.endsWith('/test-send')) return testResponse(options.testRefused, headers);
   if (url.endsWith('/approve')) return approvalResponse(options.approvalError, headers);
   if (url.endsWith('/wallets')) return walletResponse(options.balance, headers);
+  if (url.includes('/recommended-time'))
+    return Response.json(options.recommended ?? { scheduledFor: null, basis: null }, { headers });
   if (url.includes('/estimate')) return Response.json(estimate, { headers });
   if (url.endsWith(`/campaigns/${draft.id}`)) return Response.json(saved, { headers });
   return Response.json({ items: [], nextCursor: null }, { headers });
@@ -196,6 +203,37 @@ describe('Schedule step', () => {
         true,
       ),
     );
+  });
+
+  it('offers the recommended time and saves it as a later time', async () => {
+    const calls = show({
+      balance: 5000,
+      recommended: { scheduledFor: '2026-11-22T13:30:00.000Z', basis: 'delivered' },
+    });
+    const user = userEvent.setup({ advanceTimers: () => {} });
+    const choice = await screen.findByRole('radio', { name: /Recommended time/ });
+    expect(screen.getByText(/Sunday, Nov 22 at 7:30 pm/)).toBeTruthy();
+    await user.click(choice);
+    await user.click(screen.getByRole('button', { name: 'Approve and launch' }));
+    await screen.findByRole('dialog', { name: 'Approve this campaign?' });
+    expect(calls.find(({ method }) => method === 'PATCH')?.body).toEqual({
+      scheduledFor: '2026-11-22T13:30:00.000Z',
+    });
+  });
+
+  it('leaves the recommended time out when there is no history to base it on', async () => {
+    show({ balance: 5000 });
+    await screen.findByRole('radio', { name: /Send now/ });
+    expect(screen.queryByRole('radio', { name: /Recommended time/ })).toBeNull();
+  });
+
+  it('shows the SMS cost check with the balance left after sending', async () => {
+    show({ balance: 5000 });
+    const user = userEvent.setup({ advanceTimers: () => {} });
+    await user.click(await screen.findByRole('button', { name: 'Approve and launch' }));
+    const check = await screen.findByRole('region', { name: 'SMS cost check' });
+    await waitFor(() => expect(check.textContent).toContain('1,832 SMS credits'));
+    expect(check.textContent).toContain('Balance after3,168 SMS credits');
   });
 
   it('stops the approval while the balance is lower than the cost', async () => {

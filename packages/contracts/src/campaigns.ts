@@ -239,6 +239,11 @@ export const campaignStatusCountsQuerySchema = z.strictObject({
   channel: z.enum(campaignChannels).optional(),
 });
 
+// Only channels with a send time the shop picks; WhatsApp joins when its campaigns exist.
+export const campaignRecommendedTimeQuerySchema = z.strictObject({
+  channel: z.enum(['sms', 'messenger']),
+});
+
 export const campaignOutcomes = [
   'ordered',
   'tapped',
@@ -267,6 +272,13 @@ export type CampaignEstimateQuery = z.infer<typeof campaignEstimateQuerySchema>;
 export type CampaignListQuery = z.infer<typeof campaignListQuerySchema>;
 export type CampaignStatusCountsQuery = z.infer<typeof campaignStatusCountsQuerySchema>;
 export type CampaignStatusCountsResponse = Record<CampaignStatus | 'all', number>;
+export type CampaignRecommendedTimeQuery = z.infer<typeof campaignRecommendedTimeQuerySchema>;
+// The next hour in which this shop's customers got or read past campaigns most, from its own
+// history. Null when there is too little history to say.
+export type CampaignRecommendedTimeResponse = {
+  scheduledFor: string | null;
+  basis: 'read' | 'delivered' | null;
+};
 export type CampaignResponse = {
   id: string;
   name: string;
