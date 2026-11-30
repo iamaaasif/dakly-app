@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0148_snapshot.json`: **121 tables, 1559 columns, 469 explicit indexes and 369 foreign keys**.
+Built from `packages/db/migrations/meta/0149_snapshot.json`: **121 tables, 1560 columns, 469 explicit indexes and 369 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1999,6 +1999,7 @@ erDiagram
         timestamp_with_time_zone current_period_end "NOT NULL; timestamp with time zone"
         boolean is_cancellation_scheduled "NOT NULL; boolean"
         uuid pending_plan_id FK "NULL; uuid"
+        text pending_billing_cycle "NULL; text"
         text renewal_method "NOT NULL; text"
         bytea bkash_agreement_ciphertext "NULL; bytea"
         smallint bkash_agreement_key_version "NULL; smallint"

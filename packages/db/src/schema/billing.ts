@@ -137,6 +137,8 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamptz('current_period_end').notNull(),
     isCancellationScheduled: boolean('is_cancellation_scheduled').notNull().default(false),
     pendingPlanId: uuid('pending_plan_id').references(() => plans.id),
+    // Takes effect with the next period, like the pending plan.
+    pendingBillingCycle: text('pending_billing_cycle', { enum: billingCycles }),
     renewalMethod: text('renewal_method', { enum: renewalMethods }).notNull().default('pay_link'),
     bkashAgreementCiphertext: bytea('bkash_agreement_ciphertext'),
     bkashAgreementKeyVersion: smallint('bkash_agreement_key_version'),
@@ -167,6 +169,7 @@ export const subscriptions = pgTable(
       .on(table.trialEndsAt)
       .where(sql`${table.status} = 'trialing'`),
     check('subscriptions_billing_cycle', isOneOf(table.billingCycle, billingCycles)),
+    check('subscriptions_pending_billing_cycle', isOneOf(table.pendingBillingCycle, billingCycles)),
     check('subscriptions_status', isOneOf(table.status, subscriptionStatuses)),
     check('subscriptions_renewal_method', isOneOf(table.renewalMethod, renewalMethods)),
   ],

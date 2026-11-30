@@ -89,9 +89,9 @@ export class SubscriptionRenewalService {
       await this.startNextPeriod({ storeId, subscription, start, now, intentId });
       await this.invoices.issuePaidSubscriptionInvoice(storeId, {
         planId: terms.planId,
-        billingCycle: subscription.billingCycle,
+        billingCycle: terms.billingCycle,
         periodStart: start,
-        periodEnd: nextPeriodEnd(start, subscription.billingCycle),
+        periodEnd: nextPeriodEnd(start, terms.billingCycle),
         subtotalPoisha: terms.amountPoisha,
         vatPoisha: dueAmountPoisha - terms.amountPoisha,
       });
@@ -151,20 +151,22 @@ export class SubscriptionRenewalService {
     now: Date;
     intentId?: string;
   }) {
-    const { planId, pricePoisha, hasPendingChange } = this.terms(subscription);
+    const { planId, billingCycle, pricePoisha, hasPendingChange } = this.terms(subscription);
     await this.repository.updateSubscription(storeId, {
       status: 'active',
       planId,
+      billingCycle,
       currentPeriodPricePoisha: pricePoisha,
       ...(hasPendingChange && {
         pendingPlanId: null,
+        pendingBillingCycle: null,
         pendingPricePoisha: null,
         priceChangeNotifiedAt: null,
         priceChangeStartsAt: null,
       }),
       trialEndsAt: null,
       currentPeriodStart: start,
-      currentPeriodEnd: nextPeriodEnd(start, subscription.billingCycle),
+      currentPeriodEnd: nextPeriodEnd(start, billingCycle),
       pastDueSince: null,
       renewalAttempts: 0,
       nextRenewalAttemptAt: null,

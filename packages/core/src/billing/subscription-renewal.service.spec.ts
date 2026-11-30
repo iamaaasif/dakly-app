@@ -18,8 +18,10 @@ const base: Row = {
   id: 'subscription-id',
   status: 'active',
   billingCycle: 'monthly',
+  pendingBillingCycle: null,
   planId: 'growth',
   pricePoisha: 349000,
+  plan: { monthlyPricePoisha: 349000 },
   pendingPlan: null,
   pendingPricePoisha: null,
   priceChangeStartsAt: null,
@@ -209,7 +211,7 @@ describe('SubscriptionRenewalService.applyPayment', () => {
   });
 
   it('charges the price of a scheduled plan change', async () => {
-    const pendingPlan = { id: 'pro', monthlyPricePoisha: 699000, yearlyPricePoisha: 6990000 };
+    const pendingPlan = { id: 'pro', monthlyPricePoisha: 699000 };
     const { service, updates } = setup({ pendingPlan }, due, { amountPoisha: 804850 });
     await service.applyPayment('store-id', 'intent-id');
     expect(updates[0]).toMatchObject({
@@ -217,5 +219,43 @@ describe('SubscriptionRenewalService.applyPayment', () => {
       currentPeriodPricePoisha: 699000,
       pendingPlanId: null,
     });
+  });
+
+  it('starts a quarterly period at the quarterly price and ends it three months later', async () => {
+    const { service, updates, invoices } = setup({ pendingBillingCycle: 'quarterly' }, due, {
+      amountPoisha: 1_083_645,
+    });
+    await service.applyPayment('store-id', 'intent-id');
+    expect(updates[0]).toMatchObject({
+      billingCycle: 'quarterly',
+      pendingBillingCycle: null,
+      currentPeriodPricePoisha: 942_300,
+      currentPeriodEnd: new Date('2028-05-10T04:00:00Z'),
+    });
+    expect(invoices[0]).toMatchObject({
+      billingCycle: 'quarterly',
+      periodEnd: new Date('2028-05-10T04:00:00Z'),
+      subtotalPoisha: 942_300,
+    });
+  });
+
+  it('keeps a quarterly subscription on three-month periods when it renews', async () => {
+    const { service, updates } = setup({ billingCycle: 'quarterly', pricePoisha: 942_300 }, due, {
+      amountPoisha: 1_083_645,
+    });
+    await service.applyPayment('store-id', 'intent-id');
+    expect(updates[0]).toMatchObject({
+      billingCycle: 'quarterly',
+      currentPeriodEnd: new Date('2028-05-10T04:00:00Z'),
+    });
+  });
+
+  it('refuses a monthly payment for a bill that moved to the quarterly price', async () => {
+    const { service, updates, alerts } = setup({ pendingBillingCycle: 'quarterly' }, due, {
+      amountPoisha: 401_350,
+    });
+    await service.applyPayment('store-id', 'intent-id');
+    expect(updates).toEqual([]);
+    expect(alerts[0]?.text).toContain('due 1083645 poisha');
   });
 });
