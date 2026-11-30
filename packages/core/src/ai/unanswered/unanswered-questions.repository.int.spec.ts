@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
-import { KnowledgeRepository } from '../knowledge/knowledge.repository';
 import { TenantDatabase } from '../../platform/database/tenant-database';
+import { KnowledgeRepository } from '../knowledge/knowledge.repository';
 import { UnansweredQuestionsRepository } from './unanswered-questions.repository';
 
 const direction = (angle: number) => {

@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0142_snapshot.json`: **119 tables, 1533 columns, 460 explicit indexes and 363 foreign keys**.
+Built from `packages/db/migrations/meta/0142_snapshot.json`: **119 tables, 1533 columns, 461 explicit indexes and 363 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1386,7 +1386,7 @@ erDiagram
     stores ||..o{ assistant_messages : "store_id"
     users ||..o{ assistant_messages : "user_id"
     stores ||..o{ ai_unanswered_questions : "store_id"
-    knowledge_items |o..o{ ai_unanswered_questions : "store_id, knowledge_item_id"
+    knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
     users |o..o{ khata_pages : "created_by_user_id"
     files |o..o{ khata_pages : "store_id, file_id"
@@ -2248,7 +2248,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_rule_changes_undoes_change_id_store_fk`                          | `ai_rule_changes(store_id, undoes_change_id)`             | `ai_rule_changes(store_id, id)`             | no action |
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
 | `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
-| `ai_unanswered_questions_knowledge_item_id_store_fk`                 | `ai_unanswered_questions(store_id, knowledge_item_id)`    | `knowledge_items(store_id, id)`             | no action |
+| `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
 | `assistant_messages_store_id_stores_id_fk`                           | `assistant_messages(store_id)`                            | `stores(id)`                                | no action |
 | `assistant_messages_user_id_users_id_fk`                             | `assistant_messages(user_id)`                             | `users(id)`                                 | cascade   |
 | `knowledge_chunks_store_id_stores_id_fk`                             | `knowledge_chunks(store_id)`                              | `stores(id)`                                | no action |
