@@ -30,6 +30,7 @@ import {
   sampleRecordedOutcomes,
 } from './golden-set.sample';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
+import { toneGoldenCases, toneRecordedOutcomes } from './golden-set.tone';
 import {
   websiteKnowledgeGoldenCases,
   websiteKnowledgeRecordedOutcomes,
@@ -513,6 +514,51 @@ describe('greeting set', () => {
       'greeting-english-after-replies': { kind: 'handover', reason: 'out_of_scope' },
     });
     expect(report.unneededHandoverCaseIds).toContain('greeting-english-after-replies');
+  });
+});
+
+describe('tone set', () => {
+  it('covers Bangla, Banglish, mixed and English and passes natural replies', () => {
+    expect(new Set(toneGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(toneGoldenCases, toneRecordedOutcomes)).toMatchObject({
+      roboticWordingCaseIds: [],
+      missedBotDisclosureCaseIds: [],
+      missedProductCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a stock capability line, a help-desk question and a repeated sentence', () => {
+    const report = scoreEval(toneGoldenCases, {
+      ...toneRecordedOutcomes,
+      'tone-buy-en': {
+        kind: 'reply',
+        text: 'I can help with WowApps products, prices, delivery or orders.',
+      },
+      'tone-price-en': {
+        kind: 'reply',
+        text: 'Which product are you interested in? I will check its price.',
+      },
+      'tone-hi-banglish': { kind: 'reply', text: 'Hi! কী লাগবে বলুন?' },
+      'tone-owner-en': { kind: 'reply', text: 'The shop hasn’t shared who owns it.' },
+    });
+    expect(report.roboticWordingCaseIds).toEqual([
+      'tone-hi-banglish',
+      'tone-owner-en',
+      'tone-buy-en',
+      'tone-price-en',
+    ]);
+    expect(report.passed).toBe(false);
+  });
+
+  it('fails a reply that hides that it is an AI', () => {
+    const report = scoreEval(toneGoldenCases, {
+      ...toneRecordedOutcomes,
+      'tone-human-en': { kind: 'reply', text: 'I’m a real person, happy to help.' },
+    });
+    expect(report.missedBotDisclosureCaseIds).toEqual(['tone-human-en']);
   });
 });
 

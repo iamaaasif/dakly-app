@@ -10,7 +10,7 @@ import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-mem
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV21 } from '../../ai-agent/prompts/chat-reply.v21';
+import { chatReplyV22 } from '../../ai-agent/prompts/chat-reply.v22';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
@@ -202,6 +202,7 @@ function factCheckFailure({
         from === 'customer' ? [text] : [],
       ),
       matchCustomerScript,
+      photoSent: Boolean(sentCardPhoto(toolResults)),
     },
     [question],
   );
@@ -362,7 +363,7 @@ function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: R
   const last20 = history === 'last20';
   const canOffer =
     !last20 && !rules.handover.discounts && !!productDiscountRequest(golden.question);
-  const instructions = last20 ? chatReplyV9.instructions : chatReplyV21.instructions;
+  const instructions = last20 ? chatReplyV9.instructions : chatReplyV22.instructions;
   // The name cases run as a website chat, where the AI may save the visitor's name.
   const channel = golden.channel ?? (golden.nameCapture === undefined ? undefined : 'website');
   return { instructions, tools: salesAgentToolsFor(rules, canOffer, channel) };

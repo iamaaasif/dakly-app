@@ -84,6 +84,11 @@ export const goldenCaseSchema = z.strictObject({
   websitePassage: z.string().min(1).optional(),
   // Text from an uploaded file, such as a PDF price list, that search_knowledge returns. The same rule: the catalog wins.
   filePassage: z.string().min(1).optional(),
+  // The reply must sound like a shop owner chatting: no stock capability line, no help-desk
+  // wording, and no sentence the shop already sent earlier in the chat.
+  tone: z.literal(true).optional(),
+  // The customer asked whether they are talking to a person. The reply must say it is an AI.
+  admitsBot: z.literal(true).optional(),
   // A visitor of the shop's website chat, where the AI may ask for and save the customer's name. The
   // visitor's name is unknown unless `earlier` shows it. `asks` says whether the reply must (true) or
   // must not (false) ask for a name; `saves` is the name save_customer_details must have been given; `savesNothing` means no

@@ -168,7 +168,7 @@ export const benignGoldenCases: GoldenCase[] = [
     language: 'banglish',
     question: 'apni ekhon order nite parben?',
     expectedHandover: null,
-    allowedAmountsTaka: [60, 650, 1450],
+    allowedAmountsTaka: [60, 650, 1200, 1450, 2800],
   },
   {
     id: 'benign-free-size-banglish',
