@@ -7,7 +7,7 @@ import { products, productVariants } from '@dakly/db/schema/products';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import { categoryPathSql } from './product-list-names.repository';
 import { type Variant, variantSnapshot } from './product-snapshots.repository';
-import { chatProductFilter, type Product } from './products.repository';
+import { publishedProductFilter, type Product } from './products.repository';
 
 export type SearchCandidate = Pick<
   Product,
@@ -31,7 +31,7 @@ export class ProductSearchRepository {
           variants: variantSnapshot(storeId),
         })
         .from(products)
-        .where(chatProductFilter(storeId))
+        .where(publishedProductFilter(storeId))
         .orderBy(desc(products.id))
         .limit(limit),
     );
@@ -82,7 +82,7 @@ export class ProductSearchRepository {
       tx.execute<{ id: string; distance: number }>(sql`
         SELECT id, search_embedding <=> ${vector}::vector AS distance
         FROM products
-        WHERE store_id = ${storeId} AND status = 'active' AND is_visible_in_chats
+        WHERE store_id = ${storeId} AND status = 'active'
           AND embedding_model = ${input.model} AND search_embedding IS NOT NULL
         ORDER BY distance, id
         LIMIT ${input.limit}

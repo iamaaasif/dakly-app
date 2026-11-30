@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useController, useFormContext, type FieldPath } from 'react-hook-form';
 
+import { storeCurrency } from '@dakly/contracts/money';
 import { takaInput, type ProductFormValues } from '@dakly/contracts/products';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
@@ -34,7 +35,7 @@ export function ProductMoneyField({ name, label, optional, hint, deps }: Product
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-text-muted"
           >
-            ৳
+            {storeCurrency.symbol}
           </span>
           <Input
             {...controlProps}
@@ -53,7 +54,9 @@ export function ProductMoneyField({ name, label, optional, hint, deps }: Product
             }}
             onChange={(event) => {
               setTyped(event.target.value);
-              field.onChange(event.target.value.replace(/[,\s৳]/g, ''));
+              field.onChange(
+                event.target.value.replaceAll(storeCurrency.symbol, '').replace(/[,\s]/g, ''),
+              );
               if (deps) void trigger(deps);
             }}
           />

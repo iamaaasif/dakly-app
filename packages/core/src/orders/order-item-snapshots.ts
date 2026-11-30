@@ -17,14 +17,14 @@ export async function orderItemSnapshots({
   products: ProductsService;
   items: CreateOrderInput['items'];
   previous?: OrderItemWrite[];
-  // Staff may add an untracked product the owner marked out of stock; no other source may.
+  // Staff may add drafts or untracked products marked out of stock to manual orders.
   isManualOrder?: boolean;
 }): Promise<OrderItemWrite[]> {
   const byId = new Map(previous.map((item) => [item.variantId, item]));
   const newIds = items
     .filter(({ variantId }) => !byId.has(variantId))
     .map(({ variantId }) => variantId);
-  const variants = await products.orderVariants(storeId, newIds, [...byId.keys()]);
+  const variants = await products.orderVariants(storeId, newIds, [...byId.keys()], !isManualOrder);
   for (const variant of variants) byId.set(variant.variantId, newLine(variant, isManualOrder));
   return items.map((item) => ({ ...byId.get(item.variantId)!, ...item }));
 }

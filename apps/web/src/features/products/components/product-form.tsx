@@ -21,7 +21,7 @@ import { useAdjustStock } from '../api/adjust-stock';
 import { useChangeProduct } from '../api/change-product';
 import { useCreateProduct } from '../api/create-product';
 import { formValues } from '../product-form-values';
-import { hasStockEdits, stockChanges, writeStockChanges } from '../product-stock-changes';
+import { stockChanges, writeStockChanges } from '../product-stock-changes';
 import type { QuickAddHandoff } from '../quick-add-handoff';
 import { useDraftCategory } from '../use-draft-category';
 import { ProductFields } from './product-fields';
@@ -33,7 +33,6 @@ import {
 import { ProductFormSafety } from './product-form-safety';
 import { ProductOptions } from './product-options';
 import { ProductStatusField } from './product-status-field';
-import { StockReasonDialog } from './stock-reason-dialog';
 
 // The page enters regular and sell prices in this order. The API stores the price paid first.
 const pageFormSchema = productFormSchema
@@ -86,8 +85,6 @@ export function ProductForm(props: ProductFormProps) {
   const form = useForm<ProductFormValues, undefined, ProductFormInput>({
     resolver: zodResolver(page ? pageFormSchema : productFormSchema),
     defaultValues: {
-      isVisibleInChats: true,
-      isVisibleInOrderLink: true,
       negotiationEnabled: false,
       negotiationOpeningPoisha: '',
       negotiationFloorPoisha: '',
@@ -96,7 +93,7 @@ export function ProductForm(props: ProductFormProps) {
   });
   const { dirtyFields, errors, isDirty } = form.formState;
   useDraftCategory(form, assistantDraft);
-  const { onSubmit, dialog, isPending } = useSubmitProduct(form, {
+  const { onSubmit, isPending } = useSubmitProduct(form, {
     product: formProduct,
     isDuplicate: Boolean(duplicateSource),
     dirtyFields,
@@ -113,6 +110,7 @@ export function ProductForm(props: ProductFormProps) {
       uploading={props.photos?.uploading ?? 0}
       product={product}
       cancelHref={page?.backHref}
+      productActions={page?.productActions}
     />
   );
   const error = errors.root?.server;
@@ -127,7 +125,6 @@ export function ProductForm(props: ProductFormProps) {
           onOptionDraftChange={setEditingOption}
         />
       </form>
-      {dialog}
     </FormProvider>
   );
 }
@@ -201,15 +198,10 @@ function useSubmitProduct(
   const create = useCreateProduct();
   const change = useChangeProduct(product?.id ?? '');
   const adjustStock = useAdjustStock();
-  const [askReason, setAskReason] = useState(false);
-  const reason = useRef<string | null>(null);
   const onSubmit = form.handleSubmit((parsed) => {
+    if (!product && photos?.failed) return failedPhotoError(form);
     const input = product || isDuplicate ? parsed : shareCostAcrossSizes(parsed);
     const values = form.getValues();
-    if (product && reason.current === null && hasStockEdits(values, product)) {
-      setAskReason(true);
-      return;
-    }
     const setError = (error: Error) =>
       form.setError(productErrorField(error, input.variants.length), {
         ...(error instanceof ApiError ? { type: error.code } : {}),
@@ -218,39 +210,21 @@ function useSubmitProduct(
     const writeStock = async (saved: ProductResponse) => {
       const failed = await writeStockChanges(
         stockChanges(saved, values, product),
-        reason.current ?? 'Initial stock',
+        product ? 'Product inventory updated' : 'Initial stock',
         adjustStock.mutateAsync,
       );
-      reason.current = null;
       if (failed.length)
         form.setError('root.server', {
           message: `Saved, but the stock for ${failed.join(', ')} could not be updated. Use Restock on the list.`,
         });
       onSaved(saved, failed);
     };
-    if (product) {
-      void change
-        .mutateAsync({ ...productChanges(input, dirtyFields), expectedVersion })
-        .then(writeStock, setError);
-      return;
-    }
-    if (photos?.failed) return failedPhotoError(form);
-    create.mutate(
-      { ...input, imageFileIds: photos?.fileIds },
-      { onError: setError, onSuccess: writeStock },
-    );
+    const save = product
+      ? change.mutateAsync({ ...productChanges(input, dirtyFields), expectedVersion })
+      : create.mutateAsync({ ...input, imageFileIds: photos?.fileIds });
+    return save.then(writeStock, setError);
   });
-  const dialog = askReason ? (
-    <StockReasonDialog
-      onCancel={() => setAskReason(false)}
-      onConfirm={(text) => {
-        reason.current = text;
-        setAskReason(false);
-        void onSubmit();
-      }}
-    />
-  ) : null;
-  return { onSubmit, dialog, isPending: (product ? change : create).isPending };
+  return { onSubmit, isPending: form.formState.isSubmitting };
 }
 
 // On a new product the cost field edits the first variant only, so sizes left without a cost use it.
@@ -284,6 +258,7 @@ type ProductFormActionsProps = {
   uploading: number;
   product?: ProductResponse;
   cancelHref?: string;
+  productActions?: ReactNode;
 };
 
 function ProductFormActions({
@@ -294,10 +269,12 @@ function ProductFormActions({
   uploading,
   product,
   cancelHref,
+  productActions,
 }: ProductFormActionsProps) {
   const saveLabel = product ? 'Save' : 'Create';
   return (
     <div className="flex flex-wrap justify-end gap-2">
+      {productActions}
       {cancelHref ? (
         <Link href={cancelHref} className={buttonVariants({ variant: 'secondary' })}>
           Cancel

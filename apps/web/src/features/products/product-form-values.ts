@@ -57,7 +57,6 @@ function sourceFormValues(
   return {
     name: isDuplicate ? copyName(source.name) : source.name,
     description: source.description,
-    shortDescription: source.shortDescription,
     barcode: source.barcode,
     tags: source.tags,
     collections: source.collections,
@@ -69,22 +68,33 @@ function sourceFormValues(
     ...priceFields(source, onPage),
     ...(isDuplicate ? {} : negotiationFields(source)),
     variants: source.variants.map(
-      ({ id, optionValues, sku, priceOverridePoisha, costPoisha, lowStockThreshold, onHand }) => ({
+      ({
+        id,
+        optionValues,
+        sku,
+        barcode,
+        priceOverridePoisha,
+        salePricePoisha,
+        costPoisha,
+        lowStockThreshold,
+        onHand,
+      }) => ({
         id: isDuplicate ? undefined : id,
         optionValues: Object.fromEntries(
           source.options.map(({ name }, index) => [index, optionValues[name]!]),
         ),
         // Each product code is unique within the shop.
         sku: isDuplicate ? null : sku,
+        barcode: isDuplicate ? undefined : barcode,
         priceOverridePoisha: takaInputFromPoisha(priceOverridePoisha),
+        salePricePoisha:
+          salePricePoisha === undefined ? undefined : takaInputFromPoisha(salePricePoisha),
         costPoisha: takaInputFromPoisha(costPoisha),
         lowStockThreshold: lowStockThreshold === null ? '' : String(lowStockThreshold),
         initialStock: isDuplicate ? 0 : onHand,
       }),
     ),
     isStockTracked: source.isStockTracked,
-    isVisibleInChats: source.isVisibleInChats,
-    isVisibleInOrderLink: source.isVisibleInOrderLink,
     status: isDuplicate ? 'hidden' : undefined,
   };
 }

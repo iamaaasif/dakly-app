@@ -107,7 +107,7 @@ const fieldLabels: Record<BulkEditField, string> = {
   brandId: 'Brand',
   status: 'Status',
 };
-const statusLabels = { active: 'Selling', hidden: 'Hidden' } as const;
+const statusLabels = { active: 'Selling', hidden: 'Draft' } as const;
 
 // Category and brand values are ids; this maps each to the name the owner sees.
 export type ListNames = Map<string, string>;

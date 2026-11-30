@@ -108,7 +108,14 @@ function variantRow(product: OrderLinkView['product'], variant: Variant, checked
   const orderable = isOrderable(product, variant);
   const note = stockNote(product, variant, orderable);
   return `<div class="variant${orderable ? '' : ' soldout'}"><label><input type="radio" name="variantId" value="${variant.id}" data-max="${product.isStockTracked ? Math.min(variant.available, 10) : 10}"${checked ? ' checked' : ''}${orderable ? '' : ' disabled'}>
-<span>${escapeHtml(variant.title)}<br>${note}</span></label><strong>${formatMoney(variant.pricePoisha)}</strong></div>`;
+<span>${escapeHtml(variant.title)}<br>${note}</span></label><span>${variantPrice(variant)}</span></div>`;
+}
+
+function variantPrice(variant: Variant) {
+  const current = `<strong>${formatMoney(variant.pricePoisha)}</strong>`;
+  if (variant.compareAtPricePoisha == null || variant.compareAtPricePoisha <= variant.pricePoisha)
+    return current;
+  return `<del>${formatMoney(variant.compareAtPricePoisha)}</del> ${current}`;
 }
 
 function stockNote(product: OrderLinkView['product'], variant: Variant, orderable: boolean) {

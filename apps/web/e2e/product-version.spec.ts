@@ -51,19 +51,17 @@ test('keeps a stale edit and reloads the latest saved product', async ({
     });
     expect(changed.status()).toBe(200);
 
-    const refreshed = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === path && response.request().method() === 'GET',
+    const adjusted = await context.request.post(
+      `/api/variants/${product.variants[0]!.id}/stock-adjustments`,
+      {
+        headers,
+        data: { quantity: 1, reason: 'Restock' },
+      },
     );
-    await page.getByRole('button', { name: 'Change stock', exact: true }).click();
-    const stock = page.getByRole('dialog', { name: /Adjust stock/ });
-    await stock.getByLabel('Change in stock').fill('1');
-    await stock.getByLabel('Reason').fill('Restock');
-    await stock.getByRole('button', { name: 'Save stock', exact: true }).click();
-    const recent = (await (await refreshed).json()) as ProductResponse;
+    expect(adjusted.status()).toBe(204);
+    const recent = (await (await context.request.get(path, { headers })).json()) as ProductResponse;
     expect(recent.version).toBeGreaterThan(product.version);
     expect(recent.variants[0]?.onHand).toBe(1);
-    await expect(stock).toHaveCount(0);
     await expect(price).toHaveValue('475');
     await price.scrollIntoViewIfNeeded();
 
@@ -121,7 +119,7 @@ test('keeps a stale edit and reloads the latest saved product', async ({
     expect(statusSaved.status()).toBe(200);
     expect(statusSaved.request().postDataJSON()).toMatchObject({ expectedVersion: latest.version });
     const hidden = (await statusSaved.json()) as ProductResponse;
-    await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Hidden');
+    await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Draft');
     await expect(name).toHaveValue('Saved after Status');
     const unavailable = async (route: Route) => {
       if (route.request().method() === 'GET') await route.fulfill({ status: 503 });

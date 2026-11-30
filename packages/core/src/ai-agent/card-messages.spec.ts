@@ -32,10 +32,17 @@ describe('cardMessages', () => {
     expect(messages.map(({ key }) => key)).toEqual(['card-0', 'card-1']);
   });
 
-  it('falls back to text when a product cannot be drawn as a card', () => {
-    const messages = cardMessages([card('পাঞ্জাবি'), card('Saree', false)], 'buttons');
-    expect(messages.every(({ card: sent }) => sent === undefined)).toBe(true);
-    expect(messages).toHaveLength(2);
+  it('falls back to text only for the product without a card and preserves order', () => {
+    const messages = cardMessages(
+      [card('পাঞ্জাবি'), card('Saree', false), card('Eid থ্রি-পিস')],
+      'buttons',
+    );
+    expect(messages.map(({ card: sent }) => sent?.elements[0]?.title)).toEqual([
+      'পাঞ্জাবি',
+      undefined,
+      'Eid থ্রি-পিস',
+    ]);
+    expect(messages.map(({ key }) => key)).toEqual(['card-0', 'card-1', 'card-2']);
   });
 
   it('keeps the row to 10 and sends the rest as text', () => {

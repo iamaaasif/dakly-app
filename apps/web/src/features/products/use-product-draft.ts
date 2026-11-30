@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 
-import type { ProductFormValues } from '@dakly/contracts/products';
+import { productFormSchema, type ProductFormValues } from '@dakly/contracts/products';
 
 // A new product is kept in this tab's session storage while it is typed, so a reload does not lose it.
 // The key holds the shop, so switching shop in the same tab never brings back another shop's draft.
@@ -15,7 +15,12 @@ let pendingWrite: ReturnType<typeof setTimeout> | undefined;
 export function readProductDraft(storeId: string): Partial<ProductFormValues> | null {
   try {
     const saved = window.sessionStorage.getItem(draftKey(storeId));
-    return saved ? (JSON.parse(saved) as Partial<ProductFormValues>) : null;
+    if (!saved) return null;
+    const values = JSON.parse(saved) as Partial<ProductFormValues>;
+    // Keep unfinished input but ignore fields removed from the editor since the draft was saved.
+    return Object.fromEntries(
+      Object.entries(values).filter(([name]) => Object.hasOwn(productFormSchema.in.shape, name)),
+    );
   } catch {
     return null;
   }

@@ -21,7 +21,7 @@ export function ProductDescriptionToolbar({ target, onChange }: ProductDescripti
     <div
       role="toolbar"
       aria-label="Description formatting"
-      className="flex items-center gap-0.5 rounded-t-md border border-b-0 border-input-border bg-surface-muted px-1.5 py-1"
+      className="flex flex-wrap items-center gap-1 rounded-t-md border border-b-0 border-input-border bg-surface-muted px-2 py-1.5"
     >
       <ToolbarButton label="Bullet list" onClick={run((box) => toggleLines(box, () => bullet))}>
         <List aria-hidden="true" size={16} />

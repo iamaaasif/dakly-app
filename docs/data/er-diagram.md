@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0132_snapshot.json`: **118 tables, 1513 columns, 457 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0134_snapshot.json`: **118 tables, 1510 columns, 457 explicit indexes and 361 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1031,7 +1031,6 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         text name "NOT NULL; text"
         text description "NULL; text"
-        text short_description "NULL; text"
         text barcode "NULL; text"
         uuid category_id FK "NULL; uuid"
         uuid brand_id FK "NULL; uuid"
@@ -1046,8 +1045,6 @@ erDiagram
         jsonb options "NOT NULL; jsonb"
         boolean is_stock_tracked "NOT NULL; boolean"
         text stock_status "NOT NULL; text"
-        boolean is_visible_in_chats "NOT NULL; boolean"
-        boolean is_visible_in_order_link "NOT NULL; boolean"
         text status "NOT NULL; text"
         text source "NOT NULL; text"
         integer ask_count "NOT NULL; integer"

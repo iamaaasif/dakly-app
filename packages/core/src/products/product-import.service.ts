@@ -112,7 +112,6 @@ export class ProductImportService {
           category === null ? null : (await this.categories.resolvePath(storeId, category)).id,
         brandId: brand === null ? null : await this.brands.resolveName(storeId, brand),
         status: details.status ?? 'active',
-        shortDescription: null,
         barcode: null,
         tags: [],
         collections: [],
@@ -124,8 +123,6 @@ export class ProductImportService {
         negotiationFloorPoisha: null,
         isStockTracked: context.tracksStock,
         stockStatus: 'in_stock',
-        isVisibleInChats: true,
-        isVisibleInOrderLink: true,
         variants: variants.map(({ sku, optionValues, priceOverridePoisha, costPoisha }) => ({
           sku,
           optionValues,

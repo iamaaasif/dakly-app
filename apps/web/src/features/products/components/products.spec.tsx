@@ -4,10 +4,12 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { defaultProductCardButtons } from '@dakly/contracts/product-card';
 import type { ProductListItem, ProductListQuery } from '@dakly/contracts/products';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { ToastProvider } from '@dakly/ui/toast';
 
+import { EditProductPage } from './product-page';
 import { ProductsScreen } from './products-screen';
 import { productsKeys } from '@/lib/product-query-keys';
 import { sessionContextKey } from '@/lib/session-context';
@@ -53,12 +55,9 @@ const product: ProductListItem = {
   options: [],
   isStockTracked: true,
   stockStatus: 'in_stock',
-  shortDescription: null,
   barcode: null,
   tags: [],
   collections: [],
-  isVisibleInChats: true,
-  isVisibleInOrderLink: true,
   status: 'active',
   imageFileIds: [],
   photos: [],
@@ -92,10 +91,12 @@ function show(
     edit = true,
     view = true,
     adjust,
+    editPage = false,
   }: {
     edit?: boolean;
     view?: boolean;
     adjust?: string;
+    editPage?: boolean;
   } = {},
 ) {
   vi.stubGlobal(
@@ -152,7 +153,11 @@ function show(
   const content = () => (
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <ProductsScreen query={query} adjust={adjust} />
+        {editPage ? (
+          <EditProductPage productId={product.id} />
+        ) : (
+          <ProductsScreen query={query} adjust={adjust} />
+        )}
       </ToastProvider>
     </QueryClientProvider>
   );
@@ -171,12 +176,12 @@ function show(
     },
   };
 }
-async function openArchiveDialog(table: HTMLElement) {
+async function openDeleteDialog(table: HTMLElement) {
   await userEvent.click(
     within(table).getByRole('button', { name: 'More actions for Cotton Panjabi' }),
   );
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
-  return screen.findByRole('dialog', { name: 'Archive Cotton Panjabi?' });
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+  return screen.findByRole('dialog', { name: 'Delete Cotton Panjabi?' });
 }
 
 beforeAll(() => {
@@ -232,6 +237,10 @@ describe('Products screen', () => {
       await userEvent.click(
         within(container).getByRole('button', { name: 'More actions for Cotton Panjabi' }),
       );
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Duplicate',
+        'Delete',
+      ]);
       await userEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
       await vi.waitFor(() => expect(push).toHaveBeenLastCalledWith(`/products/${copy.id}`));
     }
@@ -240,17 +249,58 @@ describe('Products screen', () => {
       `/api/products/${product.id}/duplicate`,
     ]);
   });
-  it('returns focus to the row menu after cancelling archive', async () => {
+  it('puts Duplicate and Delete beside Save on the edit page', async () => {
+    const copy = { ...product, id: '019c01ea-cf15-7d31-a7f5-d73d66007af0', status: 'hidden' };
+    stubFetch(async (path, init) => {
+      if (path === `/api/products/${product.id}/duplicate` && init.method === 'POST')
+        return response(copy);
+      if (path === `/api/products/${product.id}`) return response(product);
+      if (path === '/api/store/product-card-buttons') return response(defaultProductCardButtons);
+      return response({ items: [] });
+    });
+    show(undefined, { editPage: true });
+    const save = await screen.findByRole('button', { name: 'Save' });
+    const actions = within(save.parentElement!);
+    const remove = actions.getByRole('button', { name: 'Delete' });
+    expect(screen.queryByRole('button', { name: `More actions for ${product.name}` })).toBeNull();
+
+    await userEvent.click(remove);
+    const dialog = await screen.findByRole('dialog', { name: `Delete ${product.name}?` });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(remove);
+
+    await userEvent.click(actions.getByRole('button', { name: 'Duplicate' }));
+    await vi.waitFor(() => expect(push).toHaveBeenLastCalledWith(`/products/${copy.id}`));
+  });
+  it('keeps the Status dropdown and offers inline inventory on the edit page', async () => {
+    stubFetch(async (path) => {
+      if (path === `/api/products/${product.id}`)
+        return response({ ...product, status: 'hidden', readiness: ['hidden'] });
+      if (path === '/api/store/product-card-buttons') return response(defaultProductCardButtons);
+      return response({ items: [] });
+    });
+    show(undefined, { editPage: true });
+    expect((await screen.findByRole('combobox', { name: 'Status' })).textContent).toBe('Draft');
+    expect(screen.queryByText(/Active products are available/)).toBeNull();
+    const status = within(screen.getByRole('group', { name: 'Product status' }));
+    expect(status.getAllByText('Draft', { ignore: 'option' })).toHaveLength(1);
+    const inventory = within(
+      screen.getByRole('heading', { name: 'Inventory management' }).parentElement!,
+    );
+    expect(inventory.getByLabelText<HTMLInputElement>('Available stock').value).toBe('3');
+    expect(screen.queryByRole('button', { name: 'Change stock' })).toBeNull();
+  });
+  it('returns focus to the row menu after cancelling delete', async () => {
     stubFetch(async () => response({ items: [product], nextCursor: null, totalCount: 1 }));
     show();
     const table = await screen.findByRole('table', { name: 'Products' });
     const trigger = within(table).getByRole('button', { name: 'More actions for Cotton Panjabi' });
-    const dialog = await openArchiveDialog(table);
+    const dialog = await openDeleteDialog(table);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
-  it('removes an archived product from the catalogue and bulk selection', async () => {
+  it('removes a deleted product from the catalogue and bulk selection', async () => {
     let archived = false;
     stubFetch(async (path, init) => {
       if (path === `/api/products/${product.id}` && init.method === 'DELETE') {
@@ -262,13 +312,13 @@ describe('Products screen', () => {
     show();
     const table = await screen.findByRole('table');
     await userEvent.click(within(table).getByRole('checkbox', { name: 'Select Cotton Panjabi' }));
-    const dialog = await openArchiveDialog(table);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Archive product' }));
+    const dialog = await openDeleteDialog(table);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete product' }));
     expect(await screen.findByRole('heading', { name: 'No product created yet' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('1 selected')).toBeNull();
   });
-  it('closes the bulk review when an archived product was selected', async () => {
+  it('closes the bulk review when a deleted product was selected', async () => {
     const scarf = {
       ...product,
       id: '019c01ea-cf15-7d31-a7f5-d73d66007ae4',
@@ -295,8 +345,8 @@ describe('Products screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review 2 changes' }));
     expect(screen.getByRole('region', { name: 'Review changes' })).toBeTruthy();
 
-    const dialog = await openArchiveDialog(table);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Archive product' }));
+    const dialog = await openDeleteDialog(table);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete product' }));
 
     expect(await screen.findByText('1 selected')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Review changes' })).toBeNull();
@@ -306,7 +356,7 @@ describe('Products screen', () => {
     expect(screen.queryByLabelText('Status for Cotton Panjabi')).toBeNull();
     expect(screen.getByLabelText('Status for Silk scarf')).toBeTruthy();
   });
-  it('offers Hide when open orders prevent archiving and refreshes the selected product', async () => {
+  it('offers Hide when open orders prevent deletion and refreshes the selected product', async () => {
     let status = 'active';
     stubFetch(async (path, init) => {
       if (path === `/api/products/${product.id}` && init.method === 'DELETE')
@@ -314,7 +364,7 @@ describe('Products screen', () => {
           {
             error: {
               code: 'PRODUCT_HAS_OPEN_ORDERS',
-              message: 'Finish or cancel open orders before archiving this product',
+              message: 'Finish or cancel open orders before deleting this product.',
             },
           },
           { status: 409, headers: { 'x-session-context': 'verified' } },
@@ -328,9 +378,11 @@ describe('Products screen', () => {
     show();
     const table = await screen.findByRole('table');
     await userEvent.click(within(table).getByRole('checkbox', { name: 'Select Cotton Panjabi' }));
-    const dialog = await openArchiveDialog(table);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Archive product' }));
-    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    const dialog = await openDeleteDialog(table);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'Finish or cancel open orders before deleting this product.',
+    );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hide product' }));
     expect(await within(table).findByText('Draft')).toBeTruthy();
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -343,34 +395,6 @@ describe('Products screen', () => {
     show();
     const links = await screen.findAllByRole('link', { name: product.name });
     expect(links[0]!.getAttribute('href')).toBe(`/products/${product.id}`);
-  });
-  it('changes the stock of a size from the list row', async () => {
-    const bodies: unknown[] = [];
-    stubFetch(async (path: string, init?: RequestInit) => {
-      if (init?.method === 'POST') {
-        bodies.push([path, JSON.parse(String(init.body))]);
-        return new Response(null, { status: 204, headers: { 'x-session-context': 'verified' } });
-      }
-      return response({ items: [product], nextCursor: null, totalCount: 1 });
-    });
-    show();
-    const table = await screen.findByRole('table');
-    await userEvent.click(
-      within(table).getByRole('button', { name: 'More actions for Cotton Panjabi' }),
-    );
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Change stock' }));
-    const dialog = await screen.findByRole('dialog', { name: /Adjust stock: Cotton Panjabi/ });
-    await userEvent.type(within(dialog).getByLabelText('Change in stock'), '-2');
-    await userEvent.type(within(dialog).getByLabelText('Reason'), 'Damaged');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save stock' }));
-    await vi.waitFor(() =>
-      expect(bodies).toEqual([
-        [
-          `/api/variants/${product.variants[0]!.id}/stock-adjustments`,
-          { quantity: -2, reason: 'Damaged' },
-        ],
-      ]),
-    );
   });
   it('hides the screen without product access', () => {
     stubFetch(() => {
@@ -397,7 +421,7 @@ describe('Products screen', () => {
     expect(await screen.findByRole('heading', { name: 'No product created yet' })).toBeTruthy();
     const catalogue = screen.getByRole('region', { name: 'Product catalogue' });
     expect(
-      within(catalogue).getByText('Once you create a product, it will show here.'),
+      within(catalogue).getByText('Once you create the product will be visible here.'),
     ).toBeTruthy();
     await userEvent.click(within(catalogue).getByRole('button', { name: 'Add product' }));
     expect(await screen.findByRole('dialog', { name: 'Add product' })).toBeTruthy();

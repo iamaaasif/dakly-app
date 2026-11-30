@@ -133,7 +133,7 @@ function CellInput({ name, field, label, className, error, autoFocus }: CellInpu
     return (
       <select aria-label={label} className={className} {...register(name)}>
         <option value="active">Selling</option>
-        <option value="hidden">Hidden</option>
+        <option value="hidden">Draft</option>
       </select>
     );
   if (field === 'categoryId' || field === 'brandId')

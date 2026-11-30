@@ -281,7 +281,10 @@ export class SalesAgentService {
     onlyVariantId: string | undefined,
     imageObjectKey: string | undefined,
   ) {
-    const product = await this.products.getForChat(storeId, productId);
+    const [product, settings] = await Promise.all([
+      this.products.getForChat(storeId, productId),
+      this.stores.settings(storeId),
+    ]);
     const element = buildProductCardElement({
       productId,
       name: product.name,
@@ -293,6 +296,7 @@ export class SalesAgentService {
       })),
       onlyVariantId,
       imageObjectKey,
+      buttonSettings: settings.productCardButtons,
     });
     return productCardElementSchema.safeParse(element).data;
   }

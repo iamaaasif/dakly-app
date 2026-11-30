@@ -26,12 +26,6 @@ export const productOptionSchema = z
   );
 
 export const productEditorFields = {
-  shortDescription: z
-    .string()
-    .trim()
-    .max(300, 'Use 300 characters or fewer')
-    .nullable()
-    .default(null),
   barcode: z.string().trim().min(1).max(64, 'Use 64 characters or fewer').nullable().default(null),
   // Tags are created by name when a product first uses them.
   tags: z
@@ -49,7 +43,6 @@ export const productEditorFields = {
 
 // On a change, a field left out keeps its stored value, so none of these may apply a default.
 export const productEditorChanges = {
-  shortDescription: productEditorFields.shortDescription.unwrap().optional(),
   barcode: productEditorFields.barcode.unwrap().optional(),
   tags: productEditorFields.tags.unwrap().optional(),
   collections: productEditorFields.collections.unwrap().optional(),
@@ -80,8 +73,5 @@ export const optionalTextInput = z
 
 // The same fields as a form sends them, where a blank box means none.
 export const productEditorFormFields = {
-  shortDescription: optionalTextInput
-    .pipe(productEditorFields.shortDescription.unwrap())
-    .default(null),
   barcode: optionalTextInput.pipe(productEditorFields.barcode.unwrap()).default(null),
 };

@@ -29,7 +29,7 @@ export const skuMatchColumns = {
   sku: sql<string>`${productVariants.sku}`,
   isArchived: sql<boolean>`${productVariants.status} = 'archived' or ${products.status} = 'archived'`,
   current: {
-    pricePoisha: sql<number>`coalesce(${productVariants.priceOverridePoisha}, ${products.pricePoisha})::int`,
+    pricePoisha: sql<number>`coalesce(${productVariants.salePricePoisha}, ${productVariants.priceOverridePoisha}, ${products.pricePoisha})::int`,
     costPoisha: sql<number | null>`${productVariants.costPoisha}::int`,
     onHand: productVariants.onHand,
     isStockTracked: products.isStockTracked,
