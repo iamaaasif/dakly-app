@@ -39,6 +39,7 @@ export function EditPostScreen({ postId }: { postId: string }) {
   if (!accounts.data || !post.data) return <SocialHubLoading />;
   return (
     <PostWizard
+      title="Edit draft"
       backHref="/social/posts?tab=draft"
       accounts={accounts.data}
       initial={startingValues(post.data)}

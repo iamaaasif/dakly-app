@@ -6,6 +6,7 @@ import { Button } from '@dakly/ui/button';
 import type { WizardStepId } from './wizard-steps';
 
 type WizardHeaderProps = {
+  title: string;
   step: WizardStepId;
   backLabel: string | undefined;
   nextLabel: string;
@@ -18,6 +19,7 @@ type WizardHeaderProps = {
 };
 
 export function WizardHeader({
+  title,
   step,
   backLabel,
   nextLabel,
@@ -38,7 +40,7 @@ export function WizardHeader({
         <ArrowLeft aria-hidden="true" size={20} strokeWidth={1.75} />
       </Link>
       <div className="min-w-0 flex-1">
-        <h1 className="text-lg font-bold md:text-[1.5rem]">Create a Facebook post</h1>
+        <h1 className="text-lg font-bold md:text-[1.5rem]">{title}</h1>
         <p className="truncate text-sm text-text-muted">
           With Dakly AI · Smart post management start here...
         </p>
