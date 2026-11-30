@@ -1,4 +1,4 @@
-import { Bot, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { buttonVariants } from '@dakly/ui/button';
@@ -7,6 +7,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { knowledgeNewHref } from '../agent-tabs';
 import { useKnowledgeItems } from '../api/knowledge-items';
+import { AgentRobotIllustration } from './agent-robot-illustration';
 import { KnowledgeTable } from './knowledge-table';
 import { UnansweredQuestions } from './unanswered-questions';
 
@@ -21,7 +22,7 @@ export function KnowledgeTab({ canEdit }: { canEdit: boolean }) {
       <>
         <UnansweredQuestions canEdit={canEdit} />
         <div className="flex flex-col items-center gap-3 min-h-[25rem] justify-center rounded-lg border border-border bg-surface px-4 py-16 text-center">
-          <Bot aria-hidden="true" size={64} strokeWidth={1} className="text-text-muted" />
+          <AgentRobotIllustration />
           <h2 className="text-lg font-medium">No knowledge added yet</h2>
           <p className="text-sm text-text-muted">
             Once you add knowledge these will be visible here.
