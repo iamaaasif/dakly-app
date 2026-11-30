@@ -135,6 +135,14 @@ The prototype's WhatsApp connect is a one-click stub. The real flow is Meta Embe
 
 ### How it works
 
+WhatsApp (CHN-3, connect only)
+
+1. `GET /channel-connections/meta/whatsapp/configuration` returns the Meta app id and the Embedded Signup configuration id (`META_WHATSAPP_CONFIG_ID`) so the browser can open Meta's pop-up. Without that variable it answers 503 and WhatsApp stays off.
+2. When the pop-up finishes, the browser sends the code, the business account id, the phone number id and whether the number stays on the WhatsApp Business app (`coexistence`) to `POST /channel-connections/meta/whatsapp`. An Owner or Admin can do this.
+3. Dakly trades the code for the shop's business token, lists the numbers on that business account with the token, and accepts only a phone number id that appears there; the ids from the browser are never trusted alone. A number connected to another store is refused.
+4. Dakly subscribes its app to the business account, registers the number with a random six-digit PIN unless it is a coexistence number, then saves the connection (kind `whatsapp`, external account id = phone number id) with the encrypted token, the business account id and display number in `settings`, and the quality rating and messaging tier Meta reports. It publishes `channel.connected`.
+5. Receiving and sending WhatsApp messages and the connect screen come in later CHN-3 pull requests.
+
 Messenger and Instagram
 
 1. `POST /channel-connections/meta/start` returns the Facebook Login for Business URL. An Owner or Admin can start this flow. The login state can be used once in the same store and session, within 10 minutes.

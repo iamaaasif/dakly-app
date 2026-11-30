@@ -11,6 +11,8 @@ import {
   type MetaTokenHealthDriver,
   type OutboundMessage,
   type ProfileDriver,
+  type WhatsAppNumber,
+  type WhatsAppSignupDriver,
 } from '../channel-driver';
 
 const authorizationCode = 'dakly-local-meta-code';
@@ -30,6 +32,17 @@ const pages: MetaPage[] = [
   },
 ];
 
+export const fakeWhatsAppSignupCode = 'dakly-local-whatsapp-code';
+const businessToken = 'fake-whatsapp-business-credential';
+export const fakeWhatsAppAccountId = '2001001';
+export const fakeWhatsAppNumber: WhatsAppNumber = {
+  id: '2002001',
+  displayPhoneNumber: '+880 1700-000000',
+  verifiedName: 'রিনার দোকান',
+  qualityRating: 'GREEN',
+  messagingTier: 'TIER_1K',
+};
+
 function fingerprint(...parts: string[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
 }
@@ -38,11 +51,34 @@ export class FakeMetaChannelDriver
   implements
     MetaAuthorizationDriver,
     MetaTokenHealthDriver,
+    WhatsAppSignupDriver,
     Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'>,
     ProfileDriver,
     Omit<CommentDriver, 'parseComments'>
 {
   constructor(private readonly redirectUri: string) {}
+
+  signupConfiguration() {
+    return { appId: 'fake-app', configId: 'fake-whatsapp-config' };
+  }
+
+  async exchangeSignupCode(code: string): Promise<string> {
+    if (code !== fakeWhatsAppSignupCode) throw new MetaRequestError('auth_error');
+    return businessToken;
+  }
+
+  async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    return wabaId === fakeWhatsAppAccountId ? [fakeWhatsAppNumber] : [];
+  }
+
+  async subscribeBusinessAccount(accessToken: string): Promise<void> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+  }
+
+  async registerNumber(accessToken: string): Promise<void> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+  }
 
   authorizationUrl(state: string): string {
     const url = new URL(this.redirectUri);
