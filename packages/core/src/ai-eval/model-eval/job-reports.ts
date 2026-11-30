@@ -298,13 +298,13 @@ export function reportMemory({ driver, meter }: JobContext, models: string[]) {
   });
 }
 
-export function reportTaughtAnswers({ driver, meter }: JobContext, models: string[]) {
+export function reportTaughtAnswers({ driver, meter, verbose }: JobContext, models: string[]) {
   return reportMedia(meter, {
     title: 'Taught answer job (what the AI learns from staff replies, Bangla, Banglish and mixed)',
     unit: 'chats',
     label: 'taught',
     models,
-    run: (model) => runTaughtAnswerEval(driver, meter, model),
+    run: (model) => runTaughtAnswerEval(driver, meter, model, verbose),
   });
 }
 
