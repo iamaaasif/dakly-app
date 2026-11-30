@@ -206,7 +206,7 @@ it('stops a visitor token when the channel is disconnected', async () => {
 
 it('stores a visitor photo as an already stored attachment and asks for it to be read', async () => {
   const a = await shop();
-  const identity = await a.chat.saveVisitorDetails(a.token, 'https://shop.com');
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
   const photo = {
     objectKey: `stores/${a.storeId}/website-chat/x/y`,
     contentType: 'image/png',
@@ -244,7 +244,7 @@ it('stores a visitor photo as an already stored attachment and asks for it to be
 
 it('keeps the page of the visitor latest message on their contact identity', async () => {
   const a = await shop();
-  const identity = await a.chat.saveVisitorDetails(a.token, 'https://shop.com');
+  const identity = await a.chat.identify(a.token, 'https://shop.com');
   const write = (pageUrl: string) =>
     app.get(WebsiteVisitorMessagingService).receive(
       a.storeId,
