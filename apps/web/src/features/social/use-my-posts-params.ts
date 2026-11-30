@@ -17,6 +17,11 @@ function myPostsTab(value: string | null): MyPostsTab {
   return value === 'published' || value === 'draft' ? value : 'calendar';
 }
 
+function pageNumber(value: string | null) {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
+
 function defaultView(): CalendarView {
   // Month is too small to read on a phone, so a phone starts on List.
   const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
@@ -35,6 +40,8 @@ export function useMyPostsParams(accounts: SocialAccount[]) {
   const sort = params.get('sort') ?? '';
   return {
     today,
+    search: params.get('q') ?? '',
+    page: pageNumber(params.get('page')),
     tab: myPostsTab(params.get('tab')),
     view: calendarViews.includes(view) ? (view as CalendarView) : defaultView(),
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today,
