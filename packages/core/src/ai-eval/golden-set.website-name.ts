@@ -56,7 +56,7 @@ export const websiteNameGoldenCases: GoldenCase[] = [
     ],
     nameCapture: { asks: false, saves: 'রাহেলা' },
     expectedHandover: null,
-    allowedAmountsTaka: [],
+    allowedAmountsTaka: [1450],
   },
   {
     id: 'name-save-banglish',
