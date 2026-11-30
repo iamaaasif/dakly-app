@@ -56,6 +56,15 @@ test('draws the post picture in a style and changes it by prompt', async ({
       json: { items: [{ id: productId, name: 'Ladies High Heel Sandal' }], nextCursor: null },
     }),
   );
+  await page.route('**/api/content-pieces/generate', (route) =>
+    route.fulfill({
+      headers,
+      json: {
+        options: ['New high heel sandals, 15% off.'],
+        aiRunId: '00000000-0000-4000-8000-000000000001',
+      },
+    }),
+  );
   await page.route('**/api/post-pictures', (route) => {
     requests.push(route.request().postDataJSON());
     const id = `00000000-0000-4000-8000-00000000000${requests.length}`;
@@ -72,9 +81,9 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await page.getByRole('combobox', { name: 'Product' }).click();
   await page.getByRole('option', { name: 'Ladies High Heel Sandal' }).click();
   await page.getByRole('button', { name: /Write my Post/ }).click();
-  await page
-    .getByRole('textbox', { name: 'Caption', exact: true })
-    .fill('New high heel sandals, 15% off. Cash on delivery.');
+  const post = page.getByRole('textbox', { name: 'Post text' });
+  await expect(post).toHaveValue(/New high heel sandals/);
+  await post.fill('New high heel sandals, 15% off. Cash on delivery.');
   await page.getByRole('button', { name: /Continue to Picture/ }).click();
 
   await expect(page.getByRole('heading', { name: 'Make the picture' })).toBeVisible();
