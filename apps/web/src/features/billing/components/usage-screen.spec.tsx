@@ -35,7 +35,14 @@ function show(data: AiUsage) {
     vi.fn(async (path: string) => {
       const responses = {
         '/wallets': { smsCredits: 3240, whatsappPoisha: 100000 },
-        '/overview': { usage: [{ key: 'automations', used: 4, allowance: 0, isUnlimited: true }] },
+        '/overview': {
+          status: 'active',
+          usage: [
+            { key: 'customers', used: 2486, allowance: 10000 },
+            { key: 'seats', used: 4, allowance: 5 },
+            { key: 'automations', used: 4, allowance: 0, isUnlimited: true },
+          ],
+        },
       };
       const payload =
         Object.entries(responses).find(([suffix]) => path.endsWith(suffix))?.[1] ?? data;
@@ -45,7 +52,12 @@ function show(data: AiUsage) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     user: { id: 'member', name: 'Member' },
-    currentStore: { storeId: 'shop', name: 'Shop', canViewBilling: true },
+    currentStore: {
+      storeId: 'shop',
+      name: 'Shop',
+      canViewBilling: true,
+      canTransferOwnership: true,
+    },
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
@@ -65,10 +77,20 @@ describe('AI usage', () => {
   it('shows credits left and what they went on, with chat activities grouped together', async () => {
     show(usage);
     expect(await screen.findByText('90 of 100')).toBeTruthy();
-    expect(screen.getByText('Almost at your limit.')).toBeTruthy();
+    const chatCredits = screen.getByText('AI chat credits').closest('li')!;
+    expect(within(chatCredits).getByText('Almost at your limit.')).toBeTruthy();
     const chat = screen.getByText('Chat replies').closest('li')!;
     expect(within(chat).getByText('90')).toBeTruthy();
     expect(screen.getByText('4 · Unlimited')).toBeTruthy();
+    expect(screen.getByText(/Resets Dec 1, 2026/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Add AI credits' })).toHaveProperty(
+      'hash',
+      '#add-ai-credits',
+    );
+    expect(await screen.findByText('2,486 of 10,000')).toBeTruthy();
+    expect(screen.getByText('4 of 5')).toBeTruthy();
+    expect(screen.getByText('Saved customers and leads')).toBeTruthy();
+    expect(screen.getByText('People who can sign in')).toBeTruthy();
     expect(screen.getByText('3,240 SMS')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/billing');
   });

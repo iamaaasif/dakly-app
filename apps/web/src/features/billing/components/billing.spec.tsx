@@ -49,7 +49,7 @@ const plans: PlansResponse = {
       monthlyPricePoisha: 349_000,
       yearlyPricePoisha: 3_490_000,
       trialDays: 14,
-      limits: { customers: 10_000 },
+      limits: { customers: 10_000, ai_conversation: 500 },
     },
   ],
 };
@@ -147,6 +147,7 @@ describe('Plan and usage', () => {
   it('offers a downgrade to a cheaper plan', async () => {
     show(undefined, 'plans');
     expect(await screen.findByRole('button', { name: 'Downgrade to Free' })).toBeTruthy();
+    expect(screen.getByText('500 AI credits a month')).toBeTruthy();
   });
 
   it('uses live cycle prices and schedules a quarterly plan change', async () => {

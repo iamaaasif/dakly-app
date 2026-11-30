@@ -12,10 +12,10 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useAiUsage, usePlanOverview } from '../api/plan-overview';
 import { useWalletBalances } from '../api/wallet-balances';
+import { useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
-import { CreditPoolSummary } from './credit-pool';
 import { Meter, UsageBar } from './usage-meters';
-import { formatLongDate, formatShortDate } from '@/lib/format-date';
+import { formatLongDate } from '@/lib/format-date';
 
 const labels = [
   'Chat replies',
@@ -41,37 +41,21 @@ const capacityKeys = new Set<UsageMeter['key']>(['customers', 'seats', 'automati
 export function UsageScreen() {
   const usage = useAiUsage();
   const overview = usePlanOverview();
+  const canEdit = useCanChangeBilling(overview.data?.status);
   const capacity = overview.data?.usage.filter(({ key }) => capacityKeys.has(key)) ?? [];
   return (
     <BillingLayout active="Usage">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-medium text-text-muted">AI usage</h2>
-        <Link
-          href="/billing/plans"
-          className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
-        >
-          Upgrade plan
-        </Link>
-      </div>
+      <UsageActions resetAt={usage.data?.periodEnd} canEdit={canEdit} />
       {usage.isError && (
         <QueryError message="Could not load your AI usage." onRetry={() => void usage.refetch()} />
       )}
       {!usage.isError && !usage.data && <Skeleton className="h-64 w-full" />}
       {usage.data && (
         <>
-          {usage.data.aiCredits && (
-            <Card className="p-5 shadow-none">
-              <CreditPoolSummary pool={usage.data.aiCredits} />
-            </Card>
-          )}
           <Card className="space-y-2 p-5 shadow-none">
-            <h3 className="text-base font-semibold">This billing period</h3>
-            <p className="text-sm text-text-muted">
-              {formatShortDate(usage.data.periodStart)} – {formatLongDate(usage.data.periodEnd)} ·
-              Credits reset each period
-            </p>
+            <h2 className="text-base font-semibold">This billing period</h2>
             <ul className="divide-y divide-border border-t border-border">
-              {[...(usage.data.aiCredits ? [] : usage.data.credits), ...capacity].map((meter) => (
+              {[...usage.data.credits, ...capacity].map((meter) => (
                 <Meter key={meter.key} meter={meter} />
               ))}
             </ul>
@@ -87,6 +71,33 @@ export function UsageScreen() {
       )}
       <Messaging />
     </BillingLayout>
+  );
+}
+
+function UsageActions({ resetAt, canEdit }: { resetAt?: string; canEdit: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-text-muted">
+        {resetAt && `Resets ${formatLongDate(resetAt)}. `}
+        Need more? Upgrade your plan{canEdit && ' or add AI credits'}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/billing/plans"
+          className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
+        >
+          {canEdit ? 'Upgrade plan' : 'View plans'}
+        </Link>
+        {canEdit && (
+          <Link
+            href="/billing#add-ai-credits"
+            className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+          >
+            Add AI credits
+          </Link>
+        )}
+      </div>
+    </div>
   );
 }
 

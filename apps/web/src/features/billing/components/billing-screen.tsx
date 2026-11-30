@@ -15,7 +15,6 @@ import { usePlanOverview } from '../api/plan-overview';
 import { type BillingOverview, useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
-import { CreditPoolSummary } from './credit-pool';
 import { UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -43,10 +42,14 @@ export function BillingScreen() {
         <>
           <PlanSummary overview={overview.data} canEdit={canEdit} />
           <Card className="space-y-4 p-5 shadow-none">
-            {overview.data.aiCredits ? (
-              <CreditPoolSummary pool={overview.data.aiCredits} overview />
-            ) : (
-              <Credits overview={overview.data} />
+            <Credits overview={overview.data} />
+            {canEdit && (
+              <p
+                id="add-ai-credits"
+                className="border-t border-border pt-4 text-sm text-text-muted"
+              >
+                AI credit top-ups are coming soon.
+              </p>
             )}
           </Card>
         </>

@@ -22,7 +22,10 @@ test('shows AI credits used and what they went on, grouped by billing category',
   try {
     await query(
       "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Usage page',0,0,$2,false)",
-      [plan, { ai_conversation: 10, ai_content: 5, ai_ask: 5, ai_scan: 5 }],
+      [
+        plan,
+        { customers: 2000, seats: 2, ai_conversation: 10, ai_content: 5, ai_ask: 5, ai_scan: 5 },
+      ],
     );
     await query(
       "insert into subscriptions(id,store_id,plan_id,status,current_period_price_poisha,current_period_start,current_period_end) values(gen_random_uuid(),$1,$2,'active',0,now() - interval '3 days',now() + interval '27 days')",
@@ -59,7 +62,16 @@ test('shows AI credits used and what they went on, grouped by billing category',
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.goto('/billing/usage');
-      await expect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible();
+      await expect(page.getByText(/^Resets /)).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Add AI credits' })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Customers' })).toHaveAttribute(
+        'aria-valuemax',
+        '2000',
+      );
+      await expect(page.getByRole('progressbar', { name: 'Team members' })).toHaveAttribute(
+        'aria-valuemax',
+        '2',
+      );
       await expect(page.getByRole('listitem').filter({ hasText: 'Chat replies' })).toContainText(
         '6',
       );

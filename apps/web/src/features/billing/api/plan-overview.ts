@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { BillingOverview, BillingPlans, BillingUsage } from '../billing-data';
+import type { AiUsage } from '@dakly/contracts/billing';
+
+import type { BillingOverview, BillingPlans } from '../billing-data';
 import { apiRequest } from '@/lib/api-client';
 import { useStoreRequest } from '@/lib/store-request';
 
@@ -25,7 +27,7 @@ export function useAiUsage() {
   const { request, contextTag } = useStoreRequest();
   return useQuery({
     queryKey: ['billing', contextTag, 'usage'] as const,
-    queryFn: ({ signal }) => request<BillingUsage>('/billing/usage', { signal }),
+    queryFn: ({ signal }) => request<AiUsage>('/billing/usage', { signal }),
     enabled: Boolean(contextTag),
     retry: false,
   });
