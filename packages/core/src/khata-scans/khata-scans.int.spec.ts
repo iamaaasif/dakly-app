@@ -79,7 +79,7 @@ async function shop(pagesAllowed: number) {
   );
   await admin.pool.query(
     "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Khata fixture',0,0,$2,false)",
-    [planId, { ai_scan: pagesAllowed }],
+    [planId, { ai_credits: pagesAllowed * 5 }],
   );
   await admin.pool.query(
     "insert into subscriptions(id,store_id,plan_id,status,current_period_price_poisha,current_period_start,current_period_end) values(gen_random_uuid(),$1,$2,'active',0,now() - interval '1 day',now() + interval '29 days')",

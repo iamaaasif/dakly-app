@@ -2268,7 +2268,7 @@ async function newKhataPage(shop: Shop) {
 async function allowKhataPages(quantity = 10) {
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_scan: quantity }),
+    JSON.stringify({ ai_credits: quantity * 5 }),
   ]);
 }
 fixture('POST /khata-scans/pages', async () => {
@@ -2296,7 +2296,7 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     await hidden(b, 'POST', (id) => `/khata-scans/pages/${id}/read`, foreign);
     expect(await f.row('khata_pages', foreign)).toEqual(before);
   } finally {
-    await f.admin.pool.query("update plans set limits=limits - 'ai_scan' where id=$1", [f.plan]);
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     metadata.mockRestore();
   }
 });
@@ -6903,7 +6903,7 @@ function scriptWriter(write: (input: string) => string[]) {
 async function allowContentCredits(quantity = 20) {
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_content: quantity }),
+    JSON.stringify({ ai_credits: quantity * 5 }),
   ]);
 }
 
@@ -6934,7 +6934,7 @@ fixture('GET /content-pieces/credits', async () => {
     expect(new Date((await credits(a)).resetsAt).getTime()).toBeGreaterThan(Date.now());
     expect((await f.request(a.member, 'GET', '/content-pieces/credits')).statusCode).toBe(403);
   } finally {
-    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     model.mockRestore();
   }
 });
@@ -6974,7 +6974,7 @@ fixture('POST /content-pieces/weekly-plan', async () => {
     expect(await contentCharges(b)).toEqual([]);
     expect((await f.request(a.member, 'POST', url)).statusCode).toBe(403);
   } finally {
-    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     model.mockRestore();
   }
 });
@@ -7137,7 +7137,7 @@ fixture('POST /assistant/messages', async () => {
   const { a, b } = await pair();
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_ask: 5 }),
+    JSON.stringify({ ai_credits: 10 }),
   ]);
   const reports = app.get(AnalyticsService);
   const { current } = await reports.periods(a.id, 30);
