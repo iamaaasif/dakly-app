@@ -34,6 +34,10 @@ describe('UnansweredQuestionsRepository', () => {
       'delete from ai_unanswered_questions where store_id=any($1::uuid[])',
       [[fixture.a, fixture.b]],
     );
+    await fixture.connection.pool.query(
+      'delete from knowledge_items where store_id=any($1::uuid[])',
+      [[fixture.a, fixture.b]],
+    );
     await fixture.close();
   });
 
@@ -80,7 +84,7 @@ describe('UnansweredQuestionsRepository', () => {
       { kind: 'policy', question: 'return nen?', answer: '৭ দিনের মধ্যে।' },
       now,
     );
-    await repository.record(fixture.a, miss('refund koto din?', 2));
+    await repository.record(fixture.a, miss('refund koto din?', 3));
     const row = (await repository.listOpen(fixture.a)).find(
       (q) => q.question === 'refund koto din?',
     );
