@@ -4287,6 +4287,47 @@ fixture('GET /analytics/profit', async () => {
   );
 });
 
+fixture('GET /analytics/ai-agent/versions', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const conversationId = randomUUID();
+    const contactId = randomUUID();
+    const connectionId = randomUUID();
+    await f.admin.pool.query(
+      "insert into contacts(id,store_id,source,kind) values($1,$2,'messenger','chat_only')",
+      [contactId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name)
+       values($1::uuid,$2,'facebook_page',$1::text,'Versions fixture')`,
+      [connectionId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into conversations(id,store_id,contact_id,channel_connection_id,channel)
+       values($1,$2,$3,$4,'messenger')`,
+      [conversationId, shop.id, contactId, connectionId],
+    );
+    await f.admin.pool.query(
+      `insert into ai_runs(id,store_id,purpose,tier,model,prompt_version,subject_type,subject_id,cost_poisha,outcome)
+       values(gen_random_uuid(),$1,'chat_reply','reply','m',$2,'conversation',$3,100,'sent')`,
+      [shop.id, shop === a ? 'version-a' : 'version-b', conversationId],
+    );
+  }
+  for (const [shop, version] of [
+    [a, 'version-a'],
+    [b, 'version-b'],
+  ] as const) {
+    const result = await success(shop, 'GET', '/analytics/ai-agent/versions?period=30', 200);
+    expect(
+      result.json().versions.map((row: { promptVersion: string }) => row.promptVersion),
+    ).toEqual([version]);
+  }
+  expect((await f.request(b.member, 'GET', '/analytics/ai-agent/versions')).statusCode).toBe(403);
+  expect(
+    (await f.request(a.owner, 'GET', `/analytics/ai-agent/versions?storeId=${b.id}`)).statusCode,
+  ).toBe(400);
+});
+
 fixture('GET /analytics/ai-agent', async () => {
   const { a, b } = await pair();
   for (const [shop, cost] of [
