@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { SmsSettings } from '@/features/integrations/components/sms-settings';
+import { WhatsAppSettings } from '@/features/integrations/components/whatsapp-settings';
 import { NotificationPreferencesPanel } from '@/features/notifications/components/notification-preferences';
 import { SettingsScreen } from '@/features/settings/components/settings-screen';
 import { SmsSendingRules } from '@/features/settings/components/sms-sending-rules';
@@ -19,6 +20,7 @@ export default async function SettingsPage({
     <SettingsScreen
       tab={toSettingsTab(query.tab)}
       sms={<SmsSettings rules={<SmsSendingRules />} />}
+      whatsapp={<WhatsAppSettings />}
       notifications={<NotificationPreferencesPanel />}
     />
   );

@@ -41,7 +41,11 @@ const number = (overrides: Partial<ChannelConnection> = {}): ChannelConnection =
 });
 
 const requests: { method: string; url: string; body?: string }[] = [];
-function show(connections: ChannelConnection[], canEdit = true) {
+function show(
+  connections: ChannelConnection[],
+  canEdit = true,
+  variant: 'integration' | 'settings' = 'integration',
+) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     requests.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined });
     const body = url.endsWith('/configuration')
@@ -57,7 +61,12 @@ function show(connections: ChannelConnection[], canEdit = true) {
   const onNotice = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <WhatsAppCard connections={connections} canEdit={canEdit} onNotice={onNotice} />
+      <WhatsAppCard
+        connections={connections}
+        canEdit={canEdit}
+        onNotice={onNotice}
+        variant={variant}
+      />
     </QueryClientProvider>,
   );
   return { onNotice };
@@ -164,4 +173,11 @@ it('ignores messages that do not come from Facebook and goes back when the pop-u
   expect((await screen.findByRole('alert')).textContent).toBe(
     'WhatsApp setup was not finished. Try again.',
   );
+});
+
+it('is titled as the design names it on the Store settings tab', () => {
+  show([number()], true, 'settings');
+  const card = screen.getByRole('region', { name: 'WhatsApp Business number' });
+  expect(within(card).getByRole('heading', { name: 'WhatsApp Business number' })).toBeTruthy();
+  expect(within(card).getByText('+880 1712-345678 · Verified by Meta')).toBeTruthy();
 });
