@@ -30,10 +30,7 @@ export function ChatsScreen({ query: initial }: { query: ChatScreenQuery }) {
   connectionsAnswered.current = true;
   if (connections.data && connections.data.items.length === 0) return <ConnectChannelEmpty />;
   return (
-    <main
-      data-full-width
-      className="flex min-h-0 flex-1 bg-surface text-text"
-    >
+    <main data-full-width className="flex min-h-0 flex-1 bg-surface text-text">
       <InboxFolders query={query} folders={folders} />
       <div
         data-chat={query.chat && query.channel !== 'comments' ? 'open' : undefined}
