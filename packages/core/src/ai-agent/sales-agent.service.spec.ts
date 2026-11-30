@@ -170,7 +170,7 @@ it('reads the products shown earlier in the chat again, so "L ache?" quotes that
     'get_product',
     JSON.stringify({ productId: 'p-kurti' }),
   );
-  expect(run.mock.calls[0]![1].prompt.version).toBe('chat-reply.v19+products-in-chat.v2');
+  expect(run.mock.calls[0]![1].prompt.version).toBe('chat-reply.v20+products-in-chat.v2');
   const input: string = run.mock.calls[0]![1].input;
   expect(input).toMatch(/<products_in_this_chat>.*"stock":8.*<\/products_in_this_chat>/);
   // The fact check reads the same result, so the price the model quotes from it is allowed.
@@ -272,7 +272,7 @@ it('adds no shown products when the chat has none, so the model still asks which
   });
 
   expect(run.mock.calls[0]![1].input).not.toContain('products_in_this_chat');
-  expect(run.mock.calls[0]![1].prompt.version).toBe('chat-reply.v19');
+  expect(run.mock.calls[0]![1].prompt.version).toBe('chat-reply.v20');
   expect(tools.run).not.toHaveBeenCalledWith(expect.anything(), 'get_product', expect.anything());
 });
 
@@ -289,7 +289,7 @@ it('saves the product a reply names with its sources, for the next turn', async 
     storeId,
     contactId: 'c-1',
     chat,
-    customerTexts: ['kurti ache?'],
+    customerTexts: ['কুর্তি আছে?'],
     rules: defaultShopRules,
   });
 
@@ -473,7 +473,7 @@ it('answers a bare price question from the ad’s products and limits search to 
   const call = run.mock.calls[0]![1];
   expect(call.input).toContain('<ad_products>');
   expect(call.input).toContain('নীল কুর্তি');
-  expect(call.prompt.version).toBe('chat-reply.v19+ad-products.v1');
+  expect(call.prompt.version).toBe('chat-reply.v20+ad-products.v1');
   expect(tools.run).toHaveBeenCalledWith(
     expect.objectContaining({ adProductIds: ['p-red', 'p-blue'] }),
     'search_products',
@@ -589,7 +589,7 @@ it('includes compact delivery zones in <shop> and allows quoting their charges',
   run.mockResolvedValue({
     kind: 'output',
     aiRunId: 'run-1',
-    output: { reply: 'ঢাকায় ডেলিভারি চার্জ ৳60।' },
+    output: { reply: 'Dhakay delivery charge ৳60.' },
   });
 
   const composed = await service.compose({
@@ -601,7 +601,7 @@ it('includes compact delivery zones in <shop> and allows quoting their charges',
 
   const input: string = run.mock.calls[0]![1].input;
   expect(input).toContain('"deliveryZones":[{"name":"Inside Dhaka","chargeTaka":60}');
-  expect(composed).toMatchObject({ kind: 'reply', text: 'ঢাকায় ডেলিভারি চার্জ ৳60।' });
+  expect(composed).toMatchObject({ kind: 'reply', text: 'Dhakay delivery charge ৳60.' });
 });
 
 it('omits order tools when takeOrders is false and card tool when showProducts is false while keeping order', () => {

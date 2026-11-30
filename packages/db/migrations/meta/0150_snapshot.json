@@ -1,6 +1,6 @@
 {
-  "id": "3fef5778-1084-46f8-a747-e0272c5087cb",
-  "prevId": "3a05ab01-0ae9-4d3c-bdac-9ce2b1a8f46b",
+  "id": "87fd2918-1e24-468d-97e1-a8c3f818a19a",
+  "prevId": "f3ea8e24-7850-4c19-9fa1-52944a9b31ff",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3031,178 +3031,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ai_credit_ledger": {
-      "name": "ai_credit_ledger",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity_delta": {
-          "name": "quantity_delta",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "balance_after": {
-          "name": "balance_after",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "purchase_id": {
-          "name": "purchase_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_credit_ledger_store_id_idempotency_key_key": {
-          "name": "ai_credit_ledger_store_id_idempotency_key_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_ledger_store_id_revision_key": {
-          "name": "ai_credit_ledger_store_id_revision_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "revision",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_ledger_purchase_id_idx": {
-          "name": "ai_credit_ledger_purchase_id_idx",
-          "columns": [
-            {
-              "expression": "purchase_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_credit_ledger_store_id_stores_id_fk": {
-          "name": "ai_credit_ledger_store_id_stores_id_fk",
-          "tableFrom": "ai_credit_ledger",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_credit_ledger_purchase_id_store_fk": {
-          "name": "ai_credit_ledger_purchase_id_store_fk",
-          "tableFrom": "ai_credit_ledger",
-          "tableTo": "ai_credit_purchases",
-          "columnsFrom": [
-            "store_id",
-            "purchase_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_credit_ledger_kind": {
-          "name": "ai_credit_ledger_kind",
-          "value": "\"ai_credit_ledger\".\"kind\" in ('grant', 'spend', 'refund_reversal')"
-        },
-        "ai_credit_ledger_quantity": {
-          "name": "ai_credit_ledger_quantity",
-          "value": "\"ai_credit_ledger\".\"quantity_delta\" <> 0"
-        },
-        "ai_credit_ledger_balance": {
-          "name": "ai_credit_ledger_balance",
-          "value": "\"ai_credit_ledger\".\"balance_after\" >= 0"
-        },
-        "ai_credit_ledger_revision": {
-          "name": "ai_credit_ledger_revision",
-          "value": "\"ai_credit_ledger\".\"revision\" > 0"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.ai_credit_purchases": {
@@ -7735,6 +7563,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "period_start": {
+          "name": "period_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_end": {
+          "name": "period_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_reference": {
+          "name": "payment_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_kind": {
+          "name": "purchase_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7899,6 +7757,14 @@
         "invoices_status": {
           "name": "invoices_status",
           "value": "\"invoices\".\"status\" in ('open', 'paid', 'void')"
+        },
+        "invoices_payment_method": {
+          "name": "invoices_payment_method",
+          "value": "\"invoices\".\"payment_method\" in ('bkash', 'nagad', 'bangla_qr')"
+        },
+        "invoices_purchase_kind": {
+          "name": "invoices_purchase_kind",
+          "value": "\"invoices\".\"purchase_kind\" in ('subscription', 'ai_top_up', 'sms_pack')"
         },
         "invoices_credit_note": {
           "name": "invoices_credit_note",

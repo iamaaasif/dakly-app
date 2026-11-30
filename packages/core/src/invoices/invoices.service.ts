@@ -5,15 +5,19 @@ import { z } from 'zod';
 
 import {
   subscriptionVatBasisPoints,
+  type InvoiceListQuery,
   type InvoiceBillTo,
   type InvoiceDetail,
   type InvoiceLine,
   type InvoiceListResponse,
   type InvoiceSummary,
+  type invoicePurchaseKinds,
 } from '@dakly/contracts/billing';
+import type { paymentGateways } from '@dakly/contracts/payments';
 
 import { Clock } from '../platform/clock';
 import { financialYearOf, invoiceNumber } from './financial-year';
+import { invoicePaymentMethod } from './invoice-payment-method';
 import { invoiceError } from './invoices.errors';
 import { InvoicesRepository } from './invoices.repository';
 
@@ -39,6 +43,7 @@ export class InvoicesService {
       periodEnd: Date;
       subtotalPoisha: number;
       vatPoisha: number;
+      paymentGateway: (typeof paymentGateways)[number];
     },
   ): Promise<void> {
     const planName = await this.repository.planName(storeId, input.planId);
@@ -48,6 +53,10 @@ export class InvoicesService {
       subtotalPoisha: input.subtotalPoisha,
       vatPoisha: input.vatPoisha,
       vatRateBasisPoints: subscriptionVatBasisPoints,
+      purchaseKind: 'subscription',
+      paymentGateway: input.paymentGateway,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
     });
   }
 
@@ -60,11 +69,18 @@ export class InvoicesService {
       subtotalPoisha: number;
       vatPoisha: number;
       vatRateBasisPoints: number;
+      paymentGateway: (typeof paymentGateways)[number];
     },
   ): Promise<string> {
     return this.issuePaid(storeId, {
       name: `AI credits, ${input.credits.toLocaleString('en')} credits`,
-      ...input,
+      subtotalPoisha: input.subtotalPoisha,
+      vatPoisha: input.vatPoisha,
+      vatRateBasisPoints: input.vatRateBasisPoints,
+      purchaseKind: 'ai_top_up',
+      paymentGateway: input.paymentGateway,
+      periodStart: null,
+      periodEnd: null,
     });
   }
 
@@ -75,6 +91,10 @@ export class InvoicesService {
       subtotalPoisha: number;
       vatPoisha: number;
       vatRateBasisPoints: number;
+      purchaseKind: (typeof invoicePurchaseKinds)[number];
+      paymentGateway: (typeof paymentGateways)[number];
+      periodStart: Date | null;
+      periodEnd: Date | null;
     },
   ): Promise<string> {
     const now = this.clock.now();
@@ -96,12 +116,23 @@ export class InvoicesService {
       status: 'paid',
       issuedAt: now,
       paidAt: now,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
+      paymentMethod: invoicePaymentMethod(input.paymentGateway),
+      // Gateways do not return the payer number yet, so there is nothing to mask and show.
+      paymentReference: null,
+      purchaseKind: input.purchaseKind,
     });
     return id;
   }
 
-  async list(storeId: string): Promise<InvoiceListResponse> {
-    return { invoices: (await this.repository.list(storeId)).map(toSummary) };
+  async list(storeId: string, query: InvoiceListQuery): Promise<InvoiceListResponse> {
+    const rows = await this.repository.list(storeId, query);
+    const page = rows.slice(0, query.limit);
+    return {
+      invoices: page.map(toSummary),
+      nextCursor: rows.length > query.limit ? page.at(-1)!.id : null,
+    };
   }
 
   async detail(storeId: string, id: string): Promise<InvoiceDetail> {
@@ -128,5 +159,10 @@ function toSummary(row: Row): InvoiceSummary {
     subtotalPoisha: row.subtotalPoisha,
     vatPoisha: row.vatPoisha,
     totalPoisha: row.totalPoisha,
+    periodStart: row.periodStart?.toISOString() ?? null,
+    periodEnd: row.periodEnd?.toISOString() ?? null,
+    paymentMethod: row.paymentMethod,
+    paymentReference: row.paymentReference,
+    purchaseKind: row.purchaseKind,
   };
 }

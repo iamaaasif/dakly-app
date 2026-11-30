@@ -602,7 +602,7 @@ it('classifies the words of a voice note together with the message text', async 
     message.id,
     'Voice note: ei saree ta ki stock e ache?',
   ]);
-  const inputs = scriptSequence(classified, replyText('জি, আছে।'));
+  const inputs = scriptSequence(classified, replyText('Ji, ache.'));
 
   await agent.reply(active.storeId, message.conversation_id, message.id);
 
@@ -732,14 +732,14 @@ it('answers price and delivery from tool results, saves the run and sources, and
       ['search_products', { query: 'পাঞ্জাবি' }],
       ['get_delivery_charge', { area: 'Dhaka' }],
     ),
-    replyText('পাঞ্জাবির দাম ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.'),
+    replyText('Panjabir dam ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.'),
   );
   await agent.reply(active.storeId, message.conversation_id, message.id);
 
   const replies = await sent(active);
   expect(replies).toEqual([
     {
-      body: 'পাঞ্জাবির দাম ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.',
+      body: 'Panjabir dam ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.',
       author_type: 'ai',
       ai_run_id: expect.any(String),
       ai_sources: [{ tool: 'search_products', refs: [active.productId] }],
@@ -752,9 +752,9 @@ it('answers price and delivery from tool results, saves the run and sources, and
     runs: [
       { purpose: 'classify' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v19' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v20' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v19' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v20' },
     ],
     usage: [{ id: expect.any(String) }],
   });
@@ -768,10 +768,10 @@ it('writes a reply again after a failed fact check and sends the fixed one', asy
     toolCalls(['search_products', { query: 'পাঞ্জাবি' }]),
     replyText('দাম ৳999 only'),
     toolCalls(['search_products', { query: 'পাঞ্জাবি' }]),
-    replyText('পাঞ্জাবির দাম ৳1,200।'),
+    replyText('Panjabir dam ৳1,200.'),
   );
   await agent.reply(active.storeId, message.conversation_id, message.id);
-  expect((await sent(active)).map((row) => row.body)).toEqual(['পাঞ্জাবির দাম ৳1,200।']);
+  expect((await sent(active)).map((row) => row.body)).toEqual(['Panjabir dam ৳1,200.']);
   expect(inputs[3]).toContain('<fact_check_failed kind="amount">');
   expect(await runOutcomes(active)).toEqual([
     { outcome: 'completed', error_code: null },
@@ -835,7 +835,7 @@ it('remembers the carded product, so a later "L size ache?" reads it again', asy
   await agent.reply(active.storeId, first.conversation_id, first.id);
   vi.restoreAllMocks();
   const second = await receive(active, 'L size ache?');
-  const inputs = scriptSequence(classified, replyText('জি, ৳1,200, 8 pcs ache.'));
+  const inputs = scriptSequence(classified, replyText('Ji, ৳1,200, 8 pcs ache.'));
 
   await agent.reply(active.storeId, second.conversation_id, second.id);
 
@@ -853,7 +853,7 @@ it('remembers the carded product, so a later "L size ache?" reads it again', asy
   expect((await sent(active)).map((row) => row.body)).toEqual([
     'কটন পাঞ্জাবি\nDefault: ৳1,200',
     'Eta dekhun, ৳1,200.',
-    'জি, ৳1,200, 8 pcs ache.',
+    'Ji, ৳1,200, 8 pcs ache.',
   ]);
 });
 
@@ -908,10 +908,10 @@ it('hands over when the model calls hand_over', async () => {
   });
 });
 
-it('hands over when the model keeps calling tools past four rounds', async () => {
+it('hands over when the model keeps calling tools past six rounds', async () => {
   const active = await sellingShop();
   const message = await receive(active, 'price koto?');
-  scriptSequence(classified, ...Array.from({ length: 4 }, () => toolCalls(['get_my_orders', {}])));
+  scriptSequence(classified, ...Array.from({ length: 6 }, () => toolCalls(['get_my_orders', {}])));
   await agent.reply(active.storeId, message.conversation_id, message.id);
   expect(await observe(active)).toMatchObject({
     conversations: [{ status: 'needs_you', handover_reason: 'out_of_scope' }],

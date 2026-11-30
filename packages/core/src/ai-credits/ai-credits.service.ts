@@ -152,6 +152,7 @@ export class AiCreditsService {
       subtotalPoisha: quote.subtotalPoisha,
       vatPoisha: quote.vatPoisha,
       vatRateBasisPoints: quote.vatRateBasisPoints,
+      paymentGateway: purchase.gateway,
     });
     await this.repository.markGranted(storeId, purchase.id, invoiceId, this.clock.now());
   }

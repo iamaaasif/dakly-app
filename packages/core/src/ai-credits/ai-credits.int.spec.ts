@@ -305,6 +305,7 @@ describe('settling a verified AI credit payment', () => {
       .where(eq(invoices.id, paid.invoiceId!));
     expect(invoice).toMatchObject({
       status: 'paid',
+      purchaseKind: 'ai_top_up',
       subtotalPoisha: pack.pricePoisha,
       vatPoisha: 0,
       totalPoisha: pack.pricePoisha,

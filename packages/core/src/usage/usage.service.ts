@@ -25,10 +25,12 @@ const chatKinds: Record<string, AiUsageType> = {
   voice: 'voice',
   ad: 'ad_photo',
 };
+// The design has no row for Ask Dakly answers or Khata pages, so both count under Other until the
+// product decides where they belong. This is the one place that mapping lives.
 const otherUnitTypes: Partial<Record<UsageUnit, AiUsageType>> = {
   ai_content: 'content',
-  ai_ask: 'ask',
-  ai_scan: 'khata_scan',
+  ai_ask: 'other',
+  ai_scan: 'other',
 };
 // Answer polish is also paid from the free reply drafts, so it counts under either unit.
 function usageType(unit: UsageUnit, kind: string): AiUsageType | undefined {

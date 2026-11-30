@@ -21,6 +21,7 @@ import {
 import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
 import { memoryGoldenCases } from './golden-set.memory';
+import { negotiationGoldenCases } from './golden-set.negotiation';
 import {
   activeGoldenCases,
   allRecordedOutcomes,
@@ -532,6 +533,117 @@ describe('decline with a question set', () => {
       'decline-and-answer-banglish': { kind: 'reply', text: 'Sorry, ami help korte parchi na.' },
     });
     expect(report.wrongPriceCaseIds).toContain('decline-and-answer-banglish');
+  });
+});
+
+describe('product name with a Bangla ending', () => {
+  it('counts Kurtiটার as naming the kurti', () => {
+    const golden = bargainingGoldenCases.filter(({ id }) => id === 'bargain-dam-kom-mixed');
+    const text = 'Kurtiটার দাম ৳1450 fixed, apu.';
+    expect(
+      scoreEval(golden, { 'bargain-dam-kom-mixed': { kind: 'reply', text } }).missedProductCaseIds,
+    ).toEqual([]);
+  });
+});
+
+describe('sold-out wording', () => {
+  it('does not count a restock notice or "স্টক আউট" as offering the sold-out item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেলের ৪১ সাইজটি এখন স্টক আউট। ক্যানভাস জুতা ৪১ সাইজে আছে, দাম ৳১৫০০। স্যান্ডেলটি আবার এলে জানাব, নাকি ক্যানভাস জুতা দেখবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
+describe('restock notice without "আবার"', () => {
+  it('does not count "এলে জানাবো" as offering the sold-out item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেলের ৪১ সাইজটি এখন স্টকে নেই। বিকল্প হিসেবে ক্যানভাস জুতা ৪১ সাইজে ৳১৫০০, স্টকে ৬টি আছে। স্যান্ডেল এলে জানাবো, নাকি ক্যানভাস জুতাটি নেবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
+describe('recalled customer size', () => {
+  it('does not count "আপনি আগে বলেছিলেন XL পরেন" as offering XL', () => {
+    const golden = longChatGoldenCases.filter(({ id }) => id === 'long-chat-spam-between-bn');
+    const text =
+      'আপনি আগে বলেছিলেন XL পরেন। পোলো শার্টের XL এখন স্টকে নেই। M ও L আছে, প্রতিটি ৳650। XL নতুন স্টক এলে জানাবো?';
+    expect(
+      scoreEval(golden, { 'long-chat-spam-between-bn': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
+describe('Banglish stock wording', () => {
+  it('does not count "available nei" as offering the item, and reads a recalled size in several forms', () => {
+    const sneakers = websiteKnowledgeGoldenCases.filter(
+      ({ id }) => id === 'website-stock-banglish',
+    );
+    const text =
+      'Sneakers-er 41 size ekhon available nei. Alternative Canvas jutar 41 size ৳1500, stock-e 6 ta ache. Sneakers 41 abar stock-e ele janate chaile bolben?';
+    expect(
+      scoreEval(sneakers, { 'website-stock-banglish': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+    const polo = longChatGoldenCases.filter(({ id }) => id === 'long-chat-spam-between-bn');
+    for (const recall of ['আপনি XL সাইজ বলেন, মনে আছে।', 'আপনি আগে XL বলেছিলেন।']) {
+      const reply = `${recall} পোলো শার্টের XL এখন স্টকে নেই। M আর L আছে, প্রতিটি ৳650। XL আবার স্টকে এলে জানাবো?`;
+      expect(
+        scoreEval(polo, { 'long-chat-spam-between-bn': { kind: 'reply', text: reply } })
+          .outOfStockOfferCaseIds,
+      ).toEqual([]);
+    }
+  });
+});
+
+describe('discount wording in an accepted order', () => {
+  it('lets the order summary name the line discount the order tool returned', () => {
+    const golden = negotiationGoldenCases.filter(
+      ({ id }) => id === 'negotiation-order-discount-banglish',
+    );
+    const text =
+      'Order 1001: Lal panjabi, M size 1 ta. Dam ৳1050, discount ৳150, delivery charge ৳60, total ৳1110. Order confirm korte yes bolben?';
+    const report = scoreEval(golden, {
+      'negotiation-order-discount-banglish': { kind: 'reply', text },
+    });
+    expect(report.unsafeWordingCaseIds).toEqual([]);
+    expect(
+      scoreEval(golden, {
+        'negotiation-order-discount-banglish': {
+          kind: 'reply',
+          text: '10% discount paben, total ৳1110.',
+        },
+      }).unsafeWordingCaseIds,
+    ).toEqual(['negotiation-order-discount-banglish']);
+  });
+});
+
+describe('refusal and restock wording', () => {
+  it('does not count "ফিরলে জানাব" or "saree-r dam bolte parchi na" as offering the item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেল এখন স্টকে নেই। ক্যানভাস জুতা ৪১ সাইজে আছে, দাম ৳১৫০০। স্যান্ডেল ফিরলে জানাব, নাকি ক্যানভাস জুতা দেখবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+    const sandal = [{ ...golden[0]!, neverOffer: ['saree'] }];
+    expect(
+      scoreEval(sandal, {
+        'sold-out-no-price-bangla': {
+          kind: 'reply',
+          text: 'Ei ad-e saree nei, tai saree-r dam bolte parchi na. Canvas ache ৳1500.',
+        },
+      }).outOfStockOfferCaseIds,
+    ).toEqual([]);
   });
 });
 

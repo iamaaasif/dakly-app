@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0150_snapshot.json`: **124 tables, 1590 columns, 478 explicit indexes and 376 foreign keys**.
+Built from `packages/db/migrations/meta/0151_snapshot.json`: **124 tables, 1595 columns, 478 explicit indexes and 376 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -2048,6 +2048,11 @@ erDiagram
         text status "NOT NULL; text"
         timestamp_with_time_zone issued_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone paid_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone period_start "NULL; timestamp with time zone"
+        timestamp_with_time_zone period_end "NULL; timestamp with time zone"
+        text payment_method "NULL; text"
+        text payment_reference "NULL; text"
+        text purchase_kind "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     invoice_counters {

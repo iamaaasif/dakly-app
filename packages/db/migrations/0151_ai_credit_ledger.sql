@@ -18,7 +18,8 @@ ALTER TABLE "ai_credit_ledger" ADD CONSTRAINT "ai_credit_ledger_store_id_stores_
 ALTER TABLE "ai_credit_ledger" ADD CONSTRAINT "ai_credit_ledger_purchase_id_store_fk" FOREIGN KEY ("store_id","purchase_id") REFERENCES "public"."ai_credit_purchases"("store_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ai_credit_ledger_store_id_idempotency_key_key" ON "ai_credit_ledger" USING btree ("store_id","idempotency_key");--> statement-breakpoint
 CREATE UNIQUE INDEX "ai_credit_ledger_store_id_revision_key" ON "ai_credit_ledger" USING btree ("store_id","revision");--> statement-breakpoint
-CREATE INDEX "ai_credit_ledger_purchase_id_idx" ON "ai_credit_ledger" USING btree ("purchase_id");--> statement-breakpoint
+CREATE INDEX "ai_credit_ledger_purchase_id_idx" ON "ai_credit_ledger" USING btree ("purchase_id");
+--> statement-breakpoint
 -- Written by hand below this line (docs/rules/database.md, Migrations step 2).
 ALTER TABLE "ai_credit_ledger" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "ai_credit_ledger_isolation" ON "ai_credit_ledger"

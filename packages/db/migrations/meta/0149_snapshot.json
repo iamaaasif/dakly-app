@@ -1,5 +1,5 @@
 {
-  "id": "3a05ab01-0ae9-4d3c-bdac-9ce2b1a8f46b",
+  "id": "f3ea8e24-7850-4c19-9fa1-52944a9b31ff",
   "prevId": "89b273b7-2406-4cb1-a18f-e33410b3a3c5",
   "version": "7",
   "dialect": "postgresql",
@@ -3031,362 +3031,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.ai_credit_purchases": {
-      "name": "ai_credit_purchases",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quote_id": {
-          "name": "quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_intent_id": {
-          "name": "payment_intent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gateway": {
-          "name": "gateway",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credits": {
-          "name": "credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_poisha": {
-          "name": "total_poisha",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "redirect_url": {
-          "name": "redirect_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "granted_at": {
-          "name": "granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_credit_purchases_store_id_id_key": {
-          "name": "ai_credit_purchases_store_id_id_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_purchases_payment_intent_id_key": {
-          "name": "ai_credit_purchases_payment_intent_id_key",
-          "columns": [
-            {
-              "expression": "payment_intent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_purchases_quote_id_key": {
-          "name": "ai_credit_purchases_quote_id_key",
-          "columns": [
-            {
-              "expression": "quote_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_purchases_store_id_created_at_idx": {
-          "name": "ai_credit_purchases_store_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ai_credit_purchases_invoice_id_idx": {
-          "name": "ai_credit_purchases_invoice_id_idx",
-          "columns": [
-            {
-              "expression": "invoice_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_credit_purchases_store_id_stores_id_fk": {
-          "name": "ai_credit_purchases_store_id_stores_id_fk",
-          "tableFrom": "ai_credit_purchases",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_credit_purchases_payment_intent_id_payment_intents_id_fk": {
-          "name": "ai_credit_purchases_payment_intent_id_payment_intents_id_fk",
-          "tableFrom": "ai_credit_purchases",
-          "tableTo": "payment_intents",
-          "columnsFrom": [
-            "payment_intent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_credit_purchases_quote_id_store_fk": {
-          "name": "ai_credit_purchases_quote_id_store_fk",
-          "tableFrom": "ai_credit_purchases",
-          "tableTo": "ai_credit_quotes",
-          "columnsFrom": [
-            "store_id",
-            "quote_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "ai_credit_purchases_invoice_id_store_fk": {
-          "name": "ai_credit_purchases_invoice_id_store_fk",
-          "tableFrom": "ai_credit_purchases",
-          "tableTo": "invoices",
-          "columnsFrom": [
-            "store_id",
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_credit_purchases_gateway": {
-          "name": "ai_credit_purchases_gateway",
-          "value": "\"ai_credit_purchases\".\"gateway\" in ('bkash', 'nagad', 'city_bank', 'manual')"
-        },
-        "ai_credit_purchases_amounts": {
-          "name": "ai_credit_purchases_amounts",
-          "value": "\"ai_credit_purchases\".\"credits\" > 0 and \"ai_credit_purchases\".\"total_poisha\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.ai_credit_quotes": {
-      "name": "ai_credit_quotes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pack_code": {
-          "name": "pack_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credits": {
-          "name": "credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subtotal_poisha": {
-          "name": "subtotal_poisha",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vat_rate_basis_points": {
-          "name": "vat_rate_basis_points",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vat_poisha": {
-          "name": "vat_poisha",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_poisha": {
-          "name": "total_poisha",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ai_credit_quotes_store_id_id_key": {
-          "name": "ai_credit_quotes_store_id_id_key",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ai_credit_quotes_store_id_stores_id_fk": {
-          "name": "ai_credit_quotes_store_id_stores_id_fk",
-          "tableFrom": "ai_credit_quotes",
-          "tableTo": "stores",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ai_credit_quotes_amounts": {
-          "name": "ai_credit_quotes_amounts",
-          "value": "\"ai_credit_quotes\".\"credits\" > 0 and \"ai_credit_quotes\".\"subtotal_poisha\" > 0 and \"ai_credit_quotes\".\"vat_poisha\" >= 0 and \"ai_credit_quotes\".\"total_poisha\" = \"ai_credit_quotes\".\"subtotal_poisha\" + \"ai_credit_quotes\".\"vat_poisha\""
-        }
-      },
       "isRLSEnabled": false
     },
     "public.ai_regression_cases": {
@@ -7563,6 +7207,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "period_start": {
+          "name": "period_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_end": {
+          "name": "period_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_reference": {
+          "name": "payment_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_kind": {
+          "name": "purchase_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7727,6 +7401,14 @@
         "invoices_status": {
           "name": "invoices_status",
           "value": "\"invoices\".\"status\" in ('open', 'paid', 'void')"
+        },
+        "invoices_payment_method": {
+          "name": "invoices_payment_method",
+          "value": "\"invoices\".\"payment_method\" in ('bkash', 'nagad', 'bangla_qr')"
+        },
+        "invoices_purchase_kind": {
+          "name": "invoices_purchase_kind",
+          "value": "\"invoices\".\"purchase_kind\" in ('subscription', 'ai_top_up', 'sms_pack')"
         },
         "invoices_credit_note": {
           "name": "invoices_credit_note",
