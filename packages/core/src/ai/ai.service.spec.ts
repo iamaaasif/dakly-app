@@ -53,7 +53,7 @@ const config: AiConfig = {
   },
   prices: {
     [model]: { input: 2_000_000, cachedInput: 250_000, output: 8_000_000 },
-    'gpt-image-1.5': { input: 10_000_000, cachedInput: 2_500_000, output: 40_000_000 },
+    'gpt-image-1.5': { input: 8_000_000, cachedInput: 2_000_000, output: 32_000_000 },
     'test-embedding': { input: 20_000, cachedInput: 0, output: 0 },
   },
 };
@@ -267,7 +267,7 @@ describe('AiService', () => {
       purpose: 'generate_image',
       outcome: 'completed',
     });
-    expect(runs[0]?.costMicroUsd).toBe(50_000);
+    expect(runs[0]?.costMicroUsd).toBe(40_000);
     expect(charges).toEqual([]);
   });
 
