@@ -19,6 +19,8 @@ describe('isCatalogueQuestion', () => {
     'Do you deliver outside Dhaka?',
     'delivery charge koto?',
     'advance koto taka?',
+    'COD available in Sylhet?',
+    'bKash available?',
   ])('leaves %s for the owner to answer', (question) => {
     expect(isCatalogueQuestion(question)).toBe(false);
   });
