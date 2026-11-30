@@ -550,3 +550,35 @@ describe('checkReplyFacts letters of another script', () => {
     expect(check('শাড়ির দাম ফিক্সড, ৳1200।').isSafe).toBe(true);
   });
 });
+
+describe('checkReplyFacts photo claims', () => {
+  const claims = [
+    'টি-শার্টের ছবি পাঠিয়েছি, দাম ৳1200।',
+    'T-shirt er chobi pathiyechi, dam 1200 tk.',
+    'Tshirt-er ছবি pathiyechi, ৳1200.',
+    'ছবিটা পাঠালাম, একটু দেখুন।',
+    'I sent the photo above.',
+  ];
+  const harmless = [
+    'ছবি পাঠাবেন একটু?',
+    'Apni chobi pathan, ami dekhe bolchi.',
+    'Please send me a photo of the product.',
+    'আমাদের টি-শার্টের দাম ৳1200।',
+  ];
+
+  it('rejects a reply that says a photo was sent when none went out', () => {
+    for (const reply of claims)
+      expect(check(reply), reply).toEqual({ isSafe: false, failure: 'photo' });
+  });
+
+  it('allows the same words when a photo went out with the reply', () => {
+    for (const reply of claims)
+      expect(checkReplyFacts(reply, results, { ...shop, photoSent: true }).isSafe, reply).toBe(
+        true,
+      );
+  });
+
+  it('does not touch a customer being asked for a photo', () => {
+    for (const reply of harmless) expect(check(reply).isSafe, reply).toBe(true);
+  });
+});
