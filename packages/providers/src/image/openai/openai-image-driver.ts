@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { LlmError } from '../../llm/llm-driver';
+import { httpError, responseError } from '../../llm/openai/openai-llm-driver';
 import type { ImageDriver, ImageRequest, ImageResult } from '../image-driver';
 
 const imageEnvelope = z.object({
@@ -58,24 +59,9 @@ export class OpenAiImageDriver implements ImageDriver {
       }
       return (await response.json()) as unknown;
     } catch (error) {
-      throw requestError(error, signal, deadline);
+      throw responseError(error, signal, deadline);
     }
   }
-}
-
-function requestError(error: unknown, signal: AbortSignal, deadline: AbortSignal): LlmError {
-  if (signal.aborted) {
-    const timedOut = deadline.aborted && signal.reason === deadline.reason;
-    return new LlmError(timedOut ? 'LLM_TIMEOUT' : 'LLM_ABORTED');
-  }
-  if (error instanceof LlmError) return error;
-  return new LlmError('LLM_REQUEST_FAILED');
-}
-
-function httpError(status: number): LlmError {
-  if (status === 429) return new LlmError('LLM_RATE_LIMITED');
-  if (status >= 500) return new LlmError('LLM_UNAVAILABLE');
-  return new LlmError('LLM_REQUEST_FAILED');
 }
 
 function measuredUsage(usage: z.infer<typeof imageEnvelope>['usage']): ImageResult['usage'] {

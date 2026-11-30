@@ -9,12 +9,9 @@ const onePixelPng = Uint8Array.from(
 );
 
 export class FakeImageDriver implements ImageDriver {
-  readonly requests: ImageRequest[] = [];
-
   constructor(private readonly results: (ImageResult | Error)[] = []) {}
 
   async generate(request: ImageRequest): Promise<ImageResult> {
-    this.requests.push(request);
     const next = this.results.shift();
     if (next instanceof Error) throw next;
     return (
