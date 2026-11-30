@@ -3259,6 +3259,26 @@ async function approvableCampaign(shop: Shop) {
   };
   return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
 }
+fixture('GET /campaigns/channel-reach', async () => {
+  const { a, b } = await pair();
+  const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
+  for (const [shop, people] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    for (let index = 0; index < people; index++)
+      await success(shop, 'POST', `/contacts/${await contact(shop)}/consents`, 201, answer);
+  for (const [shop, expected] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    expect((await success(shop, 'GET', '/campaigns/channel-reach', 200)).json()).toEqual({
+      whatsapp: 0,
+      sms: expected,
+      messenger: 0,
+      instagram: 0,
+    });
+});
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
