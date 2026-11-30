@@ -10,6 +10,7 @@ import { CryptoModule } from '../platform/crypto/crypto.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
+import { BillingPaymentStartService } from './billing-payment-start.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
 import { OrderPaymentLinksController } from './order-payment-links.controller';
 import { OrderPaymentLinksService } from './order-payment-links.service';
@@ -44,12 +45,14 @@ import { RefundsService } from './refunds.service';
     PaymentCallbacksRepository,
     PaymentCallbacksService,
     OrderPaymentLinksService,
+    BillingPaymentStartService,
     PaymentsRepository,
     PaymentsService,
     RefundsRepository,
     RefundsService,
   ],
   exports: [
+    BillingPaymentStartService,
     OrderPaymentLinksService,
     PaymentsRepository,
     PaymentsService,

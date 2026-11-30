@@ -476,6 +476,15 @@ Wallet writers take a transaction-scoped advisory lock for `(store_id, wallet)`,
 
 `RefundsService` in `payments/` reserves and settles refunds of Dakly's own billing payments; `AdminRefundService` in `admin/` wraps it with the staff checks and audit rows. Reserving follows the protocol above: lock the intent row, check the idempotency key, add the amount to `reserved_refund_poisha` and insert the refund as `pending`. After the commit the driver's `refund` is called with no transaction open. `succeeded` moves the amount from reserved to refunded and sets the payment `partially_refunded` or `refunded`; a refusal or an unsupported gateway releases it and the refund is `failed`; a thrown gateway error changes nothing and the refund stays `pending`. Each step writes a `payment_events` row. `recordManually` takes the captured money at once for a refund made in the gateway panel (Nagad); `settle` also accepts `recorded_manually` for a pending refund staff confirm from the panel. A pending refund can be settled by hand only after 10 minutes, so a gateway call that is still running cannot be overruled; a settle that finds the refund already settled is refused with 409. Refunds of shop payments (flow B) and the shop's 2-step approval are PAY-6.
 
+### AI credit top-ups (PAY-12)
+
+`AiCreditsService` in `ai-credits/` sells extra AI credits. Prices live in one typed file, `packages/contracts/src/pricing.ts` (`aiTopUpPricing`), until the admin panel can edit them. Every number in it is a placeholder; change it there and nothing else. It holds the packs, the custom amount rule (minimum, maximum, step, credits per step), the VAT rate (zero for now, the fields stay on every quote and invoice), how long a quote lasts, and the enabled gateways (only Nagad).
+
+- `GET /billing/ai-credit-packs` returns the packs, the custom rule and the enabled gateways. It needs `billing.view`.
+- `POST /billing/ai-credit-quotes` takes `{ packId }` or `{ amountPoisha }` and stores the server's price: subtotal, VAT, total, credits and expiry. It needs `billing.edit`. A custom amount outside the minimum or maximum, or not a whole number of steps, is `AI_TOP_UP_AMOUNT_INVALID`.
+- `POST /billing/ai-credit-purchases` takes `{ quoteId, gateway }` and nothing else. In one store transaction it creates a billing payment intent for the quote total, expiring when the quote does, and the purchase row. The Nagad call runs after the commit and returns the redirect URL. The same quote again returns the same purchase; if the gateway call failed the first time, it is tried again.
+- `GET /billing/ai-credit-purchases/:id` returns `pending`, `paid`, `failed`, `cancelled`, `expired` or `needs_review`. The browser return page only reads this; only the verified payment can mark a purchase paid.
+
 ### Wallets (PAY-11)
 
 `WalletService` in `wallets/` serves the two messaging wallets, `sms_credits` (a count) and `whatsapp_poisha` (poisha). AI top-ups (`ai_conversations`) stay with the usage allowance (P2), and wallets never call `UsageService`. Every write takes an idempotency key, unique per store: the same key again returns the first entry and writes nothing.
