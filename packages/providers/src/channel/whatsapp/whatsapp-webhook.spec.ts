@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseMetaWebhook } from '../meta/meta-webhook';
-import { parseWhatsAppMessages } from './whatsapp-webhook';
+import { parseWhatsAppMessages, parseWhatsAppReceipts } from './whatsapp-webhook';
 
 function delivery(messages: unknown[]) {
   return {
@@ -109,5 +109,51 @@ describe('WhatsApp webhook messages', () => {
 
   it('is part of what the Meta intake reads', () => {
     expect(parseMetaWebhook(delivery([text]))).toHaveLength(1);
+  });
+});
+
+describe('WhatsApp webhook statuses', () => {
+  const status = (value: string) => ({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '2001001',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: '2002001' },
+              statuses: [
+                {
+                  id: 'wamid.S1',
+                  status: value,
+                  timestamp: '1795053660',
+                  recipient_id: '8801711111111',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  it('turns delivered and read statuses into receipts for the sent message', () => {
+    expect(parseWhatsAppReceipts(status('read'))).toEqual([
+      {
+        channel: 'whatsapp',
+        kind: 'read',
+        accountExternalId: '2002001',
+        recipientExternalId: '8801711111111',
+        externalMessageIds: ['wamid.S1'],
+        occurredAt: new Date(1795053660000),
+      },
+    ]);
+    expect(parseWhatsAppReceipts(status('delivered'))).toHaveLength(1);
+  });
+
+  it('ignores sent and failed statuses', () => {
+    expect(parseWhatsAppReceipts(status('sent'))).toEqual([]);
+    expect(parseWhatsAppReceipts(status('failed'))).toEqual([]);
   });
 });

@@ -314,12 +314,21 @@ function recipientSkip(
     if (consent !== 'granted') return 'no_consent';
   }
   if (channel === 'sms' && !contact.hasPhone) return 'no_address';
-  if (!windowAllowsSend(channel, at, windowClosesAt)) return 'window_closed';
+  if (!windowAllowsSend(channel, category, at, windowClosesAt)) return 'window_closed';
   return undefined;
 }
 
-function windowAllowsSend(channel: SendChannel, at: Date, closesAt?: Date | null): boolean {
-  return channel === 'sms' || (channel !== 'whatsapp' && !!closesAt && at < closesAt);
+// A WhatsApp marketing message needs an approved template (CAMP-1), so only replies inside the
+// 24-hour window go out on WhatsApp for now.
+function windowAllowsSend(
+  channel: SendChannel,
+  category: SendRequest['category'],
+  at: Date,
+  closesAt?: Date | null,
+): boolean {
+  if (channel === 'sms') return true;
+  if (channel === 'whatsapp' && category === 'marketing') return false;
+  return !!closesAt && at < closesAt;
 }
 
 function capReached(

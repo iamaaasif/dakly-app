@@ -324,7 +324,7 @@ export class ChannelConnectionsRepository {
             eq(channelConnections.storeId, storeId),
             eq(channelConnections.id, id),
             eq(channelConnections.status, 'active'),
-            inArray(channelConnections.kind, ['facebook_page', 'instagram']),
+            inArray(channelConnections.kind, ['facebook_page', 'instagram', 'whatsapp']),
           ),
         ),
     );

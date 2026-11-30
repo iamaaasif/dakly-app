@@ -10,10 +10,12 @@ import {
   type MetaPage,
   type MetaTokenHealthDriver,
   type OutboundMessage,
+  type PageOutboundMessage,
   type ProfileDriver,
   type WhatsAppNumber,
   type WhatsAppSignupDriver,
 } from '../channel-driver';
+import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
 import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
 import { cardContent, imageContent, messageContent, messageKey } from './meta-message-content';
@@ -244,6 +246,7 @@ export class MetaGraphChannelDriver
   }
 
   async send(credentials: ChannelCredentials, message: OutboundMessage) {
+    if (message.channel === 'whatsapp') return sendWhatsAppText(credentials, message);
     // Messenger cannot put an image and a text with buttons in one message, so the image goes
     // first. Only the text message carries the operation key, so one send echoes one key.
     // A refused image does not stop the text, but an uncertain one does: it may have gone out.
@@ -269,7 +272,7 @@ export class MetaGraphChannelDriver
 
   private async isImageRejected(
     credentials: ChannelCredentials,
-    message: OutboundMessage,
+    message: PageOutboundMessage,
     imageUrl: string,
   ) {
     try {
@@ -283,7 +286,7 @@ export class MetaGraphChannelDriver
 
   private async post(
     { accountExternalId, accessToken }: ChannelCredentials,
-    message: OutboundMessage,
+    message: PageOutboundMessage,
     content: Record<string, unknown>,
   ) {
     const messenger = message.channel === 'messenger';

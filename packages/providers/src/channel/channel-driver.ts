@@ -48,13 +48,15 @@ export type InboundRemoval = {
 };
 
 export type ChannelReceipt = {
-  channel: Exclude<ChannelKind, 'whatsapp'>;
   accountExternalId: string;
   recipientExternalId: string;
   occurredAt: Date;
 } & (
-  | ({ kind: 'delivered' | 'read' } & ({ externalMessageIds: string[] } | { through: Date }))
+  | ({ channel: ChannelKind; kind: 'delivered' | 'read' } & (
+      { externalMessageIds: string[] } | { through: Date }
+    ))
   | {
+      channel: Exclude<ChannelKind, 'whatsapp'>;
       kind: 'echo';
       externalMessageId: string;
       operationKey: string;
@@ -77,6 +79,9 @@ export type OutboundCard = {
   }[];
 };
 
+// The Messenger and Instagram shapes, which share the Page-style send.
+export type PageOutboundMessage = Exclude<OutboundMessage, { channel: 'whatsapp' }>;
+
 export type OutboundMessage = {
   externalConversationId: string;
   text: string;
@@ -85,6 +90,8 @@ export type OutboundMessage = {
 } & (
   | { channel: 'instagram'; imageUrl?: string; card?: OutboundCard }
   | { channel: 'messenger'; imageUrl?: string; buttons?: OutboundButton[]; card?: OutboundCard }
+  // WhatsApp has no Human Agent tag: a reply goes out inside the 24-hour window or as a template.
+  | { channel: 'whatsapp' }
 );
 
 // An expired link is a final answer; an outage is not, so the driver throws for that.

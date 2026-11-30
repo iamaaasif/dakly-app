@@ -29,7 +29,7 @@ type ChannelMessage = {
   channel: OutgoingChannelMessage['channel'];
 };
 type VisitorDelivery = { isWebsite: boolean; visitorId?: string };
-type MetaChannel = Extract<ChannelMessage['channel'], 'messenger' | 'instagram'>;
+type MetaChannel = Exclude<ChannelMessage['channel'], 'website'>;
 type DispatchRow = Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>> & {
   channel: MetaChannel;
 };
@@ -59,10 +59,14 @@ type DispatchIntent = DispatchRow &
 const HUMAN_AGENT_WINDOW_MS = 7 * DAY_MS;
 
 function humanAgentDeadline(
-  message: Pick<DispatchRow, 'authorType' | 'category' | 'lastInboundAt'>,
+  message: Pick<DispatchRow, 'authorType' | 'category' | 'lastInboundAt'> & { channel: string },
 ) {
-  const { authorType, category, lastInboundAt } = message;
-  return authorType === 'user' && category === 'staff_reply' && lastInboundAt
+  const { authorType, category, lastInboundAt, channel } = message;
+  // WhatsApp has no Human Agent tag, so staff keep the 24-hour window only.
+  return channel !== 'whatsapp' &&
+    authorType === 'user' &&
+    category === 'staff_reply' &&
+    lastInboundAt
     ? new Date(lastInboundAt.getTime() + HUMAN_AGENT_WINDOW_MS)
     : null;
 }
@@ -276,7 +280,7 @@ export class ChannelDispatchService {
   private prepareChannelDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || !isMetaChatChannel(row.channel)) return;
+      if (!row || row.channel === 'website') return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
       if (!identityId || !category || body === null)

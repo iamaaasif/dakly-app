@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { InboundMessage, InboundReferral } from '../channel-driver';
+import type { ChannelReceipt, InboundMessage, InboundReferral } from '../channel-driver';
 
 const deliverySchema = z.looseObject({
   object: z.literal('whatsapp_business_account'),
@@ -90,6 +90,48 @@ export function parseWhatsAppMessages(payload: unknown): InboundMessage[] {
             attachments: [],
             referral: referralOf(message),
             sentAt: new Date(message.timestamp * 1000),
+          },
+        ];
+      });
+    }),
+  );
+}
+
+const statusSchema = z.looseObject({
+  id: z.string().min(1),
+  status: z.string(),
+  timestamp: z.coerce.number().int().nonnegative().max(8.64e12),
+  recipient_id: z.string().regex(/^\d{5,20}$/),
+});
+
+const statusesChangeSchema = z.object({
+  field: z.literal('messages'),
+  value: z.object({
+    metadata: z.object({ phone_number_id: z.string().min(1) }),
+    statuses: z.array(z.unknown()).default([]),
+  }),
+});
+
+// Only delivered and read are kept: a send is recorded when Meta accepts it, and a failure is
+// answered by the send itself.
+export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
+  const delivery = deliverySchema.safeParse(payload).data;
+  if (!delivery) return [];
+  return delivery.entry.flatMap((entry) =>
+    entry.changes.flatMap((rawChange) => {
+      const change = statusesChangeSchema.safeParse(rawChange).data;
+      if (!change) return [];
+      return change.value.statuses.flatMap((rawStatus) => {
+        const status = statusSchema.safeParse(rawStatus).data;
+        if (!status || (status.status !== 'delivered' && status.status !== 'read')) return [];
+        return [
+          {
+            channel: 'whatsapp' as const,
+            kind: status.status,
+            accountExternalId: change.value.metadata.phone_number_id,
+            recipientExternalId: status.recipient_id,
+            externalMessageIds: [status.id],
+            occurredAt: new Date(status.timestamp * 1000),
           },
         ];
       });

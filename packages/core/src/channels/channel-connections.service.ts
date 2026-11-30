@@ -38,11 +38,21 @@ type PreparedMetaSend = {
   externalAccountId: string;
 };
 
+const sendConnectionKind = {
+  messenger: 'facebook_page',
+  instagram: 'instagram',
+  whatsapp: 'whatsapp',
+} as const satisfies Record<OutboundMessage['channel'], string>;
+
 // Buttons are Messenger only; Instagram gets the text, the image and a product card.
 type MetaMessage = Omit<Extract<OutboundMessage, { channel: 'messenger' }>, 'channel'>;
 
 function toOutbound(channel: OutboundMessage['channel'], message: MetaMessage): OutboundMessage {
   if (channel === 'messenger') return { ...message, channel };
+  if (channel === 'whatsapp') {
+    const { externalConversationId, text, operationKey } = message;
+    return { channel, externalConversationId, text, operationKey };
+  }
   const { externalConversationId, text, operationKey, humanAgent, imageUrl, card } = message;
   return { channel, externalConversationId, text, operationKey, humanAgent, imageUrl, card };
 }
@@ -175,7 +185,7 @@ export class ChannelConnectionsService {
   ): Promise<PreparedMetaSend> {
     if (!this.driver) throw connectionError('META_CHANNEL_NOT_CONFIGURED');
     const credential = await this.repository.activeMetaToken(storeId, connectionId);
-    const kind = channel === 'messenger' ? 'facebook_page' : 'instagram';
+    const kind = sendConnectionKind[channel];
     if (!credential?.ciphertext || credential.keyVersion === null || credential.kind !== kind)
       throw connectionError('CHANNEL_NOT_CONNECTED');
     const { ciphertext, externalAccountId, keyVersion } = credential;
@@ -216,6 +226,8 @@ export class ChannelConnectionsService {
     },
   ) {
     const { connectionId, channel, recipientExternalId } = target;
+    // WhatsApp has no typing sign.
+    if (channel === 'whatsapp') return;
     try {
       const prepared = await this.prepareMetaSend(storeId, connectionId, channel);
       await this.useMetaToken(prepared, 'meta_typing', (driver, credentials) =>
@@ -285,6 +297,8 @@ export class ChannelConnectionsService {
     if (hasDatabaseTransactionScope()) throw connectionError('CHANNEL_SEND_INSIDE_TRANSACTION');
     if (!this.driver) throw connectionError('META_CHANNEL_NOT_CONFIGURED');
     const { storeId, ciphertext, keyVersion, channel } = prepared;
+    // WhatsApp gives no profile lookup; the sender's number is the identity.
+    if (channel === 'whatsapp') return null;
     const token = this.encryption.decrypt(
       { owner: 'store', storeId, purpose: 'channel-access-token' },
       { ciphertext, keyVersion },

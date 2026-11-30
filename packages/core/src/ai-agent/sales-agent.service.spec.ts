@@ -611,3 +611,12 @@ it('omits order tools when takeOrders is false and card tool when showProducts i
   expect(noOrders).toEqual(allNames.filter((n) => n !== 'draft_order' && n !== 'confirm_order'));
   expect(noCards).toEqual(allNames.filter((n) => n !== 'send_product_card'));
 });
+
+it('gives a WhatsApp chat no product card tool because only the text is sent there', () => {
+  const rules = { showProducts: true, takeOrders: true };
+  const names = (channel: string) =>
+    salesAgentToolsFor(rules, false, channel).map((tool) => tool.name);
+  expect(names('whatsapp')).not.toContain('send_product_card');
+  expect(names('whatsapp')).toContain('draft_order');
+  expect(names('messenger')).toContain('send_product_card');
+});
