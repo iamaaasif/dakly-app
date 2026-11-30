@@ -3,6 +3,7 @@
 import { Zap } from 'lucide-react';
 import Link from 'next/link';
 
+import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
 import { buttonVariants } from '@dakly/ui/button';
@@ -12,22 +13,20 @@ import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { usePlanOverview } from '../api/plan-overview';
-import { type BillingOverview, useCanChangeBilling } from '../billing-data';
+import { useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
 import { UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
-const statuses: Record<
-  BillingOverview['status'],
-  { label: string; variant: BadgeProps['variant'] }
-> = {
-  trialing: { label: 'Free trial', variant: 'info' },
-  active: { label: 'Active', variant: 'success' },
-  past_due: { label: 'Payment due', variant: 'warning' },
-  read_only: { label: 'Read-only', variant: 'danger' },
-  cancelled: { label: 'Cancelled', variant: 'neutral' },
-};
+const statuses: Record<PlanOverview['status'], { label: string; variant: BadgeProps['variant'] }> =
+  {
+    trialing: { label: 'Free trial', variant: 'info' },
+    active: { label: 'Active', variant: 'success' },
+    past_due: { label: 'Payment due', variant: 'warning' },
+    read_only: { label: 'Read-only', variant: 'danger' },
+    cancelled: { label: 'Cancelled', variant: 'neutral' },
+  };
 
 export function BillingScreen() {
   const overview = usePlanOverview();
@@ -59,7 +58,7 @@ export function BillingScreen() {
   );
 }
 
-function PlanSummary({ overview, canEdit }: { overview: BillingOverview; canEdit: boolean }) {
+function PlanSummary({ overview, canEdit }: { overview: PlanOverview; canEdit: boolean }) {
   const status = statuses[overview.status];
   const unit = renewalInterval[overview.billingCycle];
   const date = formatLongDate(overview.periodEnd);
@@ -100,7 +99,7 @@ function PlanSummary({ overview, canEdit }: { overview: BillingOverview; canEdit
   );
 }
 
-function showNextBill(overview: BillingOverview) {
+function showNextBill(overview: PlanOverview) {
   return (
     overview.nextBillPoisha > 0 &&
     !overview.isCancellationScheduled &&
@@ -112,13 +111,13 @@ function showNextBill(overview: BillingOverview) {
 
 const renewalInterval = { monthly: 'month', quarterly: 'quarter', yearly: 'year' };
 
-function renewalDescription(overview: BillingOverview, date: string, method: string) {
+function renewalDescription(overview: PlanOverview, date: string, method: string) {
   if (overview.status === 'cancelled') return `Plan ended ${date}`;
   if (overview.isCancellationScheduled) return `Plan ends ${date}`;
   return `Renews ${date} · ${method}`;
 }
 
-function Credits({ overview }: { overview: BillingOverview }) {
+function Credits({ overview }: { overview: PlanOverview }) {
   const meter = overview.usage.find(({ key }) => key === 'ai_conversation');
   return (
     <div className="space-y-3">

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const billingCycles = ['monthly', 'yearly'] as const;
+export const billingCycles = ['monthly', 'quarterly', 'yearly'] as const;
 export const subscriptionStatuses = [
   'trialing',
   'active',
@@ -54,6 +54,7 @@ export type PublicPlan = {
   code: string;
   name: string;
   monthlyPricePoisha: number;
+  quarterlyPricePoisha: number;
   yearlyPricePoisha: number;
   trialDays: number;
   limits: z.infer<typeof planLimitsSchema>;
@@ -114,6 +115,8 @@ export type PlanOverview = {
   isCancellationScheduled: boolean;
   // The plan the next period starts with, when it is not the current one.
   pendingPlanName: string | null;
+  // The cycle the next period bills on, when it is not the current one.
+  pendingBillingCycle: (typeof billingCycles)[number] | null;
   renewalMethod: (typeof renewalMethods)[number];
   usage: UsageMeter[];
 };
@@ -161,5 +164,16 @@ export type InvoiceDetail = InvoiceSummary & {
   vatRateBasisPoints: number;
 };
 
-export const changePlanSchema = z.strictObject({ planCode: z.string().trim().min(1).max(50) });
+// Leaving billingCycle out keeps the cycle the shop has, or the one already scheduled.
+export const changePlanSchema = z.strictObject({
+  planCode: z.string().trim().min(1).max(50),
+  billingCycle: z.enum(billingCycles).optional(),
+});
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
+export type PlanChangeResult = {
+  pendingPlanCode: string | null;
+  pendingBillingCycle: (typeof billingCycles)[number] | null;
+  effectiveAt: string;
+  // Price of the next bill with VAT.
+  nextBillPoisha: number;
+};

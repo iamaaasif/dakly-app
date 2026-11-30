@@ -1,13 +1,13 @@
 import { useState } from 'react';
 
+import type { PlanOverview } from '@dakly/contracts/billing';
 import { Button } from '@dakly/ui/button';
 
 import { useSubscriptionAction } from '../api/subscription-actions';
-import type { BillingOverview } from '../billing-data';
 import { SessionDialog } from '@/components/session-dialog';
 import { formatLongDate } from '@/lib/format-date';
 
-export function CancelPlan({ overview }: { overview: BillingOverview }) {
+export function CancelPlan({ overview }: { overview: PlanOverview }) {
   const [confirming, setConfirming] = useState(false);
   const cancel = useSubscriptionAction({ path: '/billing/cancel' });
   const resume = useSubscriptionAction({ path: '/billing/resume' });

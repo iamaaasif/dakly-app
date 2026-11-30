@@ -18,6 +18,7 @@ const overview: PlanOverview = {
   planName: 'Growth',
   status: 'active',
   billingCycle: 'monthly',
+  pendingBillingCycle: null,
   pricePoisha: 349_000,
   vatRateBasisPoints: 1500,
   nextBillPoisha: 401_350,
@@ -39,6 +40,7 @@ const plans: PlansResponse = {
       code: 'free',
       name: 'Free',
       monthlyPricePoisha: 0,
+      quarterlyPricePoisha: 0,
       yearlyPricePoisha: 0,
       trialDays: 0,
       limits: {},
@@ -47,6 +49,7 @@ const plans: PlansResponse = {
       code: 'growth',
       name: 'Growth',
       monthlyPricePoisha: 349_000,
+      quarterlyPricePoisha: 942_300,
       yearlyPricePoisha: 3_490_000,
       trialDays: 14,
       limits: { customers: 10_000, ai_conversation: 500 },
@@ -62,15 +65,8 @@ function show(
     'fetch',
     vi.fn(async (path: string, init?: RequestInit) => {
       record(path, init?.method ?? 'GET', init?.body as string | undefined);
-      const catalogue = {
-        ...plans,
-        plans: plans.plans.map((plan) => ({
-          ...plan,
-          quarterlyPricePoisha: plan.code === 'growth' ? 942300 : 0,
-        })),
-      };
       const responses = {
-        '/plans': catalogue,
+        '/plans': plans,
         '/invoices': { invoices: [], nextCursor: null },
         '/ai-credit-packs': { packs: [], custom: null, gateways: [], vatRateBasisPoints: 0 },
         '/plan-change': {
@@ -155,14 +151,18 @@ describe('Plan and usage', () => {
     show((path, method, body) => {
       if (path.endsWith('/plan-change') && method === 'POST' && body) sent.push(JSON.parse(body));
     }, 'plans');
-    await userEvent.click(await screen.findByRole('button', { name: /Quarterly/ }));
+    const quarterly = await screen.findByRole('button', { name: /Quarterly/ });
+    expect(within(quarterly).getByText('Save 10%')).toBeTruthy();
+    await userEvent.click(quarterly);
     expect(screen.getByText('৳9,423')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Switch to quarterly' }));
     expect(
       await screen.findByText(/Growth · Quarterly · Effective Dec 1, 2026 · Next bill ৳9,423/),
     ).toBeTruthy();
     expect(sent).toEqual([{ planCode: 'growth', billingCycle: 'quarterly' }]);
-    await userEvent.click(screen.getByRole('button', { name: /Yearly/ }));
+    const yearly = screen.getByRole('button', { name: /Yearly/ });
+    expect(within(yearly).getByText('Save 20%')).toBeTruthy();
+    await userEvent.click(yearly);
     expect(screen.getByText('৳34,900')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Keep current plan' }));
     await waitFor(() => expect(screen.queryByText(/Quarterly · Effective/)).toBeNull());

@@ -4692,7 +4692,7 @@ fixture('POST /billing/plan-change', async () => {
     [planId],
   );
   try {
-    await success(a, 'POST', '/billing/plan-change', 204, { planCode: planId });
+    await success(a, 'POST', '/billing/plan-change', 200, { planCode: planId });
     expect(await scheduled(a)).toMatchObject({ pending: planId });
     expect(await scheduled(b)).toMatchObject({ pending: null });
     const missing = await f.request(a.owner, 'POST', '/billing/plan-change', {

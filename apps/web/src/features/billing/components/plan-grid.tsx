@@ -1,25 +1,26 @@
 import { Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import {
+  billingCycles,
+  type PlanChangeResult,
+  type PlanOverview,
+  type PublicPlan,
+} from '@dakly/contracts/billing';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
+import { cycleDiscountPercent, type PricingCycle } from '@dakly/contracts/plan-pricing';
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
 
 import { useSubscriptionAction } from '../api/subscription-actions';
-import {
-  type BillingCycle,
-  type BillingPlan,
-  type BillingOverview,
-  cycleLabels,
-  useCanChangeBilling,
-} from '../billing-data';
+import { cycleLabels, useCanChangeBilling } from '../billing-data';
 import { billingPrimaryAction } from './billing-layout';
 import { usageLabels } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
-type PlanGridProps = { plans: BillingPlan[]; overview: BillingOverview };
+type PlanGridProps = { plans: PublicPlan[]; overview: PlanOverview };
 
 const descriptions: Record<string, string> = {
   starter: 'For new shops building a repeat customer base.',
@@ -32,19 +33,18 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
   const change = useSubscriptionAction({ path: '/billing/plan-change' });
   const canEdit = useCanChangeBilling(overview.status);
   const currentPlan = plans.find((plan) => plan.code === currentCode);
-  const [cycle, setCycle] = useState<BillingCycle>(currentCycle);
-  const supportsQuarterly = plans.some((plan) => plan.quarterlyPricePoisha !== undefined);
+  const [cycle, setCycle] = useState<PricingCycle>(currentCycle);
   const ordered = [...plans].sort(
     (a, b) => Number(!a.monthlyPricePoisha) - Number(!b.monthlyPricePoisha),
   );
-  const canSwitch = canEdit && !change.isPending && (supportsQuarterly || cycle === currentCycle);
-  const submitChange = (planCode: string, billingCycle: BillingCycle) =>
-    change.mutate(supportsQuarterly ? { planCode, billingCycle } : { planCode });
+  const canSwitch = canEdit && !change.isPending;
+  const submitChange = (planCode: string, billingCycle: PricingCycle) =>
+    change.mutate({ planCode, billingCycle });
   return (
     <section id="plans" className="space-y-4" aria-label="Available plans">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PriceNote vatRateBasisPoints={overview.vatRateBasisPoints} />
-        <CycleSwitch cycle={cycle} supportsQuarterly={supportsQuarterly} onChange={setCycle} />
+        <CycleSwitch cycle={cycle} onChange={setCycle} />
       </div>
       <p className="text-sm text-text-muted">Changes take effect at your next renewal.</p>
       <PendingPlan plans={plans} overview={overview} change={change.data}>
@@ -85,11 +85,9 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
 function CycleSwitch({
   cycle,
   onChange,
-  supportsQuarterly,
 }: {
-  cycle: BillingCycle;
-  onChange: (cycle: BillingCycle) => void;
-  supportsQuarterly: boolean;
+  cycle: PricingCycle;
+  onChange: (cycle: PricingCycle) => void;
 }) {
   return (
     <div
@@ -97,13 +95,12 @@ function CycleSwitch({
       aria-label="Billing cycle"
       className="flex w-full flex-wrap rounded-lg bg-surface-muted p-1 sm:w-auto"
     >
-      {(['monthly', 'quarterly', 'yearly'] as const).map((value) => (
+      {billingCycles.map((value) => (
         <Button
           key={value}
           size="sm"
           variant="secondary"
           aria-pressed={cycle === value}
-          disabled={value === 'quarterly' && !supportsQuarterly}
           onClick={() => onChange(value)}
           className={cn(
             'flex-1 border-transparent',
@@ -111,6 +108,11 @@ function CycleSwitch({
           )}
         >
           {cycleLabels[value]}
+          {cycleDiscountPercent[value] > 0 && (
+            <Badge variant={value === 'quarterly' ? 'warning' : 'info'}>
+              {`Save ${cycleDiscountPercent[value]}%`}
+            </Badge>
+          )}
         </Button>
       ))}
     </div>
@@ -118,8 +120,8 @@ function CycleSwitch({
 }
 
 type PlanCardProps = {
-  plan: BillingPlan;
-  cycle: BillingCycle;
+  plan: PublicPlan;
+  cycle: PricingCycle;
   current: boolean;
   samePlan: boolean;
   currentMonthlyPoisha: number;
@@ -161,7 +163,7 @@ function PlanCard({
         variant="secondary"
         size="sm"
         className={cn('w-full', upgrade && !current && billingPrimaryAction)}
-        disabled={disabled || current || price === undefined}
+        disabled={disabled || current}
         onClick={onSwitch}
       >
         {current ? 'Current plan' : action}
@@ -185,9 +187,9 @@ function PendingPlan({
   change,
   children,
 }: {
-  plans: BillingPlan[];
-  overview: BillingOverview;
-  change: ReturnType<typeof useSubscriptionAction>['data'];
+  plans: PublicPlan[];
+  overview: PlanOverview;
+  change: PlanChangeResult | undefined;
   children: ReactNode;
 }) {
   const name = pendingPlanName(plans, overview, change);
@@ -208,23 +210,18 @@ function PendingPlan({
 
 function planAction(
   planName: string,
-  cycle: BillingCycle,
+  cycle: PricingCycle,
   { samePlan, upgrade }: { samePlan: boolean; upgrade: boolean },
 ) {
   if (samePlan) return `Switch to ${cycleLabels[cycle].toLowerCase()}`;
   return `${upgrade ? 'Upgrade' : 'Downgrade'} to ${planName}`;
 }
 
-function PlanPrice({ price, interval }: { price?: number; interval: string }) {
+function PlanPrice({ price, interval }: { price: number; interval: string }) {
   return (
     <p>
-      <span className="text-2xl font-bold tabular-nums">
-        {price === undefined ? 'Unavailable' : formatMoney(price)}
-      </span>
-      <span className="text-sm text-text-muted">
-        {' '}
-        {price === 0 ? 'forever' : price !== undefined && `/ ${interval}`}
-      </span>
+      <span className="text-2xl font-bold tabular-nums">{formatMoney(price)}</span>
+      <span className="text-sm text-text-muted"> {price === 0 ? 'forever' : `/ ${interval}`}</span>
     </p>
   );
 }
@@ -238,9 +235,9 @@ function PriceNote({ vatRateBasisPoints }: { vatRateBasisPoints: number }) {
 }
 
 function pendingPlanName(
-  plans: BillingPlan[],
-  overview: BillingOverview,
-  change: ReturnType<typeof useSubscriptionAction>['data'],
+  plans: PublicPlan[],
+  overview: PlanOverview,
+  change: PlanChangeResult | undefined,
 ) {
   if (!change) return overview.pendingPlanName;
   return plans.find(({ code }) => code === change.pendingPlanCode)?.name;

@@ -3,7 +3,7 @@
 import { CalendarDays, Download } from 'lucide-react';
 import Link from 'next/link';
 
-import type { InvoiceSummary } from '@dakly/contracts/billing';
+import type { InvoiceSummary, PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Card } from '@dakly/ui/card';
@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 import { useInvoices } from '../api/invoices';
 import { usePlanOverview } from '../api/plan-overview';
-import { cycleLabels, type BillingOverview } from '../billing-data';
+import { cycleLabels } from '../billing-data';
 import { PaymentMethods } from './payment-methods';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -48,7 +48,7 @@ export function InvoicesScreen() {
   );
 }
 
-function NextPayment({ overview }: { overview: BillingOverview }) {
+function NextPayment({ overview }: { overview: PlanOverview }) {
   const cycle = cycleLabels[overview.billingCycle].toLowerCase();
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
