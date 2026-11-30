@@ -48,9 +48,7 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
           <CampaignTableHead
             columns={columns}
             selectAll={selectAllState(campaigns, selected)}
-            onSelectAll={(on) =>
-              setChosen(on ? new Set(campaigns.map(({ id }) => id)) : new Set())
-            }
+            onSelectAll={(on) => setChosen(on ? new Set(campaigns.map(({ id }) => id)) : new Set())}
           />
           <TableBody>
             {campaigns.map((campaign) => (
