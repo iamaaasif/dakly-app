@@ -36,6 +36,8 @@ export type AiRequest<T> = {
   output: ZodType<T>;
   tools?: readonly LlmTool[];
   signal?: AbortSignal;
+  // What the run was for. A chat reply names its conversation so the outcome report can group runs by chat.
+  subject?: { type: 'conversation'; id: string };
 } & (
   | { purpose: 'content'; usageReference: string; usageQuantity: number }
   | { purpose: 'ask' | 'describe_image'; usageReference: string }
@@ -203,6 +205,8 @@ export class AiService {
         tier: request.tier,
         purpose: request.purpose,
         promptVersion: request.prompt.version,
+        subjectType: request.subject?.type,
+        subjectId: request.subject?.id,
         price: Object.hasOwn(this.config.prices, model) ? this.config.prices[model] : undefined,
       },
       isRetry,
