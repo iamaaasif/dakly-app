@@ -1917,6 +1917,49 @@ for (const method of ['PATCH', 'DELETE'] as const)
     await hidden(b, method, url, foreign, body ? () => body : undefined);
     expect(await f.row('knowledge_items', foreign)).toEqual(before);
   });
+async function unansweredQuestion(shop: Shop, question: string) {
+  const { rows } = await f.admin.pool.query<{ id: string }>(
+    `insert into ai_unanswered_questions
+       (id, store_id, question, embedding, embedding_model, cause, first_asked_at, last_asked_at)
+     values (gen_random_uuid(), $1, $2, array_fill(0.5::real, array[512])::vector, 'test-model',
+       'no_match', now(), now()) returning id`,
+    [shop.id, question],
+  );
+  return rows[0]!.id;
+}
+fixture('GET /ai-unanswered-questions', async () => {
+  const { a, b } = await pair();
+  const first = await unansweredQuestion(a, 'return nen?');
+  const second = await unansweredQuestion(b, 'warranty ache?');
+  expect((await success(a, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: first },
+  ]);
+  expect((await success(b, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: second },
+  ]);
+});
+fixture('POST /ai-unanswered-questions/:id/answer', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/answer`;
+  const body = { answer: '৭ দিনের ওয়ারেন্টি।', keywords: ['warranty'] };
+  const taught = (await success(b, 'POST', url(own), 200, body)).json();
+  expect(taught).toMatchObject({ question: 'warranty ache?', answer: body.answer });
+  await hidden(b, 'POST', url, foreign, () => body);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
+fixture('POST /ai-unanswered-questions/:id/dismiss', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/dismiss`;
+  await success(b, 'POST', url(own), 204);
+  await hidden(b, 'POST', url, foreign);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
 async function agentSettings(shop: Shop) {
   return (
     await f.admin.pool.query(
