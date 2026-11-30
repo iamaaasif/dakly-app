@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 
 import {
+  type CampaignChannelReachResponse,
   type CampaignCustomersQuery,
   campaignCustomersQuerySchema,
   type CampaignCustomersResponse,
@@ -38,6 +39,7 @@ import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { RequireWritableStore } from '../platform/tenancy/writable-store.guard';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { CampaignChannelReachService } from './campaign-channel-reach.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSourceService } from './campaign-source.service';
@@ -54,6 +56,7 @@ export class CampaignsController {
     @Inject(CampaignSourceService) private readonly sources: CampaignSourceService,
     @Inject(CampaignStatusCountsService) private readonly statuses: CampaignStatusCountsService,
     @Inject(CampaignTestSendService) private readonly testSends: CampaignTestSendService,
+    @Inject(CampaignChannelReachService) private readonly channelReach: CampaignChannelReachService,
   ) {}
 
   @Get()
@@ -73,6 +76,13 @@ export class CampaignsController {
     @Query(new ZodValidationPipe(campaignStatusCountsQuerySchema)) query: CampaignStatusCountsQuery,
   ): Promise<CampaignStatusCountsResponse> {
     return this.statuses.counts(storeId, query);
+  }
+
+  // Declared before `:campaignId`, which would otherwise take "channel-reach" for an id.
+  @Get('channel-reach')
+  @RequirePermission('campaigns.view')
+  reach(@CurrentStore() storeId: string): Promise<CampaignChannelReachResponse> {
+    return this.channelReach.reach(storeId);
   }
 
   @Get(':campaignId')

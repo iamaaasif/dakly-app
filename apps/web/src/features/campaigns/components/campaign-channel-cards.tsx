@@ -1,59 +1,80 @@
-import { Facebook, Instagram, MessageCircle, MessageSquare } from 'lucide-react';
+import { Facebook, Instagram, MessageSquare, ShieldCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
 
+import type { CampaignChannelReachResponse } from '@dakly/contracts/campaigns';
+import { formatCount } from '@dakly/contracts/money';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 
-const channels = [
+type ChannelName = 'WhatsApp' | 'SMS' | 'Facebook Messenger' | 'Instagram DM';
+
+const channels: {
+  name: ChannelName;
+  reachKey: keyof CampaignChannelReachResponse;
+  icon: ReactNode;
+  description: string;
+}[] = [
   {
     name: 'WhatsApp',
-    icon: MessageCircle,
-    description: 'Send a message with images and buttons using a Meta-approved template.',
+    reachKey: 'whatsapp',
+    icon: (
+      <span
+        aria-hidden="true"
+        className="inline-flex size-6 items-center justify-center rounded-full bg-success text-xs font-bold text-on-primary"
+      >
+        WA
+      </span>
+    ),
+    description: 'Send a rich message with image and buttons using a Meta-approved template.',
   },
   {
     name: 'SMS',
-    icon: MessageSquare,
-    description: 'Send a short text to customers who agreed to receive SMS. Works on every phone.',
+    reachKey: 'sms',
+    icon: <MessageSquare aria-hidden="true" size={20} strokeWidth={1.75} />,
+    description: 'Send a short text to customers who agreed to SMS. Works on every phone.',
   },
   {
     name: 'Facebook Messenger',
-    icon: Facebook,
+    reachKey: 'messenger',
+    icon: <Facebook aria-hidden="true" size={20} strokeWidth={1.75} />,
     description:
       'Send a photo, message and buttons to people who opted in to updates from your Page.',
   },
   {
     name: 'Instagram DM',
-    icon: Instagram,
+    reachKey: 'instagram',
+    icon: <Instagram aria-hidden="true" size={20} strokeWidth={1.75} />,
     description: 'Send a photo and quick replies to people who opted in to updates on Instagram.',
   },
 ];
 
-export function CampaignChannelCards({
-  focusSms,
-  hasMessengerPage,
-  onChooseSms,
-  onChooseMessenger,
-}: {
+type Choices = {
   focusSms: boolean;
   hasMessengerPage: boolean;
   onChooseSms: () => void;
   onChooseMessenger: () => void;
-}) {
+};
+
+// Reach is the count of customers who agreed to the channel. The saved draft's estimate still
+// applies the send checks, so a card can promise more than a campaign finally reaches.
+export function CampaignChannelCards({
+  reach,
+  ...choices
+}: Choices & { reach?: CampaignChannelReachResponse }) {
   return (
-    <section aria-label="Campaign channels" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-      {channels.map(({ name, description, icon: Icon }) => (
+    <section aria-label="Campaign channels" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {channels.map(({ name, reachKey, icon, description }) => (
         <Card key={name} className="flex min-w-0 flex-col items-start gap-3">
-          <span className="inline-flex size-12 items-center justify-center rounded-lg bg-primary-soft text-action-hover">
-            <Icon aria-hidden="true" size={20} strokeWidth={1.75} />
+          <span className="inline-flex size-14 items-center justify-center rounded-lg bg-primary-soft text-action-hover">
+            {icon}
           </span>
           <h2 className="text-lg font-semibold text-action">{name}</h2>
-          <p className="flex-1">{description}</p>
-          <ChannelAction
-            name={name}
-            focusSms={focusSms}
-            hasMessengerPage={hasMessengerPage}
-            onChooseSms={onChooseSms}
-            onChooseMessenger={onChooseMessenger}
-          />
+          <p>{description}</p>
+          <p className="flex flex-1 items-start gap-2 text-sm text-text-muted">
+            <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5" />
+            {reach ? `${formatCount(reach[reachKey])} customers can receive` : 'Counting…'}
+          </p>
+          <ChannelAction name={name} {...choices} />
         </Card>
       ))}
     </section>
@@ -66,13 +87,7 @@ function ChannelAction({
   hasMessengerPage,
   onChooseSms,
   onChooseMessenger,
-}: {
-  name: string;
-  focusSms: boolean;
-  hasMessengerPage: boolean;
-  onChooseSms: () => void;
-  onChooseMessenger: () => void;
-}) {
+}: Choices & { name: ChannelName }) {
   if (name === 'SMS')
     return (
       <Button variant="secondary" autoFocus={focusSms} onClick={onChooseSms}>
@@ -84,6 +99,16 @@ function ChannelAction({
       <Button variant="secondary" onClick={onChooseMessenger}>
         Create Messenger message
       </Button>
+    );
+  // Instagram DM campaigns wait for release 2 (D4); WhatsApp campaigns arrive with CAMP-33.
+  if (name === 'Instagram DM' || name === 'WhatsApp')
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" disabled>
+          Create {name}
+        </Button>
+        <span className="text-sm text-text-muted">Coming soon</span>
+      </div>
     );
   return <p className="flex min-h-10 items-center text-sm text-text-muted">Connect first</p>;
 }

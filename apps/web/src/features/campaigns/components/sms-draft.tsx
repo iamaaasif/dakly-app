@@ -28,7 +28,7 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
   return (
     <FormProvider {...form}>
       <CampaignDraftShell
-        title={campaign.name}
+        title="Choose campaign type"
         channel="sms"
         formId={formId}
         onSubmit={submit}
@@ -43,7 +43,7 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
         side={(step) => (
           <>
             {(step === 'content' || step === 'schedule') && <SmsPreview />}
-            {(step === 'audience' || step === 'schedule') && (
+            {step !== 'goal' && (
               <CampaignEstimate
                 channel="sms"
                 campaignId={campaign.id}
