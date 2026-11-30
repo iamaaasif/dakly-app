@@ -1,4 +1,4 @@
-import type { PostingSlot, postLanguages, postTypes } from '@dakly/contracts/social';
+import type { PostingSlot } from '@dakly/contracts/social';
 
 import type { SocialAccount } from './api/get-social-accounts';
 
@@ -29,18 +29,3 @@ export function formatSlotTime(time: PostingSlot['time']): string {
   const hour = hours % 12 || 12;
   return `${hour}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
 }
-
-export const postTypeLabels = {
-  winter_sale: 'Winter Sale',
-  eid_offer: 'Eid Offer',
-  flash_sale: 'Flash Sale',
-  new_arrival: 'New Arrival',
-  back_in_stock: 'Back in Stock',
-  announcement: 'Announcement',
-} as const satisfies Record<(typeof postTypes)[number], string>;
-
-export const postLanguageLabels = {
-  bangla: 'বাংলা',
-  english: 'English',
-  banglish: 'Banglish',
-} as const satisfies Record<(typeof postLanguages)[number], string>;

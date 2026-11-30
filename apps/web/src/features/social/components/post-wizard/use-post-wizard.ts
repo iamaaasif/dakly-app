@@ -5,7 +5,6 @@ import type { CreatePostInput } from '@dakly/contracts/social';
 import type { SocialAccount } from '../../api/get-social-accounts';
 import { usePostForm } from '../post-editor/use-post-form';
 import type { PostResult } from './result-step';
-import { startingBrief } from './use-brief';
 import { usePublishTime } from './use-publish-time';
 import { formatWeekdayAtTime } from '@/lib/format-date';
 
@@ -25,7 +24,6 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
   const pages = accounts.filter(({ kind }) => kind === 'facebook_page');
   const firstPage = pages.find(({ status }) => status === 'active');
   const form = usePostForm(accounts, {
-    brief: startingBrief,
     ...initial,
     targets:
       initial?.targets ??

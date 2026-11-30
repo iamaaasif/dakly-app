@@ -22,7 +22,6 @@ const draft: PostResponse = {
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
-  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
@@ -96,27 +95,6 @@ async function openContent(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('heading', { name: 'What kind of post?' });
   await user.click(screen.getByRole('button', { name: /Write my Post/ }));
 }
-
-it('saves what step 1 asked as the draft brief', async () => {
-  const user = userEvent.setup();
-  show();
-  await screen.findByRole('heading', { name: 'What kind of post?' });
-  await user.click(screen.getByRole('button', { name: '25%' }));
-  await user.click(screen.getByRole('radio', { name: 'Banglish' }));
-  await user.type(screen.getByLabelText('Short description'), 'Offer ends Friday');
-  await user.click(screen.getByRole('button', { name: 'Save draft' }));
-  await vi.waitFor(() => expect(push).toHaveBeenCalled());
-  const patch = requests.find(({ method, url }) => method === 'POST' && url.endsWith('/posts'));
-  expect(patch?.body).toMatchObject({
-    brief: {
-      postType: 'winter_sale',
-      discountPercent: 25,
-      productId: null,
-      language: 'banglish',
-      description: 'Offer ends Friday',
-    },
-  });
-});
 
 it('schedules at the chosen time and says when it will go out', async () => {
   const user = userEvent.setup();

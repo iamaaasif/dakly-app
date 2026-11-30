@@ -17,7 +17,6 @@ export function useDuplicateDraft() {
         linkUrl: draft.linkUrl,
         firstComment: draft.firstComment,
         isAiWritten: draft.isAiWritten,
-        brief: draft.brief,
         targets: draft.targets.map(({ channelConnectionId, captionOverride }) => ({
           channelConnectionId,
           captionOverride,

@@ -12,12 +12,12 @@ import { scheduleOf } from './post-editor/post-editor-types';
 import { SocialHubLoading } from './social-hub-loading';
 
 function startingValues(post: PostResponse) {
-  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief } = post;
+  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten } = post;
   const targets = post.targets.map(({ channelConnectionId, captionOverride }) => ({
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
+  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, targets };
 }
 
 export function EditPostScreen({ postId }: { postId: string }) {

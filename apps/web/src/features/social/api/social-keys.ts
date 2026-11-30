@@ -4,8 +4,6 @@ export const socialKeys = {
   all: (contextTag: string | undefined) => [...root, contextTag] as const,
   productPhotos: (contextTag: string | undefined) =>
     [...root, contextTag, 'product-photos'] as const,
-  productChoices: (contextTag: string | undefined) =>
-    [...root, contextTag, 'product-choices'] as const,
   accounts: (contextTag: string | undefined) => [...root, contextTag, 'accounts'] as const,
   platformInterests: (contextTag: string | undefined) =>
     [...root, contextTag, 'platform-interests'] as const,
