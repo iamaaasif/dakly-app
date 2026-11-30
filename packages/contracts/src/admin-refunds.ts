@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { AiTopUpRefundBlock } from './ai-credits';
 import { type paymentGateways, type paymentIntentStatuses, type refundStatuses } from './payments';
 import { supportReasonSchema } from './support';
 
@@ -23,6 +24,8 @@ export type RefundablePayment = {
   refundedPoisha: number;
   refundablePoisha: number;
   succeededAt: string | null;
+  // Set when the payment bought AI credits: staff refund those in full, and only while unused.
+  aiTopUp: { credits: number; blockedReason: AiTopUpRefundBlock | null } | null;
 };
 export type RefundablePaymentsResponse = { payments: RefundablePayment[] };
 

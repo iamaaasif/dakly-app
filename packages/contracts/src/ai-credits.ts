@@ -15,6 +15,17 @@ export const aiCreditPurchaseStatuses = [
 
 export const aiCreditLedgerKinds = ['grant', 'spend', 'refund_reversal'] as const;
 
+// Why staff cannot refund a top-up. The messages are what the admin screen and the error show.
+export const aiTopUpRefundBlockMessages = {
+  not_granted: 'The credits were never granted, so there is nothing to take back',
+  already_refunded: 'This top-up was already refunded',
+  refunds_off: 'Refunds of AI top-ups are switched off',
+  window_closed: 'The refund window for this top-up has passed',
+  credits_used: 'Credits were used after this top-up, so it cannot be refunded',
+  partial_amount: 'A top-up is refunded in full or not at all',
+} as const;
+export type AiTopUpRefundBlock = keyof typeof aiTopUpRefundBlockMessages;
+
 export const aiCreditQuoteSchema = z.union([
   z.strictObject({ packId: z.string().min(1).max(64) }),
   z.strictObject({ amountPoisha: z.int().positive() }),

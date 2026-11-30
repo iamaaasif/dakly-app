@@ -85,6 +85,41 @@ export class InvoicesService {
     });
   }
 
+  // A correction of an issued invoice: the same lines and amounts under a new number, pointing at
+  // the original. Issued in the transaction that records the refund.
+  async issueCreditNote(storeId: string, creditedInvoiceId: string): Promise<string> {
+    const original = await this.repository.find(storeId, creditedInvoiceId);
+    if (!original) throw invoiceError('INVOICE_NOT_FOUND');
+    const now = this.clock.now();
+    const financialYear = financialYearOf(now);
+    const sequence = await this.repository.nextSequence(storeId, financialYear);
+    const id = randomUUID();
+    await this.repository.insert(storeId, {
+      id,
+      number: invoiceNumber(financialYear, sequence),
+      financialYear,
+      kind: 'credit_note',
+      creditedInvoiceId,
+      lines: linesSchema
+        .parse(original.lines)
+        .map((line) => ({ ...line, name: `Refund of ${line.name}` })),
+      billTo: original.billTo as InvoiceBillTo,
+      subtotalPoisha: original.subtotalPoisha,
+      vatRateBasisPoints: original.vatRateBasisPoints,
+      vatPoisha: original.vatPoisha,
+      totalPoisha: original.totalPoisha,
+      status: 'paid',
+      issuedAt: now,
+      paidAt: now,
+      periodStart: original.periodStart,
+      periodEnd: original.periodEnd,
+      paymentMethod: original.paymentMethod,
+      paymentReference: original.paymentReference,
+      purchaseKind: original.purchaseKind,
+    });
+    return id;
+  }
+
   private async issuePaid(
     storeId: string,
     input: {
