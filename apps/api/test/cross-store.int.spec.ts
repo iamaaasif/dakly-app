@@ -285,6 +285,7 @@ fixture('GET /orders/catalogue', async () => {
             title: own.variants[0].title,
             isDefault: true,
             pricePoisha: 125000,
+            compareAtPricePoisha: null,
             available: 0,
             photoUrl: null,
           },
@@ -3526,6 +3527,27 @@ fixture('POST /data-requests', async () => {
   expect(stranger.statusCode, stranger.body).toBe(404);
   await success(a, 'POST', '/data-requests', 201, { kind: 'store_delete' });
   await success(b, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+});
+fixture('GET /store/product-card-buttons', async () => {
+  const { a, b } = await pair();
+  const changed = {
+    order: { enabled: true, label: 'Buy this' },
+    sizes: { enabled: false, label: 'See sizes' },
+    human: { enabled: true, label: 'Talk to a person' },
+  };
+  await success(a, 'PATCH', '/store', 200, { productCardButtons: changed });
+  expect((await success(a, 'GET', '/store/product-card-buttons', 200)).json()).toEqual(changed);
+  expect((await success(b, 'GET', '/store/product-card-buttons', 200)).json().order.label).toBe(
+    'Order now',
+  );
+  const role = (
+    await success(b, 'POST', '/roles', 201, {
+      name: 'Order desk',
+      permissions: { ...permissions, areas: { orders: 'edit' } },
+    })
+  ).json();
+  await success(b, 'PATCH', `/members/${b.membership}`, 200, { roleId: role.id });
+  expect((await f.request(b.member, 'GET', '/store/product-card-buttons')).statusCode).toBe(403);
 });
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();

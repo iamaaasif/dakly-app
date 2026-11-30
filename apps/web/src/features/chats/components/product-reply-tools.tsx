@@ -3,7 +3,6 @@ import { Link2, ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
 
 import { formatMoney } from '@dakly/contracts/money';
-import type { ProductResponse } from '@dakly/contracts/products';
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dakly/ui/popover';
@@ -18,12 +17,10 @@ const tools = {
   product: {
     label: 'Send product',
     icon: ShoppingBag,
-    offers: (product: ProductResponse) => product.isVisibleInChats,
   },
   link: {
     label: 'Order link',
     icon: Link2,
-    offers: (product: ProductResponse) => product.isVisibleInOrderLink,
   },
 } as const;
 
@@ -124,10 +121,8 @@ type ProductChoicesProps = {
 function ProductChoices({ tool, pending, onPick }: ProductChoicesProps) {
   const [search, setSearch] = useState('');
   const products = useProductSearch(search.trim());
-  const { label, offers } = tools[tool];
-  const items = (products.data?.items ?? []).filter(
-    (product) => product.status === 'active' && offers(product),
-  );
+  const { label } = tools[tool];
+  const items = (products.data?.items ?? []).filter((product) => product.status === 'active');
   return (
     <>
       <Input

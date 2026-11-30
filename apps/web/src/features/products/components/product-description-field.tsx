@@ -28,9 +28,9 @@ export function ProductDescriptionField({ productId, onPage }: ProductDescriptio
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen(!open)}
-            className="rounded inline-flex items-center gap-1 border border-border bg-surface px-2 py-0.5 text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary"
+            className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-medium text-action hover:bg-primary-soft hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus"
           >
-            <Sparkles aria-hidden="true" size={12} />
+            <Sparkles aria-hidden="true" size={18} />
             Write with AI
           </button>
         }
@@ -45,9 +45,9 @@ export function ProductDescriptionField({ productId, onPage }: ProductDescriptio
                 box.current = element;
               }}
               onBlur={field.onBlur}
-              rows={onPage ? 6 : 3}
-              placeholder="Fabric, fit, what makes it special"
-              className={onPage ? 'min-h-32 rounded-t-none' : 'min-h-18'}
+              rows={onPage ? 9 : 3}
+              placeholder={onPage ? undefined : 'Fabric, fit, what makes it special'}
+              className={onPage ? 'min-h-52 rounded-t-none' : 'min-h-18'}
               value={field.value ?? ''}
               onChange={field.onChange}
             />

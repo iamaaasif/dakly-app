@@ -49,7 +49,7 @@ function changePreview(
   variant: ImportVariant,
   { current }: SkuMatch,
 ): PreviewedRow {
-  const price = variant.priceOverridePoisha ?? product.pricePoisha;
+  const price = variant.rowPricePoisha ?? variant.priceOverridePoisha ?? product.pricePoisha;
   const priceChanged = price > 0 && price !== current.pricePoisha;
   const changed = priceChanged || otherFieldsChanged(product, variant, current);
   return row(

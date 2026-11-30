@@ -40,13 +40,18 @@ const settingsColumns = {
   sending: sql<unknown>`${stores.settings}->'sending'`,
   stock: sql<unknown>`${stores.settings}->'stock'`,
   dueBook: sql<unknown>`${stores.settings}->'dueBook'`,
+  productCardButtons: sql<unknown>`${stores.settings}->'productCardButtons'`,
 };
 
 // The service parses the sending section and fills its defaults.
-export type StoreSettingsRow = Omit<StoreSettingsResponse, 'sending' | 'stock' | 'dueBook'> & {
+export type StoreSettingsRow = Omit<
+  StoreSettingsResponse,
+  'sending' | 'stock' | 'dueBook' | 'productCardButtons'
+> & {
   sending: unknown;
   stock: unknown;
   dueBook: unknown;
+  productCardButtons: unknown;
 };
 
 export type AttributionRebuild = {
@@ -201,19 +206,21 @@ export class StoresRepository {
 
   async changeSettings(
     storeId: string,
-    { sending, stock, dueBook, ...columns }: ChangeStoreSettingsInput,
+    { sending, stock, dueBook, productCardButtons, ...columns }: ChangeStoreSettingsInput,
     updatedAt: Date,
   ): Promise<StoreSettingsRow | undefined> {
     const [row] = await this.tenant.forStore(storeId, (tx) => {
-      let settings = sql`${stores.settings}`;
-      if (sending)
-        settings = sql`jsonb_set(${settings}, '{sending}', ${JSON.stringify(sending)}::jsonb)`;
-      if (stock) settings = sql`jsonb_set(${settings}, '{stock}', ${JSON.stringify(stock)}::jsonb)`;
-      if (dueBook)
-        settings = sql`jsonb_set(${settings}, '{dueBook}', ${JSON.stringify(dueBook)}::jsonb)`;
+      const sections = Object.entries({ sending, stock, dueBook, productCardButtons }).filter(
+        ([, value]) => value !== undefined,
+      );
+      const settings = sections.reduce(
+        (current, [key, value]) =>
+          sql`jsonb_set(${current}, ARRAY[${key}]::text[], ${JSON.stringify(value)}::jsonb)`,
+        sql`${stores.settings}`,
+      );
       return tx
         .update(stores)
-        .set({ ...columns, updatedAt, ...((sending || stock || dueBook) && { settings }) })
+        .set({ ...columns, updatedAt, ...(sections.length && { settings }) })
         .where(eq(stores.id, storeId))
         .returning(settingsColumns);
     });

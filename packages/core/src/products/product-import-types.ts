@@ -3,6 +3,7 @@ export type ImportVariant = {
   sku: string | null;
   optionValues: Record<string, string>;
   priceOverridePoisha: number | null;
+  rowPricePoisha?: number;
   costPoisha: number | null;
   onHand: number | undefined;
 };

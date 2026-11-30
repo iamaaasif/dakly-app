@@ -1030,6 +1030,13 @@
       "when": 1796012410620,
       "tag": "0146_ai_regression_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796014489610,
+      "tag": "0147_product_editor_pricing",
+      "breakpoints": true
     }
   ]
 }

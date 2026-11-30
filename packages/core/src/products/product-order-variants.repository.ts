@@ -17,7 +17,6 @@ export class ProductOrderVariantsRepository {
           version: products.version,
           pricePoisha: products.pricePoisha,
           status: products.status,
-          isVisibleInChats: products.isVisibleInChats,
           negotiationEnabled: products.negotiationEnabled,
           negotiationOpeningPoisha: products.negotiationOpeningPoisha,
           negotiationFloorPoisha: products.negotiationFloorPoisha,
@@ -96,7 +95,7 @@ export class ProductOrderVariantsRepository {
     );
   }
 
-  orderVariants(storeId: string, variantIds: string[]) {
+  orderVariants(storeId: string, variantIds: string[], publishedOnly: boolean) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -104,7 +103,7 @@ export class ProductOrderVariantsRepository {
           productName: products.name,
           variantTitle: productVariants.title,
           unitPricePoisha:
-            sql<number>`coalesce(${productVariants.priceOverridePoisha}, ${products.pricePoisha})`.mapWith(
+            sql<number>`coalesce(${productVariants.salePricePoisha}, ${productVariants.priceOverridePoisha}, ${products.pricePoisha})`.mapWith(
               Number,
             ),
           unitCostPoisha: productVariants.costPoisha,
@@ -120,7 +119,7 @@ export class ProductOrderVariantsRepository {
           and(
             eq(productVariants.storeId, storeId),
             inArray(productVariants.id, variantIds),
-            ne(products.status, 'archived'),
+            publishedOnly ? eq(products.status, 'active') : ne(products.status, 'archived'),
             ne(productVariants.status, 'archived'),
           ),
         ),

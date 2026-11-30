@@ -88,7 +88,6 @@ export const products = pgTable(
       .references(() => stores.id),
     name: text('name').notNull(),
     description: text('description'),
-    shortDescription: text('short_description'),
     barcode: text('barcode'),
     categoryId: uuid('category_id'),
     brandId: uuid('brand_id'),
@@ -115,8 +114,6 @@ export const products = pgTable(
     isStockTracked: boolean('is_stock_tracked').notNull().default(true),
     // Read only when stock is not tracked.
     stockStatus: text('stock_status', { enum: productStockStatuses }).notNull().default('in_stock'),
-    isVisibleInChats: boolean('is_visible_in_chats').notNull().default(true),
-    isVisibleInOrderLink: boolean('is_visible_in_order_link').notNull().default(true),
     status: text('status', { enum: productStatuses }).notNull().default('active'),
     // Where the product came from: typed by the shop, a spreadsheet import, or found in chats.
     source: text('source', { enum: productSources }).notNull().default('manual'),
@@ -158,10 +155,6 @@ export const products = pgTable(
     check('products_status', isOneOf(table.status, productStatuses)),
     check('products_source', isOneOf(table.source, productSources)),
     check('products_stock_status', isOneOf(table.stockStatus, productStockStatuses)),
-    check(
-      'products_short_description_length',
-      sql`${table.shortDescription} is null or char_length(${table.shortDescription}) <= 300`,
-    ),
     check(
       'products_barcode_length',
       sql`${table.barcode} is null or char_length(${table.barcode}) <= 64`,
@@ -249,8 +242,10 @@ export const productVariants = pgTable(
     title: text('title').notNull(),
     optionValues: jsonb('option_values').notNull().default({}),
     sku: text('sku'),
-    // Null uses the product's price_poisha; a value replaces it for this size only.
+    barcode: text('barcode'),
+    // Regular price for this variant. Legacy variants can still use the product's price.
     priceOverridePoisha: poisha('price_override_poisha'),
+    salePricePoisha: poisha('sale_price_poisha'),
     costPoisha: poisha('cost_poisha'),
     onHand: integer('on_hand').notNull().default(0),
     reserved: integer('reserved').notNull().default(0),
@@ -298,6 +293,10 @@ export const productVariants = pgTable(
     check(
       'product_variants_money',
       sql`coalesce(${table.priceOverridePoisha}, 1) > 0 and coalesce(${table.costPoisha}, 0) >= 0`,
+    ),
+    check(
+      'product_variants_sale_price',
+      sql`${table.salePricePoisha} is null or (${table.priceOverridePoisha} is not null and ${table.salePricePoisha} > 0 and ${table.salePricePoisha} < ${table.priceOverridePoisha})`,
     ),
   ],
 );

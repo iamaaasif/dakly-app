@@ -29,6 +29,13 @@ export class StoreSettingsController {
     return this.stores.settings(storeId);
   }
 
+  @Get('product-card-buttons')
+  @RequirePermission('products.view')
+  async productCardButtons(@CurrentStore() storeId: string) {
+    const { productCardButtons } = await this.stores.settings(storeId);
+    return productCardButtons;
+  }
+
   @Patch()
   @RequirePermission('storeSettings.edit')
   changeSettings(

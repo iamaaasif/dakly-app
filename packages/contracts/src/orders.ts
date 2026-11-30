@@ -202,7 +202,7 @@ export type OrderCatalogueQuery = z.infer<typeof orderCatalogueQuerySchema>;
 export type OrderCatalogueProduct = ProductCatalogueHead & {
   variants: (Pick<
     ProductVariantResponse,
-    'id' | 'title' | 'isDefault' | 'pricePoisha' | 'available'
+    'id' | 'title' | 'isDefault' | 'pricePoisha' | 'compareAtPricePoisha' | 'available'
   > & { photoUrl: string | null })[];
 };
 export type OrderCataloguePage = { items: OrderCatalogueProduct[]; nextCursor: string | null };

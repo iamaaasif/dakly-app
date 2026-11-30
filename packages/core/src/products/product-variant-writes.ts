@@ -1,4 +1,4 @@
-type SizeInput = { id?: string; imageFileId?: string | null };
+type SizeInput = { id?: string; imageFileId?: string | null; barcode?: string | null };
 type HeldSize = { id: string; imageFileIds: string[] };
 
 // What each size will hold after a save. A photo the product or the size already holds is reused;
@@ -23,15 +23,39 @@ export function planVariantPhotos(
   };
 }
 
-type Written = { optionValues: Record<string, string> };
+type Written = {
+  optionValues: Record<string, string>;
+  priceOverridePoisha: number | null;
+  salePricePoisha?: number | null;
+};
+
+type StoredVariant = {
+  id: string;
+  barcode?: string | null;
+  priceOverridePoisha?: number | null;
+  salePricePoisha?: number | null;
+};
+
+function salePrice(size: Written, current: StoredVariant | undefined) {
+  if (size.salePricePoisha !== undefined) return size.salePricePoisha;
+  // Older clients send the regular price alone. A changed price replaces the old selling price.
+  return current?.priceOverridePoisha === size.priceOverridePoisha
+    ? (current?.salePricePoisha ?? null)
+    : null;
+}
 
 export function variantWrites<Size extends Written>(
   options: { name: string }[],
   sizes: Size[],
   photoIds: string[][],
+  current: StoredVariant[],
 ) {
+  const previous = new Map(current.map((variant) => [variant.id, variant]));
   return sizes.map(({ imageFileId: _imageFileId, ...size }: Size & SizeInput, position) => ({
     ...size,
+    barcode:
+      size.barcode === undefined ? (previous.get(size.id ?? '')?.barcode ?? null) : size.barcode,
+    salePricePoisha: salePrice(size, previous.get(size.id ?? '')),
     imageFileIds: photoIds[position]!,
     position,
     isDefault: options.length === 0,

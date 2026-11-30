@@ -17,6 +17,7 @@ export type ProductImportVariant = {
   sku: string | null;
   optionValues: Record<string, string>;
   priceOverridePoisha: number | null;
+  rowPricePoisha?: number;
   costPoisha: number | null;
   onHand: number | undefined;
 };
@@ -136,6 +137,7 @@ function buildProduct(
       sku: row.sku,
       optionValues,
       priceOverridePoisha: variants.length > 0 && differs ? row.price : null,
+      rowPricePoisha: row.price,
       costPoisha: row.cost,
       onHand: row.onHand,
     });

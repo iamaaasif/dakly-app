@@ -1,40 +1,69 @@
 'use client';
 import { RefreshCw } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 
-import type { ProductFormValues, ProductResponse } from '@dakly/contracts/products';
+import type {
+  ProductFormValues,
+  ProductPhotoResponse,
+  ProductResponse,
+} from '@dakly/contracts/products';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 
+import { availableStock } from '../product-variant-grid';
 import { ProductInputField } from './product-input-field';
 import { ProductOptionEditor, useGridOptions } from './product-option-editor';
 import { ProductTrackStock } from './product-track-stock';
 import { ProductVariantTable } from './product-variant-table';
 import { ProductWarnAtField } from './product-warn-at-field';
+import { RemoveVariationsDialog } from './remove-variations-dialog';
 
 type ProductVariantsCardProps = {
   product?: ProductResponse;
+  stagedPhotos?: ProductPhotoResponse[];
   readOnly?: boolean;
   onOptionDraftChange: (editing: boolean) => void;
 };
 
 export function ProductVariantsCard({
   product,
+  stagedPhotos,
   readOnly,
   onOptionDraftChange,
 }: ProductVariantsCardProps) {
   const form = useFormContext<ProductFormValues>();
-  const { options } = useGridOptions();
+  const { options, clearOptions } = useGridOptions();
+  const [removal, setRemoval] = useState<{ afterConfirm?: () => void } | null>(null);
+  const onRemoveAll = (afterConfirm?: () => void) => setRemoval({ afterConfirm });
   const errors = form.formState.errors.variants;
   const error = errors?.message ?? errors?.root?.message;
   return (
     <div className="space-y-4">
       <h2 className="text-base font-semibold text-text">Variations</h2>
       <fieldset disabled={readOnly} className="min-w-0">
-        <ProductOptionEditor product={product} onDraftChange={onOptionDraftChange} />
+        <ProductOptionEditor
+          product={product}
+          onDraftChange={onOptionDraftChange}
+          onRemoveAll={onRemoveAll}
+        />
       </fieldset>
-      {options.length ? <ProductVariantTable product={product} readOnly={readOnly} /> : null}
+      {options.length ? (
+        <ProductVariantTable
+          {...{ product, readOnly, stagedPhotos }}
+          onRemoveAll={() => onRemoveAll()}
+        />
+      ) : null}
+      {removal && options.length && !readOnly ? (
+        <RemoveVariationsDialog
+          onClose={() => setRemoval(null)}
+          onRemove={() => {
+            clearOptions();
+            removal.afterConfirm?.();
+            setRemoval(null);
+          }}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-danger">
           {error}
@@ -44,50 +73,49 @@ export function ProductVariantsCard({
   );
 }
 
-export function ProductInventory() {
+export function ProductInventory({ product }: { product?: ProductResponse }) {
   const form = useFormContext<ProductFormValues>();
-  const stock = form.watch('variants.0.initialStock');
   const tracked = form.watch('isStockTracked');
   const hasOptions = Boolean(form.watch('options')?.length);
   return (
     <>
       <ProductTrackStock />
-      {hasOptions && tracked ? <ProductWarnAtField /> : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {tracked && !hasOptions ? <ProductStockField product={product} /> : null}
+        {tracked ? <ProductWarnAtField /> : null}
         {hasOptions ? null : (
           <>
-            {tracked ? (
-              <>
-                <FormField name="variants.0.initialStock" label="Available stock">
-                  {(control) => (
-                    <Input
-                      {...control}
-                      inputMode="numeric"
-                      value={String(stock ?? 0)}
-                      onChange={(event) =>
-                        form.setValue(
-                          'variants.0.initialStock',
-                          Number(event.target.value.replace(/\D/g, '')) || 0,
-                          { shouldDirty: true },
-                        )
-                      }
-                    />
-                  )}
-                </FormField>
-                <ProductWarnAtField />
-              </>
-            ) : null}
             <ProductSkuField />
+            <ProductInputField name="barcode" label="Barcode" placeholder="e.g. 8901234567890" />
           </>
         )}
-        <ProductInputField
-          name="barcode"
-          label="Barcode"
-          placeholder="e.g. 8901234567890"
-          optional
-        />
       </div>
     </>
+  );
+}
+
+function ProductStockField({ product }: { product?: ProductResponse }) {
+  const { watch, setValue } = useFormContext<ProductFormValues>();
+  const [id, initialStock] = watch(['variants.0.id', 'variants.0.initialStock']);
+  const reserved = product?.variants.find((variant) => variant.id === id)?.reserved ?? 0;
+  return (
+    <FormField
+      name="variants.0.initialStock"
+      label="Available stock"
+      hint="Enter the quantity available for sale."
+    >
+      {(control) => (
+        <Input
+          {...control}
+          inputMode="numeric"
+          value={String(availableStock({ initialStock }, reserved))}
+          onChange={(event) => {
+            const available = Number(event.target.value.replace(/\D/g, ''));
+            setValue('variants.0.initialStock', available + reserved, { shouldDirty: true });
+          }}
+        />
+      )}
+    </FormField>
   );
 }
 
@@ -108,7 +136,6 @@ function ProductSkuField() {
     <FormField
       name="variants.0.sku"
       label="SKU (stock keeping unit)"
-      optional
       action={
         <button
           type="button"

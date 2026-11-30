@@ -42,12 +42,9 @@ const product = (overrides: Partial<ProductResponse>): ProductResponse => ({
   options: [],
   isStockTracked: true,
   stockStatus: 'in_stock',
-  shortDescription: null,
   barcode: null,
   tags: [],
   collections: [],
-  isVisibleInChats: true,
-  isVisibleInOrderLink: true,
   status: 'active',
   imageFileIds: [],
   photos: [],
@@ -67,6 +64,7 @@ describe('ProductChatPreview', () => {
     expect(screen.getByText('৳2,450')).toBeTruthy();
     expect(screen.getByText('Order now')).toBeTruthy();
     expect(screen.getByText('See sizes')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('never offers a product with every size sold out', () => {

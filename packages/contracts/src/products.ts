@@ -7,6 +7,7 @@ import {
   productEditorFormFields,
   productOptionSchema,
 } from './product-editor-fields';
+import { validateVariants } from './product-variant-validation';
 
 export const productStatuses = ['active', 'hidden', 'archived'] as const;
 export const productSources = ['manual', 'import', 'chat'] as const;
@@ -27,10 +28,14 @@ const money = z
   .min(0, 'The amount cannot be negative')
   .max(Number.MAX_SAFE_INTEGER, 'That amount is too large');
 const text = z.string().trim().min(1, 'Enter a value').max(200, 'Use 200 characters or fewer');
+const barcode = productEditorFields.barcode.unwrap();
+const positiveMoney = money.positive('Enter an amount above zero');
 const variantSchema = z.strictObject({
   optionValues: z.record(z.string(), text).default({}),
   sku: text.nullable().default(null),
-  priceOverridePoisha: money.positive('Enter an amount above zero').nullable().default(null),
+  barcode: barcode.optional(),
+  priceOverridePoisha: positiveMoney.nullable().default(null),
+  salePricePoisha: positiveMoney.nullable().optional(),
   costPoisha: money.nullable().default(null),
   // Null uses the shop's warning level from the stock settings.
   lowStockThreshold: z.number().int().min(0).max(MAX_STOCK_QUANTITY).nullable().default(null),
@@ -75,8 +80,6 @@ const createProductFields = {
   options: z.array(productOptionSchema).max(3).default([]),
   variants: z.array(variantSchema).max(100).default([]),
   isStockTracked: z.boolean().default(true),
-  isVisibleInChats: z.boolean().default(true),
-  isVisibleInOrderLink: z.boolean().default(true),
   status: z.enum(['active', 'hidden']).default('active'),
 };
 
@@ -87,38 +90,6 @@ export const createProductSchema = z
     imageFileIds: photoIds.default([]),
   })
   .superRefine(validateVariants);
-
-function validateVariants(
-  product: {
-    options: z.infer<typeof productOptionSchema>[];
-    variants: z.infer<typeof editVariantSchema>[];
-  },
-  context: z.RefinementCtx,
-) {
-  const names = product.options.map((option) => option.name);
-  const combinations = product.variants.map((variant) =>
-    JSON.stringify(names.map((name) => variant.optionValues[name])),
-  );
-  const invalidVariant = product.variants.some(
-    (variant) =>
-      Object.keys(variant.optionValues).length !== names.length ||
-      product.options.some((option) => !option.values.includes(variant.optionValues[option.name]!)),
-  );
-  const ids = product.variants.flatMap((variant) => (variant.id ? [variant.id] : []));
-  if (
-    new Set(names).size !== names.length ||
-    invalidVariant ||
-    new Set(combinations).size !== combinations.length ||
-    new Set(ids).size !== ids.length ||
-    (names.length > 0 && product.variants.length === 0) ||
-    (names.length === 0 && product.variants.length > 1)
-  )
-    context.addIssue({
-      code: 'custom',
-      path: ['variants'],
-      message: 'Each size or option combination must be different',
-    });
-}
 
 export const changeProductSchema = z
   .strictObject({
@@ -138,8 +109,6 @@ export const changeProductSchema = z
     options: z.array(productOptionSchema).max(3).optional(),
     variants: z.array(editVariantSchema).max(100).optional(),
     isStockTracked: z.boolean().optional(),
-    isVisibleInChats: z.boolean().optional(),
-    isVisibleInOrderLink: z.boolean().optional(),
     status: z.enum(['active', 'hidden']).optional(),
   })
   .superRefine(({ expectedVersion: _expectedVersion, ...change }, context) => {
@@ -211,9 +180,9 @@ export const productFormSchema = z
         z.strictObject({
           ...editVariantSchema.shape,
           sku: optionalTextInput.pipe(editVariantSchema.shape.sku.unwrap()).default(null),
-          priceOverridePoisha: optionalTakaInput
-            .pipe(money.positive('Enter an amount above zero').nullable())
-            .default(null),
+          barcode: optionalTextInput.pipe(barcode).optional(),
+          priceOverridePoisha: optionalTakaInput.pipe(positiveMoney.nullable()).default(null),
+          salePricePoisha: optionalTakaInput.pipe(positiveMoney.nullable()).optional(),
           costPoisha: optionalTakaInput.default(null),
           lowStockThreshold: optionalCount.default(null),
           initialStock: z
@@ -338,6 +307,7 @@ export type ProductVariantResponse = z.infer<typeof variantSchema> & {
   id: string;
   title: string;
   isDefault: boolean;
+  compareAtPricePoisha?: number | null;
   imageFileIds: string[];
   photos: ProductPhotoResponse[];
   pricePoisha: number;

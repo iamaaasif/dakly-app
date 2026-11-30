@@ -51,17 +51,25 @@ test('builds options with chips, applies a price to all and flags a price below 
   await page.getByLabel('Available stock', { exact: true }).fill('12');
 
   await page.getByRole('button', { name: '+ Color', exact: true }).click();
-  const colour = page.getByLabel('Type a value for Color');
-  await colour.fill('Black');
-  await colour.press('Enter');
-  await colour.pressSequentially('White,Silk blue,');
-  await colour.press('Backspace');
-  await expect(page.getByText('Silk blue')).toBeHidden();
-  await capture('option-editor', () => colour.scrollIntoViewIfNeeded());
+  await page.getByRole('button', { name: 'Remove Red from Color', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove Blue from Color', exact: true }).click();
+  const addColor = page.getByRole('button', { name: 'Add item to Color' });
+  await addColor.click();
+  const colours = page.getByRole('dialog', { name: 'Add values to Color' });
+  await expect(colours.getByRole('checkbox', { name: 'Black', exact: true })).toBeChecked();
+  await expect(colours.getByRole('checkbox', { name: 'White', exact: true })).toBeChecked();
+  await colours.getByRole('button', { name: 'Add new value' }).click();
+  const custom = colours.getByRole('textbox', { name: 'Add new value' });
+  await custom.fill('Silk blue');
+  await custom.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Remove Silk blue from Color' }).click();
+  await capture('option-editor', () => addColor.scrollIntoViewIfNeeded());
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
 
   await page.getByRole('button', { name: '+ Size', exact: true }).click();
-  await page.getByLabel('Type a value for Size').fill('S,M,');
+  for (const size of ['L', 'XL', 'XXL'])
+    await page.getByRole('button', { name: `Remove ${size} from Size`, exact: true }).click();
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await capture('option-cards', () =>
     page.getByRole('list', { name: 'Product options' }).scrollIntoViewIfNeeded(),
@@ -75,13 +83,17 @@ test('builds options with chips, applies a price to all and flags a price below 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Move Size' }).press('ArrowDown');
 
-  await page.getByRole('button', { name: 'Set price', exact: true }).click();
-  await page.getByLabel('Set price', { exact: true }).fill('1500');
+  await page.getByRole('button', { name: 'Set regular price', exact: true }).click();
+  await page.getByLabel('Set regular price', { exact: true }).fill('1500');
   await page.getByRole('button', { name: 'Apply to 4' }).click();
   await expect(page.getByLabel('Price for Black / S')).toHaveValue('1500');
 
-  await page.getByLabel('Cost for Black / S').fill('1600');
-  await expect(page.getByText('Price is below cost.')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit variant Black / S' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Cost', { exact: true }).fill('1600');
+  await expect(dialog.getByText('Price is below cost.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
   await capture('variant-table', () =>
     page.getByRole('region', { name: 'Black variants' }).scrollIntoViewIfNeeded(),
   );

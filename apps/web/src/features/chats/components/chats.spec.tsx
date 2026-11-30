@@ -412,8 +412,6 @@ describe('Conversation', () => {
     name: 'Women Kurti',
     pricePoisha: 125000,
     status: 'active',
-    isVisibleInChats: true,
-    isVisibleInOrderLink: true,
   };
   const photoId = '0190a0b1-0000-7000-8000-000000000001';
   const hiddenKurti = { ...kurti, id: 'p2', name: 'Old Kurti', status: 'hidden' };
@@ -608,6 +606,7 @@ describe('Conversation', () => {
     await userEvent.type(screen.getByLabelText('Write a reply'), 'Order korte link e jan');
     await userEvent.click(screen.getByRole('button', { name: 'Order link' }));
     const links = await screen.findByRole('menu', { name: 'Order link' });
+    expect(within(links).queryByText('Old Kurti')).toBeNull();
     await userEvent.click(within(links).getByRole('menuitem', { name: /Women Kurti/ }));
     await waitFor(() =>
       expect((screen.getByLabelText('Write a reply') as HTMLTextAreaElement).value).toBe(

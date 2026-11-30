@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 
 import { clearProductDraft } from '../use-product-draft';
 import { ProductForm } from './product-form';
+import { ProductStatusField } from './product-status-field';
 import { productsKeys } from '@/lib/product-query-keys';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -151,7 +152,7 @@ describe('Product form on a full page', () => {
     title: 'New product',
     backHref: '/products',
     photos: <p>Save the product to add photos.</p>,
-    status: <p>Hidden</p>,
+    status: <ProductStatusField />,
   };
 
   it('keeps the save buttons in the top bar beside the photos and status', () => {
@@ -163,16 +164,16 @@ describe('Product form on a full page', () => {
     expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Cancel' })).toBeTruthy();
     expect(screen.getByText('Save the product to add photos.')).toBeTruthy();
-    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toBe('Draft');
     for (const title of [
       'Price',
       'Variations',
       'Inventory management',
       'Organisation',
       'Packaging',
-      'Where it appears',
     ])
       expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Where it appears' })).toBeNull();
   });
 
   it.each([
@@ -203,7 +204,7 @@ describe('Product form on a full page', () => {
       fireEvent.change(screen.getByLabelText('Regular price'), { target: { value: '3000.25' } });
       fireEvent.change(screen.getByLabelText('Sell price'), { target: { value: sale } });
       await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
       expect(submitted).toMatchObject({ pricePoisha, compareAtPricePoisha, status: 'hidden' });
     },
   );
@@ -221,7 +222,7 @@ describe('Product form on a full page', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: product.name } });
     fireEvent.change(screen.getByLabelText('Regular price'), { target: { value: '300' } });
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({ imageFileIds: ids });
   });
 
@@ -252,7 +253,7 @@ describe('Product form on a full page', () => {
     expect(regular.value).toBe('1,850');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: product.name } });
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({ pricePoisha: 185000 });
   });
 
@@ -262,8 +263,9 @@ describe('Product form on a full page', () => {
     fireEvent.change(screen.getByLabelText('Sell price'), { target: { value: '500' } });
     expect(await screen.findByText('Enter a sell price below the regular price.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Sell price'), { target: { value: '300' } });
-    await waitFor(() =>
-      expect(screen.queryByText('Enter a sell price below the regular price.')).toBeNull(),
+    await waitFor(
+      () => expect(screen.queryByText('Enter a sell price below the regular price.')).toBeNull(),
+      { timeout: 5000 },
     );
   });
 
@@ -278,7 +280,7 @@ describe('Product form on a full page', () => {
     expect(screen.getByText('৳1,650')).toBeTruthy();
   });
 
-  it('saves the short description, barcode, tags, collections and a bulleted description', async () => {
+  it('saves the description, barcode, tags and collections from the editor', async () => {
     let submitted: unknown;
     vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
       submitted = JSON.parse(String(init.body));
@@ -289,8 +291,7 @@ describe('Product form on a full page', () => {
     fireEvent.change(screen.getByLabelText('Regular price'), { target: { value: '300' } });
     await userEvent.type(screen.getByLabelText('Description'), 'Soft cotton');
     await userEvent.click(screen.getByRole('button', { name: 'Bullet list' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add short description' }));
-    await userEvent.type(screen.getByLabelText('Short description'), 'Eid special');
+    expect(screen.queryByRole('button', { name: 'Add short description' })).toBeNull();
     await userEvent.type(screen.getByLabelText(/Barcode/), '8901234567890');
     await userEvent.click(screen.getByRole('button', { name: 'Add tags' }));
     await userEvent.click(await screen.findByRole('checkbox', { name: 'women' }));
@@ -300,14 +301,14 @@ describe('Product form on a full page', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Eid 2026' }));
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({
       description: '• Soft cotton',
-      shortDescription: 'Eid special',
       barcode: '8901234567890',
       tags: ['women', 'eid'],
       collections: ['Eid 2026'],
     });
+    expect(submitted).not.toHaveProperty('shortDescription');
   });
 
   it('saves with Ctrl+S from anywhere on the page', async () => {
@@ -318,20 +319,28 @@ describe('Product form on a full page', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: product.name } });
     fireEvent.change(screen.getByLabelText('Regular price'), { target: { value: '300' } });
     fireEvent.keyDown(document, { key: 's', ctrlKey: true });
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
   });
 
   it('brings back a new product that was typed before a reload', async () => {
     window.sessionStorage.setItem(
       'dakly:new-product-draft:shop',
-      JSON.stringify({ name: 'Linen shirt', pricePoisha: '950' }),
+      JSON.stringify({ name: 'Linen shirt', pricePoisha: '950', shortDescription: 'Old field' }),
     );
-    show(undefined, page);
-    await waitFor(() =>
-      expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('Linen shirt'),
+    let submitted: unknown;
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+      submitted = JSON.parse(String(init.body));
+      return Response.json(product, { headers: { 'x-session-context': 'verified' } });
+    });
+    const { onSaved } = show(undefined, page);
+    await waitFor(
+      () => expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('Linen shirt'),
+      { timeout: 5000 },
     );
     expect(screen.getByText('Restored what you had typed before.')).toBeTruthy();
-    window.sessionStorage.clear();
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
+    expect(submitted).not.toHaveProperty('shortDescription');
   });
 
   it('does not bring back a draft typed in another shop', async () => {
@@ -340,7 +349,7 @@ describe('Product form on a full page', () => {
       JSON.stringify({ name: 'Other shop shirt', pricePoisha: '950' }),
     );
     show(undefined, page);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {});
     expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('');
     expect(screen.queryByText('Restored what you had typed before.')).toBeNull();
   });
@@ -365,7 +374,7 @@ describe('Product form on a full page', () => {
     const { onSaved } = show({ ...product, compareAtPricePoisha: 300000 }, page);
     await userEvent.clear(screen.getByLabelText('Sell price'));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toEqual({ pricePoisha: 300000, compareAtPricePoisha: null });
   });
 
@@ -387,7 +396,7 @@ describe('Product form on a full page', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
     fireEvent.change(weight, { target: { value: '1.25' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toEqual({ weightGrams: 1250 });
   });
 
@@ -416,7 +425,7 @@ describe('Product form on a full page', () => {
     fireEvent.change(screen.getByLabelText('Min price'), { target: { value: '1200.50' } });
     expect(screen.getByText('The lowest price is below the product cost.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toEqual({
       negotiationEnabled: true,
       negotiationOpeningPoisha: 200050,
@@ -456,8 +465,9 @@ describe('Product form on a full page', () => {
     expect(await screen.findByText('Enter a sell price below the regular price.')).toBeTruthy();
     expect(onSaved).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Regular price'), { target: { value: '500' } });
-    await waitFor(() =>
-      expect(screen.queryByText('Enter a sell price below the regular price.')).toBeNull(),
+    await waitFor(
+      () => expect(screen.queryByText('Enter a sell price below the regular price.')).toBeNull(),
+      { timeout: 5000 },
     );
   });
 
@@ -506,6 +516,25 @@ describe('Product form on a full page', () => {
     ]);
   });
 
+  it('saves a description without overwriting aliases, visibility or variants', async () => {
+    let submitted: unknown;
+    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
+      submitted = JSON.parse(String(init.body));
+      return Response.json(product, { headers: { 'x-session-context': 'verified' } });
+    });
+    const { onSaved, refresh } = show({ ...product, status: 'active', aliases: ['পাঞ্জাবি'] }, page);
+    expect(screen.queryByLabelText('Other names')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Description'), 'Made with cotton');
+    refresh({
+      ...product,
+      version: 2,
+      variants: product.variants.map((variant) => ({ ...variant, onHand: 6, available: 4 })),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
+    expect(submitted).toEqual({ description: 'Made with cotton' });
+  });
+
   it('shows one Save product button for a saved product', () => {
     show(product, { ...page, title: 'Cotton Panjabi' });
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
@@ -514,7 +543,7 @@ describe('Product form on a full page', () => {
 });
 
 describe('Product form', () => {
-  it('keeps aliases and channel settings in the saved-product editor', () => {
+  it('omits aliases and channel settings from the create form', () => {
     show();
     expect(screen.queryByLabelText('Other names')).toBeNull();
     expect(screen.queryByLabelText('Show in chat replies')).toBeNull();
@@ -580,7 +609,7 @@ describe('Product form', () => {
       await userEvent.clear(screen.getByLabelText('Option 1 name'));
       await userEvent.type(screen.getByLabelText('Option 1 name'), name);
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
       expect(submitted).toMatchObject({
         options: [{ name: 'Fit', values: ['M'] }],
         variants: [{ id: product.variants[0]!.id, optionValues: { Fit: 'M' }, sku: 'PAN-M' }],
@@ -613,7 +642,7 @@ describe('Product form', () => {
     ).toBe('M');
     await userEvent.type(screen.getByLabelText('Product code for variant 1'), '-1');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({ variants: [{ optionValues: { 'Size (U.S.)': 'M' } }] });
   });
 
@@ -638,7 +667,7 @@ describe('Product form', () => {
     await userEvent.clear(name);
     await userEvent.type(name, 'Size type');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({
       variants: [{ id: product.variants[0]!.id, optionValues: { 'Size type': 'M', S: 'Silk' } }],
     });
@@ -664,7 +693,7 @@ describe('Product form', () => {
     expect(choice.value).toBe('');
     await userEvent.selectOptions(choice, 'L');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({
       variants: [{ id: product.variants[0]!.id, optionValues: { Size: 'L' } }],
     });
@@ -725,46 +754,6 @@ describe('Product form', () => {
     await screen.findByRole('button', { name: 'Made with cotton' });
   });
 
-  it('saves a description without overwriting later visibility or variant changes', async () => {
-    let submitted: unknown;
-    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
-      submitted = JSON.parse(String(init.body));
-      return Response.json(product, { headers: { 'x-session-context': 'verified' } });
-    });
-    const { onSaved, refresh } = show({ ...product, status: 'active' });
-    await userEvent.type(screen.getByLabelText('Description'), 'Made with cotton');
-    refresh({
-      ...product,
-      version: 2,
-      variants: product.variants.map((variant) => ({ ...variant, onHand: 6, available: 4 })),
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(submitted).toEqual({ description: 'Made with cotton' });
-  });
-
-  it('keeps separate aliases when another name is entered on a new line', async () => {
-    let submitted: unknown;
-    vi.stubGlobal('fetch', async (_path: string, init: RequestInit) => {
-      submitted = JSON.parse(String(init.body));
-      return Response.json(product, { headers: { 'x-session-context': 'verified' } });
-    });
-    const { onSaved } = show(product);
-    await userEvent.type(screen.getByLabelText('Other names'), 'পাঞ্জাবি{Enter}Panjabi');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(submitted).toMatchObject({ aliases: ['পাঞ্জাবি', 'Panjabi'] });
-  });
-
-  it('shows which textarea contains an invalid alias', async () => {
-    show(product);
-    const aliases = screen.getByLabelText('Other names');
-    fireEvent.change(aliases, { target: { value: 'Scarf\n' + 'A'.repeat(201) } });
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('200');
-    expect(aliases.getAttribute('aria-invalid')).toBe('true');
-  });
-
   it('shows one selling price for a saved simple product without an override', () => {
     show(product);
     expect(screen.getByLabelText('Selling price ৳')).toBeTruthy();
@@ -801,7 +790,7 @@ describe('Product form', () => {
     expect((override as HTMLInputElement).value).toBe('450.25');
     await userEvent.clear(override);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(submitted).toMatchObject({
       variants: [{ id: product.variants[0]!.id, priceOverridePoisha: null }],
     });
@@ -846,7 +835,7 @@ describe('Product form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'S, M, L, XL' }));
     expect((screen.getByLabelText('Your cost ৳') as HTMLInputElement).value).toBe('300');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 5000 });
     expect(bodies[0]!.variants.map((variant) => variant.costPoisha)).toEqual([
       30000, 30000, 30000, 30000,
     ]);

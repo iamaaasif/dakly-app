@@ -12,21 +12,15 @@ export function ProductTrackStock() {
   const id = useId();
 
   return (
-    <div className="flex items-start gap-3 py-1">
+    <div className="flex min-h-10 items-center gap-2">
       <Checkbox
         id={id}
         checked={field.value}
         onCheckedChange={(checked) => field.onChange(checked === true)}
-        className="mt-0.5"
       />
-      <div className="space-y-0.5">
-        <Label htmlFor={id} className="cursor-pointer text-sm font-medium text-text">
-          Track stock availability
-        </Label>
-        <p className="text-xs text-text-muted">
-          Dakly warns you before you sell what you don't have.
-        </p>
-      </div>
+      <Label htmlFor={id} className="cursor-pointer text-base font-normal">
+        Track stock availability
+      </Label>
     </div>
   );
 }

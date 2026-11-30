@@ -1,5 +1,6 @@
 'use client';
-import { PackageOpen, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
+import Image from 'next/image';
 import { useState, type ReactNode } from 'react';
 
 import { formatCount } from '@dakly/contracts/money';
@@ -25,7 +26,6 @@ type ProductResultsProps = {
   onAddProduct?: () => void;
   onImport?: () => void;
   onAdjust?: (variantId: string) => void;
-  onChangeStock?: (productId: string) => void;
   selection?: ProductSelection;
 };
 
@@ -129,7 +129,6 @@ function ProductResultList({ products, columns, onReadiness, ...rest }: ResultLi
           readiness={query.readiness}
           onReadiness={onReadiness}
           onAdjust={rest.onAdjust}
-          onChangeStock={rest.onChangeStock}
           selection={rest.selection}
         />
       ) : (
@@ -165,9 +164,9 @@ function EmptyCatalogue({ onAddProduct }: Pick<ProductResultsProps, 'onAddProduc
   return (
     <TableCard>
       <div className="flex flex-col items-center gap-2 px-6 py-20 text-center md:py-24">
-        <PackageOpen aria-hidden="true" size={56} strokeWidth={1.25} className="text-text-subtle" />
+        <Image src="/products/empty-catalogue.svg" alt="" width={80} height={80} />
         <h2 className="mt-2 text-md font-semibold text-text">No product created yet</h2>
-        <p className="text-sm text-text-muted">Once you create a product, it will show here.</p>
+        <p className="text-sm text-text-muted">Once you create the product will be visible here.</p>
         {onAddProduct ? (
           <Button className="mt-3 gap-1.5" onClick={onAddProduct}>
             <span aria-hidden="true">+</span> Add product

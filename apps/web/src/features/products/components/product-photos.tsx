@@ -9,6 +9,7 @@ import {
   type ProductVariantResponse,
 } from '@dakly/contracts/products';
 import { Button } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 import { Label } from '@dakly/ui/label';
 import { SheetDialog } from '@dakly/ui/sheet';
 
@@ -36,7 +37,8 @@ export function ProductPhotos({ product, variant, readOnly }: ProductPhotosProps
     : { id: product.id, variantId: undefined, name: product.name, photos: product.photos };
   return (
     <section
-      className="space-y-4"
+      className="group/product-media space-y-4"
+      data-variant-photo={Boolean(variant)}
       aria-label={variant ? `${variant.title} photos` : 'Product photos'}
     >
       <div className="flex items-center justify-between">
@@ -45,9 +47,11 @@ export function ProductPhotos({ product, variant, readOnly }: ProductPhotosProps
         ) : (
           <h2 className="text-base font-semibold text-text">Media</h2>
         )}
-        <span className="text-xs text-text-muted">
-          {scope.photos.length} photo{scope.photos.length === 1 ? '' : 's'}
-        </span>
+        {scope.photos.length > 0 && (
+          <span className="text-xs text-text-muted">
+            {scope.photos.length} photo{scope.photos.length === 1 ? '' : 's'}
+          </span>
+        )}
       </div>
       {!readOnly && data?.currentStore?.canEditProducts ? (
         <EditablePhotos scope={scope} />
@@ -175,6 +179,7 @@ function PhotoList({ scope, actions, children }: PhotoListProps) {
           name={scope.name}
           photo={photo}
           index={index}
+          compact={Boolean(scope.variantId)}
           actions={actions}
         />
       ))}
@@ -187,9 +192,10 @@ type PhotoEntryProps = {
   name: string;
   photo: ProductResponse['photos'][number];
   index: number;
+  compact: boolean;
   actions: PhotoListProps['actions'];
 };
-function PhotoEntry({ name, photo, index, actions }: PhotoEntryProps) {
+function PhotoEntry({ name, photo, index, compact, actions }: PhotoEntryProps) {
   const move = useRef<HTMLButtonElement>(null);
   const remove = useRef<HTMLButtonElement>(null);
   const [restoreFocus, setRestoreFocus] = useState(false);
@@ -207,10 +213,10 @@ function PhotoEntry({ name, photo, index, actions }: PhotoEntryProps) {
       <Image
         src={photo.url}
         alt={`${name} photo ${index + 1}`}
-        width={80}
-        height={80}
+        width={compact ? 80 : 144}
+        height={compact ? 80 : 144}
         unoptimized
-        className="size-20 rounded-lg object-cover"
+        className={cn('rounded-lg object-cover', compact ? 'size-20' : 'size-36')}
       />
       {actions ? (
         <div className="flex gap-2">
@@ -253,10 +259,13 @@ function PhotoInput({ id, input, disabled, onFile }: PhotoInputProps) {
     <div className="space-y-3">
       <Label
         htmlFor={id}
-        className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input-border bg-surface-muted text-xs font-medium text-text-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-text hover:text-text has-disabled:cursor-not-allowed has-disabled:opacity-50"
+        className="flex size-36 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action group-data-[variant-photo=true]/product-media:size-20 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary has-disabled:cursor-not-allowed has-disabled:opacity-50"
       >
-        <Plus aria-hidden="true" size={16} strokeWidth={1.75} />
-        Add
+        <Plus
+          aria-hidden="true"
+          strokeWidth={1.75}
+          className="size-6 group-data-[variant-photo=true]/product-media:size-4"
+        />
         <input
           ref={input}
           id={id}

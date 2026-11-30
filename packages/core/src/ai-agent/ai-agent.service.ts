@@ -26,6 +26,7 @@ import { MINUTE_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { AiAgentSettingsRepository } from './ai-agent-settings.repository';
 import { cardMessages } from './card-messages';
+import type { ProductCard } from './card-messages';
 import { CardTapRepliesService } from './card-tap-replies.service';
 import { ChatClassifierService, type Classified } from './chat-classifier.service';
 import { type ConversationEntry, conversationEntries } from './chat-memory';
@@ -37,12 +38,7 @@ import { ReplyAllowanceService } from './reply-allowance.service';
 import { burstText, isFlood, isSameTurn, replyToolChat } from './reply-burst';
 import { ReplyEligibilityService } from './reply-eligibility.service';
 import { outageRetryDelay, retryAt } from './reply-retry';
-import {
-  type ComposedReply,
-  type ComposeInput,
-  type ProductCard,
-  SalesAgentService,
-} from './sales-agent.service';
+import { type ComposedReply, type ComposeInput, SalesAgentService } from './sales-agent.service';
 import type { ShopRules } from './shop-rules';
 import { DEFAULT_DEBOUNCE_SECONDS, UnreadBurstService } from './unread-burst.service';
 

@@ -8,7 +8,7 @@ import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
-test('builds a variants grid, saves it and writes one stock reason', async ({
+test('builds a variants grid and records inline stock edits', async ({
   page,
   context,
   baseURL,
@@ -46,12 +46,12 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
   }
   async function openValues(option: string) {
     await page.getByRole('button', { name: `+ ${option}`, exact: true }).click();
-    await page.getByRole('button', { name: `Add values to ${option}` }).click();
+    await page.getByRole('button', { name: `Add item to ${option}` }).click();
     return page.getByRole('dialog', { name: `Add values to ${option}` });
   }
   async function capturePicker(option: string) {
     const name = `Add values to ${option}`;
-    const trigger = page.getByRole('button', { name });
+    const trigger = page.getByRole('button', { name: `Add item to ${option}` });
     await capture(2, `${option.toLowerCase()}-values`, async () => {
       await page.keyboard.press('Escape');
       await trigger.scrollIntoViewIfNeeded();
@@ -59,19 +59,25 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
       await expect(page.getByRole('dialog', { name })).toBeInViewport({ ratio: 0.9 });
     });
   }
-  async function variantSheet(label: string) {
-    await page.getByRole('button', { name: `Edit variant ${label}`, exact: true }).click();
-    return page.getByRole('dialog', { name: label, exact: true });
-  }
-  async function closeVariant(sheet: Awaited<ReturnType<typeof variantSheet>>) {
-    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(sheet).toBeHidden();
-  }
   async function expectStock(label: string, value: string, code?: string) {
-    const sheet = await variantSheet(label);
-    await expect(sheet.getByLabel(`Stock for ${label}`)).toHaveValue(value);
-    if (code) await expect(sheet.getByLabel(`Code for ${label}`)).toHaveValue(code);
-    await closeVariant(sheet);
+    await expect(page.getByLabel(`Available stock for ${label}`, { exact: true })).toHaveValue(
+      value,
+    );
+    if (code) {
+      const row = page
+        .getByRole('button', { name: `Edit variant ${label}`, exact: true })
+        .locator('..');
+      await expect(row.getByText(code, { exact: true })).toBeVisible();
+    }
+  }
+  async function editVariant(label: string) {
+    await page.getByRole('button', { name: `Edit variant ${label}`, exact: true }).click();
+    return page.getByRole('dialog', { name: `Edit ${label}`, exact: true });
+  }
+  async function setStock(label: string, stock: string) {
+    const editor = await editVariant(label);
+    await editor.getByLabel('Available stock', { exact: true }).fill(stock);
+    await editor.getByRole('button', { name: 'Done' }).click();
   }
   async function loadProduct() {
     const response = await context.request.get(`/api/products/${productId}`);
@@ -108,6 +114,8 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
     const colors = await openValues('Color');
     await colors.getByRole('checkbox', { name: 'Black', exact: true }).check();
     await colors.getByRole('checkbox', { name: 'White', exact: true }).check();
+    for (const color of ['Red', 'Blue'])
+      await colors.getByRole('checkbox', { name: color, exact: true }).uncheck();
     await capturePicker('Color');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -119,6 +127,8 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
     const sizes = await openValues('Size');
     for (const size of ['S', 'M', 'L'])
       await sizes.getByRole('checkbox', { name: size, exact: true }).check();
+    for (const size of ['XL', 'XXL'])
+      await sizes.getByRole('checkbox', { name: size, exact: true }).uncheck();
     await capturePicker('Size');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -139,33 +149,36 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
     await expectStock('S / Black', '12');
     await moveSize.press('ArrowDown');
     await expectStock('Black / S', '12', 'UT-TS-01');
+    await page.getByRole('button', { name: 'Expand White variants' }).click();
     const stocks: [string, string][] = [
       ['Black / M', '20'],
       ['Black / L', '8'],
       ['White / S', '12'],
       ['White / M', '20'],
     ];
-    for (const [label, stock] of stocks) {
-      const sheet = await variantSheet(label);
-      await sheet.getByLabel(`Stock for ${label}`).fill(stock);
-      await closeVariant(sheet);
-    }
+    for (const [label, stock] of stocks) await setStock(label, stock);
     await page.getByLabel('Show by').selectOption('Size');
     await expect(page).toHaveURL(/groupBy=Size/);
     const medium = page.getByRole('region', { name: 'M variants', exact: true });
-    await expect(
-      medium.getByText('40 pcs', { exact: true }).filter({ visible: true }),
-    ).toBeVisible();
-    await medium.getByLabel('Price for all M variants').fill('1350');
+    await expect(medium.getByText('40 available', { exact: true })).toBeVisible();
+    await medium.getByRole('button', { name: 'Expand M variants' }).click();
+    await expect(medium.getByRole('button', { name: 'Edit M variants', exact: true })).toHaveCount(
+      0,
+    );
+    const groupSelection = medium.getByRole('checkbox', { name: 'Select all M variants' });
+    await groupSelection.check();
+    await page.getByRole('button', { name: 'Set regular price', exact: true }).click();
+    await page.getByLabel('Set regular price', { exact: true }).fill('1350');
+    await page.getByRole('button', { name: 'Apply to 2', exact: true }).click();
+    await groupSelection.uncheck();
     await expect(medium.getByLabel('Price for Black / M', { exact: true })).toHaveValue('1350');
     await expect(medium.getByLabel('Price for White / M', { exact: true })).toHaveValue('1350');
-    await expect(page.getByLabel('Price for Black / S', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('Price for Black / S', { exact: true })).toHaveValue('1200');
     await page.getByLabel('Select Black / S').click();
     await page.getByLabel('Select Black / M').click();
     await expect(page.getByText('2 selected')).toBeVisible();
     await capture(3, 'grouped-variants', async (width) => {
-      const row = page.getByRole('button', { name: /^Black \/ L summary/ });
-      if (width === 360) await expect(row).toContainText('৳');
+      if (width === 360) await expect(medium.getByText(/৳.*pcs/).first()).toBeVisible();
       await medium.scrollIntoViewIfNeeded();
     });
     await page.getByLabel('Show by').selectOption('Color');
@@ -180,17 +193,16 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
     productId = ((await (await created).json()) as ProductResponse).id;
     await expect(page).toHaveURL(new RegExp(`/products/${productId}$`));
     await expectStock('Black / S', '12');
-    const details = page.getByRole('dialog', { name: 'Black / S', exact: true });
-    await capture(3, 'edit-variant', async (width) => {
-      if (await details.isVisible()) await closeVariant(details);
-      const summary = page.getByRole('button', { name: /^Black \/ S summary/ });
-      if (width === 360) await summary.click();
-      else await variantSheet('Black / S');
-      await expect(details.getByLabel('Code for Black / S')).toHaveValue('UT-TS-01');
-      await expect(details.getByLabel('Low stock warning for Black / S')).toBeVisible();
-      await expect(details).toBeInViewport({ ratio: 0.95 });
+    await capture(3, 'edit-variant', async () => {
+      const existing = page.getByRole('dialog', { name: 'Edit Black / S', exact: true });
+      const editor = (await existing.isVisible()) ? existing : await editVariant('Black / S');
+      await expect(editor.getByLabel('Regular price', { exact: true })).toBeVisible();
+      await expect(editor.getByLabel('Barcode', { exact: true })).toBeVisible();
     });
-    await closeVariant(details);
+    await page
+      .getByRole('dialog', { name: 'Edit Black / S', exact: true })
+      .getByRole('button', { name: 'Cancel' })
+      .click();
     const first = await loadProduct();
     expect(first.variants).toHaveLength(6);
     expect(first.variants.find(({ title }) => title === 'Black / M')?.onHand).toBe(20);
@@ -218,23 +230,15 @@ test('builds a variants grid, saves it and writes one stock reason', async ({
     await page.reload();
     await expectStock('S / Black', '12', 'UT-TS-01');
     await moveSize.press('ArrowDown');
-    const sheet = await variantSheet('Black / S');
-    await sheet.getByLabel('Stock for Black / S').fill('9');
-    await closeVariant(sheet);
+    await setStock('Black / S', '9');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Why did the stock change?' })).toBeVisible();
-    await capture(3, 'stock-reason', () =>
-      page.getByRole('heading', { name: 'Why did the stock change?' }).scrollIntoViewIfNeeded(),
-    );
-    await page.getByLabel('Reason').fill('Counted the shelf');
-    await page.getByRole('button', { name: 'Save with this reason' }).click();
-    await expect(page.getByRole('heading', { name: 'Why did the stock change?' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Why did the stock change?' })).toHaveCount(0);
     await expect
       .poll(async () => (await loadProduct()).variants.find((v) => v.title === 'Black / S')?.onHand)
       .toBe(9);
     const reasons = await database.pool.query(
       `select m.reason, m.quantity from stock_movements m join product_variants v on v.id = m.variant_id
-       where v.product_id = $1 and m.kind = 'adjust' and m.reason = 'Counted the shelf'`,
+       where v.product_id = $1 and m.kind = 'adjust' and m.reason = 'Product inventory updated'`,
       [productId],
     );
     expect(reasons.rows).toHaveLength(1);

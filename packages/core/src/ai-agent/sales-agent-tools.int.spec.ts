@@ -116,7 +116,6 @@ async function product(
     name: string;
     aliases?: string[];
     status?: string;
-    chats?: boolean;
     stock?: number;
     category?: string;
     pricePoisha?: number;
@@ -125,14 +124,13 @@ async function product(
   const id = randomUUID();
   const categoryId = fields.category ? await categoryFor(storeId, fields.category) : null;
   await admin.pool.query(
-    'insert into products (id, store_id, name, aliases, status, is_visible_in_chats, category_id, price_poisha) values ($1, $2, $3, $4, $5, $6, $7, $8)',
+    'insert into products (id, store_id, name, aliases, status, category_id, price_poisha) values ($1, $2, $3, $4, $5, $6, $7)',
     [
       id,
       storeId,
       fields.name,
       fields.aliases ?? [],
       fields.status ?? 'active',
-      fields.chats ?? true,
       categoryId,
       fields.pricePoisha ?? 120000,
     ],
@@ -228,13 +226,12 @@ it('lists every tool for the model with its words and its non-obvious units in t
   expect(search.description).not.toContain('converted from poisha');
 });
 
-it('finds only active chat-visible products of this store by name or alias, with taka prices and free stock', async () => {
+it('finds only active products of this store by name or alias, with taka prices and free stock', async () => {
   const storeId = await shop();
   const other = await shop();
   const buyer = await contact(storeId);
   await product(storeId, { name: 'কটন পাঞ্জাবি', aliases: ['panjabi'] });
   await product(storeId, { name: 'Hidden panjabi', status: 'hidden' });
-  await product(storeId, { name: 'Private panjabi', chats: false });
   await product(other, { name: 'Other shop panjabi' });
   expect(await run(storeId, buyer, 'search_products', { query: 'panjabi' })).toEqual({
     products: [
@@ -517,6 +514,13 @@ it('answers a draft that cannot be made with a result the model can act on', asy
     await runInChat(storeId, buyer, 'draft_order', draft(variantId, { phone: '12345' })),
   ).toEqual({
     error: 'INVALID_ARGUMENTS',
+  });
+  await admin.pool.query(
+    "update products set status = 'hidden' where id = (select product_id from product_variants where id = $1)",
+    [variantId],
+  );
+  expect(await runInChat(storeId, buyer, 'draft_order', draft(variantId))).toEqual({
+    error: 'PRODUCT_VARIANT_NOT_FOUND',
   });
   const { rows } = await admin.pool.query('select 1 from orders where store_id = $1', [storeId]);
   expect(rows).toEqual([]);

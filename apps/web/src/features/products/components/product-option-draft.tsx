@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
@@ -47,32 +47,37 @@ export function OptionDraft({ option, onApply, onCancel, onDelete }: OptionDraft
     setDraft({ ...draft, values: [...new Set([...draft.values, ...chosen])] });
   };
   return (
-    <div className="space-y-3 rounded-lg border border-border p-3">
+    <div className="space-y-3 rounded-md border border-variation-border p-3">
       <OptionDraftName
         name={draft.name}
         onChange={(name) => setDraft({ ...draft, name })}
         onApply={() => setError(onApply(draft))}
       />
-      <div className="space-y-2">
-        <ChipInput
+      <MultiSelect
+        label={`Add values to ${title}`}
+        triggerLabel={`Add item to ${title}`}
+        items={values.map((value) => ({
+          value,
+          decoration: <ColourSwatch option={title} value={value} />,
+        }))}
+        selected={draft.values}
+        onChange={(next) => setDraft({ ...draft, values: next })}
+        onAddValue={(value) =>
+          addNew(
+            value
+              .split(',')
+              .map((piece) => piece.trim())
+              .filter(Boolean),
+          )
+        }
+      >
+        <OptionChips
           option={draft}
-          label={`Type a value for ${title}`}
-          onAdd={addNew}
           onRemove={(value) =>
             setDraft({ ...draft, values: draft.values.filter((current) => current !== value) })
           }
         />
-        <MultiSelect
-          label={`Add values to ${title}`}
-          items={values.map((value) => ({
-            value,
-            decoration: <ColourSwatch option={title} value={value} />,
-          }))}
-          selected={draft.values}
-          onChange={(next) => setDraft({ ...draft, values: next })}
-          onAddValue={(value) => addNew([value])}
-        />
-      </div>
+      </MultiSelect>
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -95,64 +100,19 @@ function OptionDraftActions({ onCancel, onDelete, onApply }: OptionDraftActionsP
   return (
     <div className="flex flex-wrap justify-end gap-2">
       {onDelete ? (
-        <Button variant="danger" className="mr-auto" onClick={onDelete}>
+        <Button variant="link" className="mr-auto px-1 text-danger" onClick={onDelete}>
           Delete
         </Button>
       ) : null}
-      <Button variant="secondary" aria-label="Cancel option changes" onClick={onCancel}>
+      <Button
+        variant="secondary"
+        className="border-transparent bg-variation-control hover:bg-variation-border"
+        aria-label="Cancel option changes"
+        onClick={onCancel}
+      >
         Cancel
       </Button>
       <Button onClick={onApply}>Apply</Button>
-    </div>
-  );
-}
-
-type ChipInputProps = {
-  option: GridOption;
-  label: string;
-  onAdd: (values: string[]) => void;
-  onRemove: (value: string) => void;
-};
-
-// Enter or a comma turns the typed text into a chip; Backspace on an empty box removes the last one.
-function ChipInput({ option, label, onAdd, onRemove }: ChipInputProps) {
-  const [text, setText] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-  const commit = (raw: string) => {
-    const pieces = raw
-      .split(',')
-      .map((piece) => piece.trim())
-      .filter(Boolean);
-    if (pieces.length) onAdd(pieces);
-    setText('');
-  };
-  return (
-    <div
-      onClick={() => input.current?.focus()}
-      className="flex min-h-11 cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-surface p-1.5 focus-within:outline-2 focus-within:outline-focus"
-    >
-      <OptionChips option={option} onRemove={onRemove} />
-      <input
-        ref={input}
-        aria-label={label}
-        value={text}
-        placeholder="Add item"
-        className="min-w-24 flex-1 bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-text-muted"
-        onChange={(event) => {
-          if (event.target.value.includes(',')) commit(event.target.value);
-          else setText(event.target.value);
-        }}
-        onBlur={() => commit(text)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            commit(text);
-          } else if (event.key === 'Backspace' && !text && option.values.length) {
-            onRemove(option.values[option.values.length - 1]!);
-          }
-        }}
-      />
     </div>
   );
 }
@@ -170,7 +130,7 @@ export function OptionChips({
       {option.values.map((value) => (
         <span
           key={value}
-          className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-md bg-surface-muted px-2.5 text-sm"
+          className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-sm bg-variation-control px-2 text-sm"
         >
           <ColourSwatch option={option.name} value={value} />
           <span className="wrap-anywhere">{value}</span>
@@ -178,10 +138,10 @@ export function OptionChips({
             <Button
               aria-label={`Remove ${value} from ${option.name.trim() || 'option'}`}
               variant="link"
-              className="px-0"
+              className="min-h-8 min-w-8 px-0 text-text hover:bg-variation-border hover:no-underline"
               onClick={() => onRemove(value)}
             >
-              <X size={16} aria-hidden="true" />
+              <X size={14} aria-hidden="true" />
             </Button>
           ) : null}
         </span>
@@ -197,7 +157,7 @@ function ColourSwatch({ option, value }: { option: string; value: string }) {
     <span
       aria-hidden="true"
       style={{ backgroundColor }}
-      className="size-3.5 shrink-0 rounded-full border border-border"
+      className="size-4 shrink-0 rounded-sm border border-border"
     />
   ) : null;
 }

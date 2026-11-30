@@ -49,6 +49,17 @@ function effectivePhoto(product: CatalogueProduct, variant: CatalogueVariant) {
   return variant.photos[0] ?? product.photos[0];
 }
 
+function catalogueVariantPrices(
+  product: Pick<CatalogueProduct, 'pricePoisha' | 'compareAtPricePoisha'>,
+  variant: Pick<CatalogueVariant, 'priceOverridePoisha' | 'salePricePoisha'>,
+) {
+  const regular = variant.priceOverridePoisha;
+  if (variant.salePricePoisha != null)
+    return { pricePoisha: variant.salePricePoisha, compareAtPricePoisha: regular };
+  if (regular !== null) return { pricePoisha: regular, compareAtPricePoisha: null };
+  return { pricePoisha: product.pricePoisha, compareAtPricePoisha: product.compareAtPricePoisha };
+}
+
 function orderCatalogueVariant(
   product: CatalogueProduct,
   variant: CatalogueVariant,
@@ -59,7 +70,7 @@ function orderCatalogueVariant(
     id: variant.id,
     title: variant.title,
     isDefault: variant.isDefault,
-    pricePoisha: variant.priceOverridePoisha ?? product.pricePoisha,
+    ...catalogueVariantPrices(product, variant),
     available: variant.onHand - variant.reserved,
     photoUrl: photo ? storage.createDownloadUrl(photo.objectKey, 15 * 60) : null,
   };
@@ -96,7 +107,7 @@ export function productResponse(
       id: photo.id,
       url: storage.createDownloadUrl(photo.objectKey, 15 * 60),
     })),
-    pricePoisha: variant.priceOverridePoisha ?? product.pricePoisha,
+    ...catalogueVariantPrices(product, variant),
     available: variant.onHand - variant.reserved,
   }));
   const readiness: ProductReadiness[] = [];

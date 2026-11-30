@@ -56,12 +56,12 @@ describe('public order link (Postgres)', () => {
     await f.close();
   });
 
-  async function product(storeId = f.a, { visible = true, onHand = 5, price = 125000 } = {}) {
+  async function product(storeId = f.a, { status = 'active', onHand = 5, price = 125000 } = {}) {
     const productId = randomUUID();
     const variantId = randomUUID();
     await f.connection.pool.query(
-      'insert into products(id,store_id,name,is_stock_tracked,price_poisha,is_visible_in_order_link) values ($1,$2,$3,true,$4,$5)',
-      [productId, storeId, 'Panjabi', price, visible],
+      'insert into products(id,store_id,name,is_stock_tracked,price_poisha,status) values ($1,$2,$3,true,$4,$5)',
+      [productId, storeId, 'Panjabi', price, status],
     );
     await f.connection.pool.query(
       "insert into product_variants(id,store_id,product_id,title,on_hand) values ($1,$2,$3,'M',$4)",
@@ -90,7 +90,7 @@ describe('public order link (Postgres)', () => {
   });
 
   it('answers a missing shop, another shop product and a hidden product the same way', async () => {
-    const mine = await product(f.a, { visible: false });
+    const mine = await product(f.a, { status: 'hidden' });
     const theirs = await product(f.b);
     for (const [slug, productId] of [
       ['no-such-shop', mine.productId],
@@ -108,7 +108,7 @@ describe('public order link (Postgres)', () => {
     expect(await service.urlFor(f.a, productId)).toEqual({
       url: `${loadEnv().SHORT_LINK_BASE_URL}/o/${slugA}/${productId}`,
     });
-    const hidden = await product(f.a, { visible: false });
+    const hidden = await product(f.a, { status: 'hidden' });
     const theirs = await product(f.b);
     for (const id of [hidden.productId, theirs.productId])
       await expect(service.urlFor(f.a, id)).rejects.toMatchObject({

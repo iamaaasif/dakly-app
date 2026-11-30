@@ -569,6 +569,25 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
       400,
     );
   });
+  it('reads product card defaults and saves custom buttons for one shop', async () => {
+    const { cookie } = await settingsStore();
+    const other = await settingsStore();
+    const before = (await settings(cookie)).json();
+    const productCardButtons = {
+      ...before.productCardButtons,
+      order: { enabled: true, label: 'Buy this' },
+      sizes: { enabled: false, label: 'See sizes' },
+    };
+    expect(before.productCardButtons.order).toEqual({ enabled: true, label: 'Order now' });
+    expect((await patch(cookie, { productCardButtons })).statusCode).toBe(200);
+    expect((await settings(cookie, '/store/product-card-buttons')).json()).toEqual(
+      productCardButtons,
+    );
+    expect((await settings(other.cookie)).json().productCardButtons).toEqual(
+      before.productCardButtons,
+    );
+    expect((await settings(cookie)).json().sending).toEqual(before.sending);
+  });
   it('turns the baki notice on by default and saves the switch', async () => {
     const { cookie } = await settingsStore();
     expect((await settings(cookie)).json().dueBook).toEqual({ bakiNoticeEnabled: true });

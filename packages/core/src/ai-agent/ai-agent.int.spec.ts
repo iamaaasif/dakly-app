@@ -1184,8 +1184,8 @@ it.each(['catalogue photo', 'caption', 'conflicting post', 'conflicting hidden p
     const photoId = randomUUID();
     const conflicting = match === 'conflicting post' || match === 'conflicting hidden photo';
     await admin.pool.query(
-      "insert into products (id, store_id, name, price_poisha, image_file_ids, is_visible_in_chats) values ($1,$2,'Blue Kurti',120000,$3,$4)",
-      [productId, storeId, [photoId], match !== 'conflicting hidden photo'],
+      "insert into products (id, store_id, name, price_poisha, image_file_ids, status) values ($1,$2,'Blue Kurti',120000,$3,$4)",
+      [productId, storeId, [photoId], match === 'conflicting hidden photo' ? 'hidden' : 'active'],
     );
     await admin.pool.query(
       "insert into product_variants (id, store_id, product_id, title, on_hand, is_default) values (gen_random_uuid(),$1,$2,'Default',3,true)",
@@ -1493,6 +1493,15 @@ it('leaves the team a draft after a hand-over until the customer or a person wri
 
 it('sends the card a person picks once per press, as the AI would, and never an unknown product', async () => {
   const active = await sellingShop();
+  const productCardButtons = {
+    order: { enabled: true, label: 'Buy this' },
+    sizes: { enabled: true, label: 'See sizes' },
+    human: { enabled: false, label: 'Talk to a person' },
+  };
+  await admin.pool.query(
+    "update stores set settings = jsonb_set(settings, '{productCardButtons}', $2::jsonb) where id = $1",
+    [active.storeId, productCardButtons],
+  );
   const message = await receive(active, 'panjabi ache?');
   const cards = app.get(ProductCardRepliesService);
   const press = { productId: active.productId, operationKey: randomUUID() };
@@ -1501,6 +1510,12 @@ it('sends the card a person picks once per press, as the AI would, and never an 
   expect(again.messageId).toBe(first.messageId);
   expect(await sent(active)).toMatchObject([
     { body: 'কটন পাঞ্জাবি\nDefault: ৳1,200', author_type: 'user' },
+  ]);
+  const { rows } = await admin.pool.query('select card from messages where id = $1', [
+    first.messageId,
+  ]);
+  expect(rows[0]?.card.elements[0].buttons).toEqual([
+    { type: 'postback', title: 'Buy this', payload: `card:order:${active.productId}` },
   ]);
   await expect(
     cards.send(active.storeId, message.conversation_id, active.owner, {

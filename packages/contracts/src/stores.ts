@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { billingCycles } from './billing';
 import { bdMobileSchema } from './phone';
+import { productCardButtonsSchema, type ProductCardButtons } from './product-card';
 import { MAX_STOCK_QUANTITY } from './products';
 
 // Allowed values for the stores and team tables. The database CHECK constraints are built
@@ -140,6 +141,7 @@ export const changeStoreSettingsSchema = z
       .optional(),
     stock: stockSettingsSchema.required().optional(),
     dueBook: dueBookSettingsSchema.required().optional(),
+    productCardButtons: productCardButtonsSchema.optional(),
   })
   .refine(
     (input) => Object.values(input).some((value) => value !== undefined),
@@ -168,6 +170,7 @@ export type StoreSettingsResponse = StoreResponse & {
   sending: SendingSettings;
   stock: StockSettings;
   dueBook: DueBookSettings;
+  productCardButtons: ProductCardButtons;
 };
 
 export const attributionWindowSchema = z.union([z.literal(1), z.literal(3), z.literal(7)]);

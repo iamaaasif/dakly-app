@@ -2,10 +2,11 @@
 
 import { GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { useRef, useState, type DragEvent, type RefCallback } from 'react';
-import { useFormContext } from 'react-hook-form';
+import { useFormContext, useWatch } from 'react-hook-form';
 
 import {
   createProductSchema,
+  takaInput,
   type ProductFormValues,
   type ProductResponse,
 } from '@dakly/contracts/products';
@@ -21,11 +22,17 @@ import {
   MAX_OPTIONS,
   MAX_VARIANTS,
   applyOptions,
+  blankVariant,
   moveOption,
   optionNameKey,
   removeOptionAt,
+  seedVariantPrices,
+  sharedStockThreshold,
+  sizeSuggestions,
+  valueSuggestions,
   withSuggestions,
   type GridOption,
+  variantSalePriceError,
 } from '../product-variant-grid';
 import { OptionChips, OptionDraft } from './product-option-draft';
 import { ProductSuggestOptions } from './product-suggest-options';
@@ -35,8 +42,12 @@ const optionStarts = ['Color', 'Size', 'Material', 'Other option'] as const;
 
 export function useGridOptions() {
   const form = useFormContext<ProductFormValues>();
-  const options: GridOption[] = form.watch('options') ?? [];
-  const variants = form.watch('variants') ?? [];
+  const [currentOptions, currentVariants] = useWatch({
+    control: form.control,
+    name: ['options', 'variants'],
+  });
+  const options: GridOption[] = currentOptions ?? [];
+  const variants = currentVariants ?? [];
   const write = (next: ReturnType<typeof moveOption>) => {
     form.setValue('options', next.options, dirty);
     form.setValue('variants', next.variants, dirty);
@@ -44,9 +55,31 @@ export function useGridOptions() {
   return {
     options,
     variants,
-    setOptions: (next: GridOption[]) =>
-      write({ options: next, variants: applyOptions(options, next, variants) }),
+    setOptions: (next: GridOption[]) => {
+      const rows = applyOptions(options, next, variants);
+      if (options.length || !next.length) return write({ options: next, variants: rows });
+      const [regular, sale, negotiating] = form.getValues([
+        'pricePoisha',
+        'compareAtPricePoisha',
+        'negotiationEnabled',
+      ]);
+      if (negotiating) form.setValue('negotiationEnabled', false, dirty);
+      if (regular && !takaInput.safeParse(regular).success) form.setValue('pricePoisha', '', dirty);
+      if (sale && variantSalePriceError(regular, sale))
+        form.setValue('compareAtPricePoisha', '', dirty);
+      write({
+        options: next,
+        variants: seedVariantPrices(rows, { regular, sale }),
+      });
+    },
     removeOption: (index: number) => write(removeOptionAt(options, variants, index)),
+    clearOptions: () =>
+      write({
+        options: [],
+        variants: [
+          { ...blankVariant([], []), lowStockThreshold: sharedStockThreshold(variants) ?? '' },
+        ],
+      }),
     reorderOption: (from: number, to: number) => write(moveOption(options, variants, { from, to })),
   };
 }
@@ -56,18 +89,31 @@ type EditingOption = { index: number; option: GridOption };
 type ProductOptionEditorProps = {
   product?: ProductResponse;
   onDraftChange: (editing: boolean) => void;
+  onRemoveAll: (afterConfirm?: () => void) => void;
 };
 
-export function ProductOptionEditor({ product, onDraftChange }: ProductOptionEditorProps) {
+export function ProductOptionEditor({
+  product,
+  onDraftChange,
+  onRemoveAll,
+}: ProductOptionEditorProps) {
   const grid = useGridOptions();
-  const { options, variants, setOptions, removeOption } = grid;
+  const { options, setOptions, removeOption } = grid;
   const [editing, setEditing] = useState<EditingOption | null>(null);
-  const canRemove = options.length > 1 || variants.length <= 1;
   const { focusTarget, restoreFocus } = useOptionFocus();
   const close = (action: string) => {
     focusTarget.current = action;
     setEditing(null);
     onDraftChange(false);
+  };
+  const deleteOption = (index: number) => {
+    const closeDraft = editing ? () => close('') : undefined;
+    if (options.length === 1) {
+      onRemoveAll(closeDraft);
+      return;
+    }
+    removeOption(index);
+    closeDraft?.();
   };
   if (editing)
     return (
@@ -81,20 +127,14 @@ export function ProductOptionEditor({ product, onDraftChange }: ProductOptionEdi
           return null;
         }}
         onCancel={() => close(editingAction(editing, options.length))}
-        onDelete={
-          editing.index < options.length && canRemove
-            ? () => {
-                removeOption(editing.index);
-                close('');
-              }
-            : undefined
-        }
+        onDelete={editing.index < options.length ? () => deleteOption(editing.index) : undefined}
       />
     );
   return (
     <OptionSettings
       grid={grid}
       product={product}
+      onRemove={deleteOption}
       onEdit={(draft) => {
         setEditing(draft);
         onDraftChange(true);
@@ -120,25 +160,27 @@ type OptionSettingsProps = {
   grid: ReturnType<typeof useGridOptions>;
   product?: ProductResponse;
   onEdit: (editing: EditingOption) => void;
+  onRemove: (index: number) => void;
   restoreFocus: RefCallback<HTMLDivElement>;
 };
 
-function OptionSettings({ grid, product, onEdit, restoreFocus }: OptionSettingsProps) {
-  const { options, variants, removeOption, reorderOption, setOptions } = grid;
+function OptionSettings({ grid, product, onEdit, onRemove, restoreFocus }: OptionSettingsProps) {
+  const { options, reorderOption, setOptions } = grid;
   return (
     <div className="space-y-3" ref={restoreFocus}>
       <SavedOptions
         options={options}
-        canRemove={options.length > 1 || variants.length <= 1}
         onEdit={(index) => onEdit({ index, option: options[index]! })}
-        onRemove={removeOption}
+        onRemove={onRemove}
         onMove={reorderOption}
       />
       <div className="flex flex-wrap items-center gap-2">
         {options.length < MAX_OPTIONS ? (
           <StartOptions
             options={options}
-            onStart={(name) => onEdit({ index: options.length, option: { name, values: [] } })}
+            onStart={(name) =>
+              onEdit({ index: options.length, option: presetOption(name, options) })
+            }
           />
         ) : null}
         <ProductSuggestOptions
@@ -166,9 +208,18 @@ function applyOptionDraft(options: GridOption[], index: number, draft: GridOptio
   return variantLimitError(next) ?? next;
 }
 
+function variantCount(options: GridOption[]) {
+  return options.reduce((total, option) => total * option.values.length, 1);
+}
+
+function presetOption(name: string, options: GridOption[]): GridOption {
+  const commonValues = name === 'Size' ? sizeSuggestions : valueSuggestions(name).slice(0, 4);
+  const remaining = Math.floor(MAX_VARIANTS / variantCount(options));
+  return { name, values: commonValues.slice(0, remaining) };
+}
+
 function variantLimitError(options: GridOption[]) {
-  if (options.reduce((total, option) => total * option.values.length, 1) <= MAX_VARIANTS)
-    return null;
+  if (variantCount(options) <= MAX_VARIANTS) return null;
   return `A product can have up to ${MAX_VARIANTS} variants. Remove a value first.`;
 }
 
@@ -192,6 +243,7 @@ function StartOptions({
         key={name}
         data-option-action={`start:${name}`}
         variant="secondary"
+        className="border-transparent bg-variation-control px-3 hover:bg-variation-border"
         onClick={() => onStart(name === 'Other option' ? '' : name)}
       >
         + {name}
@@ -201,13 +253,12 @@ function StartOptions({
 
 type SavedOptionsProps = {
   options: GridOption[];
-  canRemove: boolean;
   onEdit: (index: number) => void;
   onRemove: (index: number) => void;
   onMove: (from: number, to: number) => void;
 };
 
-function SavedOptions({ options, canRemove, onEdit, onRemove, onMove }: SavedOptionsProps) {
+function SavedOptions({ options, onEdit, onRemove, onMove }: SavedOptionsProps) {
   const [dragging, setDragging] = useState<number | null>(null);
   if (!options.length) return null;
   return (
@@ -215,7 +266,7 @@ function SavedOptions({ options, canRemove, onEdit, onRemove, onMove }: SavedOpt
       {options.map((option, index) => (
         <li
           key={option.name}
-          className="flex items-start gap-2 rounded-lg border border-border bg-surface p-3 transition-shadow motion-reduce:transition-none"
+          className="flex items-center gap-2 rounded-md border border-variation-border bg-surface p-3 sm:gap-3 sm:px-4"
           onDragOver={(event) => {
             if (dragging !== null) event.preventDefault();
           }}
@@ -238,15 +289,14 @@ function SavedOptions({ options, canRemove, onEdit, onRemove, onMove }: SavedOpt
             }}
             onStop={() => setDragging(null)}
           />
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-sm font-medium break-words">{option.name}</p>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <p className="text-base wrap-anywhere">{option.name}</p>
             <div className="flex flex-wrap gap-1.5">
               <OptionChips option={option} />
             </div>
           </div>
           <OptionRowActions
             option={option.name}
-            canRemove={canRemove}
             onEdit={() => onEdit(index)}
             onRemove={() => onRemove(index)}
           />
@@ -278,7 +328,7 @@ function OptionMoveControls({
     <>
       <Button
         variant="secondary"
-        className="hidden cursor-grab px-0 md:inline-flex pointer-coarse:hidden"
+        className="hidden min-w-6 cursor-grab border-transparent px-0 text-text-muted md:inline-flex pointer-coarse:hidden"
         aria-label={`Move ${name}`}
         aria-keyshortcuts="ArrowUp ArrowDown"
         disabled={count < 2}
@@ -328,12 +378,11 @@ function keyboardPosition(key: string, index: number, length: number) {
 
 type OptionRowActionsProps = {
   option: string;
-  canRemove: boolean;
   onEdit: () => void;
   onRemove: () => void;
 };
 
-function OptionRowActions({ option, canRemove, onEdit, onRemove }: OptionRowActionsProps) {
+function OptionRowActions({ option, onEdit, onRemove }: OptionRowActionsProps) {
   return (
     <>
       <Button
@@ -341,7 +390,7 @@ function OptionRowActions({ option, canRemove, onEdit, onRemove }: OptionRowActi
         data-option-action={`edit:${option}`}
         aria-label={`Edit ${option}`}
         onClick={onEdit}
-        className="px-0"
+        className="border-transparent bg-variation-control px-0 hover:bg-variation-border"
       >
         <Pencil size={16} aria-hidden="true" />
       </Button>
@@ -349,9 +398,7 @@ function OptionRowActions({ option, canRemove, onEdit, onRemove }: OptionRowActi
         variant="secondary"
         aria-label={`Delete ${option}`}
         onClick={onRemove}
-        disabled={!canRemove}
-        title={canRemove ? undefined : 'Remove all but one variant first'}
-        className="px-0"
+        className="border-transparent bg-variation-control px-0 hover:bg-variation-border"
       >
         <Trash2 size={16} aria-hidden="true" />
       </Button>

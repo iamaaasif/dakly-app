@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import type { PlansResponse } from '@dakly/contracts/billing';
+import { defaultProductCardButtons, productCardButtonsSchema } from '@dakly/contracts/product-card';
 import {
   sendingSettingsSchema,
   stockSettingsSchema,
@@ -319,6 +320,9 @@ function toSettingsResponse(store: StoreSettingsRow): StoreSettingsResponse {
     sending: parseSending(store.sending),
     stock: stockSettingsSchema.parse(store.stock ?? {}),
     dueBook: dueBookSettingsSchema.parse(store.dueBook ?? {}),
+    productCardButtons: productCardButtonsSchema.parse(
+      store.productCardButtons ?? defaultProductCardButtons,
+    ),
   };
 }
 

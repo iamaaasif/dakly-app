@@ -33,7 +33,6 @@ const productColumns = {
   source: sql<ProductSource>`${products.source}`,
   name: products.name,
   description: products.description,
-  shortDescription: products.shortDescription,
   barcode: products.barcode,
   ...tagColumns,
   categoryId: products.categoryId,
@@ -48,8 +47,6 @@ const productColumns = {
   imageFileIds: products.imageFileIds,
   isStockTracked: products.isStockTracked,
   stockStatus: products.stockStatus,
-  isVisibleInChats: products.isVisibleInChats,
-  isVisibleInOrderLink: products.isVisibleInOrderLink,
   status: sql<'active' | 'hidden'>`${products.status}`,
   createdAt: products.createdAt,
   updatedAt: products.updatedAt,
@@ -65,7 +62,9 @@ const variantColumns = {
   title: productVariants.title,
   optionValues: sql<Record<string, string>>`${productVariants.optionValues}`,
   sku: productVariants.sku,
+  barcode: productVariants.barcode,
   priceOverridePoisha: productVariants.priceOverridePoisha,
+  salePricePoisha: productVariants.salePricePoisha,
   costPoisha: productVariants.costPoisha,
   lowStockThreshold: productVariants.lowStockThreshold,
   onHand: productVariants.onHand,
@@ -97,7 +96,9 @@ const variantUpdate = (now: Date) => ({
   title: sql`excluded.title`,
   optionValues: sql`excluded.option_values`,
   sku: sql`excluded.sku`,
+  barcode: sql`excluded.barcode`,
   priceOverridePoisha: sql`excluded.price_override_poisha`,
+  salePricePoisha: sql`excluded.sale_price_poisha`,
   costPoisha: sql`excluded.cost_poisha`,
   lowStockThreshold: sql`excluded.low_stock_threshold`,
   imageFileIds: sql`excluded.image_file_ids`,
@@ -167,7 +168,11 @@ export class ProductsRepository {
   hasForChat(storeId: string): Promise<boolean> {
     return this.database
       .forStore(storeId, (tx) =>
-        tx.select({ id: products.id }).from(products).where(chatProductFilter(storeId)).limit(1),
+        tx
+          .select({ id: products.id })
+          .from(products)
+          .where(publishedProductFilter(storeId))
+          .limit(1),
       )
       .then((rows) => rows.length > 0);
   }
@@ -181,14 +186,7 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(
-          and(
-            eq(products.storeId, storeId),
-            eq(products.id, id),
-            eq(products.status, 'active'),
-            eq(products.isVisibleInOrderLink, true),
-          ),
-        ),
+        .where(and(publishedProductFilter(storeId), eq(products.id, id))),
     );
     return rows[0];
   }
@@ -202,17 +200,16 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(and(chatProductFilter(storeId), inArray(products.id, ids))),
+        .where(and(publishedProductFilter(storeId), inArray(products.id, ids))),
     );
   }
 
   async countForChat(storeId: string): Promise<number> {
-    const shown = and(eq(products.status, 'active'), eq(products.isVisibleInChats, true));
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({ count: sql<number>`count(*)::int` })
         .from(products)
-        .where(and(eq(products.storeId, storeId), shown)),
+        .where(publishedProductFilter(storeId)),
     );
     return row?.count ?? 0;
   }
@@ -226,7 +223,7 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(and(chatProductFilter(storeId), eq(products.id, id))),
+        .where(and(publishedProductFilter(storeId), eq(products.id, id))),
     );
     return rows[0];
   }
@@ -351,7 +348,7 @@ export class ProductsRepository {
   async updateVariantPrices(
     storeId: string,
     variantId: string,
-    change: { priceOverridePoisha?: number; costPoisha?: number },
+    change: { priceOverridePoisha?: number; salePricePoisha?: null; costPoisha?: number },
     now: Date,
   ): Promise<void> {
     await this.database.forStore(storeId, (tx) =>
@@ -416,10 +413,6 @@ export class ProductsRepository {
   }
 }
 
-export function chatProductFilter(storeId: string) {
-  return and(
-    eq(products.storeId, storeId),
-    eq(products.status, 'active'),
-    eq(products.isVisibleInChats, true),
-  );
+export function publishedProductFilter(storeId: string) {
+  return and(eq(products.storeId, storeId), eq(products.status, 'active'));
 }

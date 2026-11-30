@@ -1,5 +1,5 @@
 'use client';
-import { Camera, GripVertical, ImagePlus, MoreHorizontal, RotateCw } from 'lucide-react';
+import { Camera, GripVertical, MoreHorizontal, Plus, RotateCw } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 
@@ -68,9 +68,11 @@ export function ProductStagedPhotos({ staged }: { staged: StagedPhotos }) {
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-text">Media</h2>
-        <span className="text-xs text-text-muted">
-          {photos.length} of {MAX_PRODUCT_PHOTOS}
-        </span>
+        {photos.length > 0 && (
+          <span className="text-xs text-text-muted">
+            {photos.length} of {MAX_PRODUCT_PHOTOS}
+          </span>
+        )}
       </div>
       <ul className="flex flex-wrap gap-3">
         {photos.map((photo, index) => (
@@ -85,11 +87,11 @@ export function ProductStagedPhotos({ staged }: { staged: StagedPhotos }) {
         ))}
         {photos.length < MAX_PRODUCT_PHOTOS ? (
           <li>
-            <AddTile onFiles={add} first={photos.length === 0} />
+            <AddTile onFiles={add} />
           </li>
         ) : null}
       </ul>
-      <p className="text-xs text-text-muted">
+      <p className="sr-only">
         Drop photos here, paste with Ctrl+V, or choose files. JPEG, PNG or WebP. The first photo is
         the cover.
       </p>
@@ -98,13 +100,12 @@ export function ProductStagedPhotos({ staged }: { staged: StagedPhotos }) {
   );
 }
 
-function AddTile({ onFiles, first }: { onFiles: (files: File[]) => void; first: boolean }) {
+function AddTile({ onFiles }: { onFiles: (files: File[]) => void }) {
   const camera = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex size-27 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input-border bg-surface-muted text-sm font-medium text-text-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary hover:text-action">
-        <ImagePlus aria-hidden="true" size={22} strokeWidth={1.75} className="text-primary" />
-        {first ? 'Add photos' : 'Add'}
+      <label className="flex size-36 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary">
+        <Plus aria-hidden="true" size={24} strokeWidth={1.75} />
         <input
           type="file"
           multiple
@@ -156,7 +157,7 @@ function PhotoTile({ photo, index, staged, dragKey, onDragKey }: PhotoTileProps)
   return (
     <li
       draggable
-      className={`motion-enter group relative size-27 cursor-grab overflow-hidden rounded-lg border border-border bg-surface-muted ${dragKey === photo.key ? 'opacity-50' : ''}`}
+      className={`motion-enter group relative size-36 cursor-grab overflow-hidden rounded-lg border border-border bg-surface-muted ${dragKey === photo.key ? 'opacity-50' : ''}`}
       onDragStart={(event) => {
         event.dataTransfer.setData(reorderType, photo.key);
         event.dataTransfer.effectAllowed = 'move';

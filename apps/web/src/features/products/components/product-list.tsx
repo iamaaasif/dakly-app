@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { ProductColumn } from '../product-columns';
 import { readinessLabels } from '../product-labels';
 import { firstVariantProfitPercent, productPriceRange } from '../product-prices';
-import { ProductActionsMenu } from './product-actions-menu';
+import { ProductActions } from './product-actions';
 import { ProductThumbnail } from './product-thumbnail';
 
 export type ProductSelection = {
@@ -35,7 +35,6 @@ type ProductListProps = {
   readiness?: ProductReadiness;
   onReadiness: (readiness: ProductReadiness | undefined) => void;
   onAdjust?: (variantId: string) => void;
-  onChangeStock?: (productId: string) => void;
   selection?: ProductSelection;
 };
 type RowProps = Omit<ProductListProps, 'products' | 'readiness' | 'onReadiness'> & {
@@ -169,7 +168,7 @@ function useOpenProduct(productId: string) {
   };
 }
 
-function ProductRow({ product, columns, onAdjust, onChangeStock, selection }: RowProps) {
+function ProductRow({ product, columns, onAdjust, selection }: RowProps) {
   const open = useOpenProduct(product.id);
   return (
     <TableRow className="h-[72px] cursor-pointer" onClick={open}>
@@ -198,19 +197,14 @@ function ProductRow({ product, columns, onAdjust, onChangeStock, selection }: Ro
       ) : null}
       {onAdjust ? (
         <TableCell className="pr-4">
-          <ProductRowActions
-            product={product}
-            onAdjust={onAdjust}
-            onChangeStock={onChangeStock}
-            selection={selection}
-          />
+          <ProductRowActions product={product} onAdjust={onAdjust} selection={selection} />
         </TableCell>
       ) : null}
     </TableRow>
   );
 }
 
-function ProductCard({ product, onAdjust, onChangeStock, selection }: RowProps) {
+function ProductCard({ product, onAdjust, selection }: RowProps) {
   const open = useOpenProduct(product.id);
   return (
     <li className="cursor-pointer space-y-3 p-4" onClick={open}>
@@ -225,12 +219,7 @@ function ProductCard({ product, onAdjust, onChangeStock, selection }: RowProps) 
       <div className="flex items-center justify-between gap-2">
         <ProductVisibility product={product} />
         {onAdjust ? (
-          <ProductRowActions
-            product={product}
-            onAdjust={onAdjust}
-            onChangeStock={onChangeStock}
-            selection={selection}
-          />
+          <ProductRowActions product={product} onAdjust={onAdjust} selection={selection} />
         ) : null}
       </div>
     </li>
@@ -246,9 +235,8 @@ function lowestStockVariant(variants: ProductResponse['variants']) {
 function ProductRowActions({
   product,
   onAdjust,
-  onChangeStock,
   selection,
-}: Pick<RowProps, 'product' | 'onAdjust' | 'onChangeStock' | 'selection'>) {
+}: Pick<RowProps, 'product' | 'onAdjust' | 'selection'>) {
   const variant = product.isStockTracked ? lowestStockVariant(product.variants) : undefined;
   return (
     <div className="flex items-center justify-end gap-3">
@@ -271,9 +259,9 @@ function ProductRowActions({
       >
         <Pencil aria-hidden="true" size={15} strokeWidth={1.75} />
       </Link>
-      <ProductActionsMenu
+      <ProductActions
         product={product}
-        onChangeStock={onChangeStock}
+        presentation="menu"
         onArchived={() => selection?.onProductChanged(product.id, null)}
         onHidden={(saved) => selection?.onProductChanged(saved.id, saved)}
       />

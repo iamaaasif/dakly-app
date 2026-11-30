@@ -30,7 +30,7 @@ export function ArchiveProductDialog({
   const canHide = hasOpenOrders && product.status === 'active';
   return (
     <SessionDialog
-      title={`Archive ${product.name}?`}
+      title={`Delete ${product.name}?`}
       open
       onClose={onClose}
       closeDisabled={isPending}
@@ -63,7 +63,7 @@ export function ArchiveProductDialog({
             disabled={change.isPending}
             onClick={() => archive.mutate(undefined, { onSuccess: onClose })}
           >
-            Archive product
+            Delete product
           </Button>
         )}
       </div>

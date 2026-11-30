@@ -1,9 +1,10 @@
-import { Plus, X } from 'lucide-react';
+import { CirclePlus, Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useController } from 'react-hook-form';
 
 import type { ProductFormValues } from '@dakly/contracts/products';
 import { Checkbox } from '@dakly/ui/checkbox';
+import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
 import { Label } from '@dakly/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@dakly/ui/popover';
@@ -48,6 +49,7 @@ export function ProductCollectionsField() {
 function NameListField({ kind }: { kind: NameListKind }) {
   const { field } = useController<ProductFormValues, 'tags' | 'collections'>({ name: kind.name });
   const selected = field.value ?? [];
+  const inline = kind.name === 'collections';
   const toggle = (name: string, on: boolean) =>
     field.onChange(
       on
@@ -56,43 +58,59 @@ function NameListField({ kind }: { kind: NameListKind }) {
     );
   return (
     <div className="space-y-2">
-      <Label>{kind.label}</Label>
-      <Popover>
-        <PopoverTrigger asChild>
+      <div className={inline ? 'flex items-center gap-2' : 'space-y-1.5'}>
+        <Label>{kind.label}</Label>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Add ${kind.plural}`}
+              className={cn(
+                'flex min-h-10 items-center rounded-md px-2 text-left text-sm text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus',
+                !inline && 'w-full border border-input-border bg-surface',
+              )}
+            >
+              {inline ? (
+                <Plus aria-hidden="true" size={18} />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-muted px-2 py-0.5">
+                  <CirclePlus aria-hidden="true" size={15} />
+                  Add {kind.plural}
+                </span>
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent aria-label={kind.label} className="w-80 space-y-2 p-0">
+            <TagPicker kind={kind} selected={selected} onToggle={toggle} />
+          </PopoverContent>
+        </Popover>
+      </div>
+      <SelectedNames names={selected} onRemove={(name) => toggle(name, false)} />
+    </div>
+  );
+}
+
+function SelectedNames({ names, onRemove }: { names: string[]; onRemove: (name: string) => void }) {
+  if (!names.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {names.map((tag) => (
+        <li
+          key={tag}
+          className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-muted py-0.5 pr-1 pl-2.5 text-sm text-text"
+        >
+          <span className="wrap-anywhere">{tag}</span>
           <button
             type="button"
-            aria-label={`Add ${kind.plural}`}
-            className="flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-md border border-input-border bg-surface px-2 py-1.5 text-left text-sm text-text-muted hover:border-primary focus-visible:outline-2 focus-visible:outline-focus"
+            aria-label={`Remove ${tag}`}
+            onClick={() => onRemove(tag)}
+            className="inline-flex size-5 items-center justify-center rounded-full text-text-muted hover:bg-border hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
           >
-            <Plus aria-hidden="true" size={14} />
-            Add {kind.plural}
+            <X aria-hidden="true" size={12} />
           </button>
-        </PopoverTrigger>
-        <PopoverContent aria-label={kind.label} className="w-80 space-y-2 p-0">
-          <TagPicker kind={kind} selected={selected} onToggle={toggle} />
-        </PopoverContent>
-      </Popover>
-      {selected.length ? (
-        <ul className="flex flex-wrap gap-1.5">
-          {selected.map((tag) => (
-            <li
-              key={tag}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-muted py-0.5 pr-1 pl-2.5 text-sm text-text"
-            >
-              <span className="wrap-anywhere">{tag}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${tag}`}
-                onClick={() => toggle(tag, false)}
-                className="inline-flex size-5 items-center justify-center rounded-full text-text-muted hover:bg-border hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
-              >
-                <X aria-hidden="true" size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
