@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNotNull, notInArray } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, ne, not, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import { whatsappTemplateButtonSchema } from '@dakly/contracts/whatsapp-templates';
-import { whatsappTemplates } from '@dakly/db/schema/campaigns';
+import { campaigns, whatsappTemplates } from '@dakly/db/schema/campaigns';
 
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
@@ -75,7 +75,7 @@ export class WhatsAppTemplatesRepository {
   }
 
   // Meta holds the truth, so a sync overwrites what the shop sees. A template Meta no longer
-  // lists is removed unless it is one of the ready-made ones Dakly ships.
+  // lists is removed, or disabled when a campaign still points at it.
   async replaceFromMeta(
     storeId: string,
     channelConnectionId: string,
@@ -85,18 +85,12 @@ export class WhatsAppTemplatesRepository {
     await this.database.forStore(storeId, async (tx) => {
       for (const template of templates)
         await this.upsert(tx, { storeId, channelConnectionId, template, now });
-      const kept = templates.map(({ metaTemplateId }) => metaTemplateId);
-      await tx
-        .delete(whatsappTemplates)
-        .where(
-          and(
-            eq(whatsappTemplates.storeId, storeId),
-            eq(whatsappTemplates.channelConnectionId, channelConnectionId),
-            eq(whatsappTemplates.isReadyMade, false),
-            isNotNull(whatsappTemplates.metaTemplateId),
-            kept.length > 0 ? notInArray(whatsappTemplates.metaTemplateId, kept) : undefined,
-          ),
-        );
+      await this.retireMissing(tx, {
+        storeId,
+        channelConnectionId,
+        kept: templates.map(({ metaTemplateId }) => metaTemplateId),
+        now,
+      });
     });
   }
 
@@ -112,6 +106,7 @@ export class WhatsAppTemplatesRepository {
     });
   }
 
+<<<<<<< HEAD
   async updateAfterEdit(
     storeId: string,
     id: string,
@@ -126,6 +121,35 @@ export class WhatsAppTemplatesRepository {
         .returning(fields),
     );
     return template;
+=======
+  private async retireMissing(
+    tx: Transaction,
+    {
+      storeId,
+      channelConnectionId,
+      kept,
+      now,
+    }: { storeId: string; channelConnectionId: string; kept: string[]; now: Date },
+  ) {
+    const missing = and(
+      eq(whatsappTemplates.storeId, storeId),
+      eq(whatsappTemplates.channelConnectionId, channelConnectionId),
+      eq(whatsappTemplates.isReadyMade, false),
+      isNotNull(whatsappTemplates.metaTemplateId),
+      kept.length > 0 ? notInArray(whatsappTemplates.metaTemplateId, kept) : undefined,
+    );
+    const used = exists(
+      tx
+        .select({ one: sql`1` })
+        .from(campaigns)
+        .where(eq(campaigns.whatsappTemplateId, whatsappTemplates.id)),
+    );
+    await tx.delete(whatsappTemplates).where(and(missing, not(used)));
+    await tx
+      .update(whatsappTemplates)
+      .set({ status: 'disabled', updatedAt: now })
+      .where(and(missing, ne(whatsappTemplates.status, 'disabled')));
+>>>>>>> feat/camp-1-whatsapp-templates-api
   }
 
   private async upsert(
