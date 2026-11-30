@@ -99,7 +99,7 @@ describe('KnowledgeRepository', () => {
   );
 
   it('embeds at most 64 chunks per request and keeps all measured tokens', async () => {
-    const bytes = Buffer.from('a'.repeat(63 * 2000) + 'b'.repeat(2000) + 'ঢাকা');
+    const bytes = Buffer.from('a'.repeat(63 * 600) + 'b'.repeat(600) + 'ঢাকা');
     const item = await createFile('text/plain', bytes);
     await runIndex(withFile(bytes, [71, 8]), item);
     const chunks = await chunksFor(item.id);
@@ -109,20 +109,20 @@ describe('KnowledgeRepository', () => {
     ).toHaveLength(63);
     expect(chunks).toEqual(
       expect.arrayContaining([
-        { content: 'b'.repeat(2000), token_count: 8 },
+        { content: 'b'.repeat(600), token_count: 8 },
         { content: 'ঢাকা', token_count: 8 },
       ]),
     );
   });
 
   it('apportions the measured total by UTF-8 bytes', async () => {
-    const bytes = Buffer.from('a'.repeat(2000) + 'ঢাকা'.repeat(25));
+    const bytes = Buffer.from('a'.repeat(600) + 'ঢাকা'.repeat(25));
     const item = await createFile('text/plain', bytes);
     await runIndex(withFile(bytes), item);
     expect(await chunksFor(item.id)).toEqual(
       expect.arrayContaining([
-        { content: 'a'.repeat(2000), token_count: 6 },
-        { content: 'ঢাকা'.repeat(25), token_count: 2 },
+        { content: 'a'.repeat(600), token_count: 5 },
+        { content: 'ঢাকা'.repeat(25), token_count: 3 },
       ]),
     );
   });
