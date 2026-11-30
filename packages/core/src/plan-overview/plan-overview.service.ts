@@ -65,6 +65,7 @@ export class PlanOverviewService {
       pendingPlanName: subscription.pendingPlanName,
       renewalMethod: subscription.renewalMethod,
       usage: meters,
+      aiCredits: await this.usage.aiCredits(storeId, subscription.currentPeriodEnd),
     };
   }
 }

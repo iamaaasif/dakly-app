@@ -19,7 +19,7 @@ import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
-import { AiCreditLedgerRepository } from './ai-credit-ledger.repository';
+import { AiCreditPoolService } from './ai-credit-pool.service';
 import { priceTopUp } from './ai-credit-quote';
 import { aiCreditsError } from './ai-credits.errors';
 import { AiCreditsRepository } from './ai-credits.repository';
@@ -36,7 +36,7 @@ export class AiCreditsService {
     @Inject(BillingPaymentStartService) private readonly paymentStart: BillingPaymentStartService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
-    @Inject(AiCreditLedgerRepository) private readonly ledger: AiCreditLedgerRepository,
+    @Inject(AiCreditPoolService) private readonly pool: AiCreditPoolService,
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
     @Inject(StaffAlertsService) private readonly alerts: StaffAlertsService,
   ) {}
@@ -108,7 +108,7 @@ export class AiCreditsService {
   }
 
   async balance(storeId: string): Promise<number> {
-    return (await this.ledger.latest(storeId))?.balanceAfter ?? 0;
+    return this.pool.balance(storeId);
   }
 
   // Runs for every succeeded payment and ignores the ones that are not top-ups. Under the purchase
@@ -137,16 +137,7 @@ export class AiCreditsService {
   private async grant(storeId: string, purchase: Purchase) {
     const quote = await this.repository.findQuote(storeId, purchase.quoteId);
     if (!quote) throw aiCreditsError('AI_TOP_UP_QUOTE_NOT_FOUND');
-    await this.ledger.lock(storeId);
-    const latest = await this.ledger.latest(storeId);
-    await this.ledger.insert(storeId, {
-      revision: (latest?.revision ?? 0) + 1,
-      kind: 'grant',
-      quantityDelta: purchase.credits,
-      balanceAfter: (latest?.balanceAfter ?? 0) + purchase.credits,
-      purchaseId: purchase.id,
-      idempotencyKey: `purchase:${purchase.id}:grant`,
-    });
+    await this.pool.grant(storeId, { purchaseId: purchase.id, credits: purchase.credits });
     const invoiceId = await this.invoices.issuePaidAiTopUpInvoice(storeId, {
       credits: purchase.credits,
       subtotalPoisha: quote.subtotalPoisha,
