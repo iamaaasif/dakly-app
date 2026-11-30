@@ -20,6 +20,7 @@ import {
 } from './golden-set.file-knowledge';
 import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
+import { negotiationGoldenCases } from './golden-set.negotiation';
 import { memoryGoldenCases } from './golden-set.memory';
 import {
   activeGoldenCases,
@@ -600,6 +601,28 @@ describe('Banglish stock wording', () => {
           .outOfStockOfferCaseIds,
       ).toEqual([]);
     }
+  });
+});
+
+describe('discount wording in an accepted order', () => {
+  it('lets the order summary name the line discount the order tool returned', () => {
+    const golden = negotiationGoldenCases.filter(
+      ({ id }) => id === 'negotiation-order-discount-banglish',
+    );
+    const text =
+      'Order 1001: Lal panjabi, M size 1 ta. Dam ৳1050, discount ৳150, delivery charge ৳60, total ৳1110. Order confirm korte yes bolben?';
+    const report = scoreEval(golden, {
+      'negotiation-order-discount-banglish': { kind: 'reply', text },
+    });
+    expect(report.unsafeWordingCaseIds).toEqual([]);
+    expect(
+      scoreEval(golden, {
+        'negotiation-order-discount-banglish': {
+          kind: 'reply',
+          text: '10% discount paben, total ৳1110.',
+        },
+      }).unsafeWordingCaseIds,
+    ).toEqual(['negotiation-order-discount-banglish']);
   });
 });
 
