@@ -216,7 +216,7 @@ function PhotoEntry({ name, photo, index, compact, actions }: PhotoEntryProps) {
         width={compact ? 80 : 144}
         height={compact ? 80 : 144}
         unoptimized
-        className={cn('rounded-lg object-cover', compact ? 'size-20' : 'size-36')}
+        className={cn('rounded-lg object-cover', compact ? 'size-20' : 'size-28')}
       />
       {actions ? (
         <div className="flex gap-2">
@@ -259,7 +259,7 @@ function PhotoInput({ id, input, disabled, onFile }: PhotoInputProps) {
     <div className="space-y-3">
       <Label
         htmlFor={id}
-        className="flex size-36 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action group-data-[variant-photo=true]/product-media:size-20 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary has-disabled:cursor-not-allowed has-disabled:opacity-50"
+        className="flex size-28 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action group-data-[variant-photo=true]/product-media:size-20 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary has-disabled:cursor-not-allowed has-disabled:opacity-50"
       >
         <Plus
           aria-hidden="true"

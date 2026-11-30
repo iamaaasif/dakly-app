@@ -104,7 +104,7 @@ function AddTile({ onFiles }: { onFiles: (files: File[]) => void }) {
   const camera = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex size-36 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary">
+      <label className="flex size-28 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input-border bg-surface-muted text-action focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary">
         <Plus aria-hidden="true" size={24} strokeWidth={1.75} />
         <input
           type="file"
@@ -157,7 +157,7 @@ function PhotoTile({ photo, index, staged, dragKey, onDragKey }: PhotoTileProps)
   return (
     <li
       draggable
-      className={`motion-enter group relative size-36 cursor-grab overflow-hidden rounded-lg border border-border bg-surface-muted ${dragKey === photo.key ? 'opacity-50' : ''}`}
+      className={`motion-enter group relative size-28 cursor-grab overflow-hidden rounded-lg border border-border bg-surface-muted ${dragKey === photo.key ? 'opacity-50' : ''}`}
       onDragStart={(event) => {
         event.dataTransfer.setData(reorderType, photo.key);
         event.dataTransfer.effectAllowed = 'move';
