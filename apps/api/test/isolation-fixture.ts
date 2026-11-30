@@ -247,6 +247,7 @@ export class IsolationFixture {
       'ad_product_suggestions',
       'ad_sources',
       'ad_product_links',
+      'ai_regression_cases',
       'product_variants',
       'product_collection_links',
       'product_collections',
