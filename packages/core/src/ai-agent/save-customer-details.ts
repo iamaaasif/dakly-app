@@ -1,4 +1,5 @@
 import { saveCustomerDetailsTool } from '@dakly/contracts/ai-agent-tools';
+import { ownNameSchema } from '@dakly/contracts/contact-name';
 
 import type { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import type { ContactMatchSuggestionsService } from '../contacts/contact-match-suggestions.service';
@@ -13,7 +14,9 @@ export async function saveCustomerDetails(
 ) {
   const { name, phone } = saveCustomerDetailsTool.input.parse(raw);
   if (chat?.channel !== 'website') return { error: 'NOT_A_WEBSITE_CHAT' };
-  if (name) await services.identities.recordOwnName(storeId, contactId, name);
+  const ownName = name === null ? undefined : ownNameSchema.safeParse(name);
+  if (ownName && !ownName.success) return { error: 'INVALID_ARGUMENTS' };
+  if (ownName?.success) await services.identities.recordOwnName(storeId, contactId, ownName.data);
   if (phone)
     await services.phones.captureOwnPhone(storeId, {
       contactId,
