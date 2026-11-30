@@ -24,6 +24,11 @@ import { type Segment, SegmentsRepository } from './segments.repository';
 // Writes take the actor (services.md); nothing records it for segments yet.
 type Actor = AuditEntry['actor'];
 
+const ALL_CUSTOMERS: SegmentRules = {
+  match: 'all',
+  conditions: [{ field: 'kind', operator: 'is_any_of', values: ['chat_only', 'lead', 'customer'] }],
+};
+
 @Injectable()
 export class SegmentsService {
   constructor(
@@ -88,6 +93,16 @@ export class SegmentsService {
   async contactCount(storeId: string, segmentId: string): Promise<number> {
     const segment = await this.find(storeId, segmentId);
     return this.contacts.countMatching(storeId, segment.rules);
+  }
+
+  // Every customer the shop can reach out to: the "All customers" audience of a campaign. Not a
+  // customer and deleted contacts never match a rule, so they are left out here too.
+  allCustomerCount(storeId: string): Promise<number> {
+    return this.contacts.countMatching(storeId, ALL_CUSTOMERS);
+  }
+
+  allCustomerIds(storeId: string, page: { cursor?: string; limit: number }): Promise<string[]> {
+    return this.contacts.listIdsMatching(storeId, ALL_CUSTOMERS, page);
   }
 
   async contactIds(

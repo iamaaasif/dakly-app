@@ -24,8 +24,10 @@ export type Campaign = {
   channel: CampaignChannel;
   content: CampaignContent;
   channelConnectionId: string | null;
+  audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
+  skipRecentBuyerDays: number | null;
   sourceCampaignId: string | null;
   sourceOutcome: CampaignSourceOutcome | null;
   scheduledFor: Date | null;
@@ -52,8 +54,10 @@ export type CampaignDraft = Pick<
   | 'goal'
   | 'content'
   | 'channelConnectionId'
+  | 'audienceAll'
   | 'includeSegmentIds'
   | 'excludeSegmentIds'
+  | 'skipRecentBuyerDays'
   | 'scheduledFor'
 >;
 // A resend or follow-up draft; its audience is the source campaign's, so it has no segments.
@@ -106,8 +110,10 @@ export const campaignColumns = {
   channel: campaigns.channel,
   content: campaigns.content,
   channelConnectionId: campaigns.channelConnectionId,
+  audienceAll: campaigns.audienceAll,
   includeSegmentIds: campaigns.includeSegmentIds,
   excludeSegmentIds: campaigns.excludeSegmentIds,
+  skipRecentBuyerDays: campaigns.skipRecentBuyerDays,
   sourceCampaignId: campaigns.sourceCampaignId,
   sourceOutcome: campaigns.sourceOutcome,
   scheduledFor: campaigns.scheduledFor,

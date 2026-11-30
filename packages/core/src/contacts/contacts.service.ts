@@ -373,6 +373,10 @@ export class ContactsService {
     return this.contactsRepository.isMatching(storeId, contactId, rules);
   }
 
+  listIdsOrderedSince(storeId: string, contactIds: string[], since: Date): Promise<string[]> {
+    return this.contactSearch.listIdsOrderedSince(storeId, contactIds, since);
+  }
+
   listIdsMatching(
     storeId: string,
     rules: SegmentRules,
