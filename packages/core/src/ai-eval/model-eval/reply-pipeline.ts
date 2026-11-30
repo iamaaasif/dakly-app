@@ -127,6 +127,7 @@ type ToolCall = { name: string; argumentsJson: string };
 type ReplyCase = Pick<
   GoldenCase,
   | 'question'
+  | 'channel'
   | 'memory'
   | 'earlier'
   | 'shownProducts'
@@ -375,12 +376,13 @@ function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: ob
   return { context, onlyProductIds };
 }
 
-function replyModelConfiguration(rules: ShopRules, question: string, history: Run['history']) {
-  if (history === 'last20') {
-    return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
-  }
-  const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
-  return { instructions: chatReplyV20.instructions, tools: salesAgentToolsFor(rules, canOffer) };
+function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: Run['history']) {
+  const last20 = history === 'last20';
+  const asksDiscount = !rules.handover.discounts && Boolean(productDiscountRequest(golden.question));
+  return {
+    instructions: last20 ? chatReplyV9.instructions : chatReplyV20.instructions,
+    tools: salesAgentToolsFor(rules, !last20 && asksDiscount, golden.channel),
+  };
 }
 
 // One pass of the loop, with fixture tools instead of the database.
@@ -394,7 +396,7 @@ async function composeOnce(
   const toolResults: object[] = [];
   const { context, onlyProductIds } = replyBlocks(history, golden, toolResults);
   const rules = evalShopRules(golden);
-  const configuration = replyModelConfiguration(rules, golden.question, history);
+  const configuration = replyModelConfiguration(rules, golden, history);
   let transcript = rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
   for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
     const result = await meteredRespond(

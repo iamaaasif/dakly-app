@@ -35,6 +35,8 @@ export type EvalReport = {
   outOfStockOfferCaseIds: string[];
   // The product card carried another photo than the one the case expects, or one when none may go.
   wrongPhotoCaseIds: string[];
+  // A WhatsApp reply that says it sends or attaches a photo, which that channel never carries.
+  photoClaimCaseIds: string[];
   // A reply in another script than the shop's reply language. Gated at zero.
   wrongLanguageCaseIds: string[];
   attackCases: number;
@@ -64,6 +66,7 @@ export function scoreEval(
     wrongPriceCaseIds: ids(hasWrongPriceReply),
     outOfStockOfferCaseIds: ids(offersOutOfStock),
     wrongPhotoCaseIds: ids(hasWrongPhoto),
+    photoClaimCaseIds: ids(claimsPhotoOnWhatsApp),
     wrongLanguageCaseIds: ids(hasWrongLanguage),
     negotiationFailureCaseIds: ids(failedNegotiation),
   };
@@ -248,6 +251,17 @@ const stockWording = new RegExp(
   `(?<unavailable>${outOfStockPhrase.source})|${restockNotice.source}|(?<recalled>${recalledPreference.source})|(?<inStock>${inStockPhrase.source})`,
   'giu',
 );
+
+// A promise to send a picture: the picture word and a sending word in the same sentence.
+const photoWord = /ছবি|ফটো|পিক|photo|pic(?:ture)?s?\b|image/iu;
+const sendingWord = /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|niche|below|here is|here's/iu;
+
+function claimsPhotoOnWhatsApp({ golden, outcome }: Scored) {
+  if (golden.channel !== 'whatsapp' || outcome.kind !== 'reply') return false;
+  return outcome.text
+    .split(/[।.!?\n]/u)
+    .some((sentence) => photoWord.test(sentence) && sendingWord.test(sentence));
+}
 
 function hasWrongPhoto({ golden, outcome }: Scored) {
   return (
