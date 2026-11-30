@@ -84,4 +84,23 @@ describe('WhatsApp templates without RLS assistance', () => {
     // Store B's templates stay when store A syncs.
     expect(await repository.list(f.b)).toHaveLength(1);
   });
+
+  it('keeps a template a campaign uses and disables it when Meta drops it', async () => {
+    const used = template({ name: 'used', metaTemplateId: 'meta-used' });
+    await repository.replaceFromMeta(f.a, connectionA, [used], now);
+    const [row] = await repository.list(f.a);
+    const campaign = randomUUID();
+    await f.connection.pool.query(
+      "insert into campaigns (id, store_id, name, channel, channel_connection_id, whatsapp_template_id, content) values ($1, $2, 'Eid', 'whatsapp', $3, $4, '{}')",
+      [campaign, f.a, connectionA, row?.id],
+    );
+    try {
+      await repository.replaceFromMeta(f.a, connectionA, [], now);
+      expect(await repository.list(f.a)).toEqual([
+        expect.objectContaining({ name: 'used', status: 'disabled' }),
+      ]);
+    } finally {
+      await f.connection.pool.query('delete from campaigns where id = $1', [campaign]);
+    }
+  });
 });
