@@ -40,6 +40,7 @@ export async function composeProduct(
   photo: Uint8Array,
   { alpha: firmed, width, height, bounds }: ProductCutOut,
 ): Promise<Uint8Array> {
+  const inner = await pulledIn(firmed, { width, height });
   const { data } = await sharp(photo)
     .resize(width, height, { fit: 'fill' })
     .removeAlpha()
@@ -48,7 +49,7 @@ export async function composeProduct(
   const rgba = Buffer.alloc(width * height * 4);
   for (let pixel = 0; pixel < firmed.length; pixel += 1) {
     rgba.set(data.subarray(pixel * 3, pixel * 3 + 3), pixel * 4);
-    rgba[pixel * 4 + 3] = firmed[pixel] ?? 0;
+    rgba[pixel * 4 + 3] = inner[pixel] ?? 0;
   }
   const cutOut = await sharp(rgba, { raw: { width, height, channels: 4 } })
     .extract(bounds)
@@ -68,6 +69,20 @@ export async function composeProduct(
     .png()
     .toBuffer();
   return new Uint8Array(result);
+}
+
+// Blurring and firming again moves the edge about a pixel inward, which hides the pale rim of the
+// photo's old background that a soft mask leaves around the product.
+async function pulledIn(alpha: Uint8Array, { width, height }: { width: number; height: number }) {
+  const blurred = await sharp(alpha, { raw: { width, height, channels: 1 } })
+    .blur(1.5)
+    .toColourspace('b-w')
+    .raw()
+    .toBuffer();
+  return Uint8Array.from(blurred, (value) => {
+    const t = Math.min(1, Math.max(0, (value - 130) / 80));
+    return Math.round(255 * t * t * (3 - 2 * t));
+  });
 }
 
 function boundsOf(alpha: Uint8Array, { width, height }: ForegroundMask) {
