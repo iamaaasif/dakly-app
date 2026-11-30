@@ -27,10 +27,13 @@ export const salesAgentLlmTools: readonly LlmTool[] = salesAgentTools.map((tool)
 export function salesAgentToolsFor(
   rules: Pick<ShopRules, 'showProducts' | 'takeOrders'>,
   canOffer = false,
+  channel?: string,
 ): readonly LlmTool[] {
   return salesAgentLlmTools.filter((tool) => {
     if (!canOffer && tool.name === offerLowerPriceTool.name) return false;
     if (!rules.showProducts && tool.name === sendProductCardTool.name) return false;
+    // WhatsApp sends the text only, so a card or photo the reply promised would never arrive.
+    if (channel === 'whatsapp' && tool.name === sendProductCardTool.name) return false;
     if (
       !rules.takeOrders &&
       (tool.name === draftOrderTool.name || tool.name === confirmOrderTool.name)
