@@ -8,6 +8,24 @@ import { SessionDialog as Dialog } from '@/components/session-dialog';
 
 type WhatsAppConnectDialogProps = { onClose: () => void; onConnected: () => void };
 
+function ReadyChecklist() {
+  return (
+    <>
+      <div className="mt-4 rounded-md bg-surface-muted p-3">
+        <p className="text-sm font-semibold">Before you start, have these ready</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          <li>The Facebook account that manages your business</li>
+          <li>A phone number that can receive a code by SMS or call</li>
+        </ul>
+      </div>
+      <p className="mt-3 text-sm font-semibold">
+        This number will stop working in the WhatsApp Business app once connected. Keeping both is
+        not offered yet.
+      </p>
+    </>
+  );
+}
+
 export function WhatsAppConnectDialog({ onClose, onConnected }: WhatsAppConnectDialogProps) {
   const configuration = useWhatsAppSignupConfiguration();
   const signup = useWhatsAppSignup(configuration.data, onConnected);
@@ -35,14 +53,7 @@ export function WhatsAppConnectDialog({ onClose, onConnected }: WhatsAppConnectD
         Facebook will open a window where you choose your Meta business and your WhatsApp number.
         You’ll come straight back here.
       </p>
-      <div className="mt-4 rounded-md bg-surface-muted p-3">
-        <p className="text-sm font-semibold">Before you start, have these ready</p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          <li>The Facebook account that manages your business</li>
-          <li>A phone number that can receive a code by SMS or call</li>
-          <li>Your WhatsApp Business app, if you want to keep using it on this number</li>
-        </ul>
-      </div>
+      <ReadyChecklist />
       <p className="mt-3 text-sm text-text-muted">
         Meta charges your own card for WhatsApp conversations.
       </p>

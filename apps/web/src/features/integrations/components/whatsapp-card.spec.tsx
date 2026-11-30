@@ -106,6 +106,13 @@ it('asks to reconnect a number Meta no longer accepts and hides buttons from mem
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('warns that the number stops working in the WhatsApp Business app', async () => {
+  const user = userEvent.setup();
+  show([]);
+  await user.click(screen.getByRole('button', { name: 'Connect WhatsApp' }));
+  await screen.findByText(/stop working in the WhatsApp Business app once connected/);
+});
+
 it('connects the number once Meta reports the account and hands over the code', async () => {
   const user = userEvent.setup();
   const { onNotice } = show([]);
