@@ -16,9 +16,14 @@ const hit = (close: boolean): KnowledgeHit => ({
   close,
 });
 
-function build(hits: KnowledgeHit[]) {
+function build(hits: KnowledgeHit[], answering: number[] | 'failure' = [1]) {
   const misses: Parameters<UnansweredQuestionsService['record']>[] = [];
   const ai = {
+    async run() {
+      return answering === 'failure'
+        ? { kind: 'failure', code: 'LLM_TIMEOUT' }
+        : { kind: 'output', output: { answering } };
+    },
     async embed() {
       return {
         embeddings: [embedding],
@@ -77,5 +82,23 @@ describe('KnowledgeSearchService', () => {
     const { service, misses } = build([]);
     await service.search(storeId, 'return policy ki?', 4, false);
     expect(misses).toEqual([]);
+  });
+
+  it('drops a passage the judge says does not answer the question', async () => {
+    const other = { ...hit(true), content: 'অফিস শুক্রবার বন্ধ।' };
+    const { service } = build([other, hit(true)], [2]);
+    const found = await service.search(storeId, 'ডেলিভারি চার্জ কত', 4, false);
+    expect(found.map(({ content }) => content)).toEqual([hit(true).content]);
+  });
+
+  it('returns nothing and keeps a chat question when no passage answers it', async () => {
+    const { service, misses } = build([hit(true)], []);
+    await expect(service.search(storeId, 'bike delivery hobe?', 4, true)).resolves.toEqual([]);
+    expect(misses[0]?.[1].cause).toBe('weak_match');
+  });
+
+  it('keeps every passage when the judge is unavailable', async () => {
+    const { service } = build([hit(true)], 'failure');
+    await expect(service.search(storeId, 'ঢাকা', 4, false)).resolves.toHaveLength(1);
   });
 });
