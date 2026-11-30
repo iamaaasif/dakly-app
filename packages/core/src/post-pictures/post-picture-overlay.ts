@@ -140,7 +140,7 @@ export async function drawOverlay(
   if (text.price) {
     const price = await renderText(colored(look.badgeText, text.price), 52, true);
     const old = text.oldPrice
-      ? await renderText(`<s>${colored(look.oldPrice, text.oldPrice)}</s>`, 30, false)
+      ? await renderText(`<s>${colored(look.oldPrice, text.oldPrice)}</s>`, 38, true)
       : undefined;
     const padding = 22;
     const badgeWidth = price.width + padding * 2;
