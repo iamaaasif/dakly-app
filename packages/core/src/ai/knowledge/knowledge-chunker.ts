@@ -5,7 +5,11 @@
 //
 // Passages stay near the size limit on purpose: with the CI spelling vectors, smaller passages
 // crowd the shop's answers out of the top results (AI-44 measured 49 of 82 at one section each).
-const passageBytes = 2000;
+// KNOWLEDGE_PASSAGE_BYTES exists only so the live eval can sweep the size; leave it unset in use.
+const passageBytes = Math.min(
+  2000,
+  Math.max(300, Number(process.env.KNOWLEDGE_PASSAGE_BYTES) || 2000),
+);
 const words = new Intl.Segmenter('bn', { granularity: 'word' });
 const sentences = new Intl.Segmenter('bn', { granularity: 'sentence' });
 
