@@ -1058,6 +1058,13 @@
       "when": 1796027596874,
       "tag": "0150_quarterly_billing_cycle",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796029079567,
+      "tag": "0151_ai_credit_purchases",
+      "breakpoints": true
     }
   ]
 }

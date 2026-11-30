@@ -4755,6 +4755,69 @@ fixture('DELETE /push-subscriptions/:pushSubscriptionId', async () => {
   await hidden(b, 'DELETE', (value) => `/push-subscriptions/${value}`, id);
   await success(a, 'DELETE', `/push-subscriptions/${id}`, 204);
 });
+fixture('GET /billing/ai-credit-packs', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b])
+    expect((await success(shop, 'GET', '/billing/ai-credit-packs', 200)).json()).toMatchObject({
+      gateways: ['nagad'],
+    });
+  expect((await f.request(a.member, 'GET', '/billing/ai-credit-packs')).statusCode).toBe(403);
+});
+fixture('POST /billing/ai-credit-quotes', async () => {
+  const { a, b } = await pair();
+  const body = { amountPoisha: 60_000 };
+  const quote = (await success(a, 'POST', '/billing/ai-credit-quotes', 201, body)).json();
+  expect(quote).toMatchObject({ credits: 1_500, totalPoisha: 60_000, vatPoisha: 0 });
+  const stored = await f.admin.pool.query('select store_id from ai_credit_quotes where id=$1', [
+    quote.quoteId,
+  ]);
+  expect(stored.rows).toEqual([{ store_id: a.id }]);
+  await success(b, 'POST', '/billing/ai-credit-quotes', 201, body);
+  expect((await f.request(a.member, 'POST', '/billing/ai-credit-quotes', body)).statusCode).toBe(
+    403,
+  );
+});
+async function aiCreditPurchase(shop: Shop): Promise<{ quoteId: string; purchaseId: string }> {
+  const quote = (
+    await success(shop, 'POST', '/billing/ai-credit-quotes', 201, { packId: 'pack-1000' })
+  ).json();
+  const intentId = randomUUID();
+  const purchaseId = randomUUID();
+  await f.admin.pool.query(
+    `insert into payment_intents (id,store_id,flow,purpose,gateway,amount_poisha,merchant_reference,expires_at,status)
+     values($1,$2,'billing','ai_top_up','nagad',$3,$4,now() + interval '30 minutes','pending')`,
+    [intentId, shop.id, quote.totalPoisha, `DK-${randomUUID()}`],
+  );
+  await f.admin.pool.query(
+    `insert into ai_credit_purchases (id,store_id,quote_id,payment_intent_id,gateway,credits,total_poisha,redirect_url)
+     values($1,$2,$3,$4,'nagad',$5,$6,'https://nagad.test/pay')`,
+    [purchaseId, shop.id, quote.quoteId, intentId, quote.credits, quote.totalPoisha],
+  );
+  return { quoteId: quote.quoteId, purchaseId };
+}
+fixture('POST /billing/ai-credit-purchases', async () => {
+  const { a, b } = await pair();
+  const { quoteId } = await aiCreditPurchase(a);
+  const payload = (value: string) => ({ quoteId: value, gateway: 'nagad' });
+  await hidden(b, 'POST', () => '/billing/ai-credit-purchases', quoteId, payload);
+  const again = await success(a, 'POST', '/billing/ai-credit-purchases', 201, payload(quoteId));
+  expect(again.json()).toMatchObject({ status: 'pending', credits: 1_000 });
+  expect(
+    (await f.request(a.member, 'POST', '/billing/ai-credit-purchases', payload(quoteId)))
+      .statusCode,
+  ).toBe(403);
+});
+fixture('GET /billing/ai-credit-purchases/:id', async () => {
+  const { a, b } = await pair();
+  const { purchaseId } = await aiCreditPurchase(a);
+  const url = (value: string) => `/billing/ai-credit-purchases/${value}`;
+  expect((await success(a, 'GET', url(purchaseId), 200)).json()).toMatchObject({
+    id: purchaseId,
+    status: 'pending',
+  });
+  await hidden(b, 'GET', url, purchaseId);
+  expect((await f.request(a.member, 'GET', url(purchaseId))).statusCode).toBe(403);
+});
 fixture('GET /wallets', async () => {
   const { a, b } = await pair();
   await smsCredits(a, 120);
