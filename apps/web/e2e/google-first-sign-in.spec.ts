@@ -20,7 +20,7 @@ test('a first Google sign-in finishes at the business step and starts on the fre
         termsVersion: 'browser-fixture-v1',
       },
     });
-    expect(signIn.status()).toBe(200);
+    expect(signIn.status()).toBe(204);
 
     await page.goto('/dashboard');
     await expect(page).toHaveURL(`${baseURL}/sign-up/business`);
