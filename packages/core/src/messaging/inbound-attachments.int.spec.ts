@@ -83,7 +83,7 @@ afterAll(async () => {
   }
 });
 
-async function shop() {
+async function shop(kind: 'facebook_page' | 'whatsapp' = 'facebook_page') {
   const storeId = randomUUID();
   const connectionId = randomUUID();
   await admin.pool.query('insert into stores (id, name, extensions) values ($1, $2, $3)', [
@@ -96,12 +96,14 @@ async function shop() {
     .get(EnvelopeEncryption)
     .encrypt(
       { owner: 'store', storeId, purpose: 'channel-access-token' },
-      Buffer.from('fake-rina-page-credential'),
+      Buffer.from(
+        kind === 'whatsapp' ? 'fake-whatsapp-business-credential' : 'fake-rina-page-credential',
+      ),
     );
   await admin.pool.query(
     `insert into channel_connections
     (id, store_id, kind, external_account_id, display_name, connected_at, access_token_ciphertext, key_version)
-    values ($1, $2, 'facebook_page', $6, 'Attachment test', $3, $4, $5)`,
+    values ($1, $2, $7, $6, 'Attachment test', $3, $4, $5)`,
     [
       connectionId,
       storeId,
@@ -109,18 +111,23 @@ async function shop() {
       secret.ciphertext,
       secret.keyVersion,
       connectionId,
+      kind,
     ],
   );
-  return { storeId, connectionId };
+  return { storeId, connectionId, kind };
 }
 
 function receive(
-  { storeId, connectionId }: { storeId: string; connectionId: string },
+  {
+    storeId,
+    connectionId,
+    kind,
+  }: { storeId: string; connectionId: string; kind?: 'facebook_page' | 'whatsapp' },
   externalMessageId: string,
   input: { content: string | null; attachments: { kind: 'image' | 'voice'; sourceUrl: string }[] },
 ) {
   return app.get(MessagingService).receiveInboundMessage(storeId, {
-    kind: 'facebook_page',
+    kind: kind ?? 'facebook_page',
     externalAccountId: connectionId,
     externalSenderId: 'sender-test',
     externalMessageId,
@@ -308,4 +315,31 @@ it("does not copy another store's message", async () => {
 
   expect(download).not.toHaveBeenCalled();
   expect((await onlyMessage(shopA.storeId)).attachments).toMatchObject([{ status: 'pending' }]);
+});
+
+it('copies a WhatsApp voice note with the business credential', async () => {
+  const shopA = await shop('whatsapp');
+  const voice = { kind: 'voice', sourceUrl: 'https://graph.facebook.com/v27.0/5551' } as const;
+  await receive(shopA, 'wamid.voice-1', { content: null, attachments: [voice] });
+  const { id } = await onlyMessage(shopA.storeId);
+  download.mockResolvedValue(downloaded({ contentType: 'audio/ogg' }));
+
+  await app.get(CopyMessageAttachmentsJob).handle(
+    {
+      id: randomUUID(),
+      type: 'message.attachments_requested',
+      storeId: shopA.storeId,
+      occurredAt: sentAt.toISOString(),
+      payload: { messageId: id },
+    },
+    false,
+  );
+
+  expect(download.mock.calls[0]?.slice(0, 2)).toEqual([
+    'fake-whatsapp-business-credential',
+    voice.sourceUrl,
+  ]);
+  expect((await onlyMessage(shopA.storeId)).attachments).toMatchObject([
+    { kind: 'voice', status: 'stored', contentType: 'audio/ogg' },
+  ]);
 });

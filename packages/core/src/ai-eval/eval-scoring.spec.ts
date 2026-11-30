@@ -779,7 +779,7 @@ describe('WhatsApp text-only cases', () => {
       new Set(['bangla', 'banglish', 'mixed']),
     );
     expect(scoreEval(whatsappGoldenCases, whatsappRecordedOutcomes)).toMatchObject({
-      total: 3,
+      total: 6,
       photoClaimCaseIds: [],
       wrongPriceCaseIds: [],
       passed: true,
