@@ -38,6 +38,15 @@ export type InboundPostback = {
   occurredAt: Date;
 };
 
+// The customer unsent a message on Instagram.
+export type InboundRemoval = {
+  channel: 'instagram';
+  accountExternalId: string;
+  senderExternalId: string;
+  externalMessageId: string;
+  occurredAt: Date;
+};
+
 export type ChannelReceipt = {
   channel: Exclude<ChannelKind, 'whatsapp'>;
   accountExternalId: string;
@@ -142,6 +151,7 @@ export type ChannelDriver = {
   parseWebhook(payload: unknown): InboundMessage[];
   parseReceipts(payload: unknown): ChannelReceipt[];
   parsePostbacks(payload: unknown): InboundPostback[];
+  parseRemovals(payload: unknown): InboundRemoval[];
   send(credentials: ChannelCredentials, message: OutboundMessage): Promise<SendResult>;
   // Shows "typing" to the customer for up to 20 seconds, or until the next message arrives.
   showTyping(

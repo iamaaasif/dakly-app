@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
@@ -44,6 +44,30 @@ function newerReferral(
 @Injectable()
 export class InboundMessagingRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  // Keeps the row so the chat shows that a message was unsent, but drops what the customer wrote.
+  removeMessage(
+    storeId: string,
+    target: { senderIdentityId: string; externalMessageId: string },
+    removedAt: Date,
+  ) {
+    return this.database.forStore(storeId, async (tx) => {
+      const [removed] = await tx
+        .update(messages)
+        .set({ body: null, mediaText: null, attachments: null, card: null, removedAt })
+        .where(
+          and(
+            eq(messages.storeId, storeId),
+            eq(messages.direction, 'in'),
+            eq(messages.senderIdentityId, target.senderIdentityId),
+            eq(messages.externalId, target.externalMessageId),
+            isNull(messages.removedAt),
+          ),
+        )
+        .returning({ id: messages.id });
+      return removed !== undefined;
+    });
+  }
 
   claimMessageKey(storeId: string, idempotencyKey: string): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
