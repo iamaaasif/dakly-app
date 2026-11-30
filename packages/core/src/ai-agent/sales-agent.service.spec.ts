@@ -611,3 +611,11 @@ it('omits order tools when takeOrders is false and card tool when showProducts i
   expect(noOrders).toEqual(allNames.filter((n) => n !== 'draft_order' && n !== 'confirm_order'));
   expect(noCards).toEqual(allNames.filter((n) => n !== 'send_product_card'));
 });
+
+it('offers save_customer_details only in a website chat', () => {
+  const rules = { showProducts: true, takeOrders: true };
+  const names = (isWebsiteChat: boolean) =>
+    salesAgentToolsFor(rules, false, isWebsiteChat).map((tool) => tool.name);
+  expect(names(false)).not.toContain('save_customer_details');
+  expect(names(true)).toContain('save_customer_details');
+});

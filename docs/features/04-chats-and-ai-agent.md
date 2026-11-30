@@ -693,6 +693,16 @@ A visitor can send photos, such as a payment screenshot. `POST /public/website-c
 
 The message route takes `uploadIds` (up to 3) beside the text; either may be empty but not both. Before the message is stored, each id must have been issued to this visitor within the hour, the stored object must have the declared type and size, and its first bytes must match the type (a page renamed `.png` is deleted and refused). The message then holds a stored image attachment, and the same job that reads Messenger photos describes it, so the AI and staff see "payment screenshot" text on the message. Reading costs one AI conversation unit per photo, as for Meta photos. A photo-only message shows "Photo" in the chat list. The visitor's own history route does not return photo-only messages yet; the widget keeps its own copy until WSC-5.
 
+### Website chat: the AI asks for the visitor's name (WSC-11)
+
+A website visitor starts with no name, so the customer shows as "Website customer". In a website chat the AI has one more tool, `save_customer_details` (`name` and `phone`, either may be null). It is left out of the tool list in every other channel and refuses if called outside a website chat. The contact comes from the verified chat, never from an argument.
+
+The reply prompt (`chat-reply.v21`) tells the AI to answer first and then ask for the name once, early, in the customer's language, and never to ask again when the customer skipped it or the chat already shows a name. It asks for a mobile number only where it fits (an order, a delivery, a call back, a complaint). A name given for another person is not saved.
+
+A name fills an empty profile only. It never replaces a name staff typed or one Meta gave, and it may not hold digits, a link, an email or angle brackets (2 to 60 characters). A phone takes the same route as a buyer's own phone (D27): an empty profile keeps it, and a number another profile holds becomes a possible match for staff. The tool's answer is `saved` either way.
+
+Eval: `golden-set.website-name.ts` has Bangla, Banglish, mixed and English cases for asking, saving, not asking twice, and a name for someone else. They run in `pnpm --filter @dakly/core eval:models` with the other cases and fail the run at zero tolerance.
+
 ## Open questions
 
 Q7 (Inquiry), Q9 (OpenAI data terms), Q15 (fairness).

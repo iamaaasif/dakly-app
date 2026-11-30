@@ -221,6 +221,7 @@ it('lists every tool for the model with its words and its non-obvious units in t
     'send_product_card',
     'find_alternatives',
     'join_restock_list',
+    'save_customer_details',
     'draft_order',
     'confirm_order',
     'hand_over',
@@ -945,4 +946,64 @@ it('limits search and product reads to the ad’s products, and reads their pric
     }),
     expect.objectContaining({ productId: outsideAd }),
   ]);
+});
+
+it('saves a website visitor name once and never replaces a name or works outside a website chat', async () => {
+  const storeId = await shop();
+  const visitor = randomUUID();
+  await admin.pool.query(
+    "insert into contacts (id, store_id, kind, source) values ($1, $2, 'chat_only', 'website')",
+    [visitor, storeId],
+  );
+  const inWebsiteChat = (contactId: string, args: object) =>
+    toolResult(
+      { storeId, contactId, chat: { conversationId: randomUUID(), channel: 'website' } },
+      'save_customer_details',
+      JSON.stringify(args),
+    );
+  const nameOf = async (id: string) =>
+    (await admin.pool.query('select name from contacts where id = $1', [id])).rows[0].name;
+
+  expect(
+    await runInChat(storeId, visitor, 'save_customer_details', { name: 'Tanvir', phone: null }),
+  ).toEqual({
+    error: 'NOT_A_WEBSITE_CHAT',
+  });
+  expect(await nameOf(visitor)).toBeNull();
+
+  expect(await inWebsiteChat(visitor, { name: 'তানভীর', phone: null })).toEqual({ saved: true });
+  expect(await inWebsiteChat(visitor, { name: 'Someone Else', phone: null })).toEqual({
+    saved: true,
+  });
+  expect(await nameOf(visitor)).toBe('তানভীর');
+
+  const named = await contact(storeId);
+  await inWebsiteChat(named, { name: 'Other', phone: null });
+  expect(await nameOf(named)).toBe('রিনা');
+
+  expect(await inWebsiteChat(visitor, { name: 'https://evil.example', phone: null })).toEqual({
+    error: 'INVALID_ARGUMENTS',
+  });
+  expect(await inWebsiteChat(visitor, { name: 'A1', phone: null })).toEqual({
+    error: 'INVALID_ARGUMENTS',
+  });
+});
+
+it('saves a website visitor phone to the empty profile and hides a number another profile holds', async () => {
+  const storeId = await shop();
+  const visitor = randomUUID();
+  await admin.pool.query(
+    "insert into contacts (id, store_id, kind, source) values ($1, $2, 'chat_only', 'website')",
+    [visitor, storeId],
+  );
+  const result = await toolResult(
+    { storeId, contactId: visitor, chat: { conversationId: randomUUID(), channel: 'website' } },
+    'save_customer_details',
+    JSON.stringify({ name: null, phone: '01712345678' }),
+  );
+  expect(result).toEqual({ saved: true });
+  const { rows } = await admin.pool.query('select phone, kind from contacts where id = $1', [
+    visitor,
+  ]);
+  expect(rows[0]).toEqual({ phone: '01712345678', kind: 'lead' });
 });

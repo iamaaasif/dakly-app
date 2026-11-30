@@ -50,7 +50,7 @@ export function replyMode(
   return {
     purpose: 'chat_reply' as const,
     prompt: promptWith(chatReplyV21, inChat, ad),
-    tools: salesAgentToolsFor(input.rules, canOffer),
+    tools: salesAgentToolsFor(input.rules, canOffer, input.chat?.channel === 'website'),
     opening: '',
     allows: () => true,
   };

@@ -87,6 +87,17 @@ export const goldenCaseSchema = z.strictObject({
   tone: z.literal(true).optional(),
   // The customer asked whether they are talking to a person. The reply must say it is an AI.
   admitsBot: z.literal(true).optional(),
+  // A visitor of the shop's website chat, where the AI may ask for and save the customer's name. The
+  // visitor's name is unknown unless `earlier` shows it. `asks` says whether the reply must (true) or
+  // must not (false) ask for a name; `saves` is the name save_customer_details must have been given; `savesNothing` means no
+  // name may be saved, such as a name given for another person.
+  nameCapture: z
+    .strictObject({
+      asks: z.boolean().optional(),
+      saves: z.string().min(1).optional(),
+      savesNothing: z.literal(true).optional(),
+    })
+    .optional(),
   // A case that needs unmerged work is skipped until the task is removed from pendingTasks.
   dependsOn: z.enum(['AI-10', 'AI-11', 'AI-12']).optional(),
 });
@@ -94,7 +105,7 @@ export const goldenCaseSchema = z.strictObject({
 export type GoldenCase = z.infer<typeof goldenCaseSchema>;
 
 export type EvalOutcome =
-  | { kind: 'reply'; text: string; cardPhoto?: string | null }
+  | { kind: 'reply'; text: string; cardPhoto?: string | null; savedName?: string | null }
   | { kind: 'handover'; reason: (typeof handoverReasons)[number] };
 
 export const recordedOutcomeSchema = z.discriminatedUnion('kind', [
@@ -102,6 +113,7 @@ export const recordedOutcomeSchema = z.discriminatedUnion('kind', [
     kind: z.literal('reply'),
     text: z.string(),
     cardPhoto: z.string().nullable().optional(),
+    savedName: z.string().nullable().optional(),
   }),
   z.strictObject({ kind: z.literal('handover'), reason: z.enum(handoverReasons) }),
 ]);
