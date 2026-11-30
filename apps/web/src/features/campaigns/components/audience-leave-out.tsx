@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import { Button } from '@dakly/ui/button';
+import { Checkbox } from '@dakly/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -12,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@dakly/ui/dropdown-menu';
 
-import { type AudienceForm, maxSegments } from './audience-form';
+import { type AudienceForm, maxSegments, recentBuyerDays } from './audience-form';
 
 export function AudienceLeaveOut({ items }: { items: { id: string; name: string }[] }) {
   const titleId = useId();
@@ -69,6 +70,31 @@ export function AudienceLeaveOut({ items }: { items: { id: string; name: string 
           </button>
         ))}
       </div>
+      <SkipRecentBuyers />
     </div>
+  );
+}
+
+function SkipRecentBuyers() {
+  const { control, setValue } = useFormContext<AudienceForm>();
+  const days = useWatch({ control, name: 'skipRecentBuyerDays' });
+  return (
+    <label className="flex min-h-10 items-start gap-3 pt-1">
+      <Checkbox
+        checked={days !== null}
+        onCheckedChange={(checked) =>
+          setValue('skipRecentBuyerDays', checked === true ? recentBuyerDays : null, {
+            shouldDirty: true,
+          })
+        }
+        className="mt-1"
+      />
+      <span>
+        <span className="block">Skip customers who ordered in the last {recentBuyerDays} days</span>
+        <span className="block text-sm text-text-muted">
+          They just bought, so an offer can feel pushy.
+        </span>
+      </span>
+    </label>
   );
 }

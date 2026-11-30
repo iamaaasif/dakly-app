@@ -10,6 +10,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useAudienceBreakdown } from '../api/campaign-estimate';
 import { campaignChannelLabels } from '../campaign-labels';
+import type { AudienceValues } from './changed-audience';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 type Reason = (typeof recipientSkipReasons)[number];
@@ -37,24 +38,24 @@ function reasonLabel(reason: Reason, channel: CampaignChannel): string {
 export function AudienceBreakdown({
   campaignId,
   channel,
-  includeIds,
-  excludeIds,
+  pick,
   names,
 }: {
   campaignId: string;
   channel: CampaignChannel;
-  includeIds: string[];
-  excludeIds: string[];
+  pick: AudienceValues;
   names: Map<string, string>;
 }) {
   // Ticking several boxes in a row asks once, after the last tick.
-  const includeKey = useDebouncedValue(includeIds.join(','), 400);
-  const excludeKey = useDebouncedValue(excludeIds.join(','), 400);
-  const pick = {
-    includeSegmentIds: includeKey ? includeKey.split(',') : [],
-    excludeSegmentIds: excludeKey ? excludeKey.split(',') : [],
-  };
-  const { data, isPending, isError } = useAudienceBreakdown(campaignId, pick);
+  const settled = useDebouncedValue(JSON.stringify(pick), 400);
+  const { data, isPending, isError } = useAudienceBreakdown(
+    campaignId,
+    JSON.parse(settled) as AudienceValues,
+  );
+  const hasPick = pick.audienceAll || pick.includeSegmentIds.length > 0;
+  const chosenNames = pick.audienceAll
+    ? ['All customers']
+    : pick.includeSegmentIds.map((id) => names.get(id) ?? 'Segment');
   return (
     <section
       aria-label="Who gets this campaign"
@@ -63,20 +64,14 @@ export function AudienceBreakdown({
       <h3 className="text-xs font-semibold tracking-wide text-text-muted uppercase">
         Who gets this campaign
       </h3>
-      {includeIds.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {includeIds.map((id) => (
-            <li key={id} className="rounded-full bg-surface px-3 py-1 text-sm font-medium">
-              {names.get(id) ?? 'Segment'}
-            </li>
-          ))}
-        </ul>
-      )}
-      <BreakdownBody
-        hasPick={includeIds.length > 0}
-        channel={channel}
-        estimate={{ data, isPending, isError }}
-      />
+      <ul className="flex flex-wrap gap-2">
+        {chosenNames.map((name) => (
+          <li key={name} className="rounded-full bg-surface px-3 py-1 text-sm font-medium">
+            {name}
+          </li>
+        ))}
+      </ul>
+      <BreakdownBody hasPick={hasPick} channel={channel} estimate={{ data, isPending, isError }} />
     </section>
   );
 }
