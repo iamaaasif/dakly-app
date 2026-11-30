@@ -163,7 +163,7 @@ export class ContentService {
     const quantity = input.operation === 'generate' ? 3 : 1;
     if (!(await this.usage.hasAllowance(storeId, 'ai_content', quantity)))
       throw contentWriteError('CONTENT_CREDITS_UNAVAILABLE');
-    const { avoided, limit, hashtags, discountPercent, ownerNumbers } = writingChoices(
+    const { avoided, limit, hashtags, discountPercent, owner } = writingChoices(
       input,
       brand,
       Boolean(savedProduct),
@@ -173,7 +173,7 @@ export class ContentService {
         quantity,
         avoided,
         supportedNumbers,
-        ownerNumbers,
+        owner,
         pricePoisha: product?.pricePoisha,
         discountPercent,
         limit,
@@ -243,8 +243,13 @@ function writingChoices(input: ContentWriteInput, brand: BrandProfile, hasProduc
     input.operation === 'revise' || input.operation === 'generate'
       ? input.discountPercent
       : undefined;
-  const ownerNumbers = hasProduct ? undefined : ownerWrittenNumbers(input);
-  return { avoided, limit, hashtags: choices?.hashtags !== false, discountPercent, ownerNumbers };
+  return {
+    avoided,
+    limit,
+    hashtags: choices?.hashtags !== false,
+    discountPercent,
+    owner: hasProduct ? undefined : ownerWords(input),
+  };
 }
 
 const lengthLimits = { short: 300, medium: 700, long: 20_000 } as const;
@@ -257,9 +262,11 @@ const formatLimits: Record<ContentWriteInput['kind'], number> = {
   product_description: 10_000,
 };
 
-// With no saved product, a revision may carry only the numbers the owner wrote.
-function ownerWrittenNumbers(input: ContentWriteInput): string[] | undefined {
-  return input.operation === 'revise' ? numbersIn(`${input.body} ${input.instruction}`) : undefined;
+// With no saved product, a revision may carry only the numbers and offer words the owner wrote.
+function ownerWords(input: ContentWriteInput) {
+  if (input.operation !== 'revise') return undefined;
+  const written = `${input.body} ${input.instruction}`;
+  return { numbers: numbersIn(written), text: normalize(written) };
 }
 
 function normalize(text: string): string {
@@ -283,7 +290,11 @@ const namedPrice =
   /(?:৳|\b(?:bdt|tk|taka)\b|টাকা)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:৳|\b(?:bdt|tk|taka)\b|টাকা)/giu;
 const stockClaim =
   /\b(?:in stock|out of stock|sold out|[0-9]+ left|stok|stock ache|stock nei)\b|স্টকে|স্টক শেষ/u;
-const discountClaim = /\b(?:discount|discounted|off [0-9]+)\b|[%٪]|ডিসকাউন্ট|শতাংশ/u;
+// Text is NFKC-normalised before the check, so the Bangla words are normalised the same way.
+const discountClaim = new RegExp(
+  `\\b(?:discount|discounted|offers?|off [0-9]+|chh?aa?r|chhad)\\b|[%٪]|${['ডিসকাউন্ট', 'শতাংশ', 'ছাড়', 'অফার'].map((word) => word.normalize('NFKC')).join('|')}`,
+  'u',
+);
 const statedPercent = /([0-9]+(?:\.[0-9]+)?)\s*(?:%|٪|শতাংশ|percent)/giu;
 
 function validProductNumbers(
@@ -319,13 +330,19 @@ function validProductNumbers(
   return validPrices && numbersIn(withoutPrices).every((number) => allowedNumbers.includes(number));
 }
 
+// A revision with no saved product may keep the numbers and offer words the owner wrote, never add one.
+function withinOwnerWords(text: string, owner: { numbers: string[]; text: string }) {
+  if (!numbersIn(text).every((number) => owner.numbers.includes(number))) return false;
+  return !discountClaim.test(text) || discountClaim.test(owner.text);
+}
+
 function validOptions(
   options: string[],
   rules: {
     quantity: number;
     avoided: string[];
     supportedNumbers?: string[];
-    ownerNumbers?: string[];
+    owner?: { numbers: string[]; text: string };
     pricePoisha?: number;
     discountPercent?: number;
     limit: number;
@@ -339,9 +356,7 @@ function validOptions(
     if (!text || original.length > rules.limit || original.includes('\u0000')) return false;
     if (rules.avoided.some((word) => text.includes(word))) return false;
     if (!rules.hashtags && /[#＃]\p{L}/u.test(original)) return false;
-    const ownerNumbers = rules.ownerNumbers;
-    if (ownerNumbers && !numbersIn(text).every((number) => ownerNumbers.includes(number)))
-      return false;
+    if (rules.owner && !withinOwnerWords(text, rules.owner)) return false;
     const supportedNumbers = rules.supportedNumbers;
     return (
       !supportedNumbers ||
