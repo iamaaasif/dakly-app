@@ -70,6 +70,13 @@ export type ChannelConnection = {
   tokenExpiresAt: string | null;
   connectedAt: string;
   disconnectedAt: string | null;
+  // Only for a WhatsApp number: what the shop sees on the card.
+  whatsapp?: {
+    displayPhoneNumber: string | null;
+    // Meta's raw rating (GREEN, YELLOW, RED) and tier (TIER_1K, ...); null until Meta reports one.
+    qualityRating: string | null;
+    messagingTier: string | null;
+  } | null;
 };
 
 export const metaSelectionInputSchema = z.strictObject({

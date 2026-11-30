@@ -35,6 +35,9 @@ const connectionFields = {
   tokenExpiresAt: channelConnections.tokenExpiresAt,
   connectedAt: channelConnections.connectedAt,
   disconnectedAt: channelConnections.disconnectedAt,
+  displayPhoneNumber: sql<string | null>`${channelConnections.settings}->>'displayPhoneNumber'`,
+  whatsappQualityRating: channelConnections.whatsappQualityRating,
+  whatsappMessagingTier: channelConnections.whatsappMessagingTier,
 };
 
 const postingKinds = ['facebook_page', 'instagram'] as const;
