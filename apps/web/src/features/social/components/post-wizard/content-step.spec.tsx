@@ -67,6 +67,7 @@ it('writes the first post from step 1 and shows it with its length', async () =>
   expect(requests).toHaveLength(1);
   expect(requests[0]?.body).toMatchObject({
     operation: 'generate',
+    single: true,
     language: 'banglish',
     productId,
     discountPercent: 15,

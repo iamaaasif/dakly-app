@@ -82,13 +82,20 @@ export const postTargetCaptionSchema = z.strictObject({
 });
 
 // What the shop owner told the wizard on step 1, kept so a draft reopens as it was left.
-export const postBriefSchema = z.strictObject({
-  postType: z.enum(postTypes),
-  discountPercent: z.number().int().min(1).max(90).nullable(),
-  productId: postIdSchema.nullable(),
-  language: z.enum(postLanguages),
-  description: postText.max(postDescriptionMaxLength),
-});
+export const postBriefSchema = z
+  .strictObject({
+    postType: z.enum(postTypes),
+    discountPercent: z.number().int().min(1).max(90).nullable(),
+    productId: postIdSchema.nullable(),
+    language: z.enum(postLanguages),
+    description: postText.max(postDescriptionMaxLength),
+  })
+  // The writer states a discount as fact, so one may only be set for a type that asks for it.
+  .refine(
+    ({ postType, discountPercent }) =>
+      discountPercent === null || discountPostTypes.some((type) => type === postType),
+    { path: ['discountPercent'], message: 'Only a sale type can have a discount' },
+  );
 
 const postDraftSchema = z.strictObject({
   kind: z.enum(postKinds),

@@ -43,7 +43,7 @@ function useContentWriting() {
       },
     });
   const generate = () =>
-    run({ ...writingBase(brief), operation: 'generate', topic: topicOf(brief) });
+    run({ ...writingBase(brief), operation: 'generate', single: true, topic: topicOf(brief) });
   const change = (instruction: string, then: () => void) =>
     run({ ...writingBase(brief), operation: 'revise', body: caption, instruction }, then);
 

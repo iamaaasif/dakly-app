@@ -8,7 +8,7 @@ import { useStoreRequest } from '@/lib/store-request';
 
 export type ProductChoice = { id: string; name: string };
 
-// The first page holds enough products to choose from; a post names at most one.
+// Only the first 50 products can be picked; a search picker is needed for larger catalogs.
 export function useProductChoices() {
   const { request, contextTag } = useStoreRequest();
   const { data } = useSessionContext();

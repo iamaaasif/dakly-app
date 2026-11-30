@@ -31,6 +31,23 @@ describe('post drafts', () => {
     ).toBe(false);
   });
 
+  it('refuses a discount on a post type that is not a sale', () => {
+    const brief = {
+      postType: 'new_arrival',
+      discountPercent: 15,
+      productId: null,
+      language: 'english',
+      description: '',
+    };
+    expect(editPostSchema.safeParse({ brief }).success).toBe(false);
+    expect(editPostSchema.safeParse({ brief: { ...brief, discountPercent: null } }).success).toBe(
+      true,
+    );
+    expect(editPostSchema.safeParse({ brief: { ...brief, postType: 'eid_offer' } }).success).toBe(
+      true,
+    );
+  });
+
   it('rejects two targets for the same connection', () => {
     const target = { channelConnectionId: randomUUID(), captionOverride: null };
     expect(createPostSchema.safeParse({ targets: [target, target] }).success).toBe(false);

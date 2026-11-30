@@ -41,7 +41,10 @@ function PostTypeField() {
         value={brief.postType}
         onValueChange={(value) => {
           const postType = postTypes.find((type) => type === value);
-          if (postType) change({ postType });
+          if (!postType) return;
+          // A type with no offer must carry no discount; a sale type gets the first chip back.
+          const offers = discountPostTypes.some((type) => type === postType);
+          change({ postType, discountPercent: offers ? (brief.discountPercent ?? 15) : null });
         }}
       >
         <SelectTrigger aria-label="Post type" className="min-h-12">

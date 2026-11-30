@@ -311,6 +311,29 @@ export class ChannelConnectionsRepository {
     );
   }
 
+  async activeWhatsAppAccount(storeId: string) {
+    const [account] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: channelConnections.id,
+          ciphertext: channelConnections.accessTokenCiphertext,
+          keyVersion: channelConnections.keyVersion,
+          wabaId: sql<string | null>`${channelConnections.settings}->>'whatsappBusinessAccountId'`,
+        })
+        .from(channelConnections)
+        .where(
+          and(
+            eq(channelConnections.storeId, storeId),
+            eq(channelConnections.kind, 'whatsapp'),
+            eq(channelConnections.status, 'active'),
+          ),
+        )
+        .orderBy(channelConnections.connectedAt)
+        .limit(1),
+    );
+    return account;
+  }
+
   async activeMetaToken(storeId: string, id: string) {
     const [token] = await this.database.forStore(storeId, (tx) =>
       tx

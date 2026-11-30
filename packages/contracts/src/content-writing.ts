@@ -28,6 +28,8 @@ export const contentWriteRequestSchema = z
       length: z.enum(contentLengths).optional(),
       hashtags: z.boolean().optional(),
       orderLine: z.boolean().optional(),
+      // One option for one credit, when the screen shows a single post.
+      single: z.boolean().optional(),
       discountPercent,
     }),
     writeRequestSchema.extend({

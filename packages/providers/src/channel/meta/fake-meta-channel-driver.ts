@@ -13,6 +13,9 @@ import {
   type ProfileDriver,
   type WhatsAppNumber,
   type WhatsAppSignupDriver,
+  type WhatsAppTemplate,
+  type WhatsAppTemplateContent,
+  type WhatsAppTemplateDriver,
 } from '../channel-driver';
 
 const authorizationCode = 'dakly-local-meta-code';
@@ -43,6 +46,13 @@ export const fakeWhatsAppNumber: WhatsAppNumber = {
   messagingTier: 'TIER_1K',
 };
 
+function reviewPending(template: WhatsAppTemplate): WhatsAppTemplate {
+  if (template.status !== 'pending') return template;
+  if (template.name.startsWith('reject_'))
+    return { ...template, status: 'rejected', rejectionReason: 'INVALID_FORMAT' };
+  return { ...template, status: 'approved' };
+}
+
 function fingerprint(...parts: string[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
 }
@@ -52,11 +62,53 @@ export class FakeMetaChannelDriver
     MetaAuthorizationDriver,
     MetaTokenHealthDriver,
     WhatsAppSignupDriver,
+    WhatsAppTemplateDriver,
     Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'>,
     ProfileDriver,
     Omit<CommentDriver, 'parseComments'>
 {
   constructor(private readonly redirectUri: string) {}
+
+  private readonly templates = new Map<string, WhatsAppTemplate[]>();
+
+  // A template Meta has not reviewed yet is approved on the next read, so local runs show both
+  // states. A name that starts with reject_ shows the rejected state with a reason.
+  async listTemplates(accessToken: string, wabaId: string): Promise<WhatsAppTemplate[]> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    const templates = this.templates.get(wabaId) ?? [];
+    const reviewed = templates.map((template) => reviewPending(template));
+    this.templates.set(wabaId, reviewed);
+    return structuredClone(reviewed);
+  }
+
+  async submitTemplate(
+    accessToken: string,
+    wabaId: string,
+    template: WhatsAppTemplateContent & { name: string },
+  ) {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    const existing = this.templates.get(wabaId) ?? [];
+    if (
+      existing.some(
+        ({ name, language }) => name === template.name && language === template.language,
+      )
+    )
+      throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
+    const externalId = `fake-template-${existing.length + 1}`;
+    this.templates.set(wabaId, [
+      ...existing,
+      {
+        ...template,
+        externalId,
+        status: 'pending',
+        rejectionReason: null,
+        qualityRating: 'unknown',
+        headerText: null,
+        hasMediaHeader: false,
+      },
+    ]);
+    return { externalId, status: 'pending' as const };
+  }
 
   signupConfiguration() {
     return { appId: 'fake-app', configId: 'fake-whatsapp-config' };

@@ -39,19 +39,40 @@ const rulesFormSchema = z.object({
 type RulesForm = z.input<typeof rulesFormSchema>;
 type RulesValues = z.output<typeof rulesFormSchema>;
 
+type RulesChannel = 'sms' | 'whatsapp';
+
+const copy = {
+  sms: {
+    subtitle: 'Protect your customers and your sender name.',
+    quietHours: 'Marketing SMS wait until morning. Order updates still go out right away.',
+    limitOn:
+      'On. Big campaigns are spread over a few days so you don’t use all your credits at once.',
+    limitOff: 'Off. Campaigns go to everyone on the same day, however many SMS that takes.',
+    perDay: 'Most SMS per day',
+  },
+  whatsapp: {
+    subtitle: 'Protect your customers and your WhatsApp quality rating.',
+    quietHours: 'Marketing messages wait until morning. Order updates still go out right away.',
+    limitOn: 'On. Big campaigns are spread over a few days, which keeps your quality rating high.',
+    limitOff: 'Off. Campaigns go to everyone on the same day, which can hurt your quality rating.',
+    perDay: 'Most messages per day',
+  },
+} satisfies Record<RulesChannel, Record<string, string>>;
+
 const toTime = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
-function formValues({ sending }: StoreSettingsResponse): RulesForm {
+function formValues({ sending }: StoreSettingsResponse, channel: RulesChannel): RulesForm {
+  const rules = sending[channel];
   return {
-    quietHoursOn: sending.sms.quietHoursOn,
+    quietHoursOn: rules.quietHoursOn,
     pauseFrom: toTime(sending.quietHours.startHour),
     startAgainAt: toTime(sending.quietHours.endHour),
-    dailyLimitOn: sending.sms.dailyLimit.on,
-    perDay: String(sending.sms.dailyLimit.perDay),
+    dailyLimitOn: rules.dailyLimit.on,
+    perDay: String(rules.dailyLimit.perDay),
   };
 }
 
-export function SmsSendingRules() {
+export function SendingRules({ channel }: { channel: RulesChannel }) {
   const { data: session } = useSessionContext();
   const editable = Boolean(session?.currentStore?.canEditStoreSettings);
   const settings = useStoreSettings();
@@ -64,18 +85,20 @@ export function SmsSendingRules() {
         <h2 id="sending-rules-heading" className="text-lg font-semibold">
           Sending rules
         </h2>
-        <p className="mt-1 text-sm text-text-muted">Protect your customers and your sender name.</p>
+        <p className="mt-1 text-sm text-text-muted">{copy[channel].subtitle}</p>
       </div>
       {settings.isPending ? <Skeleton className="h-32 w-full" /> : null}
       {settings.error ? (
         <QueryError message={settings.error.message} onRetry={() => void settings.refetch()} />
       ) : null}
-      {settings.data ? <RulesFields store={settings.data} editable={editable} /> : null}
+      {settings.data ? (
+        <RulesFields store={settings.data} channel={channel} editable={editable} />
+      ) : null}
     </section>
   );
 }
 
-function useSaveRules(store: StoreSettingsResponse) {
+function useSaveRules(store: StoreSettingsResponse, channel: RulesChannel) {
   const showToast = useToast();
   const change = useChangeSettings();
   const [saveError, setSaveError] = useState<string>();
@@ -89,7 +112,7 @@ function useSaveRules(store: StoreSettingsResponse) {
             startHour: Number(parsed.pauseFrom.slice(0, 2)),
             endHour: Number(parsed.startAgainAt.slice(0, 2)),
           },
-          sms: {
+          [channel]: {
             quietHoursOn: parsed.quietHoursOn,
             dailyLimit: { on: parsed.dailyLimitOn, perDay: parsed.perDay },
           },
@@ -103,19 +126,24 @@ function useSaveRules(store: StoreSettingsResponse) {
   return { send, saveError, pending: change.isPending };
 }
 
-function RulesFields({ store, editable }: { store: StoreSettingsResponse; editable: boolean }) {
-  const { send, saveError, pending } = useSaveRules(store);
+function RulesFields(props: {
+  store: StoreSettingsResponse;
+  channel: RulesChannel;
+  editable: boolean;
+}) {
+  const { store, channel, editable } = props;
+  const { send, saveError, pending } = useSaveRules(store, channel);
   const form = useForm<RulesForm, unknown, RulesValues>({
     resolver: zodResolver(rulesFormSchema),
-    defaultValues: formValues(store),
-    values: formValues(store),
+    defaultValues: formValues(store, channel),
+    values: formValues(store, channel),
   });
   const save = form.handleSubmit(send);
   const toggle = (name: 'quietHoursOn' | 'dailyLimitOn') => (checked: boolean) => {
     form.setValue(name, checked);
     void save();
   };
-  const rule = { form, save, toggle, disabled: !editable || pending };
+  const rule = { form, save, toggle, channel, disabled: !editable || pending };
   return (
     <FormProvider {...form}>
       <form onSubmit={(event) => void save(event)} noValidate className="space-y-4">
@@ -136,17 +164,18 @@ type RuleProps = {
   form: UseFormReturn<RulesForm, unknown, RulesValues>;
   save: () => Promise<void>;
   toggle: (name: 'quietHoursOn' | 'dailyLimitOn') => (checked: boolean) => void;
+  channel: RulesChannel;
   disabled: boolean;
 };
 
-function QuietHoursRule({ form, save, toggle, disabled }: RuleProps) {
+function QuietHoursRule({ form, save, toggle, channel, disabled }: RuleProps) {
   const on = form.watch('quietHoursOn');
   return (
     <>
       <RuleRow
         id="quiet-hours"
         title="Don’t send at night"
-        text="Marketing SMS wait until morning. Order updates still go out right away."
+        text={copy[channel].quietHours}
         checked={on}
         disabled={disabled}
         onChange={toggle('quietHoursOn')}
@@ -173,18 +202,14 @@ function QuietHoursRule({ form, save, toggle, disabled }: RuleProps) {
   );
 }
 
-function DailyLimitRule({ form, save, toggle, disabled }: RuleProps) {
+function DailyLimitRule({ form, save, toggle, channel, disabled }: RuleProps) {
   const on = form.watch('dailyLimitOn');
   return (
     <>
       <RuleRow
         id="daily-limit"
         title="Daily sending limit"
-        text={
-          on
-            ? 'On. Big campaigns are spread over a few days so you don’t use all your credits at once.'
-            : 'Off. Campaigns go to everyone on the same day, however many SMS that takes.'
-        }
+        text={on ? copy[channel].limitOn : copy[channel].limitOff}
         checked={on}
         disabled={disabled}
         onChange={toggle('dailyLimitOn')}
@@ -192,7 +217,7 @@ function DailyLimitRule({ form, save, toggle, disabled }: RuleProps) {
       {on ? (
         <FormField
           name="perDay"
-          label="Most SMS per day"
+          label={copy[channel].perDay}
           hint="Anything over this waits until the next day."
         >
           {(control) => (
