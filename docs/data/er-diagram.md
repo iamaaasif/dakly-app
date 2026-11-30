@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0146_snapshot.json`: **120 tables, 1546 columns, 466 explicit indexes and 367 foreign keys**.
+Built from `packages/db/migrations/meta/0146_snapshot.json`: **121 tables, 1560 columns, 469 explicit indexes and 369 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -398,7 +398,7 @@ erDiagram
 
 ## Channels, customers and chats
 
-Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
+Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `ai-regression-cases.ts`, `due-book.ts`.
 
 ```mermaid
 erDiagram
@@ -497,6 +497,8 @@ erDiagram
     stores ||..o{ ad_sources : "store_id"
     stores ||..o{ ad_product_suggestions : "store_id"
     products ||..o{ ad_product_suggestions : "store_id, product_id"
+    stores ||..o{ ai_regression_cases : "store_id"
+    users |o..o{ ai_regression_cases : "decided_by_user_id"
     stores ||..o{ due_entries : "store_id"
     users |o..o{ due_entries : "recorded_by_user_id"
     contacts ||..o{ due_entries : "store_id, contact_id"
@@ -896,6 +898,21 @@ erDiagram
         smallint position "NOT NULL; smallint"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
+    ai_regression_cases {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid message_id "NOT NULL; uuid"
+        text status "NOT NULL; text"
+        text question "NOT NULL; text"
+        text language "NOT NULL; text"
+        text expected_handover "NULL; text"
+        jsonb allowed_amounts_taka "NOT NULL; jsonb"
+        text rating_reason "NOT NULL; text"
+        uuid decided_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
     due_entries {
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
@@ -1034,6 +1051,7 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         text name "NOT NULL; text"
         text description "NULL; text"
+        text short_description "NULL; text"
         text barcode "NULL; text"
         uuid category_id FK "NULL; uuid"
         uuid brand_id FK "NULL; uuid"
@@ -1048,6 +1066,8 @@ erDiagram
         jsonb options "NOT NULL; jsonb"
         boolean is_stock_tracked "NOT NULL; boolean"
         text stock_status "NOT NULL; text"
+        boolean is_visible_in_chats "NOT NULL; boolean"
+        boolean is_visible_in_order_link "NOT NULL; boolean"
         text status "NOT NULL; text"
         text source "NOT NULL; text"
         integer ask_count "NOT NULL; integer"
@@ -1078,9 +1098,7 @@ erDiagram
         text title "NOT NULL; text"
         jsonb option_values "NOT NULL; jsonb"
         text sku "NULL; text"
-        text barcode "NULL; text"
         bigint price_override_poisha "NULL; bigint"
-        bigint sale_price_poisha "NULL; bigint"
         bigint cost_poisha "NULL; bigint"
         integer on_hand "NOT NULL; integer"
         integer reserved "NOT NULL; integer"
@@ -2259,6 +2277,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `support_sessions_staff_user_id_staff_users_id_fk`                   | `support_sessions(staff_user_id)`                         | `staff_users(id)`                           | no action |
 | `support_sessions_staff_session_id_staff_sessions_id_fk`             | `support_sessions(staff_session_id)`                      | `staff_sessions(id)`                        | no action |
 | `support_sessions_grant_store_fk`                                    | `support_sessions(store_id, grant_id)`                    | `support_grants(store_id, id)`              | no action |
+| `ai_regression_cases_store_id_stores_id_fk`                          | `ai_regression_cases(store_id)`                           | `stores(id)`                                | no action |
+| `ai_regression_cases_decided_by_user_id_users_id_fk`                 | `ai_regression_cases(decided_by_user_id)`                 | `users(id)`                                 | no action |
 | `ai_agent_settings_store_id_stores_id_fk`                            | `ai_agent_settings(store_id)`                             | `stores(id)`                                | no action |
 | `ai_agent_settings_updated_by_user_id_users_id_fk`                   | `ai_agent_settings(updated_by_user_id)`                   | `users(id)`                                 | no action |
 | `ai_rule_changes_store_id_stores_id_fk`                              | `ai_rule_changes(store_id)`                               | `stores(id)`                                | no action |
