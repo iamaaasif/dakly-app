@@ -162,7 +162,11 @@ export class ProductImportService {
       else if (context.duplicateMode === 'skip') results.push({ rowNumber, outcome: 'skipped' });
       else {
         updates.push({ match: match!, variant });
-        results.push({ rowNumber, outcome: 'updated' });
+        results.push({
+          rowNumber,
+          outcome: 'updated',
+          ...(removesSalePrice(match!, variant) && { message: 'The sale price was removed.' }),
+        });
       }
     }
     if (updates.length > 0) {
@@ -199,6 +203,7 @@ export class ProductImportService {
         match.id,
         {
           ...(priceOverridePoisha === null ? {} : { priceOverridePoisha }),
+          ...(removesSalePrice(match, variant) && { salePricePoisha: null }),
           ...(costPoisha === null ? {} : { costPoisha }),
         },
         this.clock.now(),
@@ -241,6 +246,12 @@ export class ProductImportService {
       reference: { actor, reason: `Product import ${importId}` },
     });
   }
+}
+
+// A new price from the file replaces the price customers pay, so a sale on that size ends.
+function removesSalePrice(match: SkuMatch, variant: ImportVariant) {
+  const { priceOverridePoisha: regular, pricePoisha: selling } = match.current;
+  return importedVariantPrice(match, variant) !== null && regular != null && selling < regular;
 }
 
 function importedVariantPrice({ current }: SkuMatch, variant: ImportVariant) {

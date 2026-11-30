@@ -348,17 +348,13 @@ export class ProductsRepository {
   async updateVariantPrices(
     storeId: string,
     variantId: string,
-    change: { priceOverridePoisha?: number; costPoisha?: number },
+    change: { priceOverridePoisha?: number; salePricePoisha?: null; costPoisha?: number },
     now: Date,
   ): Promise<void> {
     await this.database.forStore(storeId, (tx) =>
       tx
         .update(productVariants)
-        .set({
-          ...change,
-          ...(change.priceOverridePoisha === undefined ? {} : { salePricePoisha: null }),
-          updatedAt: now,
-        })
+        .set({ ...change, updatedAt: now })
         .where(and(eq(productVariants.storeId, storeId), eq(productVariants.id, variantId))),
     );
   }

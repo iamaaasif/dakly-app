@@ -352,8 +352,9 @@ describe('ProductImportService with Postgres', () => {
       );
     await updatePrice(110000);
     expect(await prices()).toMatchObject({ regular: 150000, sale: 110000 });
-    await updatePrice(125000);
+    const [row] = await updatePrice(125000);
     expect(await prices()).toMatchObject({ regular: 125000, sale: null });
+    expect(row).toMatchObject({ outcome: 'updated', message: 'The sale price was removed.' });
   });
 
   it('applies the file fields to a matched product and keeps them when blank', async () => {

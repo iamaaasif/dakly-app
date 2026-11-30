@@ -7,7 +7,14 @@ import {
 import { isInStock } from '@dakly/contracts/product-editor-fields';
 
 import type { ChatProduct } from '../products/products.service';
-import type { ProductCard } from './sales-agent.service';
+
+// The photo is sent before the text; a card with no photo is text only.
+export type ProductCard = {
+  text: string;
+  // The same product drawn as a Meta card; absent when it cannot be drawn.
+  element?: ProductCardElement;
+  image?: { objectKey: string; contentType: string; sizeBytes: number };
+};
 
 type CardGroup = {
   index: number;
