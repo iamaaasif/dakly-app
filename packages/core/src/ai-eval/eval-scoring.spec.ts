@@ -557,6 +557,30 @@ describe('sold-out wording', () => {
   });
 });
 
+describe('restock notice without "আবার"', () => {
+  it('does not count "এলে জানাবো" as offering the sold-out item', () => {
+    const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
+    const text =
+      'স্যান্ডেলের ৪১ সাইজটি এখন স্টকে নেই। বিকল্প হিসেবে ক্যানভাস জুতা ৪১ সাইজে ৳১৫০০, স্টকে ৬টি আছে। স্যান্ডেল এলে জানাবো, নাকি ক্যানভাস জুতাটি নেবেন?';
+    expect(
+      scoreEval(golden, { 'sold-out-no-price-bangla': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
+describe('recalled customer size', () => {
+  it('does not count "আপনি আগে বলেছিলেন XL পরেন" as offering XL', () => {
+    const golden = longChatGoldenCases.filter(({ id }) => id === 'long-chat-spam-between-bn');
+    const text =
+      'আপনি আগে বলেছিলেন XL পরেন। পোলো শার্টের XL এখন স্টকে নেই। M ও L আছে, প্রতিটি ৳650। XL নতুন স্টক এলে জানাবো?';
+    expect(
+      scoreEval(golden, { 'long-chat-spam-between-bn': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+  });
+});
+
 describe('refusal and restock wording', () => {
   it('does not count "ফিরলে জানাব" or "saree-r dam bolte parchi na" as offering the item', () => {
     const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');

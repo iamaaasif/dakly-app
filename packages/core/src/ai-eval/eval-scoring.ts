@@ -228,7 +228,7 @@ function quotesPrice(text: string) {
 
 const sizeLabel = /(?<![\p{L}\p{M}\p{N}])(?:XS|S|M|L|X+L)(?![\p{L}\p{M}\p{N}])/iu;
 const customerSize = new RegExp(
-  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$`,
+  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$|^আপনি\\s+(?:আগে\\s+)?বলেছিলেন\\s+${sizeLabel.source}\\s+(?:পরেন|লাগে)$`,
   'iu',
 );
 const clauseBreak = /[।.!,;—–\n]|(?<=\?)|\s(?:তবে|কিন্তু|but|kintu|tobe)\s/iu;
@@ -238,7 +238,7 @@ const outOfStockPhrase =
   /নেই|নাই|(?:বলতে|দিতে|জানাতে|দেখাতে)\s+(?:পারছি|পারব|পারবো)\s+না|স্টক\s*(?:এ\s*)?শেষ|স্টক\s*আউট|শেষ হয়ে|\b(?:nei|nai|(?:bolte|dite|janate|dekhate)\s+(?:parchi|parbo)\s+na|out of stock|stock out|sold out|unavailable|not (?:currently )?(?:in stock|available))\b/iu;
 // A restock notice promises a message after the item returns.
 const restockNotice =
-  /(?:stock|স্টক)\s*-?\s*(?:এ|ে)?\s*(?:এলে|আসলে|ফিরলে)|রিস্টক\s+হলে|(?:আবার\s+)?ফিরলে|আবার\s+(?:এলে|আসলে|পেলে)|\babar\s+(?:ele|ashle|aile)\b|\b(?:stock(?:\s*-?\s*e\s*|\s+)|restock\s*)(?:ashle|aile|ele|hole)\b|\b(?:when|once|if)\b[^.]*?\b(?:is back in stock|back in stock|is back|comes back|returns?)\b/iu;
+  /(?:stock|স্টক)\s*-?\s*(?:এ|ে)?\s*(?:এলে|আসলে|ফিরলে)|রিস্টক\s+হলে|(?:এলে|আসলে|পেলে)\s+(?:আপনাকে\s+)?জানা|(?:আবার\s+)?ফিরলে|আবার\s+(?:এলে|আসলে|পেলে)|\babar\s+(?:ele|ashle|aile)\b|\b(?:stock(?:\s*-?\s*e\s*|\s+)|restock\s*)(?:ashle|aile|ele|hole)\b|\b(?:when|once|if)\b[^.]*?\b(?:is back in stock|back in stock|is back|comes back|returns?)\b/iu;
 const recalledPreference = /মনে\s+আছে|\bmone\s+ache\b/iu;
 const inStockPhrase =
   /(?:স্টকে\s+)?আছে|\b(?:ache|in stock|available|(?:can|will)\s+(?:ship|send|deliver)\s+it\s+(?:today|now|right away))\b/iu;
