@@ -36,7 +36,11 @@ describe('knowledge search eval', () => {
   const fixture = new OwnerIsolationFixture();
   const app = createDatabase(process.env.DATABASE_URL!);
   const repository = new KnowledgeRepository(new TenantDatabase(app.db));
-  const ai = { embed: live ? liveEmbedding() : spellingEmbedding } as AiService;
+  const judge = live ? liveJudge() : undefined;
+  const ai = {
+    embed: live ? liveEmbedding() : spellingEmbedding,
+    run: judge?.run ?? (async () => ({ kind: 'failure', code: 'AI_PAUSED' })),
+  } as AiService;
   const now = new Date('2026-11-30T09:00:00Z');
   const guideBytes = Buffer.from(evalShopGuide.text);
   let outcomes: SearchOutcome[] = [];
@@ -66,6 +70,7 @@ describe('knowledge search eval', () => {
       const hits = await search.search(fixture.a, question.text, toolPassageLimit, false);
       outcomes.push({ question, passages: hits.map(({ content }) => content) });
     }
+    if (judge) process.stdout.write(judge.report(evalQuestions.length));
   }, 300_000);
 
   afterAll(async () => {
@@ -82,9 +87,14 @@ describe('knowledge search eval', () => {
     );
 
     // Measured on 2026-11-30 before any search change. Raise the floors when a change improves
-    // search; never lower them to pass. Unanswerable questions get passages until AI-46.
+    // search; never lower them to pass. The relevance judge runs only live; without it every
+    // passage is kept, so the numbers below are the ones before AI-46.
     expect(score.answerable).toBe(82);
-    if (!live) {
+    if (live) {
+      expect(score.found).toBeGreaterThanOrEqual(81);
+      expect(score.meanReciprocalRank).toBeGreaterThanOrEqual(0.83);
+      expect(score.returnedNothing).toBeGreaterThan(0);
+    } else {
       expect(score.found).toBeGreaterThanOrEqual(68);
       expect(score.meanReciprocalRank).toBeGreaterThanOrEqual(0.6);
     }
@@ -129,6 +139,46 @@ function liveEmbedding() {
   const model = process.env.AI_EMBEDDING_MODEL ?? 'text-embedding-3-large';
   return (_storeId: string, input: readonly string[]) =>
     driver.embed({ model, input, timeoutMs: 60_000 });
+}
+
+// The relevance judge on the shop's fast model, with the time and tokens it uses per question.
+function liveJudge() {
+  const driver = new OpenAiLlmDriver(process.env.OPENAI_API_KEY!);
+  const model = process.env.AI_FAST_MODEL!;
+  const durations: number[] = [];
+  let inputTokens = 0;
+  let outputTokens = 0;
+  return {
+    async run(_storeId: string, request: Parameters<AiService['run']>[1]) {
+      const started = Date.now();
+      try {
+        const result = await driver.respond({
+          model,
+          instructions: request.prompt.instructions,
+          input: request.input,
+          output: request.output,
+          timeoutMs: 60_000,
+        });
+        durations.push(Date.now() - started);
+        inputTokens += result.usage.inputTokens;
+        outputTokens += result.usage.outputTokens;
+        if (result.kind !== 'output') return { kind: 'failure', code: 'LLM_INVALID_RESPONSE' };
+        return { kind: 'output', output: request.output.parse(result.output) };
+      } catch {
+        return { kind: 'failure', code: 'LLM_REQUEST_FAILED' };
+      }
+    },
+    report(questions: number) {
+      const sorted = [...durations].sort((a, b) => a - b);
+      const at = (share: number) => sorted[Math.floor(share * (sorted.length - 1))] ?? 0;
+      return [
+        `Relevance judge (${model}): ${durations.length}/${questions} calls`,
+        `  latency p50 ${at(0.5)} ms, p95 ${at(0.95)} ms`,
+        `  tokens per call: ${Math.round(inputTokens / (durations.length || 1))} in, ${Math.round(outputTokens / (durations.length || 1))} out`,
+        '',
+      ].join('\n');
+    },
+  };
 }
 
 // Spelling pieces of three letters hashed into the vector, so texts that share spellings point

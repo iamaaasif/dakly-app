@@ -5,10 +5,11 @@ import { BullModule } from '@nestjs/bullmq';
 import { type INestApplicationContext, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { AiService } from '../ai/ai.service';
 import { OrdersService } from '../orders/orders.service';
 import { ClockModule } from '../platform/clock.module';
 import { loadEnv } from '../platform/config/env';
@@ -41,6 +42,10 @@ let tools: SalesAgentToolsService;
 beforeAll(async () => {
   app = await NestFactory.createApplicationContext(TestModule, { logger: ['error'] });
   tools = app.get(SalesAgentToolsService);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -301,7 +306,17 @@ it('shows a customer only their own orders and treats another buyer order as mis
   });
 });
 
+// The relevance judge reads the passages and says which one answers; the fake model has no script.
+function judgeSaysFirstPassageAnswers() {
+  vi.spyOn(app.get(AiService), 'run').mockResolvedValue({
+    kind: 'output',
+    output: { answering: [1] },
+    aiRunId: randomUUID(),
+  } as never);
+}
+
 it('searches only this store knowledge', async () => {
+  judgeSaysFirstPassageAnswers();
   const storeId = await shop();
   const other = await shop();
   const buyer = await contact(storeId);
@@ -327,6 +342,7 @@ it('searches only this store knowledge', async () => {
 });
 
 it('counts a use only when the search happens in a real chat', async () => {
+  judgeSaysFirstPassageAnswers();
   const storeId = await shop();
   const buyer = await contact(storeId);
   const vector = JSON.stringify(Array.from({ length: 512 }, () => 0.5));

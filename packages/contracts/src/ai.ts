@@ -29,6 +29,7 @@ export const aiRunPurposes = [
   'khata_scan',
   'order_fill',
   'read_scanned_pdf',
+  'knowledge_relevance',
 ] as const;
 export const aiRunOutcomes = [
   'completed',
