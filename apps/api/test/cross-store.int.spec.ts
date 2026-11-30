@@ -5508,6 +5508,74 @@ fixture('PUT /ai-replies/:messageId/rating', async () => {
   expect(rows.map((row) => row.after)).toEqual([{ state: 'bad' }, { state: 'good' }]);
 });
 
+async function pendingRegressionCase(shop: Shop) {
+  await enableChats(shop);
+  const reply = await seedAiReply(shop);
+  await success(shop, 'PUT', `/ai-replies/${reply}/rating`, 204, {
+    rating: 'bad',
+    reason: 'missed_the_question',
+  });
+  const listed = await success(shop, 'GET', '/ai-regression-cases', 200);
+  return listed.json().items[0].id as string;
+}
+
+fixture('GET /ai-regression-cases', async () => {
+  const { a, b } = await pair();
+  await pendingRegressionCase(a);
+  await success(b, 'GET', '/ai-regression-cases?status=other', 400);
+  expect((await success(b, 'GET', '/ai-regression-cases', 200)).json()).toEqual({ items: [] });
+  const mine = await pendingRegressionCase(b);
+  const result = await success(b, 'GET', '/ai-regression-cases', 200);
+  expect(result.json().items).toMatchObject([
+    { id: mine, status: 'pending', question: 'Kurti M size ache?', language: 'banglish' },
+  ]);
+});
+
+fixture('GET /ai-regression-cases/export', async () => {
+  const { a, b } = await pair();
+  const foreign = await pendingRegressionCase(a);
+  const body = {
+    status: 'approved',
+    question: 'Kurti M size ache?',
+    language: 'banglish',
+    expectedHandover: null,
+    allowedAmountsTaka: [],
+  };
+  await success(a, 'PUT', `/ai-regression-cases/${foreign}`, 204, body);
+  expect((await success(b, 'GET', '/ai-regression-cases/export', 200)).json()).toEqual([]);
+  const exported = await success(a, 'GET', '/ai-regression-cases/export', 200);
+  expect(exported.json()).toMatchObject([{ id: `regression-${foreign}`, question: body.question }]);
+});
+
+fixture('PUT /ai-regression-cases/:caseId', async () => {
+  const { a, b } = await pair();
+  const foreign = await pendingRegressionCase(a);
+  const own = await pendingRegressionCase(b);
+  const body = {
+    status: 'approved',
+    question: 'Kurti M size ache? 01712345678',
+    language: 'banglish',
+    expectedHandover: null,
+    allowedAmountsTaka: [1200],
+  };
+  await hidden(
+    b,
+    'PUT',
+    (id) => `/ai-regression-cases/${id}`,
+    foreign,
+    () => body,
+  );
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 400, { ...body, storeId: a.id });
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 400, { ...body, status: 'pending' });
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 204, body);
+  expect(await f.row('ai_regression_cases', own)).toMatchObject({
+    status: 'approved',
+    question: 'Kurti M size ache? [phone]',
+    decided_by_user_id: b.owner.id,
+  });
+  expect(await f.row('ai_regression_cases', foreign)).toMatchObject({ status: 'pending' });
+});
+
 fixture('GET /ai-replies/feedback', async () => {
   const { a, b } = await pair();
   const foreign = await seedAiReply(a);
