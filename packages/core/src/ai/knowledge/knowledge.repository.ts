@@ -48,6 +48,7 @@ export type KnowledgeHit = {
 };
 
 // Cosine distance past which a passage no longer answers the question; tuned with the eval set.
+// Only the distance counts: one shared common word in the keyword match proves nothing.
 export const RELATED_DISTANCE = 0.65;
 
 @Injectable()
@@ -320,8 +321,7 @@ export class KnowledgeRepository {
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
           eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
-          (eligible.distance <= ${RELATED_DISTANCE}
-            OR eligible.document @@ (SELECT text FROM terms)) AS related
+          eligible.distance <= ${RELATED_DISTANCE} AS related
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}
