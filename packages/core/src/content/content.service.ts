@@ -239,7 +239,10 @@ function writingChoices(input: ContentWriteInput, brand: BrandProfile, hasProduc
     .map((word) => normalize(word ?? ''))
     .filter(Boolean);
   const limit = Math.min(formatLimits[input.kind], lengthLimits[choices?.length ?? 'long']);
-  const discountPercent = input.operation === 'revise' ? input.discountPercent : undefined;
+  const discountPercent =
+    input.operation === 'revise' || input.operation === 'generate'
+      ? input.discountPercent
+      : undefined;
   const ownerNumbers = hasProduct ? undefined : ownerWrittenNumbers(input);
   return { avoided, limit, hashtags: choices?.hashtags !== false, discountPercent, ownerNumbers };
 }
