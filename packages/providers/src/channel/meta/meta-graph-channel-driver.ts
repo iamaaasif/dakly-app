@@ -17,11 +17,7 @@ import {
   type WhatsAppTemplateDriver,
 } from '../channel-driver';
 import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
-import {
-  editWhatsAppTemplate,
-  listWhatsAppTemplates,
-  submitWhatsAppTemplate,
-} from '../whatsapp/whatsapp-templates';
+import { listWhatsAppTemplates, submitWhatsAppTemplate } from '../whatsapp/whatsapp-templates';
 import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
 import { cardContent, imageContent, messageContent, messageKey } from './meta-message-content';
@@ -218,7 +214,6 @@ export class MetaGraphChannelDriver
 
   listTemplates = listWhatsAppTemplates;
   submitTemplate = submitWhatsAppTemplate;
-  editTemplate = editWhatsAppTemplate;
 
   async subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void> {
     await this.request(

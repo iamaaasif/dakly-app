@@ -64,15 +64,6 @@ describe('WhatsApp templates without RLS assistance', () => {
     const second = await repository.save(f.b, connectionB, template(), now);
     expect((await repository.list(f.a)).map(({ id }) => id)).toEqual([first.id]);
     expect((await repository.list(f.b)).map(({ id }) => id)).toEqual([second.id]);
-    expect(await repository.find(f.b, first.id)).toBeUndefined();
-    expect(
-      await repository.updateAfterEdit(
-        f.b,
-        first.id,
-        { category: 'marketing', components: template().components },
-        now,
-      ),
-    ).toBeUndefined();
   });
 
   it('overwrites status from Meta and drops a template Meta no longer lists', async () => {
@@ -92,25 +83,5 @@ describe('WhatsApp templates without RLS assistance', () => {
     ]);
     // Store B's templates stay when store A syncs.
     expect(await repository.list(f.b)).toHaveLength(1);
-  });
-
-  it('puts an edited template back in review and clears the reason', async () => {
-    const saved = await repository.save(
-      f.a,
-      connectionA,
-      template({ name: 'to_fix', status: 'rejected', rejectionReason: 'INVALID_FORMAT' }),
-      now,
-    );
-    const updated = await repository.updateAfterEdit(
-      f.a,
-      saved.id,
-      { category: 'marketing', components: template().components },
-      now,
-    );
-    expect(updated).toMatchObject({
-      status: 'pending',
-      rejectionReason: null,
-      category: 'marketing',
-    });
   });
 });

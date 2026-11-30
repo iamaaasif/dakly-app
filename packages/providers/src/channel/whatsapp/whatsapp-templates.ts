@@ -44,7 +44,6 @@ const templatesSchema = z.object({
 });
 
 const submitSchema = z.object({ id: z.string().min(1), status: z.string().optional() });
-const editSchema = z.object({ success: z.boolean() });
 
 const statuses: Record<string, WhatsAppTemplate['status']> = {
   APPROVED: 'approved',
@@ -200,21 +199,4 @@ export async function submitWhatsAppTemplate(
     },
   );
   return { externalId: response.id, status: templateStatus(response.status) };
-}
-
-export async function editWhatsAppTemplate(
-  accessToken: string,
-  externalId: string,
-  template: SubmittedContent & { category: 'marketing' | 'utility' },
-): Promise<void> {
-  const response = await graphRequest(encodeURIComponent(externalId), {}, editSchema, {
-    method: 'POST',
-    accessToken,
-    signal: AbortSignal.timeout(requestTimeoutMs),
-    body: JSON.stringify({
-      category: template.category.toUpperCase(),
-      components: toMetaComponents(template),
-    }),
-  });
-  if (!response.success) throw new MetaRequestError('rejected');
 }

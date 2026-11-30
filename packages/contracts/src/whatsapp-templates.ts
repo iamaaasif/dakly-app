@@ -89,12 +89,6 @@ export const submitWhatsAppTemplateSchema = z
   .superRefine(checkTemplateContent);
 export type SubmitWhatsAppTemplateInput = z.infer<typeof submitWhatsAppTemplateSchema>;
 
-// A fix keeps the name and language Meta already knows.
-export const fixWhatsAppTemplateSchema = z
-  .strictObject(templateContentShape)
-  .superRefine(checkTemplateContent);
-export type FixWhatsAppTemplateInput = z.infer<typeof fixWhatsAppTemplateSchema>;
-
 export const whatsappTemplateListQuerySchema = z.strictObject({
   status: z.enum(templateStatuses).optional(),
 });
