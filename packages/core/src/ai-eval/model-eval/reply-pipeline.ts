@@ -378,7 +378,8 @@ function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: ob
 
 function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: Run['history']) {
   const last20 = history === 'last20';
-  const asksDiscount = !rules.handover.discounts && Boolean(productDiscountRequest(golden.question));
+  const asksDiscount =
+    !rules.handover.discounts && Boolean(productDiscountRequest(golden.question));
   return {
     instructions: last20 ? chatReplyV9.instructions : chatReplyV20.instructions,
     tools: salesAgentToolsFor(rules, !last20 && asksDiscount, golden.channel),
