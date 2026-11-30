@@ -36,9 +36,11 @@ export function ShellFrame({
   const [collapsed, setCollapsed] = useState(
     pathname === '/chats' || pathname.startsWith('/chats/'),
   );
+  const isInbox = pathname === '/chats' || pathname.startsWith('/chats/');
   const needsStore = !data.currentStore && pathname !== '/security' && pathname !== '/setup';
   return (
-    <div className="flex min-h-dvh flex-col">
+    // The inbox scrolls its own panes, so its frame is exactly the viewport and the page never scrolls.
+    <div className={cn('flex flex-col', isInbox ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
       <a
         href="#page-content"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-4"
@@ -64,7 +66,10 @@ export function ShellFrame({
         <div
           id="page-content"
           tabIndex={-1}
-          className="mx-auto max-w-7xl min-w-0 flex-1 has-[[data-full-width]]:max-w-none"
+          className={cn(
+            'mx-auto max-w-7xl min-w-0 flex-1 has-[[data-full-width]]:max-w-none',
+            isInbox && 'flex flex-col overflow-y-auto',
+          )}
           key={`${data.contextTag}:${generation}`}
         >
           <ShellNavigationCollapse value={setCollapsed}>
