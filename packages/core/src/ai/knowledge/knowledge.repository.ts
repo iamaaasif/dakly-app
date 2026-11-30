@@ -50,7 +50,14 @@ export type KnowledgeHit = {
   content: string;
   fromWebsite: boolean;
   fromFile: boolean;
+  // Used only to decide whether to list the question as unanswered; no passage is dropped by it.
+  close: boolean;
 };
+
+// Cosine distance under which a passage counts as close to the question. It only decides what is
+// listed as unanswered: a fixed distance cannot tell an answer from a near miss, so it never
+// removes a passage from the search result.
+export const CLOSE_DISTANCE = 0.65;
 
 @Injectable()
 export class KnowledgeRepository {
@@ -323,7 +330,8 @@ export class KnowledgeRepository {
           SELECT id, sum(1.0 / (60 + rank)) AS score FROM ranks GROUP BY id
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
-          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile"
+          eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
+          eligible.distance <= ${CLOSE_DISTANCE} AS close
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}

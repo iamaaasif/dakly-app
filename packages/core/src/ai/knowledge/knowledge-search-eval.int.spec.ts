@@ -60,10 +60,10 @@ describe('knowledge search eval', () => {
         finalAttempt: true,
       });
 
-    const search = new KnowledgeSearchService(repository, ai);
+    const search = new KnowledgeSearchService(repository, ai, undefined as never);
     outcomes = [];
     for (const question of evalQuestions) {
-      const hits = await search.search(fixture.a, question.text, toolPassageLimit);
+      const hits = await search.search(fixture.a, question.text, toolPassageLimit, false);
       outcomes.push({ question, passages: hits.map(({ content }) => content) });
     }
   }, 300_000);

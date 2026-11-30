@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0143_snapshot.json`: **118 tables, 1521 columns, 458 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0144_snapshot.json`: **119 tables, 1534 columns, 461 explicit indexes and 363 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1385,6 +1385,8 @@ erDiagram
     stores ||..o{ ai_runs : "store_id"
     stores ||..o{ assistant_messages : "store_id"
     users ||..o{ assistant_messages : "user_id"
+    stores ||..o{ ai_unanswered_questions : "store_id"
+    knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
     users |o..o{ khata_pages : "created_by_user_id"
     files |o..o{ khata_pages : "store_id, file_id"
@@ -1486,6 +1488,21 @@ erDiagram
         jsonb data_used "NULL; jsonb"
         uuid ai_run_id "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    ai_unanswered_questions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text question "NOT NULL; text"
+        vector_512_ embedding "NOT NULL; vector(512)"
+        text embedding_model "NOT NULL; text"
+        text cause "NOT NULL; text"
+        text status "NOT NULL; text"
+        integer times_asked "NOT NULL; integer"
+        timestamp_with_time_zone first_asked_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone last_asked_at "NOT NULL; timestamp with time zone"
+        uuid knowledge_item_id FK "NULL; uuid"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     khata_pages {
         uuid id PK "NOT NULL; uuid"
@@ -2231,6 +2248,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_rule_changes_changed_by_user_id_users_id_fk`                     | `ai_rule_changes(changed_by_user_id)`                     | `users(id)`                                 | no action |
 | `ai_rule_changes_undoes_change_id_store_fk`                          | `ai_rule_changes(store_id, undoes_change_id)`             | `ai_rule_changes(store_id, id)`             | no action |
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
 | `assistant_messages_store_id_stores_id_fk`                           | `assistant_messages(store_id)`                            | `stores(id)`                                | no action |
 | `assistant_messages_user_id_users_id_fk`                             | `assistant_messages(user_id)`                             | `users(id)`                                 | cascade   |
 | `knowledge_chunks_store_id_stores_id_fk`                             | `knowledge_chunks(store_id)`                              | `stores(id)`                                | no action |
