@@ -96,6 +96,7 @@ export function ProductForm(props: ProductFormProps) {
   const { onSubmit, isPending } = useSubmitProduct(form, {
     product: formProduct,
     isDuplicate: Boolean(duplicateSource),
+    onPage: Boolean(page),
     dirtyFields,
     expectedVersion: props.expectedVersion,
     photos: props.photos,
@@ -185,6 +186,7 @@ function ProductFormFields({
 type SubmitProductArgs = {
   product?: ProductResponse;
   isDuplicate: boolean;
+  onPage: boolean;
   dirtyFields: FormState<ProductFormValues>['dirtyFields'];
   expectedVersion?: number;
   photos?: ProductFormProps['photos'];
@@ -193,14 +195,22 @@ type SubmitProductArgs = {
 
 function useSubmitProduct(
   form: UseFormReturn<ProductFormValues, undefined, ProductFormInput>,
-  { product, isDuplicate, dirtyFields, expectedVersion, photos, onSaved }: SubmitProductArgs,
+  {
+    product,
+    isDuplicate,
+    onPage,
+    dirtyFields,
+    expectedVersion,
+    photos,
+    onSaved,
+  }: SubmitProductArgs,
 ) {
   const create = useCreateProduct();
   const change = useChangeProduct(product?.id ?? '');
   const adjustStock = useAdjustStock();
   const onSubmit = form.handleSubmit((parsed) => {
     if (!product && photos?.failed) return failedPhotoError(form);
-    const input = product || isDuplicate ? parsed : shareCostAcrossSizes(parsed);
+    const input = product || isDuplicate || onPage ? parsed : shareCostAcrossSizes(parsed);
     const values = form.getValues();
     const setError = (error: Error) =>
       form.setError(productErrorField(error, input.variants.length), {

@@ -168,7 +168,8 @@ export class ProductImportService {
     if (updates.length > 0) {
       const productId = targetProductId!;
       const changesVariantPrices = updates.some(
-        ({ variant }) => variant.costPoisha !== null || variant.priceOverridePoisha !== null,
+        ({ match, variant }) =>
+          variant.costPoisha !== null || importedVariantPrice(match, variant) !== null,
       );
       // Lock the product before its variants, in the same order as the editor.
       await this.updateProduct(storeId, productId, product, changesVariantPrices);
@@ -187,10 +188,11 @@ export class ProductImportService {
   private async updateVariant(
     storeId: string,
     match: SkuMatch,
-    { priceOverridePoisha, costPoisha, onHand }: ImportVariant,
+    variant: ImportVariant,
     context: ImportContext,
   ): Promise<void> {
-    // A blank or repeated price leaves an existing price override as it is.
+    const { costPoisha, onHand } = variant;
+    const priceOverridePoisha = importedVariantPrice(match, variant);
     if (priceOverridePoisha !== null || costPoisha !== null)
       await this.repository.updateVariantPrices(
         storeId,
@@ -239,4 +241,12 @@ export class ProductImportService {
       reference: { actor, reason: `Product import ${importId}` },
     });
   }
+}
+
+function importedVariantPrice({ current }: SkuMatch, variant: ImportVariant) {
+  // A repeated file price still belongs to that SKU when it has independent pricing.
+  let price = variant.priceOverridePoisha;
+  if (current.priceOverridePoisha != null && variant.rowPricePoisha !== undefined)
+    price = variant.rowPricePoisha;
+  return price && price !== current.pricePoisha ? price : null;
 }

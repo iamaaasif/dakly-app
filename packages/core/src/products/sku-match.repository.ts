@@ -12,6 +12,7 @@ export type SkuMatch = {
   // What the shop has now, for the dry run to say what a file would change.
   current: {
     pricePoisha: number;
+    priceOverridePoisha?: number | null;
     costPoisha: number | null;
     onHand: number;
     isStockTracked: boolean;
@@ -30,6 +31,7 @@ export const skuMatchColumns = {
   isArchived: sql<boolean>`${productVariants.status} = 'archived' or ${products.status} = 'archived'`,
   current: {
     pricePoisha: sql<number>`coalesce(${productVariants.salePricePoisha}, ${productVariants.priceOverridePoisha}, ${products.pricePoisha})::int`,
+    priceOverridePoisha: productVariants.priceOverridePoisha,
     costPoisha: sql<number | null>`${productVariants.costPoisha}::int`,
     onHand: productVariants.onHand,
     isStockTracked: products.isStockTracked,

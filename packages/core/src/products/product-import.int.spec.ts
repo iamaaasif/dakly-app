@@ -319,6 +319,43 @@ describe('ProductImportService with Postgres', () => {
     expect(await price()).toBe(150000);
   });
 
+  it('updates an independently priced size from a repeated file price and preserves an unchanged sale', async () => {
+    const size = {
+      ...variant('PRC-SALE'),
+      optionValues: { Size: 'M' },
+      priceOverridePoisha: 150000,
+    };
+    const offer = { ...product([size], 'Sale import'), options: [{ name: 'Size', values: ['M'] }] };
+    await importer.importBatch(f.a, [offer], context);
+    await f.connection.pool.query(
+      'update product_variants set sale_price_poisha=110000 where store_id=$1 and sku=$2',
+      [f.a, size.sku],
+    );
+    const prices = async () =>
+      (
+        await f.connection.pool.query(
+          'select price_override_poisha::int as regular, sale_price_poisha::int as sale from product_variants where store_id=$1 and sku=$2',
+          [f.a, size.sku],
+        )
+      ).rows[0];
+    const updatePrice = (price: number) =>
+      importer.importBatch(
+        f.a,
+        [
+          {
+            ...offer,
+            pricePoisha: price,
+            variants: [{ ...size, priceOverridePoisha: null, rowPricePoisha: price }],
+          },
+        ],
+        context,
+      );
+    await updatePrice(110000);
+    expect(await prices()).toMatchObject({ regular: 150000, sale: 110000 });
+    await updatePrice(125000);
+    expect(await prices()).toMatchObject({ regular: 125000, sale: null });
+  });
+
   it('applies the file fields to a matched product and keeps them when blank', async () => {
     await importer.importBatch(
       f.a,
