@@ -207,6 +207,50 @@ export type WhatsAppSignupDriver = {
   registerNumber(accessToken: string, phoneNumberId: string, pin: string): Promise<void>;
 };
 
+// A message template as Meta holds it. Status and category are Meta's words, already mapped.
+export type WhatsAppTemplateButton =
+  { type: 'quick_reply'; text: string } | { type: 'url'; text: string; url: string };
+
+export type WhatsAppTemplateContent = {
+  language: 'bn' | 'en';
+  category: 'marketing' | 'utility';
+  body: string;
+  bodyExamples: string[];
+  footer: string | null;
+  buttons: WhatsAppTemplateButton[];
+};
+
+export type WhatsAppTemplate = Omit<WhatsAppTemplateContent, 'category' | 'language'> & {
+  externalId: string;
+  name: string;
+  language: string;
+  category: 'marketing' | 'utility' | 'authentication';
+  status: 'pending' | 'approved' | 'rejected' | 'paused' | 'disabled';
+  // Meta's reason code, for example INVALID_FORMAT; null when none was given.
+  rejectionReason: string | null;
+  qualityRating: 'green' | 'yellow' | 'red' | 'unknown';
+  headerText: string | null;
+  hasMediaHeader: boolean;
+};
+
+export type WhatsAppTemplateDriver = {
+  listTemplates(accessToken: string, wabaId: string): Promise<WhatsAppTemplate[]>;
+  submitTemplate(
+    accessToken: string,
+    wabaId: string,
+    template: WhatsAppTemplateContent & { name: string },
+  ): Promise<{ externalId: string; status: WhatsAppTemplate['status'] }>;
+  // Meta re-reviews an edited template; the name and language cannot change.
+  editTemplate(
+    accessToken: string,
+    externalId: string,
+    template: Pick<
+      WhatsAppTemplateContent,
+      'category' | 'body' | 'bodyExamples' | 'footer' | 'buttons'
+    >,
+  ): Promise<void>;
+};
+
 export type MetaTokenHealthDriver = {
   isTokenValid(accessToken: string): Promise<boolean>;
 };

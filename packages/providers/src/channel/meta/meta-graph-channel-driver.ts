@@ -14,8 +14,14 @@ import {
   type ProfileDriver,
   type WhatsAppNumber,
   type WhatsAppSignupDriver,
+  type WhatsAppTemplateDriver,
 } from '../channel-driver';
 import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
+import {
+  editWhatsAppTemplate,
+  listWhatsAppTemplates,
+  submitWhatsAppTemplate,
+} from '../whatsapp/whatsapp-templates';
 import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
 import { cardContent, imageContent, messageContent, messageKey } from './meta-message-content';
@@ -92,6 +98,7 @@ export class MetaGraphChannelDriver
     MetaAuthorizationDriver,
     MetaTokenHealthDriver,
     WhatsAppSignupDriver,
+    WhatsAppTemplateDriver,
     Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'>,
     ProfileDriver,
     Omit<CommentDriver, 'parseComments'>
@@ -208,6 +215,10 @@ export class MetaGraphChannelDriver
       messagingTier: number.messaging_limit_tier ?? null,
     }));
   }
+
+  listTemplates = listWhatsAppTemplates;
+  submitTemplate = submitWhatsAppTemplate;
+  editTemplate = editWhatsAppTemplate;
 
   async subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void> {
     await this.request(
