@@ -88,7 +88,6 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Puja winback', exact: true })).toBeVisible();
     await expect(page.getByRole('columnheader')).toHaveText([
-      '',
       'Campaign name',
       'Channel',
       'Status',
