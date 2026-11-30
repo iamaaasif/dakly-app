@@ -5439,6 +5439,7 @@ fixture('GET /channel-connections', async () => {
         disconnectedAt: null,
         isAiLive: false,
         followerCount: null,
+        whatsapp: null,
       },
     ],
   });

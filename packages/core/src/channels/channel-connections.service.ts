@@ -87,12 +87,22 @@ export class ChannelConnectionsService {
     const page = rows.slice(0, query.limit);
     return {
       nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
-      items: page.map((row) => ({
-        ...row,
-        tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
-        connectedAt: row.connectedAt.toISOString(),
-        disconnectedAt: row.disconnectedAt?.toISOString() ?? null,
-      })),
+      items: page.map(
+        ({ displayPhoneNumber, whatsappQualityRating, whatsappMessagingTier, ...row }) => ({
+          ...row,
+          whatsapp:
+            row.kind === 'whatsapp'
+              ? {
+                  displayPhoneNumber,
+                  qualityRating: whatsappQualityRating,
+                  messagingTier: whatsappMessagingTier,
+                }
+              : null,
+          tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
+          connectedAt: row.connectedAt.toISOString(),
+          disconnectedAt: row.disconnectedAt?.toISOString() ?? null,
+        }),
+      ),
     };
   }
 
