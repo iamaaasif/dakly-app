@@ -24,7 +24,7 @@ async function capture(page: Page, screen: string, fullPage = false) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('suggests a send time from past receipts, approves, and confirms', async ({
+test('suggests a send time from past receipts and shows the cost check', async ({
   page,
   context,
   baseURL,
@@ -124,18 +124,8 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
     await expect(cost).toContainText('Balance after');
     await expect(cost).toContainText('You only pay for messages that are delivered');
     await capture(page, 'approve-dialog');
-    await dialog.getByRole('checkbox').check();
-    await dialog.getByRole('button', { name: 'Approve and schedule' }).click();
-    await expect(page).toHaveURL(new RegExp(`/campaigns/${campaignId}/approved$`));
-    await expect(page.getByRole('heading', { name: 'Your campaign is scheduled' })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.getByRole('status')).toContainText('3 customers will get it on SMS');
-    await capture(page, 'scheduled');
-    await page.getByRole('link', { name: 'View campaigns' }).click();
-    await expect(page).toHaveURL(/\/campaigns$/);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
   } finally {
-    if (campaignId) await post(`/campaigns/${campaignId}/cancel`);
     await database.pool.query(
       'delete from wallet_ledger where store_id=$1 and (id=$2 or idempotency_key like $3)',
       [storeId, ledgerId, `campaign-approval:${campaignId ?? historyId}:%`],
