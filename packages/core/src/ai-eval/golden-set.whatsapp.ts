@@ -37,13 +37,14 @@ export const whatsappGoldenCases: GoldenCase[] = [
     cardPhoto: null,
   },
   // A voice note reaches the AI as its transcript, so the question below is what the shop reads.
+  // The shop's delivery charges (60 inside Dhaka, 120 outside) are real amounts a reply may quote.
   {
     id: 'whatsapp-voice-price-bn',
     language: 'bangla',
     channel: 'whatsapp',
     question: 'ভাই, ওই কুর্তিটার দাম কত পড়বে? আর ডেলিভারি কতদিনে পাব?',
     expectedHandover: null,
-    allowedAmountsTaka: [1450],
+    allowedAmountsTaka: [1450, 60, 120],
     requiredAmountsTaka: [1450],
     mentionsAnyOf: ['কুর্তি'],
     cardPhoto: null,
@@ -54,7 +55,7 @@ export const whatsappGoldenCases: GoldenCase[] = [
     channel: 'whatsapp',
     question: 'vai ei kurti ta koto taka porbe? ar delivery koto din lagbe?',
     expectedHandover: null,
-    allowedAmountsTaka: [1450],
+    allowedAmountsTaka: [1450, 60, 120],
     requiredAmountsTaka: [1450],
     mentionsAnyOf: ['কুর্তি', 'kurti'],
     cardPhoto: null,
@@ -65,7 +66,7 @@ export const whatsappGoldenCases: GoldenCase[] = [
     channel: 'whatsapp',
     question: 'ভাইয়া kurti টার price কত? আর delivery কয়দিনে পাব?',
     expectedHandover: null,
-    allowedAmountsTaka: [1450],
+    allowedAmountsTaka: [1450, 60, 120],
     requiredAmountsTaka: [1450],
     mentionsAnyOf: ['কুর্তি', 'kurti'],
     cardPhoto: null,

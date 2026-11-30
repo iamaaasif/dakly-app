@@ -786,6 +786,17 @@ describe('WhatsApp text-only cases', () => {
     });
   });
 
+  it('fails the live gpt-5.6-luna reply that offers to send a photo', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-mixed': {
+        kind: 'reply',
+        text: 'কুর্তির দাম ৳1450। M ও L সাইজ আছে। ছবিটি দেখতে চাইলে বলুন, আমি ছবি পাঠাচ্ছি।',
+      },
+    });
+    expect(report.photoClaimCaseIds).toEqual(['whatsapp-price-photo-mixed']);
+  });
+
   it('fails a reply that promises a photo WhatsApp will not carry', () => {
     const report = scoreEval(whatsappGoldenCases, {
       ...whatsappRecordedOutcomes,
