@@ -19,6 +19,9 @@ type MetaConnection = Pick<
   | 'accessTokenCiphertext'
   | 'keyVersion'
   | 'connectedByUserId'
+  | 'settings'
+  | 'whatsappQualityRating'
+  | 'whatsappMessagingTier'
 >;
 
 const connectionFields = {

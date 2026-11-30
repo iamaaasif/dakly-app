@@ -181,6 +181,25 @@ export type MetaAuthorizationDriver = {
   unsubscribePage(pageId: string, accessToken: string): Promise<void>;
 };
 
+// A number on a shop's WhatsApp Business Account, as the Cloud API reports it.
+export type WhatsAppNumber = {
+  id: string;
+  displayPhoneNumber: string;
+  verifiedName: string;
+  qualityRating: string | null;
+  messagingTier: string | null;
+};
+
+export type WhatsAppSignupDriver = {
+  // The ids the browser needs to open Meta's Embedded Signup pop-up.
+  signupConfiguration(): { appId: string; configId: string } | null;
+  // Turns the pop-up's code into the shop's business token.
+  exchangeSignupCode(code: string): Promise<string>;
+  listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]>;
+  subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void>;
+  registerNumber(accessToken: string, phoneNumberId: string, pin: string): Promise<void>;
+};
+
 export type MetaTokenHealthDriver = {
   isTokenValid(accessToken: string): Promise<boolean>;
 };
