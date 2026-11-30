@@ -63,9 +63,9 @@ export function AskDaklyBox(props: AskDaklyBoxProps) {
 function AskHeader(props: AskDaklyBoxProps) {
   const { pending, canRegenerate, regenerateNote, onRegenerate } = props;
   return (
-    <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+    <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
       <span aria-hidden="true" className="size-7 shrink-0 rounded-lg bg-primary" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-40 flex-1">
         <h2 id="ask-dakly" className="text-sm font-semibold">
           Ask Dakly AI to change it
         </h2>

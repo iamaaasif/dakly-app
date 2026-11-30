@@ -53,7 +53,7 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await page.route('**/api/products?limit=50', (route) =>
     route.fulfill({
       headers,
-      json: { items: [{ id: productId, name: 'Glass Perfume Bottle' }], nextCursor: null },
+      json: { items: [{ id: productId, name: 'Ladies High Heel Sandal' }], nextCursor: null },
     }),
   );
   await page.route('**/api/post-pictures', (route) => {
@@ -70,11 +70,11 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/social/posts/new');
   await page.getByRole('combobox', { name: 'Product' }).click();
-  await page.getByRole('option', { name: 'Glass Perfume Bottle' }).click();
+  await page.getByRole('option', { name: 'Ladies High Heel Sandal' }).click();
   await page.getByRole('button', { name: /Write my Post/ }).click();
   await page
     .getByRole('textbox', { name: 'Caption', exact: true })
-    .fill('New perfume bottle, 15% off. Cash on delivery.');
+    .fill('New high heel sandals, 15% off. Cash on delivery.');
   await page.getByRole('button', { name: /Continue to Picture/ }).click();
 
   await expect(page.getByRole('heading', { name: 'Make the picture' })).toBeVisible();
