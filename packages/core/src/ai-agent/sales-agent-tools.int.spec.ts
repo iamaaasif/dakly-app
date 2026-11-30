@@ -8,9 +8,8 @@ import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
-import type { LlmDriver } from '@dakly/providers/llm/llm-driver';
 
-import { LLM_DRIVER } from '../ai/ai.config';
+import { AiService } from '../ai/ai.service';
 import { OrdersService } from '../orders/orders.service';
 import { ClockModule } from '../platform/clock.module';
 import { loadEnv } from '../platform/config/env';
@@ -312,13 +311,11 @@ it('shows a customer only their own orders and treats another buyer order as mis
 
 // The relevance judge reads the passages and says which one answers; the fake model has no script.
 function judgeSaysFirstPassageAnswers() {
-  vi.spyOn(app.get<LlmDriver>(LLM_DRIVER), 'respond').mockResolvedValue({
+  vi.spyOn(app.get(AiService), 'run').mockResolvedValue({
     kind: 'output',
     output: { answering: [1] },
-    model: 'test-model',
-    responseId: 'judge',
-    usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 },
-  });
+    aiRunId: randomUUID(),
+  } as never);
 }
 
 it('searches only this store knowledge', async () => {
