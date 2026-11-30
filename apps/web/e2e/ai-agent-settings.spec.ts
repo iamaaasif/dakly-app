@@ -42,7 +42,7 @@ test('opens the AI Agent page, saves a switch and keeps it after a reload', asyn
       ).status(),
     ).toBe(204);
     await page.goto('/chats');
-    await page.getByRole('link', { name: 'AI agent' }).click();
+    await page.getByRole('link', { name: 'Sales Agent' }).click();
     await expect(page).toHaveURL(/ai-agent/);
     const drawer = page.getByRole('main');
     await drawer.getByRole('tab', { name: 'Settings' }).click();

@@ -36,7 +36,7 @@ export function AiAgentScreen({ view: initial }: { view: AgentView }) {
   return (
     <main className="space-y-4 p-4 md:p-6">
       <PageHeader
-        title="AI Agent"
+        title="Sales Agent"
         description="Every order from Messenger, Instagram, WhatsApp and calls — from first question to money in hand."
         actions={view.tab === 'knowledge' && canEdit ? <AddKnowledgeLink /> : null}
       />
