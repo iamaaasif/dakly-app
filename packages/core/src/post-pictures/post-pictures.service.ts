@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 import type { GeneratePostPictureInput, PostPictureResponse } from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
-import type { BackgroundRemover } from '@dakly/providers/background/background-remover';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { AiService } from '../ai/ai.service';
@@ -15,8 +14,7 @@ import { ProductsService } from '../products/products.service';
 import { PostMediaService } from '../social/post-media.service';
 import { TeamService } from '../team/team.service';
 import { UsageService } from '../usage/usage.service';
-import { BACKGROUND_REMOVER } from './background-remover.provider';
-import { composeProduct, usableCutOut } from './post-picture-compose';
+import { composeCard } from './post-picture-compose';
 import { drawOverlay, overlayText } from './post-picture-overlay';
 import { postPictureCheck, postPicturePrompt, postPictureVersion } from './post-picture.prompt';
 import { postPictureError, postPictureFailure } from './post-pictures.errors';
@@ -39,7 +37,6 @@ export class PostPicturesService {
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(UsageService) private readonly usage: UsageService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
-    @Inject(BACKGROUND_REMOVER) private readonly remover: BackgroundRemover,
   ) {}
 
   // Every generation starts from the product's own photo, so regenerating and changing by prompt
@@ -61,12 +58,10 @@ export class PostPicturesService {
       throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
 
     const source = await this.readSource(file.objectKey);
-    const mask = await this.remover.foregroundMask(source.bytes);
-    const cutOut = mask && usableCutOut(mask);
     const drawn = await this.drawAccepted(storeId, input);
-    const staged = await composeProduct(drawn.bytes, source.bytes, cutOut);
+    const staged = await composeCard(drawn.bytes, source.bytes);
     const picture = await drawOverlay(
-      staged.picture,
+      staged,
       input.style,
       overlayText({
         language: input.language,
@@ -79,7 +74,7 @@ export class PostPicturesService {
     // leaves only an unused file.
     const saved = await this.media.saveGenerated(storeId, userId, picture);
     await this.charge(storeId, drawn.aiRunId);
-    return { ...saved, layout: staged.layout };
+    return saved;
   }
 
   private async readSource(objectKey: string) {

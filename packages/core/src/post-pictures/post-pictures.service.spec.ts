@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { GeneratePostPictureInput } from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
-import { FakeBackgroundRemover } from '@dakly/providers/background/fake-background-remover';
 
 import type { AiService } from '../ai/ai.service';
 import type { ProductMediaService } from '../products/product-media.service';
@@ -33,19 +32,15 @@ async function pictureBytes(color: string) {
 const productColor = { r: 43, g: 95, b: 217 };
 
 // A blue product on a plain white table, as a shop would photograph it.
-async function productPhoto(withProduct: boolean) {
+async function productPhoto() {
   const table = sharp({ create: { width: 400, height: 400, channels: 3, background: '#ffffff' } });
-  const photo = withProduct
-    ? table.composite([
-        {
-          input: {
-            create: { width: 160, height: 220, channels: 3, background: productColor },
-          },
-          left: 120,
-          top: 90,
-        },
-      ])
-    : table;
+  const photo = table.composite([
+    {
+      input: { create: { width: 160, height: 220, channels: 3, background: productColor } },
+      left: 120,
+      top: 90,
+    },
+  ]);
   return new Uint8Array(await photo.jpeg({ quality: 100 }).toBuffer());
 }
 
@@ -56,7 +51,6 @@ async function fixture(
     hasAllowance?: boolean;
     imageFailure?: string;
     variantPrices?: number[];
-    emptyPhoto?: boolean;
   } = {},
 ) {
   const checks = [...(options.checks ?? [{ containsWriting: false }])];
@@ -72,7 +66,7 @@ async function fixture(
   }));
   const consume = vi.fn(async () => undefined);
   const saveGenerated = vi.fn(async () => ({ id: 'file-1', url: 'https://files/file-1' }));
-  const source = { bytes: await productPhoto(!options.emptyPhoto) };
+  const source = { bytes: await productPhoto() };
   const service = new PostPicturesService(
     { generateImage, run } as unknown as AiService,
     {
@@ -91,7 +85,6 @@ async function fixture(
     { canAccess: () => true } as unknown as TeamService,
     { hasAllowance: async () => options.hasAllowance ?? true, consume } as unknown as UsageService,
     { readBytes: async () => ({ kind: 'found', bytes: source.bytes }) } as never,
-    new FakeBackgroundRemover(),
   );
   return { service, generateImage, run, consume, saveGenerated };
 }
@@ -103,7 +96,6 @@ describe('PostPicturesService', () => {
     await expect(service.generate(storeId, 'user-1', access, input)).resolves.toEqual({
       id: 'file-1',
       url: 'https://files/file-1',
-      layout: 'cutout',
     });
 
     expect(generateImage).toHaveBeenCalledOnce();
@@ -139,7 +131,7 @@ describe('PostPicturesService', () => {
     expect(saveGenerated).not.toHaveBeenCalled();
   });
 
-  it("puts the shop's own product pixels on the generated background", async () => {
+  it("puts the shop's own photo, whole, on the generated background", async () => {
     const { service, saveGenerated } = await fixture();
 
     await service.generate(storeId, 'user-1', access, input);
@@ -150,24 +142,13 @@ describe('PostPicturesService', () => {
       const at = (y * info.width + x) * info.channels;
       return [data[at], data[at + 1], data[at + 2]];
     };
-    // The middle of the stage is the product, in the colour of the photo, not the model's orange.
+    // The middle of the card is the product, in the colour of the photo, not the model's orange.
     const [r, g, b] = pixelAt(634, 600);
     expect(Math.abs((r ?? 0) - productColor.r)).toBeLessThan(12);
     expect(Math.abs((g ?? 0) - productColor.g)).toBeLessThan(12);
     expect(Math.abs((b ?? 0) - productColor.b)).toBeLessThan(12);
     const [bgR] = pixelAt(990, 300);
     expect(bgR).toBeGreaterThan(150);
-  });
-
-  it('puts the whole photo on the picture as a framed card when no product can be cut out', async () => {
-    const { service, saveGenerated, consume } = await fixture({ emptyPhoto: true });
-
-    await expect(service.generate(storeId, 'user-1', access, input)).resolves.toMatchObject({
-      layout: 'card',
-    });
-    expect(consume).toHaveBeenCalledOnce();
-    const saved = (saveGenerated.mock.calls[0] as unknown as [string, string, Uint8Array])[2];
-    expect((await sharp(saved).metadata()).format).toBe('jpeg');
   });
 
   it('charges nothing when the picture cannot be saved', async () => {
