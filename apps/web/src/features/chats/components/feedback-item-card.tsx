@@ -52,7 +52,11 @@ export function FeedbackItemCard({ item, onFix }: FeedbackItemCardProps) {
       {item.reason ? (
         <p className="text-sm text-danger">{feedbackReasonLabels[item.reason]}</p>
       ) : null}
-      {canFix ? <Button onClick={() => onFix(item)}>Write the right answer</Button> : null}
+      {canFix ? (
+        <Button size="sm" onClick={() => onFix(item)}>
+          Write the right answer
+        </Button>
+      ) : null}
     </li>
   );
 }
