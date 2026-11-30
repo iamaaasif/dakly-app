@@ -5126,8 +5126,8 @@ fixture('PUT /whatsapp-templates/:templateId', async () => {
   await connectWhatsApp(a);
   const { id } = (
     await success(a, 'POST', templatePath, 201, {
-      ...eidTemplate,
-      name: `reject_${eidTemplate.name}`,
+      ...template,
+      name: `reject_${template.name}`,
     })
   ).json();
   await success(a, 'PUT', `${templatePath}/${id}`, 409, fix);
