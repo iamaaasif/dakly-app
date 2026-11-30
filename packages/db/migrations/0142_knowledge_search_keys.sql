@@ -28,3 +28,6 @@ BEGIN
   RETURN btrim(regexp_replace(text_value, ' +', ' ', 'g'));
 END
 $$;
+--> statement-breakpoint
+-- The column is stored: changing knowledge_search_keys later needs the column rebuilt.
+ALTER TABLE "knowledge_chunks" ADD COLUMN "search_keys" text GENERATED ALWAYS AS (knowledge_search_keys(content)) STORED;

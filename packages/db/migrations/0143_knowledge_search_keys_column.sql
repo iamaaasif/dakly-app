@@ -1,1 +1,0 @@
-ALTER TABLE "knowledge_chunks" ADD COLUMN "search_keys" text GENERATED ALWAYS AS (knowledge_search_keys(content)) STORED;
