@@ -137,8 +137,8 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
   } finally {
     if (campaignId) await post(`/campaigns/${campaignId}/cancel`);
     await database.pool.query(
-      'delete from wallet_ledger where store_id=$1 and (id=$2 or reference_id=$3)',
-      [storeId, ledgerId, campaignId ?? historyId],
+      'delete from wallet_ledger where store_id=$1 and (id=$2 or idempotency_key like $3)',
+      [storeId, ledgerId, `campaign-approval:${campaignId ?? historyId}:%`],
     );
     await database.pool.query('delete from campaigns where store_id=$1 and id=any($2::uuid[])', [
       storeId,
