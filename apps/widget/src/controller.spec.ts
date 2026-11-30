@@ -176,6 +176,31 @@ describe('Controller', () => {
     expect(models.at(-1)!.messages[0]).toMatchObject({ photoUrl: 'blob:preview', status: 'sent' });
   });
 
+  it('runs the bot check and asks for the photo link again when the 4th photo is refused', async () => {
+    const uploadSlot = vi
+      .fn()
+      .mockResolvedValueOnce(fail('bot_check'))
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { uploadId: 'u4', uploadUrl: 'https://store/put', expiresInSeconds: 300 },
+      });
+    const send = vi.fn(async () => ({ ok: true, value: { stored: true } }));
+    const { controller } = build({
+      startSession: async () => ({ ok: true, value: { ...session(), botCheckSiteKey: '0x4AAA' } }),
+      uploadSlot,
+      putPhoto: async () => true,
+      send,
+    });
+    await controller.init();
+    await controller.sendPhoto(new Blob(['x'], { type: 'image/png' }));
+    expect(uploadSlot).toHaveBeenLastCalledWith({
+      contentType: 'image/png',
+      sizeBytes: 1,
+      botCheckToken: 'bot-token',
+    });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ uploadIds: ['u4'] }));
+  });
+
   it('refuses a photo of the wrong type without a request, and keeps a failed upload for retry', async () => {
     const uploadSlot = vi.fn(async () => fail('server'));
     const { controller, models } = build({

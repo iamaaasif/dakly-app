@@ -185,7 +185,11 @@ export class WebsiteChatService {
   ): Promise<WebsiteChatUpload> {
     const { identity } = await this.authenticate(token, origin);
     await this.limit(`website-chat:upload-ip:${ip}`, 60, 3600);
-    return this.uploads.presign(identity, input);
+    if (input.botCheckToken) await this.passBotCheck(identity.visitorId, input.botCheckToken, ip);
+    return this.uploads.presign(identity, {
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
+    });
   }
 
   async messages(
@@ -333,9 +337,18 @@ export class WebsiteChatService {
     if (within.every(Boolean)) return;
     // Without a bot check provider there is no way to clear the visitor, so slow them down instead.
     if (!this.botCheck) throw chatError('WEBSITE_CHAT_RATE_LIMITED');
-    if (!botCheckToken || !(await this.botCheck.verify(botCheckToken, ip)))
+    await this.passBotCheck(visitorId, botCheckToken, ip);
+  }
+
+  private async passBotCheck(visitorId: string, botCheckToken: string | undefined, ip: string) {
+    if (!this.botCheck || !botCheckToken || !(await this.botCheck.verify(botCheckToken, ip)))
       throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
-    await this.valkey.connection.set(key, '1', 'EX', BOT_CHECK_VALID_SECONDS);
+    await this.valkey.connection.set(
+      `website-chat:verified:${visitorId}`,
+      '1',
+      'EX',
+      BOT_CHECK_VALID_SECONDS,
+    );
   }
 
   private async isWithin(key: string, limit: number, windowSeconds: number) {
