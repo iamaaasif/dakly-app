@@ -31,10 +31,12 @@ import { CampaignChannelReachService } from './campaign-channel-reach.service';
 import { CampaignCountsRepository } from './campaign-counts.repository';
 import { CampaignCountsService } from './campaign-counts.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
+import { CampaignEngagementRepository } from './campaign-engagement.repository';
 import { CampaignFundingService } from './campaign-funding.service';
 import { CampaignMessageTotalsRepository } from './campaign-message-totals.repository';
 import { CampaignMessengerSender } from './campaign-messenger-sender.service';
 import { CampaignReceiptReconciler } from './campaign-receipt-reconciler.service';
+import { CampaignRecommendedTimeService } from './campaign-recommended-time.service';
 import { CampaignResultsRepository } from './campaign-results.repository';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSenderService } from './campaign-sender.service';
@@ -82,6 +84,8 @@ import { CampaignsService } from './campaigns.service';
     CampaignCountsRepository,
     CampaignCountsService,
     CampaignDuplicateService,
+    CampaignEngagementRepository,
+    CampaignRecommendedTimeService,
     CampaignStatusCountsRepository,
     CampaignStatusCountsService,
     CampaignMessageTotalsRepository,

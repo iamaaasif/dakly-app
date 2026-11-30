@@ -1,79 +1,60 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import type { CampaignApprovalFailureCode, CampaignChannel } from '@dakly/contracts/campaigns';
+import { Badge } from '@dakly/ui/badge';
 import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
 import { Label } from '@dakly/ui/label';
 
+import { useRecommendedTime } from '../api/campaign-recommended-time';
+import { approvalFailureText, campaignChannelLabels } from '../campaign-labels';
 import { scheduleProblem, type ScheduleInput } from './campaign-schedule';
+import { dhakaDayKey, dhakaTimeOfDay, formatWeekdayDateTime } from '@/lib/format-date';
 
 type ScheduleForm = { schedule: ScheduleInput };
 
-const choices = [
-  { mode: 'now', label: 'Send now', hint: 'Starts within a few minutes of your approval.' },
-  { mode: 'later', label: 'Schedule for later', hint: 'Pick a date and time.' },
-] as const;
-
-const failureText: Record<CampaignApprovalFailureCode, string> = {
-  WALLET_BALANCE_TOO_LOW:
-    'Your SMS balance was too low to cover this campaign. Buy credits, then approve it again.',
-  CAMPAIGN_NO_RECIPIENTS:
-    'No one in this audience can get this message. Change the audience, then approve it again.',
-  CAMPAIGN_SEND_TIME_PASSED:
-    'The send time passed while the audience was being checked. Pick a new time.',
-  SEGMENT_NOT_FOUND:
-    'A segment in this audience was deleted. Choose the audience again, then approve it.',
-};
+type ScheduledChannel = Extract<CampaignChannel, 'sms' | 'messenger'>;
 
 export function CampaignScheduleFields({
   channel,
   failureCode,
 }: {
-  channel: CampaignChannel;
+  channel: ScheduledChannel;
   failureCode: CampaignApprovalFailureCode | null;
 }) {
-  const { register, control } = useFormContext<ScheduleForm>();
+  const { control } = useFormContext<ScheduleForm>();
   const schedule = useWatch({ control, name: 'schedule' });
+  const recommended = useRecommendedTime(channel).data;
   const later = schedule.mode === 'later';
   const problem = scheduleProblem(schedule, channel, new Date());
   return (
     <>
       <div className="space-y-1">
         <h2 className="text-md font-semibold">When should it go out?</h2>
-        <p className="text-text-muted">Send now or pick a time. Times are Bangladesh time.</p>
+        <p className="text-text-muted">
+          {recommended?.scheduledFor
+            ? 'Send now, pick a time, or use the time that has worked best for your shop. Times are Bangladesh time.'
+            : 'Send now or pick a time. Times are Bangladesh time.'}
+        </p>
       </div>
       {failureCode && (
         <p role="alert" className="text-danger">
-          {failureText[failureCode]}
+          {approvalFailureText[failureCode]}
         </p>
       )}
-      <SendChoices />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="schedule-date">Date</Label>
-          <Input
-            id="schedule-date"
-            type="date"
-            disabled={!later}
-            aria-invalid={later && Boolean(problem)}
-            aria-describedby={later && problem ? 'schedule-problem' : undefined}
-            {...register('schedule.date')}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="schedule-time">Time</Label>
-          <Input
-            id="schedule-time"
-            type="time"
-            disabled={!later}
-            aria-invalid={later && Boolean(problem)}
-            aria-describedby={later && problem ? 'schedule-problem' : undefined}
-            {...register('schedule.time')}
-          />
-        </div>
-      </div>
+      <fieldset className="space-y-3">
+        <legend className="sr-only">Send time</legend>
+        {recommended?.scheduledFor && (
+          <RecommendedChoice scheduledFor={recommended.scheduledFor} channel={channel} />
+        )}
+        <Choice mode="now" label="Send now" hint="Starts within a few minutes of your approval." />
+        <Choice mode="later" label="Schedule for later" hint="Pick a date and time.">
+          {later && <LaterFields problem={problem} />}
+        </Choice>
+      </fieldset>
       {later && problem && (
         <p id="schedule-problem" role="alert" className="text-sm text-danger">
           {problem}
@@ -83,32 +64,109 @@ export function CampaignScheduleFields({
   );
 }
 
-function SendChoices() {
-  const { register, control } = useFormContext<ScheduleForm>();
-  const chosen = useWatch({ control, name: 'schedule.mode' });
+function LaterFields({ problem }: { problem: string | undefined }) {
+  const { register } = useFormContext<ScheduleForm>();
   return (
-    <fieldset className="space-y-3">
-      <legend className="sr-only">Send time</legend>
-      {choices.map(({ mode, label, hint }) => (
-        <label
-          key={mode}
-          className={cn(
-            'flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border bg-surface p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
-            chosen === mode ? 'border-primary bg-primary-soft' : 'border-border',
-          )}
-        >
-          <input
-            type="radio"
-            value={mode}
-            className="mt-1 size-4 accent-action"
-            {...register('schedule.mode')}
-          />
-          <span>
-            <span className="block font-semibold">{label}</span>
-            <span className="block text-sm text-text-muted">{hint}</span>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <Label htmlFor="schedule-date">Date</Label>
+        <Input
+          id="schedule-date"
+          type="date"
+          aria-invalid={Boolean(problem)}
+          aria-describedby={problem ? 'schedule-problem' : undefined}
+          {...register('schedule.date')}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="schedule-time">Time</Label>
+        <Input
+          id="schedule-time"
+          type="time"
+          aria-invalid={Boolean(problem)}
+          aria-describedby={problem ? 'schedule-problem' : undefined}
+          {...register('schedule.time')}
+        />
+      </div>
+    </div>
+  );
+}
+
+function RecommendedChoice({
+  scheduledFor,
+  channel,
+}: {
+  scheduledFor: string;
+  channel: ScheduledChannel;
+}) {
+  const { data } = useRecommendedTime(channel);
+  const reason =
+    data?.basis === 'read'
+      ? `when your customers read ${campaignChannelLabels[channel]} most`
+      : 'when most of your messages reached customers';
+  return (
+    <Choice
+      mode="recommended"
+      label="Recommended time"
+      tag="Suggested"
+      hint={`${formatWeekdayDateTime(scheduledFor)} — ${reason}`}
+      pick={{
+        mode: 'recommended',
+        date: dhakaDayKey(scheduledFor),
+        time: dhakaTimeOfDay(scheduledFor),
+      }}
+    />
+  );
+}
+
+function Choice({
+  mode,
+  label,
+  hint,
+  tag,
+  pick,
+  children,
+}: {
+  mode: ScheduleInput['mode'];
+  label: string;
+  hint: string;
+  tag?: string;
+  // What choosing this card writes to the form. The default keeps the date and time as they are.
+  pick?: ScheduleInput;
+  children?: ReactNode;
+}) {
+  const { setValue, control } = useFormContext<ScheduleForm>();
+  const current = useWatch({ control, name: 'schedule' });
+  const chosen = current.mode === mode;
+  return (
+    <label
+      className={cn(
+        'block min-h-14 cursor-pointer rounded-lg border bg-surface p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
+        chosen ? 'border-primary bg-primary-soft' : 'border-border',
+      )}
+    >
+      <span className="flex items-start gap-3">
+        <input
+          type="radio"
+          name="schedule-mode"
+          value={mode}
+          checked={chosen}
+          onChange={() => setValue('schedule', pick ?? { ...current, mode }, { shouldDirty: true })}
+          className="mt-1 size-4 accent-action"
+        />
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {label}
+            {tag && (
+              <Badge size="sm" className="bg-primary-soft text-action">
+                {tag}
+              </Badge>
+            )}
           </span>
-        </label>
-      ))}
-    </fieldset>
+          <span className="block text-sm text-text-muted">{hint}</span>
+        </span>
+      </span>
+      {children}
+    </label>
   );
 }

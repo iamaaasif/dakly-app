@@ -1,4 +1,9 @@
-import type { CampaignChannel, CampaignGoal, CampaignStatus } from '@dakly/contracts/campaigns';
+import type {
+  CampaignApprovalFailureCode,
+  CampaignChannel,
+  CampaignGoal,
+  CampaignStatus,
+} from '@dakly/contracts/campaigns';
 import type { BadgeProps } from '@dakly/ui/badge';
 
 export const campaignChannelLabels: Record<CampaignChannel, string> = {
@@ -42,4 +47,17 @@ export const campaignGoalLabels: Record<CampaignGoal, string> = {
   welcome: 'Welcome new customers',
   seasonal: 'Seasonal campaign',
   from_scratch: 'Start from scratch',
+};
+
+// Why an approval came back as a draft, in the words both the Schedule step and the confirmation
+// screen show.
+export const approvalFailureText: Record<CampaignApprovalFailureCode, string> = {
+  WALLET_BALANCE_TOO_LOW:
+    'Your SMS balance was too low to cover this campaign. Buy credits, then approve it again.',
+  CAMPAIGN_NO_RECIPIENTS:
+    'No one in this audience can get this message. Change the audience, then approve it again.',
+  CAMPAIGN_SEND_TIME_PASSED:
+    'The send time passed while the audience was being checked. Pick a new time.',
+  SEGMENT_NOT_FOUND:
+    'A segment in this audience was deleted. Choose the audience again, then approve it.',
 };

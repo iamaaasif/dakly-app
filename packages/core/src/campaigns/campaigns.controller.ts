@@ -21,6 +21,9 @@ import {
   type CampaignListQuery,
   campaignListQuerySchema,
   type CampaignListResponse,
+  type CampaignRecommendedTimeQuery,
+  campaignRecommendedTimeQuerySchema,
+  type CampaignRecommendedTimeResponse,
   type CampaignResponse,
   type CampaignResultsResponse,
   type CampaignStatusCountsQuery,
@@ -41,6 +44,7 @@ import { RequireWritableStore } from '../platform/tenancy/writable-store.guard';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { CampaignChannelReachService } from './campaign-channel-reach.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
+import { CampaignRecommendedTimeService } from './campaign-recommended-time.service';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSourceService } from './campaign-source.service';
 import { CampaignStatusCountsService } from './campaign-status-counts.service';
@@ -55,6 +59,8 @@ export class CampaignsController {
     @Inject(CampaignDuplicateService) private readonly copies: CampaignDuplicateService,
     @Inject(CampaignSourceService) private readonly sources: CampaignSourceService,
     @Inject(CampaignStatusCountsService) private readonly statuses: CampaignStatusCountsService,
+    @Inject(CampaignRecommendedTimeService)
+    private readonly recommendedTimes: CampaignRecommendedTimeService,
     @Inject(CampaignTestSendService) private readonly testSends: CampaignTestSendService,
     @Inject(CampaignChannelReachService) private readonly channelReach: CampaignChannelReachService,
   ) {}
@@ -83,6 +89,17 @@ export class CampaignsController {
   @RequirePermission('campaigns.view')
   reach(@CurrentStore() storeId: string): Promise<CampaignChannelReachResponse> {
     return this.channelReach.reach(storeId);
+  }
+
+  // Declared before `:campaignId`, which would otherwise take "recommended-time" for an id.
+  @Get('recommended-time')
+  @RequirePermission('campaigns.view')
+  recommendedTime(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(campaignRecommendedTimeQuerySchema))
+    query: CampaignRecommendedTimeQuery,
+  ): Promise<CampaignRecommendedTimeResponse> {
+    return this.recommendedTimes.recommend(storeId, query);
   }
 
   @Get(':campaignId')
