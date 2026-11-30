@@ -37,11 +37,13 @@ import {
   reportReply,
   reportSegmentRules,
   reportSuggest,
+  reportTaughtAnswers,
   reportTranscribe,
   reportVision,
   type JobContext,
 } from './job-reports';
 import { reportLongChats } from './long-chat-report';
+import { readRegressionCases } from './regression-cases-file';
 
 const jobs = [
   'fast',
@@ -54,6 +56,7 @@ const jobs = [
   'embed',
   'memory',
   'suggest',
+  'taught',
   'segments',
   'longchat',
 ] as const;
@@ -71,6 +74,7 @@ const defaultModels: Record<Job, string[]> = {
   embed: ['text-embedding-3-small', 'text-embedding-3-large'],
   memory: chatModels,
   suggest: ['gpt-6.1-terra', 'gpt-6-luna'],
+  taught: ['gpt-6.1-terra', 'gpt-6-luna'],
   segments: ['gpt-6-luna'],
   longchat: ['gpt-6-luna', 'gpt-6.1-terra'],
 };
@@ -85,6 +89,8 @@ const { values } = parseArgs({
     'max-usd': { type: 'string', default: '4' },
     // Skips the cases of tasks that are not built yet, such as "AI-12".
     pending: { type: 'string', default: '' },
+    // Approved cases from GET /ai-regression-cases/export, run with the rest of the golden set.
+    'cases-file': { type: 'string' },
     verbose: { type: 'boolean', default: false },
   },
 });
@@ -112,6 +118,7 @@ function selectedCases() {
     ...greetingGoldenCases,
     ...websiteKnowledgeGoldenCases,
     ...fileKnowledgeGoldenCases,
+    ...(values['cases-file'] ? readRegressionCases(values['cases-file']) : []),
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 
@@ -146,6 +153,7 @@ async function main() {
     embed: () => reportEmbed(context, modelsFor('embed')),
     memory: () => reportMemory(context, modelsFor('memory')),
     suggest: () => reportSuggest(context, modelsFor('suggest')),
+    taught: () => reportTaughtAnswers(context, modelsFor('taught')),
     segments: () => reportSegmentRules(context, modelsFor('segments')),
     longchat: () =>
       reportLongChats(

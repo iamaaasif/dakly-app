@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0145_snapshot.json`: **119 tables, 1534 columns, 461 explicit indexes and 363 foreign keys**.
+Built from `packages/db/migrations/meta/0147_snapshot.json`: **121 tables, 1560 columns, 469 explicit indexes and 369 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -398,7 +398,7 @@ erDiagram
 
 ## Channels, customers and chats
 
-Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
+Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `ai-regression-cases.ts`, `due-book.ts`.
 
 ```mermaid
 erDiagram
@@ -497,6 +497,8 @@ erDiagram
     stores ||..o{ ad_sources : "store_id"
     stores ||..o{ ad_product_suggestions : "store_id"
     products ||..o{ ad_product_suggestions : "store_id, product_id"
+    stores ||..o{ ai_regression_cases : "store_id"
+    users |o..o{ ai_regression_cases : "decided_by_user_id"
     stores ||..o{ due_entries : "store_id"
     users |o..o{ due_entries : "recorded_by_user_id"
     contacts ||..o{ due_entries : "store_id, contact_id"
@@ -895,6 +897,21 @@ erDiagram
         text origin "NOT NULL; text"
         smallint position "NOT NULL; smallint"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    ai_regression_cases {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid message_id "NOT NULL; uuid"
+        text status "NOT NULL; text"
+        text question "NOT NULL; text"
+        text language "NOT NULL; text"
+        text expected_handover "NULL; text"
+        jsonb allowed_amounts_taka "NOT NULL; jsonb"
+        text rating_reason "NOT NULL; text"
+        uuid decided_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     due_entries {
         uuid id PK "NOT NULL; uuid"
@@ -1385,6 +1402,10 @@ erDiagram
     stores ||..o{ ai_runs : "store_id"
     stores ||..o{ assistant_messages : "store_id"
     users ||..o{ assistant_messages : "user_id"
+    stores ||..o{ answer_suggestions : "store_id"
+    users |o..o{ answer_suggestions : "decided_by_user_id"
+    conversations ||..o{ answer_suggestions : "store_id, conversation_id"
+    knowledge_items |o..o{ answer_suggestions : "store_id, knowledge_item_id"
     stores ||..o{ ai_unanswered_questions : "store_id"
     knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
@@ -1488,6 +1509,21 @@ erDiagram
         jsonb data_used "NULL; jsonb"
         uuid ai_run_id "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    answer_suggestions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid conversation_id FK "NOT NULL; uuid"
+        text status "NOT NULL; text"
+        uuid staff_message_id UK "NULL; uuid"
+        text question "NULL; text"
+        text answer "NULL; text"
+        text__ keywords "NOT NULL; text[]"
+        uuid knowledge_item_id FK "NULL; uuid"
+        uuid decided_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     ai_unanswered_questions {
         uuid id PK "NOT NULL; uuid"
@@ -2241,6 +2277,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `support_sessions_staff_user_id_staff_users_id_fk`                   | `support_sessions(staff_user_id)`                         | `staff_users(id)`                           | no action |
 | `support_sessions_staff_session_id_staff_sessions_id_fk`             | `support_sessions(staff_session_id)`                      | `staff_sessions(id)`                        | no action |
 | `support_sessions_grant_store_fk`                                    | `support_sessions(store_id, grant_id)`                    | `support_grants(store_id, id)`              | no action |
+| `ai_regression_cases_store_id_stores_id_fk`                          | `ai_regression_cases(store_id)`                           | `stores(id)`                                | no action |
+| `ai_regression_cases_decided_by_user_id_users_id_fk`                 | `ai_regression_cases(decided_by_user_id)`                 | `users(id)`                                 | no action |
 | `ai_agent_settings_store_id_stores_id_fk`                            | `ai_agent_settings(store_id)`                             | `stores(id)`                                | no action |
 | `ai_agent_settings_updated_by_user_id_users_id_fk`                   | `ai_agent_settings(updated_by_user_id)`                   | `users(id)`                                 | no action |
 | `ai_rule_changes_store_id_stores_id_fk`                              | `ai_rule_changes(store_id)`                               | `stores(id)`                                | no action |
@@ -2250,6 +2288,10 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
 | `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
 | `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
+| `answer_suggestions_store_id_stores_id_fk`                           | `answer_suggestions(store_id)`                            | `stores(id)`                                | no action |
+| `answer_suggestions_decided_by_user_id_users_id_fk`                  | `answer_suggestions(decided_by_user_id)`                  | `users(id)`                                 | no action |
+| `answer_suggestions_conversation_id_store_fk`                        | `answer_suggestions(store_id, conversation_id)`           | `conversations(store_id, id)`               | no action |
+| `answer_suggestions_knowledge_item_id_store_fk`                      | `answer_suggestions(store_id, knowledge_item_id)`         | `knowledge_items(store_id, id)`             | no action |
 | `assistant_messages_store_id_stores_id_fk`                           | `assistant_messages(store_id)`                            | `stores(id)`                                | no action |
 | `assistant_messages_user_id_users_id_fk`                             | `assistant_messages(user_id)`                             | `users(id)`                                 | cascade   |
 | `knowledge_chunks_store_id_stores_id_fk`                             | `knowledge_chunks(store_id)`                              | `stores(id)`                                | no action |

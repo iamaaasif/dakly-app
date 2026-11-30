@@ -49,6 +49,8 @@ function show(filter: 'needs_fixing' | 'bad' | 'good' | 'all', response = feedba
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     calls.push({ path, method: init?.method, body: init?.body as string | undefined });
     if (init?.method === 'POST') return new Response(null, { status: 204, headers });
+    if (path.includes('/ai-agent/suggested-answers'))
+      return Response.json({ items: [] }, { headers });
     return Response.json(response, { headers });
   });
   const onFilterChange = vi.fn();
@@ -59,13 +61,21 @@ function show(filter: 'needs_fixing' | 'bad' | 'good' | 'all', response = feedba
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
-  render(<FeedbackTab filter={filter} canFix={canFix} onFilterChange={onFilterChange} />, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>
-        <ToastProvider>{children}</ToastProvider>
-      </QueryClientProvider>
-    ),
-  });
+  render(
+    <FeedbackTab
+      filter={filter}
+      canFix={canFix}
+      canReviewSuggestions
+      onFilterChange={onFilterChange}
+    />,
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>
+          <ToastProvider>{children}</ToastProvider>
+        </QueryClientProvider>
+      ),
+    },
+  );
   return onFilterChange;
 }
 

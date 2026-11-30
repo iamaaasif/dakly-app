@@ -12,6 +12,16 @@ const FEEDBACK_LIMIT = 50;
 const ratingOf = (filter: Exclude<AiFeedbackQuery['filter'], 'all'>) =>
   filter === 'good' ? 'good' : 'bad';
 
+// Raw, qualified names: drizzle drops table names inside sql`` of a one-table select,
+// which makes the subquery columns ambiguous.
+const customerNameOf = sql<
+  string | null
+>`(select c.name from conversations v join contacts c on c.store_id = v.store_id and c.id = v.contact_id where v.store_id = "messages"."store_id" and v.id = "messages"."conversation_id")`;
+// The latest thing the customer wrote before this reply.
+const customerQuestionOf = sql<
+  string | null
+>`(select q.body from messages q where q.store_id = "messages"."store_id" and q.conversation_id = "messages"."conversation_id" and q.author_type = 'customer' and q.created_at <= "messages"."created_at" order by q.created_at desc limit 1)`;
+
 @Injectable()
 export class AiReplyFeedbackRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
@@ -61,6 +71,17 @@ export class AiReplyFeedbackRepository {
     return reply;
   }
 
+  // The customer's last message before this reply, with the name to take out of it.
+  async findQuestion(storeId: string, messageId: string) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ customerName: customerNameOf, customerQuestion: customerQuestionOf })
+        .from(messages)
+        .where(and(eq(messages.storeId, storeId), eq(messages.id, messageId))),
+    );
+    return row;
+  }
+
   async markFixed(storeId: string, messageId: string, now: Date) {
     await this.database.forStore(storeId, (tx) =>
       tx
@@ -101,13 +122,8 @@ export class AiReplyFeedbackRepository {
           fixedAt: messages.aiFixedAt,
           // Raw, qualified names: drizzle drops table names inside sql`` of a one-table select,
           // which makes the subquery columns ambiguous.
-          customerName: sql<
-            string | null
-          >`(select c.name from conversations v join contacts c on c.store_id = v.store_id and c.id = v.contact_id where v.store_id = "messages"."store_id" and v.id = "messages"."conversation_id")`,
-          // The latest thing the customer wrote before this reply.
-          customerQuestion: sql<
-            string | null
-          >`(select q.body from messages q where q.store_id = "messages"."store_id" and q.conversation_id = "messages"."conversation_id" and q.author_type = 'customer' and q.created_at <= "messages"."created_at" order by q.created_at desc limit 1)`,
+          customerName: customerNameOf,
+          customerQuestion: customerQuestionOf,
         })
         .from(messages)
         .where(

@@ -37,6 +37,7 @@ const groups = [
       'customer-insights',
       'chats',
       'ad-links',
+      'ai-regression-cases',
       'due-book',
     ],
   ],
