@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
 
 import {
   submitWhatsAppTemplateSchema,
@@ -29,6 +29,7 @@ export class WhatsAppTemplatesController {
   }
 
   @Post('sync')
+  @HttpCode(200)
   @RequirePermission('storeSettings.edit')
   sync(@CurrentStore() storeId: string) {
     return this.templates.sync(storeId);
