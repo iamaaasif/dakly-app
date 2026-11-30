@@ -58,7 +58,7 @@ test('adds a product on a full page and keeps Save in the top bar', async ({
     await expect(page).toHaveURL(/\/products\/new$/);
     await expect(page.getByRole('heading', { name: 'New product', exact: true })).toBeVisible();
     await expect(page.getByLabel('Add photos')).toBeAttached();
-    await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Hidden');
+    await expect(page.getByRole('combobox', { name: 'Status' })).toHaveText('Draft');
     await page.getByLabel('Title', { exact: true }).fill(name);
     await page.getByLabel('Regular price', { exact: true }).fill('600');
     await page.getByLabel('Sell price', { exact: true }).fill('400');

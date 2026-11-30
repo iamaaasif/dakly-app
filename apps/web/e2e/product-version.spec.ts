@@ -187,6 +187,6 @@ function productPatch(page: Page, path: string) {
 async function changeStatus(page: Page, path: string) {
   const changed = productPatch(page, path);
   await page.getByRole('combobox', { name: 'Status' }).click();
-  await page.getByRole('option', { name: 'Hidden', exact: true }).click();
+  await page.getByRole('option', { name: 'Draft', exact: true }).click();
   return changed;
 }

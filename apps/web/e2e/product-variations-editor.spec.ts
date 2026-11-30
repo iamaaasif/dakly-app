@@ -83,8 +83,8 @@ test('builds options with chips, applies a price to all and flags a price below 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Move Size' }).press('ArrowDown');
 
-  await page.getByRole('button', { name: 'Set price', exact: true }).click();
-  await page.getByLabel('Set price', { exact: true }).fill('1500');
+  await page.getByRole('button', { name: 'Set regular price', exact: true }).click();
+  await page.getByLabel('Set regular price', { exact: true }).fill('1500');
   await page.getByRole('button', { name: 'Apply to 4' }).click();
   await expect(page.getByLabel('Price for Black / S')).toHaveValue('1500');
 
