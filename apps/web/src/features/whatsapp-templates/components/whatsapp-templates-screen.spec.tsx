@@ -160,3 +160,14 @@ it('blocks a body that starts with a variable before it reaches Meta', async () 
     requests.some(({ method, url }) => method === 'POST' && url.endsWith('/whatsapp-templates')),
   ).toBe(false);
 });
+
+it('warns that editing an approved template pauses campaigns that use it', async () => {
+  const user = userEvent.setup();
+  show([template({})]);
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  expect(
+    within(screen.getByRole('dialog')).getByText(
+      'Campaigns using this template wait until Meta approves the change.',
+    ),
+  ).toBeTruthy();
+});

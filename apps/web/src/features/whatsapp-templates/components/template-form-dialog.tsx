@@ -81,6 +81,11 @@ export function TemplateFormDialog({ template, onClose }: Props) {
             }
           })}
         >
+          {template?.status === 'approved' ? (
+            <p role="note" className="rounded-md bg-warning-soft p-3 text-sm text-warning">
+              Campaigns using this template wait until Meta approves the change.
+            </p>
+          ) : null}
           <IdentityFields locked={Boolean(template)} />
           <BodyField />
           <ExampleFields control={form.control} />
