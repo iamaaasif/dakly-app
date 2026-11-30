@@ -197,7 +197,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     expect(drafts.rows[0]?.brief).toMatchObject({ postType: 'winter_sale', discountPercent: 15 });
 
     await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
-    await expect(page.getByRole('heading', { name: 'Edit draft', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: /Write my Post/ }).click();
     const caption = page.getByRole('textbox', { name: 'Caption', exact: true });
     await expect(caption).toHaveValue('Typed by a person');
     await caption.fill('Changed by a person');
