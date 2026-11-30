@@ -558,12 +558,17 @@ describe('checkReplyFacts photo claims', () => {
     'Tshirt-er ছবি pathiyechi, ৳1200.',
     'ছবিটা পাঠালাম, একটু দেখুন।',
     'I sent the photo above.',
+    'টি-শার্টের ছবিটা দিলাম, দাম ৳1200।',
+    'Tshirt er chobi diyechi.',
   ];
   const harmless = [
     'ছবি পাঠাবেন একটু?',
     'Apni chobi pathan, ami dekhe bolchi.',
     'Please send me a photo of the product.',
     'আমাদের টি-শার্টের দাম ৳1200।',
+    'দাম লিখে দিয়েছি, ছবি চাইলে বলুন।',
+    'order confirm kore dilam, chobi lagle bolben.',
+    'ছবি চাইলে পাঠিয়ে দেব।',
   ];
 
   it('rejects a reply that says a photo was sent when none went out', () => {

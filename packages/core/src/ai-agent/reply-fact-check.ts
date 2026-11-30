@@ -30,11 +30,17 @@ const deliveryChargePatterns = [
   ),
   new RegExp(String.raw`${number}\s*(?:(?:tk|taka|টাকা)\s+)?(?:for\s+)?${deliveryWord}`, 'giu'),
 ];
-const photoWord = String.raw`(?:photos?|pics?|pictures?|images?|chh?obi|ছবি|ফটো|পিক)`;
-const sentWord = String.raw`(?:sent|attached|pathiy?echi|pathalam|pathacch?i|pathachh?i|pathiye\s+dil(?:am|ex)|diyechi|dilam|পাঠিয়েছি|পাঠালাম|পাঠাচ্ছি|পাঠিয়ে\s+দিয়েছি|পাঠিয়ে\s+দিলাম|দিয়েছি|দিলাম)`;
+const photoWord = String.raw`(?:photos?|pics?|pictures?|images?|chh?obi|ছবি|ফটো|পিক)(?:টা|টি|গুলো|gulo|ta|ti)?`;
+// Verbs that only mean "sent" may sit a few words from the photo word, inside one clause.
+const sentWord = String.raw`(?:sent|attached|pathiy?echi|pathalam|pathacch?i|pathachh?i|pathiye\s+dil(?:am|ex)|পাঠিয়েছি|পাঠালাম|পাঠাচ্ছি|পাঠিয়ে\s+দিয়েছি|পাঠিয়ে\s+দিলাম)`;
+// "Gave" is also used for a price or a note, so it counts only right next to the photo word.
+const gaveWord = String.raw`(?:diyechi|dilam|দিয়েছি|দিলাম)`;
+const clause = String.raw`[^.,;?!\n।]{0,30}`;
 const photoClaimPatterns = [
-  new RegExp(String.raw`${photoWord}[^.\n।]{0,30}${sentWord}`, 'iu'),
-  new RegExp(String.raw`${sentWord}[^.\n।]{0,30}${photoWord}`, 'iu'),
+  new RegExp(String.raw`${photoWord}${clause}${sentWord}`, 'iu'),
+  new RegExp(String.raw`${sentWord}${clause}${photoWord}`, 'iu'),
+  new RegExp(String.raw`${photoWord}\s+${gaveWord}`, 'iu'),
+  new RegExp(String.raw`${gaveWord}\s+${photoWord}`, 'iu'),
 ];
 const phonePattern = /(?:\+?880|0)1[3-9](?:[\s-]?\d){8}/g;
 const linkPattern =
