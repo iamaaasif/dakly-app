@@ -20,8 +20,8 @@ import {
 } from './golden-set.file-knowledge';
 import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
-import { negotiationGoldenCases } from './golden-set.negotiation';
 import { memoryGoldenCases } from './golden-set.memory';
+import { negotiationGoldenCases } from './golden-set.negotiation';
 import {
   activeGoldenCases,
   allRecordedOutcomes,
