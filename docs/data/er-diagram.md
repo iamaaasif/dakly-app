@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0157_snapshot.json`: **124 tables, 1601 columns, 480 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0158_snapshot.json`: **124 tables, 1603 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1762,8 +1762,10 @@ erDiagram
         text category "NOT NULL; text"
         uuid whatsapp_template_id FK "NULL; uuid"
         jsonb content "NOT NULL; jsonb"
+        boolean audience_all "NOT NULL; boolean"
         uuid__ include_segment_ids "NOT NULL; uuid[]"
         uuid__ exclude_segment_ids "NOT NULL; uuid[]"
+        integer skip_recent_buyer_days "NULL; integer"
         uuid source_campaign_id FK "NULL; uuid"
         text source_outcome "NULL; text"
         text status "NOT NULL; text"

@@ -2,6 +2,10 @@ import { AppError } from '../platform/errors/app-error';
 
 const errors = {
   POST_PICTURE_NO_PHOTO: { status: 409, message: 'Add a photo to this product first' },
+  POST_PICTURE_PRODUCT_UNAVAILABLE: {
+    status: 409,
+    message: 'This product is hidden or out of stock, so it cannot be offered in a post',
+  },
   POST_PICTURE_PHOTO_UNREADABLE: { status: 409, message: 'This product photo could not be read' },
   POST_PICTURE_CREDITS_UNAVAILABLE: { status: 409, message: 'There are not enough AI credits' },
   POST_PICTURE_REJECTED: {

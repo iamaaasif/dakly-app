@@ -54,6 +54,10 @@ export class PostPicturesService {
       this.productMedia.firstPhotoFile(storeId, input.productId),
     ]);
     if (!file) throw postPictureError('POST_PICTURE_NO_PHOTO');
+    // An offer picture for something the shop cannot sell is refused, by the products service's own
+    // readiness answer.
+    if (product.readiness.some((state) => state === 'hidden' || state === 'out_of_stock'))
+      throw postPictureError('POST_PICTURE_PRODUCT_UNAVAILABLE');
     if (!(await this.usage.hasAllowance(storeId, 'ai_content', POST_PICTURE_CONTENT_UNITS)))
       throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
 
@@ -131,7 +135,7 @@ export class PostPicturesService {
   }
 }
 
-// The photo is turned upright and kept to a size the cut-out and the picture work with.
+// The photo is turned upright and kept to a size the card is drawn from.
 async function preparePhoto(bytes: Uint8Array) {
   try {
     const jpeg = await sharp(bytes)

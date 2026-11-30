@@ -225,7 +225,8 @@ caption generation and checks generated text before scheduling.
 - The price and the offer are drawn by the server (`post-picture-overlay.ts`, sharp) from the product's single price and the `discountPercent` the owner chose in step 1. A product whose variants have different prices gets no price on the picture. The discounted price is rounded to whole taka, like the caption writer. Production images need Noto Sans Bengali installed for the text.
 - A vision check (`check_post_picture`) looks at the generated background. A background with writing or an object that looks like a product is thrown away and drawn once more; after two failures the call ends with `POST_PICTURE_REJECTED`.
 - Credits: the call needs `POST_PICTURE_CONTENT_UNITS` (4, a placeholder) of `ai_content` and is charged once, after the picture is accepted, with reference `post-picture:<run id>`.
-- Errors: `POST_PICTURE_NO_PHOTO`, `POST_PICTURE_PHOTO_UNREADABLE`, `POST_PICTURE_CREDITS_UNAVAILABLE`, `POST_PICTURE_REJECTED`, `POST_PICTURE_TIMEOUT`, `POST_PICTURE_UNAVAILABLE`.
+- A product that is hidden or out of stock (the products service's `readiness`) is refused with `POST_PICTURE_PRODUCT_UNAVAILABLE` before any AI call, so no offer is made for something the shop cannot sell.
+- Errors: `POST_PICTURE_PRODUCT_UNAVAILABLE`, `POST_PICTURE_NO_PHOTO`, `POST_PICTURE_PHOTO_UNREADABLE`, `POST_PICTURE_CREDITS_UNAVAILABLE`, `POST_PICTURE_REJECTED`, `POST_PICTURE_TIMEOUT`, `POST_PICTURE_UNAVAILABLE`.
 
 ### Screens in release 1
 
