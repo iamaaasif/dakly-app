@@ -37,7 +37,10 @@ const providerFailures = new Set<LlmErrorCode>([
 
 const emptyUsage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 type Price = AiConfig['prices'][string];
-type RunContext = Pick<AiRun, 'tier' | 'purpose' | 'promptVersion'> & { price?: Price };
+type RunContext = Pick<
+  AiRun,
+  'tier' | 'purpose' | 'promptVersion' | 'subjectType' | 'subjectId'
+> & { price?: Price };
 
 @Injectable()
 export class AiRunsService {
@@ -76,6 +79,9 @@ export class AiRunsService {
       startedAt,
       usage,
       code: result.kind === 'failure' ? result.code : undefined,
+      // A run that asked for tools is one tool round; the outcome report counts these.
+      toolCalls:
+        result.kind === 'tool_calls' ? result.toolCalls.map(({ name }) => name) : undefined,
     });
     return { ...result, aiRunId };
   }
@@ -148,11 +154,13 @@ export class AiRunsService {
       startedAt,
       usage,
       code,
+      toolCalls,
     }: {
       model: string;
       startedAt: Date;
       usage: LlmResult['usage'];
       code?: AttemptFailureCode;
+      toolCalls?: string[];
     },
   ): Promise<string> {
     const costMicroUsd = cost(usage, price);
@@ -164,6 +172,7 @@ export class AiRunsService {
       ...usage,
       costMicroUsd,
       costPoisha: await this.rate.toPoisha(costMicroUsd),
+      toolCalls,
       outcome: code ? failureOutcome(code) : 'completed',
       errorCode: code ?? null,
     });

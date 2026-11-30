@@ -207,6 +207,7 @@ export class SalesAgentService {
         output: chatReplyOutputSchema,
         tools: round === MAX_REPLY_ROUNDS ? undefined : mode.tools,
         signal,
+        subject: input.chat && { type: 'conversation', id: input.chat.conversationId },
       });
       if (attempt.kind === 'failure')
         return attempt.code === 'AI_STORE_BUSY'
@@ -444,11 +445,10 @@ function isUnconfirmed(
 ) {
   if (call.name !== CONFIRM_TOOL) return false;
   if (!customerConfirms(customerTexts)) return true;
-  const drafted = results.some(
+  return results.some(
     ({ tool, result }) =>
       tool === DRAFT_TOOL &&
       'orderNumber' in result &&
       call.argumentsJson.includes(String(result.orderNumber)),
   );
-  return drafted;
 }

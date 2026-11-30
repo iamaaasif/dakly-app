@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EvalMeter } from './eval-meter';
 import { percentile, replyRunBetween, summarizeReplyRuns } from './reply-stats';
 
 const totals = (calls: number, inputTokens: number, outputTokens: number, microUsd: number) => ({
@@ -41,5 +42,16 @@ describe('reply stats', () => {
       outputTokensPerChat: 150,
       microUsdPerChat: 35,
     });
+  });
+
+  it('keeps a snapshot of the meter unchanged by later calls', () => {
+    const meter = new EvalMeter(1e9);
+    const usage = { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 60 };
+    meter.record('reply:gpt-6-luna', 'gpt-6-luna', usage);
+    const before = meter.totals('reply:gpt-6-luna');
+    meter.record('reply:gpt-6-luna', 'gpt-6-luna', usage);
+    meter.record('reply:gpt-6-luna', 'gpt-6-luna', usage);
+    const run = replyRunBetween('case-2', 900, before, meter.totals('reply:gpt-6-luna'));
+    expect(run).toMatchObject({ rounds: 2, inputTokens: 2000, outputTokens: 120 });
   });
 });
