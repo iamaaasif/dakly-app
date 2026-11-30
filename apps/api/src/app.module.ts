@@ -42,6 +42,7 @@ import { PaymentsModule } from '@dakly/core/payments/payments.module';
 import { PlanOverviewModule } from '@dakly/core/plan-overview/plan-overview.module';
 import { DatabaseModule } from '@dakly/core/platform/database/database.module';
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
+import { PostPicturesModule } from '@dakly/core/post-pictures/post-pictures.module';
 import { ProductsModule } from '@dakly/core/products/products.module';
 import { RealtimeModule } from '@dakly/core/realtime/realtime.module';
 import { SavedRepliesModule } from '@dakly/core/saved-replies/saved-replies.module';
@@ -70,6 +71,7 @@ import { HealthController } from './health.controller';
     CustomerProfileModule,
     ContactMergeModule,
     ContentModule,
+    PostPicturesModule,
     AnalyticsOverviewModule,
     AssistantModule,
     DashboardModule,

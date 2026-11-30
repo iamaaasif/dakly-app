@@ -136,6 +136,8 @@ export const campaigns = pgTable(
     category: text('category', { enum: messageCategories }).notNull().default('marketing'),
     whatsappTemplateId: uuid('whatsapp_template_id').references(() => whatsappTemplates.id),
     content: jsonb('content').$type<CampaignContent>().notNull(),
+    // Every customer, instead of the include segments.
+    audienceAll: boolean('audience_all').notNull().default(false),
     includeSegmentIds: uuid('include_segment_ids')
       .array()
       .notNull()
@@ -144,6 +146,8 @@ export const campaigns = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    // Leaves out customers whose last order is within this many days.
+    skipRecentBuyerDays: integer('skip_recent_buyer_days'),
     // A resend or follow-up draft reads its audience from this campaign's recipients, not segments.
     sourceCampaignId: uuid('source_campaign_id'),
     sourceOutcome: text('source_outcome', { enum: campaignSourceOutcomes }),

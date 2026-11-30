@@ -473,6 +473,44 @@ it('claims one identity even for concurrent contact service callers', async () =
   expect(rows).toEqual([{ id: ids[0].contactId, name: null, kind: 'chat_only' }]);
 });
 
+it('saves a WhatsApp sender phone as verified, and suggests a match instead of taking a phone another contact has', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId, 'whatsapp');
+  const contacts = app.get(ContactsService);
+  const whatsapp = (externalId: string) => ({
+    connectionId,
+    channel: 'whatsapp' as const,
+    externalId,
+  });
+
+  const first = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const second = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const otherNumber = await connection(storeId, 'whatsapp');
+  const duplicate = await contacts.findOrCreateByIdentity(storeId, {
+    ...whatsapp('8801711111111'),
+    connectionId: otherNumber,
+  });
+  const abroad = await contacts.findOrCreateByIdentity(storeId, whatsapp('14155550123'));
+
+  expect(second).toEqual(first);
+  const { rows } = await admin.pool.query(
+    'select id, phone, phone_verified_at is not null as verified, kind from contacts where store_id = $1 order by created_at',
+    [storeId],
+  );
+  expect(rows).toEqual([
+    { id: first.contactId, phone: '01711111111', verified: true, kind: 'lead' },
+    { id: duplicate.contactId, phone: null, verified: false, kind: 'chat_only' },
+    { id: abroad.contactId, phone: null, verified: false, kind: 'chat_only' },
+  ]);
+  const suggestions = await admin.pool.query(
+    'select contact_id, matched_contact_id, reason from contact_match_suggestions where store_id = $1',
+    [storeId],
+  );
+  expect(suggestions.rows).toEqual([
+    { contact_id: duplicate.contactId, matched_contact_id: first.contactId, reason: 'same_phone' },
+  ]);
+});
+
 it('does not recreate a deleted contact when an in-flight message is retried', async () => {
   const storeId = await store();
   const account = await connection(storeId);

@@ -16,7 +16,13 @@ import { summarizeSegmentRules } from '../segment-summary';
 import { type AudienceForm, maxSegments } from './audience-form';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
-export function AudienceSegmentPicker({ savedIds }: { savedIds: string[] }) {
+export function AudienceSegmentPicker({
+  savedIds,
+  recommended,
+}: {
+  savedIds: string[];
+  recommended?: { id: string; reason: string };
+}) {
   const { control, setValue } = useFormContext<AudienceForm>();
   const chosen = useWatch({ control, name: 'includeSegmentIds' });
   const leftOut = useWatch({ control, name: 'excludeSegmentIds' });
@@ -33,17 +39,7 @@ export function AudienceSegmentPicker({ savedIds }: { savedIds: string[] }) {
       aria-labelledby={titleId}
       className="space-y-3 rounded-lg border border-border p-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 id={titleId} className="font-semibold">
-            Send to
-          </h3>
-          <p className="text-sm text-text-muted">Pick one or more, or build your own.</p>
-        </div>
-        <span className="rounded-full bg-neutral-soft px-3 py-1 text-sm font-medium text-text-secondary">
-          {chosen.length} {chosen.length === 1 ? 'segment' : 'segments'} selected
-        </span>
-      </div>
+      <PickerHeader titleId={titleId} selected={chosen.length} />
       <SegmentSearch value={search} onChange={setSearch} />
       {segments.data?.items.length === 0 && (
         <p className="text-sm text-text-muted">No segment has that name.</p>
@@ -55,6 +51,7 @@ export function AudienceSegmentPicker({ savedIds }: { savedIds: string[] }) {
             <SegmentRow
               key={segment.id}
               segment={segment}
+              reason={recommended?.id === segment.id ? recommended.reason : undefined}
               checked={checked}
               disabled={leftOut.includes(segment.id) || (!checked && chosen.length >= maxSegments)}
               onToggle={(value) => toggle(segment.id, value)}
@@ -77,11 +74,13 @@ export function AudienceSegmentPicker({ savedIds }: { savedIds: string[] }) {
 
 function SegmentRow({
   segment,
+  reason,
   checked,
   disabled,
   onToggle,
 }: {
   segment: SegmentListItem;
+  reason?: string;
   checked: boolean;
   disabled: boolean;
   onToggle: (checked: boolean) => void;
@@ -101,7 +100,18 @@ function SegmentRow({
           onCheckedChange={(value) => onToggle(value === true)}
         />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium">{segment.name}</span>
+          <span className="block font-medium">
+            {segment.name}
+            {reason && (
+              <span
+                title={reason}
+                className="ml-2 rounded-sm bg-primary-soft px-1.5 py-px text-xs font-medium text-action"
+              >
+                Recommended
+                <span className="sr-only"> for your goal: {reason}</span>
+              </span>
+            )}
+          </span>
           <span className="block truncate text-sm text-text-muted">
             {summarizeSegmentRules(segment.rules)}
           </span>
@@ -129,6 +139,22 @@ function SegmentSearch({ value, onChange }: { value: string; onChange: (value: s
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
+    </div>
+  );
+}
+
+function PickerHeader({ titleId, selected }: { titleId: string; selected: number }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <h3 id={titleId} className="font-semibold">
+          Send to
+        </h3>
+        <p className="text-sm text-text-muted">Pick one or more, or build your own.</p>
+      </div>
+      <span className="rounded-full bg-neutral-soft px-3 py-1 text-sm font-medium text-text-secondary">
+        {selected} {selected === 1 ? 'segment' : 'segments'} selected
+      </span>
     </div>
   );
 }
