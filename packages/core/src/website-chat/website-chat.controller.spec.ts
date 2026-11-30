@@ -16,6 +16,8 @@ const widget = { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: '
 const tokens = new VisitorTokens(Buffer.alloc(32, 'test-key'));
 const stored = new Set<string>();
 const verified = new Set<string>();
+// When true, the soft limits are over, as for a visitor who sends in a burst.
+let isBursting = false;
 
 function site(allowedDomains: string[]) {
   return {
@@ -36,7 +38,12 @@ const service = new WebsiteChatService(
       connection === 'conn-1' ? site(['shop.com']) : null,
   } as never,
   tokens,
-  { consume: async () => ({ allowed: true, retryAfter: 1 }) } as never,
+  {
+    consume: async (key: string) => ({
+      allowed: !(isBursting && key.startsWith('website-chat:soft-')),
+      retryAfter: 1,
+    }),
+  } as never,
   { now: () => now } as never,
   {
     receive: async (_store: string, message: { clientMessageId: string }) => {
@@ -96,7 +103,20 @@ function post(token: string, origin: string, payload: object) {
 }
 
 describe('website chat bot check over HTTP', () => {
+  it('sends a normal chat with no challenge', async () => {
+    isBursting = false;
+    const clientMessageId = randomUUID();
+    const sent = await post(await visitorToken(), 'https://shop.com', {
+      clientMessageId,
+      text: 'hi',
+      uploadIds: [],
+    });
+    expect(sent.statusCode).toBe(200);
+    expect(stored.has(clientMessageId)).toBe(true);
+  });
+
   it('lets the allowed page read the bot check 403, then stores one message on retry', async () => {
+    isBursting = true;
     const token = await visitorToken();
     const clientMessageId = randomUUID();
     const body = { clientMessageId, text: 'hi', uploadIds: [] };
@@ -118,6 +138,28 @@ describe('website chat bot check over HTTP', () => {
     expect(stored.has(clientMessageId)).toBe(true);
     const again = await post(token, 'https://shop.com', { ...body, botCheckToken: 'good' });
     expect(again.json()).toEqual({ stored: false });
+    isBursting = false;
+  });
+
+  it('serves the bot check frame for any embedding origin, and nothing for a bad one', async () => {
+    const frame = await app.inject({
+      method: 'GET',
+      url: '/public/website-chat/bot-check?parent=https%3A%2F%2Fdakly-site.wowapps.io',
+    });
+    expect(frame.statusCode).toBe(200);
+    expect(frame.headers['content-security-policy']).not.toContain('frame-ancestors');
+    expect(frame.body).toContain('"parentOrigin":"https://dakly-site.wowapps.io"');
+    expect(frame.body).toContain('"siteKey":"site"');
+
+    for (const parent of ['', 'javascript:alert(1)', 'https://shop.com/path', 'not a url'])
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/public/website-chat/bot-check?parent=${encodeURIComponent(parent)}`,
+          })
+        ).statusCode,
+      ).toBe(404);
   });
 
   it('gives no access header to a disallowed origin or an invalid token', async () => {

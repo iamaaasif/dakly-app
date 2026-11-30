@@ -32,7 +32,7 @@ export type ControllerDeps = {
   language: 'en' | 'bn';
   // The page the visitor is on now, read when the window draws, so a page change is followed.
   pathname: () => string;
-  solveBotCheck: (siteKey: string) => Promise<string | undefined>;
+  solveBotCheck: () => Promise<string | undefined>;
   previewUrl: (file: Blob) => string;
   onChange: (model: ViewModel) => void;
 };
@@ -264,7 +264,7 @@ export class Controller {
 
   private botCheckToken() {
     const siteKey = this.session?.botCheckSiteKey;
-    return siteKey ? this.deps.solveBotCheck(siteKey) : undefined;
+    return siteKey ? this.deps.solveBotCheck() : undefined;
   }
 
   private bannerFor({ kind }: ApiFailure): Banner {

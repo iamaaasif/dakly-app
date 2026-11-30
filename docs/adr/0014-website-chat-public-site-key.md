@@ -14,7 +14,7 @@ A shop's website chat has a public site key (`dk_site_` and 24 random bytes). Th
 - The database stores only the SHA-256 hash of the key, as the `external_account_id` of a `channel_connections` row with kind `website`. The existing function `store_id_for_channel_account` turns the hash into a store id, the same way Meta webhook routes find a store. A shop can see the key once, when it is created or rotated, and then only its last four characters.
 - A public route reads the store id from that lookup and nowhere else: never from the body, query string or a header. Everything after the lookup runs under that store's row level security.
 - The route also needs a visitor token, signed by Dakly, that binds one visitor to one store and one website connection. The token is the only credential for reading and writing that visitor's chat.
-- The `Origin` of every public request must match the shop's allowed domains. This is a guard against other sites using the key in a browser; it does not stop a script, so Turnstile on the first message and per-visitor, per-store and per-IP rate limits carry the abuse control.
+- The `Origin` of every public request must match the shop's allowed domains. This is a guard against other sites using the key in a browser; it does not stop a script, so Turnstile after a burst of messages and per-visitor, per-store and per-IP rate limits carry the abuse control.
 - Rotating the key turns the old key off at once. Disconnecting the channel turns every key and token off.
 - One website chat per shop at release 1, enforced by a partial unique index.
 
