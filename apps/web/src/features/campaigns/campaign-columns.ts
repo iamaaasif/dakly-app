@@ -1,5 +1,5 @@
 // The columns the Columns picker can turn on or off. The name and the row actions always show.
-const campaignColumns = [
+export const campaignColumns = [
   'channel',
   'status',
   'date',

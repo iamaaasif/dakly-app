@@ -11,6 +11,7 @@ import { TableToolbar } from '@dakly/ui/table';
 import type { CampaignColumn } from '../campaign-columns';
 import { campaignChannelLabels, campaignStatusLabels } from '../campaign-labels';
 import { campaignsHref } from '../campaigns-query';
+import { CampaignColumnsMenu } from './campaign-columns-menu';
 import { useSearchAsYouType } from '@/lib/use-search-as-you-type';
 import { useUrlRouter } from '@/lib/use-url-query';
 
@@ -43,6 +44,9 @@ export function CampaignFilters({
         options={campaignStatusLabels}
         onChange={(status) => visit({ status: status as CampaignListQuery['status'] })}
       />
+      <div className="ml-auto">
+        <CampaignColumnsMenu query={query} columns={columns} />
+      </div>
     </TableToolbar>
   );
 }

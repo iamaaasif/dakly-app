@@ -19,17 +19,18 @@ import { formatDateAtTime } from '@/lib/format-date';
 type CampaignTableProps = {
   campaigns: CampaignResponse[];
   columns: CampaignColumn[];
+  canEdit: boolean;
 };
 
 const headClass =
   'px-2 text-xs font-semibold tracking-wide whitespace-nowrap text-text-muted uppercase';
 
-export function CampaignTable({ campaigns, columns }: CampaignTableProps) {
+export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProps) {
   return (
     <>
       <ul aria-label="Campaigns" className="divide-y divide-border md:hidden">
         {campaigns.map((campaign) => (
-          <CampaignCard key={campaign.id} campaign={campaign} />
+          <CampaignCard key={campaign.id} campaign={campaign} canEdit={canEdit} />
         ))}
       </ul>
       <div className="hidden md:block">
@@ -37,7 +38,12 @@ export function CampaignTable({ campaigns, columns }: CampaignTableProps) {
           <CampaignTableHead columns={columns} />
           <TableBody>
             {campaigns.map((campaign) => (
-              <CampaignTableRow key={campaign.id} campaign={campaign} columns={columns} />
+              <CampaignTableRow
+                key={campaign.id}
+                campaign={campaign}
+                columns={columns}
+                canEdit={canEdit}
+              />
             ))}
           </TableBody>
         </Table>
@@ -67,9 +73,8 @@ function CampaignTableHead({ columns }: { columns: CampaignColumn[] }) {
 function CampaignTableRow({
   campaign,
   columns,
-}: Omit<CampaignTableProps, 'campaigns'> & {
-  campaign: CampaignResponse;
-}) {
+  canEdit,
+}: Omit<CampaignTableProps, 'campaigns'> & { campaign: CampaignResponse }) {
   return (
     <TableRow className="bg-surface">
       <TableCell className="min-w-40 px-2 whitespace-normal">
@@ -81,7 +86,7 @@ function CampaignTableRow({
         </TableCell>
       ))}
       <TableCell className="sticky right-0 bg-inherit px-2">
-        <CampaignRowActions campaign={campaign} />
+        <CampaignRowActions campaign={campaign} canEdit={canEdit} />
       </TableCell>
     </TableRow>
   );
@@ -103,7 +108,7 @@ function CampaignName({ campaign }: { campaign: CampaignResponse }) {
   );
 }
 
-function CampaignCard({ campaign }: { campaign: CampaignResponse }) {
+function CampaignCard({ campaign, canEdit }: { campaign: CampaignResponse; canEdit: boolean }) {
   const metrics = campaignMetrics(campaign);
   const rows = [
     ['Sent', metrics.sent],
@@ -117,7 +122,7 @@ function CampaignCard({ campaign }: { campaign: CampaignResponse }) {
         <div className="min-w-0">
           <CampaignName campaign={campaign} />
         </div>
-        <CampaignRowActions campaign={campaign} />
+        <CampaignRowActions campaign={campaign} canEdit={canEdit} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ChannelPill campaign={campaign} />
