@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { VisitorTokens } from './visitor-tokens';
 import { WebsiteChatController } from './website-chat.controller';
+import { chatError } from './website-chat.errors';
 import { WebsiteChatService } from './website-chat.service';
 
 const now = new Date('2026-11-29T06:00:00Z');
@@ -60,7 +61,14 @@ const service = new WebsiteChatService(
     },
   } as never,
   {} as never,
-  { claim: async () => [] } as never,
+  {
+    claim: async () => [],
+    presign: async (identity: { visitorId: string }) => {
+      if (!verified.has(`website-chat:verified:${identity.visitorId}`) && isBursting)
+        throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
+      return { uploadId: 'u1', uploadUrl: 'https://store/put', expiresInSeconds: 300 };
+    },
+  } as never,
   { siteKey: 'site', verify: async (token: string) => token === 'good' } as never,
 );
 
@@ -138,6 +146,24 @@ describe('website chat bot check over HTTP', () => {
     expect(stored.has(clientMessageId)).toBe(true);
     const again = await post(token, 'https://shop.com', { ...body, botCheckToken: 'good' });
     expect(again.json()).toEqual({ stored: false });
+    isBursting = false;
+  });
+
+  it('lets a photo upload pass the bot check with a token on the retry', async () => {
+    isBursting = true;
+    const token = await visitorToken();
+    const upload = (payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/public/website-chat/uploads',
+        headers: { authorization: `Bearer ${token}`, origin: 'https://shop.com' },
+        payload,
+      });
+    const body = { contentType: 'image/png', sizeBytes: 10 };
+    const refused = await upload(body);
+    expect(refused.json().error.code).toBe('WEBSITE_CHAT_BOT_CHECK_FAILED');
+    expect((await upload({ ...body, botCheckToken: 'bad' })).statusCode).toBe(403);
+    expect((await upload({ ...body, botCheckToken: 'good' })).statusCode).toBe(200);
     isBursting = false;
   });
 
