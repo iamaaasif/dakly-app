@@ -292,7 +292,7 @@ export class KnowledgeRepository {
           SELECT chunk.id, chunk.knowledge_item_id, chunk.content, item.kind = 'url' AS from_website,
             item.kind = 'file' AS from_file,
             chunk.embedding <=> ${vector}::vector AS distance,
-            to_tsvector('simple', normalize(chunk.content) || ' ' || knowledge_search_keys(chunk.content)) AS document
+            to_tsvector('simple', normalize(chunk.content) || ' ' || chunk.search_keys) AS document
           FROM knowledge_chunks chunk
           JOIN knowledge_items item
             ON item.store_id = chunk.store_id AND item.id = chunk.knowledge_item_id
