@@ -1,0 +1,68 @@
+import { useState } from 'react';
+
+import type { CreatePostInput } from '@dakly/contracts/social';
+
+import type { SocialAccount } from '../../api/get-social-accounts';
+import { usePostForm } from '../post-editor/use-post-form';
+import type { PostResult } from './result-step';
+import { startingBrief } from './use-brief';
+import { usePublishTime } from './use-publish-time';
+import { formatWeekdayAtTime } from '@/lib/format-date';
+
+export type WizardWhen =
+  { mode: 'draft' } | { mode: 'now' } | { mode: 'time'; scheduledFor: string };
+
+export type WizardSubmit = (post: CreatePostInput, when: WizardWhen, done: () => void) => void;
+
+type Options = {
+  accounts: SocialAccount[];
+  initial: Partial<CreatePostInput> | undefined;
+  onSubmit: WizardSubmit;
+};
+
+// Holds the one form every step edits, which step is showing and what the owner chose to publish.
+export function usePostWizard({ accounts, initial, onSubmit }: Options) {
+  const pages = accounts.filter(({ kind }) => kind === 'facebook_page');
+  const firstPage = pages.find(({ status }) => status === 'active');
+  const form = usePostForm(accounts, {
+    brief: startingBrief,
+    ...initial,
+    targets:
+      initial?.targets ??
+      (firstPage ? [{ channelConnectionId: firstPage.id, captionOverride: null }] : []),
+  });
+  const [step, setStep] = useState(0);
+  const [result, setResult] = useState<PostResult | null>(null);
+  const [needPage, setNeedPage] = useState(false);
+  const publishTime = usePublishTime();
+
+  const submit = (when: WizardWhen) => {
+    const chosen = form.getValues('targets');
+    const pageNames = pages
+      .filter(({ id }) => chosen.some(({ channelConnectionId }) => channelConnectionId === id))
+      .map(({ displayName }) => displayName)
+      .join(' and ');
+    const done = () =>
+      setResult(
+        when.mode === 'time'
+          ? { kind: 'scheduled', when: formatWeekdayAtTime(when.scheduledFor) }
+          : { kind: 'live', pageNames },
+      );
+    void form.handleSubmit((values) => onSubmit(values, when, done))();
+  };
+  const publish = () => {
+    const none = form.getValues('targets').length === 0;
+    setNeedPage(none);
+    if (none) return;
+    if (publishTime.mode === 'now') return submit({ mode: 'now' });
+    const scheduledFor = publishTime.scheduledFor();
+    if (scheduledFor) submit({ mode: 'time', scheduledFor });
+  };
+  const restart = () => {
+    form.reset();
+    publishTime.setMode('now');
+    setStep(0);
+    setResult(null);
+  };
+  return { form, step, setStep, result, needPage, publishTime, submit, publish, restart };
+}

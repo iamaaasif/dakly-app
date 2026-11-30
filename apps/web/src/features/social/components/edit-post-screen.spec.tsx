@@ -22,6 +22,7 @@ const draft: PostResponse = {
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
@@ -91,9 +92,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function openContent(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole('heading', { name: 'What kind of post?' });
+  await user.click(screen.getByRole('button', { name: /Write my Post/ }));
+}
+
 it('opens the saved draft, saves the changed caption to the same draft and returns to Draft', async () => {
   const user = userEvent.setup();
   show();
+  await openContent(user);
   const caption = (await screen.findByDisplayValue('Navy or maroon?')) as HTMLTextAreaElement;
   await user.clear(caption);
   await user.type(caption, 'Navy, maroon or olive?');
@@ -106,4 +113,52 @@ it('opens the saved draft, saves the changed caption to the same draft and retur
     targets: [{ channelConnectionId: pageId, captionOverride: null }],
   });
   expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+});
+
+it('saves what step 1 asked as the draft brief', async () => {
+  const user = userEvent.setup();
+  show();
+  await screen.findByRole('heading', { name: 'What kind of post?' });
+  await user.click(screen.getByRole('button', { name: '25%' }));
+  await user.click(screen.getByRole('radio', { name: 'Banglish' }));
+  await user.type(screen.getByLabelText('Short description'), 'Offer ends Friday');
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  await vi.waitFor(() => expect(push).toHaveBeenCalled());
+  const patch = requests.find(({ method }) => method === 'PATCH');
+  expect(patch?.body).toMatchObject({
+    brief: {
+      postType: 'winter_sale',
+      discountPercent: 25,
+      productId: null,
+      language: 'banglish',
+      description: 'Offer ends Friday',
+    },
+  });
+});
+
+it('schedules at the chosen time and says when it will go out', async () => {
+  const user = userEvent.setup();
+  show();
+  await openContent(user);
+  await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
+  await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
+  await user.click(await screen.findByRole('radio', { name: /Choose a time/ }));
+  await user.type(screen.getByLabelText('Schedule date'), '2099-11-07');
+  await user.type(screen.getByLabelText('Schedule time'), '20:30');
+  await user.click(screen.getByRole('button', { name: 'Schedule Post' }));
+  expect(await screen.findByRole('heading', { name: 'Your post is scheduled' })).toBeTruthy();
+  expect(screen.getByText(/Sat, Nov 7 at 8:30 pm/)).toBeTruthy();
+  const schedule = requests.find(({ url }) => url.endsWith('/schedule'));
+  expect(schedule?.body).toEqual({ scheduledFor: new Date('2099-11-07T20:30:00+06:00').toJSON() });
+});
+
+it('posts now to the chosen Page and says it is live', async () => {
+  const user = userEvent.setup();
+  show();
+  await openContent(user);
+  await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
+  await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
+  await user.click(await screen.findByRole('button', { name: 'Post Now' }));
+  expect(await screen.findByRole('heading', { name: 'Your post is live' })).toBeTruthy();
+  expect(screen.getByText('It’s on Urban Trend now.')).toBeTruthy();
 });

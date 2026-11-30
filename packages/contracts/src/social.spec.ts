@@ -16,6 +16,21 @@ describe('post drafts', () => {
     expect(createPostSchema.parse({ targets })).toMatchObject({ caption: null, targets });
   });
 
+  it('has no brief unless the wizard sent one, and rejects a description over 300 characters', () => {
+    const brief = {
+      postType: 'winter_sale',
+      discountPercent: 15,
+      productId: null,
+      language: 'banglish',
+      description: 'Offer ends Friday',
+    };
+    expect(createPostSchema.parse({}).brief).toBeNull();
+    expect(editPostSchema.parse({ brief }).brief).toEqual(brief);
+    expect(
+      editPostSchema.safeParse({ brief: { ...brief, description: 'x'.repeat(301) } }).success,
+    ).toBe(false);
+  });
+
   it('rejects two targets for the same connection', () => {
     const target = { channelConnectionId: randomUUID(), captionOverride: null };
     expect(createPostSchema.safeParse({ targets: [target, target] }).success).toBe(false);
