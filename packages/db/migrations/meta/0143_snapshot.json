@@ -1,5 +1,5 @@
 {
-  "id": "83fc4dff-bab4-4b24-9491-4ad3b2bd7536",
+  "id": "34f57bb9-2e99-4659-a6db-c3694864a041",
   "prevId": "4bad7610-0556-4c9e-bb68-97036c292406",
   "version": "7",
   "dialect": "postgresql",
@@ -3618,7 +3618,7 @@
       "checkConstraints": {
         "ai_runs_purpose": {
           "name": "ai_runs_purpose",
-          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill')"
+          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf')"
         },
         "ai_runs_tier": {
           "name": "ai_runs_tier",

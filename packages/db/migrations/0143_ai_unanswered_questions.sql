@@ -20,7 +20,7 @@ ALTER TABLE "ai_unanswered_questions" ADD CONSTRAINT "ai_unanswered_questions_st
 ALTER TABLE "ai_unanswered_questions" ADD CONSTRAINT "ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk" FOREIGN KEY ("knowledge_item_id") REFERENCES "public"."knowledge_items"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ai_unanswered_questions_store_id_id_key" ON "ai_unanswered_questions" USING btree ("store_id","id");--> statement-breakpoint
 CREATE INDEX "ai_unanswered_questions_knowledge_item_id_idx" ON "ai_unanswered_questions" USING btree ("knowledge_item_id");--> statement-breakpoint
-CREATE INDEX "ai_unanswered_questions_store_id_status_idx" ON "ai_unanswered_questions" USING btree ("store_id","status","last_asked_at");--> statement-breakpoint
+CREATE INDEX "ai_unanswered_questions_store_id_status_idx" ON "ai_unanswered_questions" USING btree ("store_id","status","last_asked_at");
 --> statement-breakpoint
 ALTER TABLE "ai_unanswered_questions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "ai_unanswered_questions_isolation" ON "ai_unanswered_questions"
