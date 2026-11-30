@@ -1,4 +1,5 @@
 import { beforeAll, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import type { AdLinksService } from '../ad-links/ad-links.service';
 import type { AiRunsService } from '../ai/ai-runs.service';
@@ -618,4 +619,11 @@ it('offers save_customer_details only in a website chat', () => {
     salesAgentToolsFor(rules, false, isWebsiteChat).map((tool) => tool.name);
   expect(names(false)).not.toContain('save_customer_details');
   expect(names(true)).toContain('save_customer_details');
+});
+
+it('sends the save_customer_details schema with no pattern, which the model API refuses', () => {
+  const tool = salesAgentToolsFor({ showProducts: true, takeOrders: true }, false, true).find(
+    ({ name }) => name === 'save_customer_details',
+  )!;
+  expect(JSON.stringify(z.toJSONSchema(tool.input, { io: 'input' }))).not.toContain('pattern');
 });
