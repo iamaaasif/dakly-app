@@ -12,6 +12,9 @@ export const productDescriptionRequestSchema = z.strictObject({
   language: z.enum(contentLanguages),
 });
 
+// The offer the owner chose in the wizard; it is the only discount a post may state.
+const discountPercent = z.number().int().min(1).max(90).optional();
+
 const writeRequestSchema = productDescriptionRequestSchema.extend({
   kind: z.enum(contentKinds),
   productId: z.uuid().optional(),
@@ -25,6 +28,7 @@ export const contentWriteRequestSchema = z
       length: z.enum(contentLengths).optional(),
       hashtags: z.boolean().optional(),
       orderLine: z.boolean().optional(),
+      discountPercent,
     }),
     writeRequestSchema.extend({
       operation: z.enum(['shorten', 'friendlier', 'translate']),
@@ -34,8 +38,7 @@ export const contentWriteRequestSchema = z
       operation: z.literal('revise'),
       body: searchText.max(20_000),
       instruction: searchText.max(500),
-      // The offer the owner chose in the wizard; it is the only discount a revision may state.
-      discountPercent: z.number().int().min(1).max(90).optional(),
+      discountPercent,
     }),
   ])
   .superRefine((input, context) => {

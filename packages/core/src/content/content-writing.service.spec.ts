@@ -191,6 +191,28 @@ describe('ContentService writing', () => {
     ).resolves.toEqual({ options: ['New scarves'], aiRunId });
   });
 
+  it('lets a generated product post state the owner’s offer and nothing else', async () => {
+    const offer: ContentWriteInput = {
+      operation: 'generate',
+      kind: 'facebook_post',
+      productId,
+      language: 'bn',
+      tone: 'festive',
+      discountPercent: 15,
+    };
+    const good = ['শীতের সেল, ১৫% ছাড়', 'Winter sale 15% off', 'শীতের সেল, ১৫% ছাড়, ৳266.36'];
+    await expect(
+      writing((request) => modelResponse(request, good)).write(storeId, access, offer),
+    ).resolves.toMatchObject({ options: good });
+    await expect(
+      writing((request) => modelResponse(request, [...good.slice(0, 2), '২০% ছাড়'])).write(
+        storeId,
+        access,
+        offer,
+      ),
+    ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+  });
+
   describe('revise by instruction', () => {
     const revise = (body: string, instruction: string, withProduct = false): ContentWriteInput => ({
       operation: 'revise',
