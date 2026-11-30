@@ -48,7 +48,7 @@ export function InvoicesScreen() {
 }
 
 function NextPayment({ overview }: { overview: PlanOverview }) {
-  const cycle = overview.billingCycle === 'monthly' ? 'monthly' : 'yearly';
+  const cycle = overview.billingCycle;
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4">
