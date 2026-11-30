@@ -5045,6 +5045,91 @@ fixture('POST /channel-connections/meta/whatsapp', async () => {
   });
 });
 
+const templatePath = '/whatsapp-templates';
+// Each fixture needs its own name: the fake Meta account keeps its templates between fixtures.
+function eidTemplate() {
+  return {
+    name: `eid_${randomUUID().slice(0, 8).replaceAll('-', '')}`,
+    language: 'bn',
+    category: 'marketing',
+    body: 'ঈদ মোবারক {{1}}! আজ সব পণ্যে ছাড়।',
+    bodyExamples: ['রিনা'],
+    footer: null,
+    buttons: [],
+  };
+}
+
+// The same number cannot stay connected to two stores, and other fixtures connect it too.
+async function connectWhatsApp(shop: Shop) {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp' and status <> 'disconnected'",
+  );
+  await success(shop, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+}
+
+async function releaseWhatsApp() {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp'",
+  );
+}
+
+async function denyMarketer(shop: Shop, method: 'GET' | 'POST', url: string, payload?: object) {
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    shop.membership,
+  ]);
+  expect((await f.request(shop.member, method, url, payload)).statusCode).toBe(403);
+}
+
+fixture('GET /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const own = await success(a, 'GET', templatePath, 200);
+  expect(own.json().items).toMatchObject([{ name: template.name, status: 'pending' }]);
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  expect((await success(a, 'GET', `${templatePath}?status=approved`, 200)).json().items).toEqual(
+    [],
+  );
+  await success(a, 'GET', `${templatePath}?storeId=${b.id}`, 400);
+  await denyMarketer(a, 'GET', templatePath);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', templatePath, 409, template);
+  await connectWhatsApp(a);
+  const result = await success(a, 'POST', templatePath, 201, template);
+  expect(await f.row('whatsapp_templates', result.json().id)).toMatchObject({
+    store_id: a.id,
+    name: template.name,
+    status: 'pending',
+  });
+  await success(a, 'POST', templatePath, 409, template);
+  await success(a, 'POST', templatePath, 400, { ...template, storeId: b.id });
+  await success(a, 'POST', templatePath, 400, { ...template, bodyExamples: [] });
+  await denyMarketer(a, 'POST', templatePath, template);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates/sync', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', `${templatePath}/sync`, 409);
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const synced = await success(a, 'POST', `${templatePath}/sync`, 200);
+  // The fake Meta account lists every fixture's templates, so look for this one.
+  expect(synced.json().items).toContainEqual(
+    expect.objectContaining({ name: template.name, status: 'approved' }),
+  );
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  await denyMarketer(a, 'POST', `${templatePath}/sync`);
+  await releaseWhatsApp();
+});
+
 fixture('POST /channel-connections/meta', async () => {
   const { a, b } = await pair();
   const selectionId = await metaSelection(a);
