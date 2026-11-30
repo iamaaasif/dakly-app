@@ -20,6 +20,7 @@ const overview = {
   periodEnd,
   isCancellationScheduled: false,
   pendingPlanName: null,
+  pendingBillingCycle: null,
   renewalMethod: 'pay_link',
   usage: [
     { key: 'ai_conversation', used: 1400, allowance: 2000 },

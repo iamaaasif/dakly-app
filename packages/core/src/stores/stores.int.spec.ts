@@ -191,7 +191,7 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
     expect(rows[0]).toMatchObject({
       billingCycle: 'yearly',
       status: 'trialing',
-      currentPeriodPricePoisha: 3490000,
+      currentPeriodPricePoisha: 3350400,
     });
     expect(rows[0]!.trialEndsAt!.getTime() - rows[0]!.currentPeriodStart.getTime()).toBe(
       originalTrialDays * 86400000,
@@ -335,7 +335,8 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
       code: rows[2]!.code,
       name: 'Fixture',
       monthlyPricePoisha: 12300,
-      yearlyPricePoisha: 123000,
+      quarterlyPricePoisha: 33200,
+      yearlyPricePoisha: 118100,
       trialDays: 0,
       limits: { customers: 42 },
     });

@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   Body,
   Controller,
@@ -33,6 +35,8 @@ import {
 import { AppError } from '../platform/errors/app-error';
 import { AllowVisitorOrigin, Public } from '../platform/tenancy/access.decorators';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { botCheckPage } from './bot-check.page';
+import { chatError } from './website-chat.errors';
 import { WebsiteChatService } from './website-chat.service';
 
 // Routes for a shop's website visitors. The store comes from the site key or the visitor token,
@@ -41,6 +45,36 @@ import { WebsiteChatService } from './website-chat.service';
 @Public()
 export class WebsiteChatController {
   constructor(@Inject(WebsiteChatService) private readonly chat: WebsiteChatService) {}
+
+  // The page the widget embeds in an iframe to run Turnstile on Dakly's own host. It is meant to be
+  // framed by any shop site, so it has no frame-ancestors limit and holds nothing but the public
+  // site key.
+  @Get('bot-check')
+  botCheck(
+    @Query('parent') parent: string | undefined,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): string {
+    const parentOrigin = originOf(parent);
+    const siteKey = this.chat.botCheckSiteKey();
+    if (!parentOrigin || !siteKey) throw chatError('WEBSITE_CHAT_NOT_FOUND');
+    const nonce = randomBytes(16).toString('base64');
+    reply
+      .type('text/html; charset=utf-8')
+      .header('Cache-Control', 'no-store')
+      .header('Referrer-Policy', 'no-referrer')
+      .header(
+        'Content-Security-Policy',
+        [
+          "default-src 'none'",
+          `script-src 'nonce-${nonce}' https://challenges.cloudflare.com`,
+          'frame-src https://challenges.cloudflare.com',
+          'connect-src https://challenges.cloudflare.com',
+          "style-src 'unsafe-inline'",
+          "base-uri 'none'",
+        ].join('; '),
+      );
+    return botCheckPage({ siteKey, parentOrigin, nonce });
+  }
 
   @Options('session')
   @HttpCode(204)
@@ -228,6 +262,20 @@ async function allowOriginOnBotCheck<T>(
     if (error instanceof AppError && error.code === 'WEBSITE_CHAT_BOT_CHECK_FAILED')
       reply.header('Access-Control-Allow-Origin', request.headers.origin).header('Vary', 'Origin');
     throw error;
+  }
+}
+
+// Only a plain web origin may receive the token; anything else would let a crafted link send it to
+// a path or another scheme.
+function originOf(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value
+      ? url.origin
+      : undefined;
+  } catch {
+    return undefined;
   }
 }
 

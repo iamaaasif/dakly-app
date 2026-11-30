@@ -32,7 +32,7 @@ export type ControllerDeps = {
   language: 'en' | 'bn';
   // The page the visitor is on now, read when the window draws, so a page change is followed.
   pathname: () => string;
-  solveBotCheck: (siteKey: string) => Promise<string | undefined>;
+  solveBotCheck: () => Promise<string | undefined>;
   previewUrl: (file: Blob) => string;
   onChange: (model: ViewModel) => void;
 };
@@ -250,7 +250,13 @@ export class Controller {
     const known = this.uploaded.get(clientId);
     if (known) return known;
     if (!isPhotoType(photo.type)) return undefined;
-    const slot = await this.deps.api.uploadSlot({ contentType: photo.type, sizeBytes: photo.size });
+    const declared = { contentType: photo.type, sizeBytes: photo.size };
+    let slot = await this.deps.api.uploadSlot(declared);
+    // A visitor past the free photos is asked for the bot check once, then the same request goes again.
+    if (!slot.ok && slot.failure.kind === 'bot_check') {
+      const botCheckToken = await this.botCheckToken();
+      if (botCheckToken) slot = await this.deps.api.uploadSlot({ ...declared, botCheckToken });
+    }
     if (!slot.ok) return undefined;
     if (!(await this.deps.api.putPhoto(slot.value.uploadUrl, photo))) return undefined;
     this.uploaded.set(clientId, slot.value.uploadId);
@@ -264,7 +270,7 @@ export class Controller {
 
   private botCheckToken() {
     const siteKey = this.session?.botCheckSiteKey;
-    return siteKey ? this.deps.solveBotCheck(siteKey) : undefined;
+    return siteKey ? this.deps.solveBotCheck() : undefined;
   }
 
   private bannerFor({ kind }: ApiFailure): Banner {
