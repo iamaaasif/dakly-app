@@ -75,7 +75,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
       [storeId, `campaign:${sent}`],
     );
     await page.goto('/campaigns');
-    await expect(page.getByRole('link', { name: 'Campaigns', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Campaign', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     );

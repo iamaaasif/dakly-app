@@ -63,7 +63,7 @@ export function ShellNavigation({
     .filter((group) => group.links.length > 0);
   const settings = {
     href: '/settings',
-    label: 'Settings',
+    label: 'Account',
     icon: Settings,
     related: ['/security', '/team/ownership', '/support-access', '/activity'],
   };
@@ -142,81 +142,54 @@ function NavigationLinkContent({
   );
 }
 
-// Groups follow the design order.
+// Groups follow the order the owner gave: Inbox, Growth, Shop, Social, then Set up.
 export function navigationGroups(session: SessionContext): NavigationGroup[] {
   const store = session.currentStore;
   return [
     {
       heading: 'Workspace',
-      links: [
-        { href: '/dashboard', label: 'Dashboard', icon: House, visible: Boolean(store) },
-        { href: '/chats', label: 'Chats', icon: MessageSquare, visible: store?.canViewChats },
-      ],
+      links: [{ href: '/dashboard', label: 'Dashboard', icon: House, visible: Boolean(store) }],
     },
     {
-      heading: 'Customers',
+      heading: 'Inbox',
       links: [
-        {
-          href: '/customers',
-          label: 'All customers',
-          icon: Users,
-          visible: store?.canViewCustomers,
-        },
-        {
-          href: '/contacts',
-          label: 'Contacts',
-          icon: Contact,
-          visible: store?.canViewCustomers,
-        },
-        { href: '/segments', label: 'Segments', icon: Layers, visible: store?.canViewSegments },
+        { href: '/chats', label: 'Chat', icon: MessageSquare, visible: store?.canViewChats },
+        { href: '/ai-agent', label: 'Sales Agent', icon: Bot, visible: store?.canViewChats },
       ],
     },
-    {
-      heading: 'Sales',
-      links: [
-        { href: '/orders', label: 'Orders', icon: Truck, visible: store?.canViewOrders },
-        {
-          href: '/products',
-          label: 'Products',
-          icon: Package,
-          visible: store?.canViewProducts,
-          nested: true,
-        },
-      ],
-    },
-    physicalShopGroup(store),
-    marketingGroup(store),
+    growthGroup(store),
+    shopGroup(store),
     socialGroup(store),
-    {
-      heading: 'Intelligence',
-      links: [
-        {
-          href: '/analytics',
-          label: 'Analytics',
-          icon: ChartLine,
-          visible: store?.canViewAnalytics,
-        },
-      ],
-    },
-    ...settingsGroups(store),
+    setUpGroup(store),
   ];
 }
 
-function physicalShopGroup(store: SessionContext['currentStore']): NavigationGroup {
+function growthGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
-    heading: 'Physical shop',
+    heading: 'Growth',
     links: [
-      { href: '/due-book', label: 'Due book', icon: BookOpen, visible: store?.canViewDueBook },
+      { href: '/contacts', label: 'Contacts', icon: Contact, visible: store?.canViewCustomers },
+      { href: '/segments', label: 'Segments', icon: Layers, visible: store?.canViewSegments },
+      { href: '/campaigns', label: 'Campaign', icon: Megaphone, visible: store?.canViewCampaigns },
+      { href: '/automations', label: 'Automation', icon: Zap, visible: store?.canViewAutomations },
     ],
   };
 }
 
-function marketingGroup(store: SessionContext['currentStore']): NavigationGroup {
+function shopGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
-    heading: 'Marketing',
+    heading: 'Shop',
     links: [
-      { href: '/campaigns', label: 'Campaigns', icon: Megaphone, visible: store?.canViewCampaigns },
-      { href: '/automations', label: 'Automations', icon: Zap, visible: store?.canViewAutomations },
+      {
+        href: '/products',
+        label: 'Products',
+        icon: Package,
+        visible: store?.canViewProducts,
+        nested: true,
+      },
+      { href: '/orders', label: 'Order', icon: Truck, visible: store?.canViewOrders },
+      { href: '/customers', label: 'Customers', icon: Users, visible: store?.canViewCustomers },
+      { href: '/due-book', label: 'Due book', icon: BookOpen, visible: store?.canViewDueBook },
     ],
   };
 }
@@ -226,70 +199,30 @@ function socialGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
     heading: 'Social auto post',
     links: [
-      { href: '/social', label: 'Social hub', icon: Send, visible },
-      { href: '/social/posts', label: 'My posts', icon: CalendarDays, visible },
+      { href: '/social', label: 'Social Studio', icon: Send, visible },
+      { href: '/social/posts', label: 'My Posts', icon: CalendarDays, visible },
       { href: '/content-studio', label: 'AI Content Studio', icon: PenLine, visible },
     ],
   };
 }
 
-function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[] {
-  return [
-    {
-      heading: 'Store information',
-      links: [
-        {
-          href: '/settings?tab=store',
-          label: 'Store settings',
-          icon: Store,
-          visible: store?.canViewStoreSettings,
-        },
-        {
-          href: '/team',
-          label: 'Team and permissions',
-          icon: UsersRound,
-          visible: store?.canViewTeam,
-        },
-      ],
-    },
-    billingGroup(store),
-    {
-      heading: 'Configuration',
-      links: [
-        {
-          href: '/extensions',
-          label: 'Extensions',
-          icon: Puzzle,
-          visible: store?.canViewStoreSettings,
-        },
-        {
-          href: '/integrations',
-          label: 'Integrations',
-          icon: Plug,
-          visible: store?.canViewStoreSettings,
-        },
-        {
-          href: '/ai-agent',
-          label: 'AI agent',
-          icon: Bot,
-          visible: store?.canViewChats,
-        },
-      ],
-    },
-  ];
-}
-
-function billingGroup(store: SessionContext['currentStore']): NavigationGroup {
+function setUpGroup(store: SessionContext['currentStore']): NavigationGroup {
+  const settings = store?.canViewStoreSettings;
   return {
-    heading: 'Billing',
+    heading: 'Set up',
     links: [
-      { href: '/billing', label: 'Plan and usage', icon: Zap, visible: store?.canViewBilling },
+      { href: '/extensions', label: 'Extensions', icon: Puzzle, visible: settings },
+      { href: '/integrations', label: 'Integrations', icon: Plug, visible: settings },
+      { href: '/team', label: 'Team Access', icon: UsersRound, visible: store?.canViewTeam },
+      { href: '/settings?tab=store', label: 'Settings', icon: Store, visible: settings },
+      { href: '/billing', label: 'Billing', icon: Zap, visible: store?.canViewBilling },
       {
         href: '/billing/invoices',
         label: 'Payments and invoices',
         icon: FileText,
         visible: store?.canViewBilling,
       },
+      { href: '/analytics', label: 'My Report', icon: ChartLine, visible: store?.canViewAnalytics },
     ],
   };
 }
