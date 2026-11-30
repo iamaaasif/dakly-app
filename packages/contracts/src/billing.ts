@@ -93,12 +93,22 @@ export type AiUsageCredit = UsageMeter & {
   key: 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
 };
 
+// One total for the design's single credit pool. Plan figures count each unit at its credit weight.
+export type AiCredits = {
+  total: number;
+  fromPlan: number;
+  purchased: number;
+  planAllowance: number;
+  planResetsAt: string;
+};
+
 export type AiUsage = {
   periodStart: string;
   periodEnd: string;
   credits: AiUsageCredit[];
   // What the credits were spent on this period, one row per type in a fixed order.
   breakdown: { type: AiUsageType; used: number }[];
+  aiCredits: AiCredits;
 };
 
 export type PlanOverview = {
@@ -119,6 +129,7 @@ export type PlanOverview = {
   pendingBillingCycle: (typeof billingCycles)[number] | null;
   renewalMethod: (typeof renewalMethods)[number];
   usage: UsageMeter[];
+  aiCredits: AiCredits;
 };
 
 export function addSubscriptionVat(amountPoisha: number): number {

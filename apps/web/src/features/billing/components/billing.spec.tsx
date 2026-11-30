@@ -29,6 +29,13 @@ const overview: PlanOverview = {
     { key: 'customers', used: 2_486, allowance: 10_000 },
     { key: 'seats', used: 5, allowance: 5 },
   ],
+  aiCredits: {
+    total: 0,
+    fromPlan: 0,
+    purchased: 0,
+    planAllowance: 0,
+    planResetsAt: '2026-12-01T00:00:00Z',
+  },
 };
 const plans: PlansResponse = {
   recommendations: {},

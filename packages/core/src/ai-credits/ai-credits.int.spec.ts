@@ -23,6 +23,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import { MINUTE_MS } from '../platform/time';
 import { AiCreditLedgerRepository } from './ai-credit-ledger.repository';
+import { AiCreditPoolService } from './ai-credit-pool.service';
 import { AiCreditsRepository } from './ai-credits.repository';
 import { AiCreditsService } from './ai-credits.service';
 
@@ -93,6 +94,7 @@ Module({
   imports: [DatabaseModule, InvoicesModule],
   providers: [
     AiCreditLedgerRepository,
+    AiCreditPoolService,
     AiCreditsRepository,
     AiCreditsService,
     { provide: Clock, useValue: clock },
