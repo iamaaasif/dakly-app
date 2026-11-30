@@ -214,7 +214,7 @@ Normal shell business requests send `X-Session-Context`, an opaque digest of the
 
 The shop layout verifies the session on the server and hands that context to the browser, so the first paint is the real shell rather than a loading message; a quiet check follows on load. React Query owns session and screen data. A switch unmounts shop content, cancels/removes screen queries and clears mutation state before using the existing authorized selection endpoint. Fresh context is required before reopening content. A failed or network-ambiguous switch leaves content closed with Refresh. Cross-tab notifications and window visibility/focus reverify shared session selection. Focus and tab-visibility checks run in the background and leave the shell usable when the verified context is unchanged, so drafts, collapse and mutation state stay and nothing flickers; a changed context, failed check or cross-tab switch hides and disables the shell until it is verified. A changed context, confirmed authentication loss or explicit session transition discards that state. Network uncertainty keeps the shell hidden until Retry or Refresh verifies the context; an open phone drawer closes so it cannot block recovery. Query keys and response tags prevent old-shop or old-account results from appearing under a new header. Already authorized requests may finish, as allowed by the session boundary; their discarded browser results cannot repopulate the new screen.
 
-ACC-8 handoff paths are `/sign-in` and `/setup`. These interim pages explain that the corresponding flow is not available yet; ACC-8 replaces them with the actual forms. Accounts with existing memberships get a working shop chooser. Accounts without a shop can continue to `/setup` and use account Security. `/security` stays account-only, `/support` remains outside this shell, and public `/security/recovery` is reserved outside the authenticated route group. No future feature links, notification counts or metrics are shown.
+ACC-8 handoff paths are `/sign-in` and `/setup`. These interim pages explain that the corresponding flow is not available yet; ACC-8 replaces them with the actual forms. Accounts with existing memberships get a working shop chooser. Accounts without a shop can continue to `/sign-up/business` and use account Security. `/security` stays account-only, `/support` remains outside this shell, and public `/security/recovery` is reserved outside the authenticated route group. No future feature links, notification counts or metrics are shown.
 
 ### Browser regression coverage (WEB-5)
 
@@ -966,13 +966,12 @@ is ticked by default, as in the design. `/sign-in` and `/sign-up` send a person 
 session to the Dashboard.
 
 `/sign-up` verifies an email or mobile number according to `SIGNUP_CODE_CHANNEL`.
-`/setup` resumes the verified
-account at business details and plan choice. The final `POST /stores` commits the
-business details, Owner membership and subscription together. Reloading before
-verification clears the account draft; after verification, the session can resume
-setup. Business drafts stay in memory and are cleared on reload. A retry after a
-committed store uses the existing backend retry behavior rather than creating a
-second shop. Accounts with existing memberships choose their shop in the shell.
+`/sign-up/business` is the second step for an account that has no shop yet, such as a first
+Google or Facebook sign-in. It uses the same screen as step 2 of email sign-up. "Your name"
+comes from the account and is read-only. The button creates the first shop with `POST /stores`
+on the free plan; there is no plan step, and the owner upgrades later from Billing. A person who
+already has a shop is sent to the dashboard. `/setup` redirects to this step. A retry after a
+committed store uses the existing backend retry behavior rather than creating a second shop.
 
 Plans, prices, limits, trial lengths and recommendations come from `GET /plans`.
 A paid plan with no trial requires payment; checkout is not available in this
@@ -1134,9 +1133,9 @@ when the code is verified. `POST /stores` accepts an optional `websiteUrl` (a mi
 becomes https) and `offering` (`products`, `services` or `both`), saved on the store. The
 sign-up screen uses them to create the first shop on the free plan, so a new owner lands on the
 dashboard without the setup screen. `businessType` and `district` are optional on `POST /stores`
-for that reason; the setup screen still requires both.
+for that reason. Every sign-up path now leaves them empty; Settings changes them.
 
-The sign-up page asks for email, password and source, then for name, business name, website and what the business offers. SMS mode also asks for a mobile number. The last step checks the code sent to the configured contact. After the code is right the page creates the first shop (free plan, "social media" as how they sell, under 500 customers) and opens the dashboard. If creating the shop fails the owner lands on the setup screen instead. A Google or Facebook sign-up has no business step and goes to setup. The sign-in page has one "Email or mobile number" field. A wrong reset code shows on the password step with a link back to the code step.
+The sign-up page asks for email, password and source, then for name, business name, website and what the business offers. SMS mode also asks for a mobile number. The last step checks the code sent to the configured contact. After the code is right the page creates the first shop (free plan, "social media" as how they sell, under 500 customers) and opens the dashboard. If creating the shop fails the owner lands on the business step instead. A Google or Facebook sign-up goes to the same business step at `/sign-up/business`, which creates the shop the same way. The sign-in page has one "Email or mobile number" field. A wrong reset code shows on the password step with a link back to the code step.
 
 ### Continue with Facebook (ACC-19, part 6)
 
@@ -1152,7 +1151,7 @@ exchanges the code, reads the Facebook id, name and email, then:
 4. Facebook sharing no email ends with "sign up with your mobile number".
 
 Two-step verification still applies: an account with it enabled gets a challenge before a session.
-The callback ends in a redirect: `/dashboard` (or `/setup` for a new account) on success, or
+The callback ends in a redirect: `/dashboard` (or `/setup` for a new account, which redirects to `/sign-up/business`) on success, or
 `/sign-in?facebook=<reason>` (`cancelled`, `terms_required`, `email_required`, `expired`,
 `unavailable`, `conflict`, `disabled`, `rate_limited`, `failed`, or `totp` with a `challenge`).
 

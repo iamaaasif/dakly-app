@@ -20,7 +20,7 @@ import { offerings } from './sign-up-options';
 import { FormField as AuthField } from '@/components/form-field';
 import { formError } from '@/lib/form-error';
 
-const businessSchema = z.object({
+export const businessSchema = z.object({
   name: signUpSchema.shape.name,
   businessName: z.string().trim().min(1, 'Enter your business name.').max(120),
   phone: bdMobileSchema.optional(),
@@ -32,7 +32,7 @@ const businessSchema = z.object({
     }),
   offering: z.enum(storeOfferings, { error: 'Choose what your business offers.' }),
 });
-type BusinessDetails = z.infer<typeof businessSchema>;
+export type BusinessFormValues = z.infer<typeof businessSchema>;
 type SignUpBusinessStepProps = {
   account: AccountDetails;
   legal: NonNullable<AuthConfig['legal']>;
@@ -91,12 +91,15 @@ export function SignUpBusinessStep({ account, legal, channel, onSent }: SignUpBu
   );
 }
 
-function BusinessFields({
+export function BusinessFields({
   form,
   showPhone,
+  nameLocked = false,
 }: {
-  form: UseFormReturn<BusinessDetails>;
+  form: UseFormReturn<BusinessFormValues>;
   showPhone: boolean;
+  // A Google account brings its own name; there is no endpoint to change it here yet.
+  nameLocked?: boolean;
 }) {
   const errors = form.formState.errors;
   return (
@@ -107,6 +110,7 @@ function BusinessFields({
           field={form.register('name')}
           error={errors.name}
           autoComplete="name"
+          readOnly={nameLocked}
           placeholder="e.g. Jakir Hossain"
           className={authFieldClass}
         />
@@ -145,7 +149,7 @@ function BusinessFields({
 }
 
 const icons = { products: ShoppingBag, services: BriefcaseBusiness, both: Layers };
-function OfferingPicker({ form }: { form: UseFormReturn<BusinessDetails> }) {
+function OfferingPicker({ form }: { form: UseFormReturn<BusinessFormValues> }) {
   const error = form.formState.errors.offering;
   return (
     <div className="space-y-2">

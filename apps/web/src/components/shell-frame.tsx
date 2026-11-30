@@ -37,7 +37,7 @@ export function ShellFrame({
     pathname === '/chats' || pathname.startsWith('/chats/'),
   );
   const isInbox = pathname === '/chats' || pathname.startsWith('/chats/');
-  const needsStore = !data.currentStore && pathname !== '/security' && pathname !== '/setup';
+  const needsStore = !data.currentStore && pathname !== '/security';
   return (
     // The inbox scrolls its own panes, so its frame is exactly the viewport and the page never scrolls.
     <div className={cn('flex flex-col', isInbox ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
