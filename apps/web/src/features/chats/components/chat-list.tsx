@@ -23,7 +23,7 @@ export function ChatList({ query }: { query: ChatScreenQuery }) {
         <ChatSearchBar query={query} />
       </div>
       <AiNotLiveBanner />
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <ChatRows query={query} />
       </div>
     </section>
