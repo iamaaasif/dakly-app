@@ -6,8 +6,8 @@ import { QueryError } from '@dakly/ui/query-error';
 import { useContentPiece } from '../api/get-content-piece';
 import { useSocialAccounts } from '../api/get-social-accounts';
 import { useSavePost } from '../api/save-post';
+import { scheduleOf } from './post-editor/post-editor-types';
 import { PostWizard } from './post-wizard/post-wizard';
-import { scheduleFor } from './post-wizard/schedule-for';
 import { SocialHubLoading } from './social-hub-loading';
 
 export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
@@ -36,7 +36,7 @@ export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
       error={save.error?.message}
       onSubmit={(post, when, done) =>
         save.mutate(
-          { post, schedule: scheduleFor(when) },
+          { post, schedule: scheduleOf(when) },
           {
             onSuccess: () =>
               when.mode === 'draft' ? router.push('/social/posts?tab=draft') : done(),

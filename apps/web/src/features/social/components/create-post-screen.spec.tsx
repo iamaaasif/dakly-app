@@ -134,13 +134,17 @@ it('schedules at the chosen time and says when it will go out', async () => {
   expect(schedule?.body).toEqual({ scheduledFor: new Date('2099-11-07T20:30:00+06:00').toJSON() });
 });
 
-it('posts now to the chosen Page and says it is live', async () => {
+it('posts now to the chosen Page and says it is on its way', async () => {
   const user = userEvent.setup();
   show();
   await openContent(user);
   await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
   await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
   await user.click(await screen.findByRole('button', { name: 'Post Now' }));
-  expect(await screen.findByRole('heading', { name: 'Your post is live' })).toBeTruthy();
-  expect(screen.getByText('It’s on Urban Trend now.')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Your post is on its way' })).toBeTruthy();
+  expect(
+    screen.getByText(
+      'It goes out on Urban Trend within a minute. You can check it in the calendar.',
+    ),
+  ).toBeTruthy();
 });

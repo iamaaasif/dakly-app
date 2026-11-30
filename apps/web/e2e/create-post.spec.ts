@@ -172,9 +172,13 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
     await page.getByRole('button', { name: /Continue to Publish/ }).click();
     await page.getByRole('button', { name: 'Post Now' }).click();
-    await expect(page.getByRole('heading', { name: 'Your post is live' })).toBeVisible();
-    await expect(page.getByText(/^It’s on Urban Trend.* now\.$/)).toBeVisible();
-    await capture(page, 'result-live');
+    await expect(page.getByRole('heading', { name: 'Your post is on its way' })).toBeVisible();
+    await expect(
+      page.getByText(
+        /^It goes out on Urban Trend.* within a minute\. You can check it in the calendar\.$/,
+      ),
+    ).toBeVisible();
+    await capture(page, 'result-on-its-way');
 
     await page.goto('/social/posts/new');
     await page.getByRole('button', { name: /Write my Post/ }).click();

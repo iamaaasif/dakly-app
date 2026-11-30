@@ -3,14 +3,14 @@ import { useState } from 'react';
 import type { CreatePostInput } from '@dakly/contracts/social';
 
 import type { SocialAccount } from '../../api/get-social-accounts';
+import type { PostWhen } from '../post-editor/post-editor-types';
 import { usePostForm } from '../post-editor/use-post-form';
 import type { PostResult } from './result-step';
 import { startingBrief } from './use-brief';
 import { usePublishTime } from './use-publish-time';
 import { formatWeekdayAtTime } from '@/lib/format-date';
 
-export type WizardWhen =
-  { mode: 'draft' } | { mode: 'now' } | { mode: 'time'; scheduledFor: string };
+export type WizardWhen = Exclude<PostWhen, { mode: 'queue' }>;
 
 export type WizardSubmit = (post: CreatePostInput, when: WizardWhen, done: () => void) => void;
 
@@ -46,7 +46,7 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
       setResult(
         when.mode === 'time'
           ? { kind: 'scheduled', when: formatWeekdayAtTime(when.scheduledFor) }
-          : { kind: 'live', pageNames },
+          : { kind: 'now', pageNames },
       );
     void form.handleSubmit((values) => onSubmit(values, when, done))();
   };
