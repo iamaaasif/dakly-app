@@ -2,7 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
 import { z } from 'zod';
 
-import type { GeneratePostPictureInput, PostPictureResponse } from '@dakly/contracts/post-picture';
+import {
+  postPictureContentUnits,
+  type GeneratePostPictureInput,
+  type PostPictureResponse,
+} from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
@@ -19,8 +23,6 @@ import { drawOverlay, overlayText } from './post-picture-overlay';
 import { postPictureCheck, postPicturePrompt, postPictureVersion } from './post-picture.prompt';
 import { postPictureError, postPictureFailure } from './post-pictures.errors';
 
-// Placeholder weight until docs/plans/ai-credit-pricing.md prices pictures.
-export const POST_PICTURE_CONTENT_UNITS = 4;
 const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 // One more try when the first background carries writing of its own.
 const MAX_DRAWS = 2;
@@ -58,7 +60,7 @@ export class PostPicturesService {
     // readiness answer.
     if (product.readiness.some((state) => state === 'hidden' || state === 'out_of_stock'))
       throw postPictureError('POST_PICTURE_PRODUCT_UNAVAILABLE');
-    if (!(await this.usage.hasAllowance(storeId, 'ai_content', POST_PICTURE_CONTENT_UNITS)))
+    if (!(await this.usage.hasAllowance(storeId, 'ai_content', postPictureContentUnits)))
       throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
 
     const source = await this.readSource(file.objectKey);
@@ -108,7 +110,7 @@ export class PostPicturesService {
       await this.usage.consume(storeId, {
         unit: 'ai_content',
         reference: `post-picture:${aiRunId}`,
-        quantity: POST_PICTURE_CONTENT_UNITS,
+        quantity: postPictureContentUnits,
       });
     } catch (error) {
       if (error instanceof AppError && error.code === 'USAGE_ALLOWANCE_EXCEEDED')
