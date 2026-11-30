@@ -56,6 +56,7 @@ export function CampaignsScreen(initial: CampaignsScreenState) {
             columns={columns}
             campaigns={campaigns}
             total={counts.data?.[query.status ?? 'all']}
+            canEdit={canEdit}
           />
         </TableCard>
       )}
@@ -100,11 +101,13 @@ function CampaignListState({
   columns,
   campaigns,
   total,
+  canEdit,
 }: {
   query: CampaignListQuery;
   columns: CampaignColumn[];
   campaigns: ReturnType<typeof useCampaigns>;
   total: number | undefined;
+  canEdit: boolean;
 }) {
   const router = useUrlRouter();
   const trail = usePageTrail(query.cursor, (cursor) =>
@@ -135,7 +138,7 @@ function CampaignListState({
     >
       {items.length ? (
         <>
-          <CampaignTable campaigns={items} columns={columns} />
+          <CampaignTable campaigns={items} columns={columns} canEdit={canEdit} />
           <CampaignPager
             shown={items.length}
             total={total}
