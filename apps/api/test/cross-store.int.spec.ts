@@ -7165,6 +7165,30 @@ fixture('POST /content-pieces/weekly-plan', async () => {
   }
 });
 
+fixture('POST /post-pictures', async () => {
+  const { a, b } = await pair();
+  const url = '/post-pictures';
+  const request = (productId: string) => ({
+    productId,
+    style: 'clean',
+    language: 'english',
+    discountPercent: null,
+    instructions: [],
+  });
+  const own = await product(b);
+  // A product with no photo stops before any AI call is made or any credit is taken.
+  const noPhoto = await f.request(b.owner, 'POST', url, request(own));
+  expect(noPhoto.statusCode, noPhoto.body).toBe(409);
+  expect(noPhoto.json().error.code).toBe('POST_PICTURE_NO_PHOTO');
+  // The other shop's product is not found, not even as a refusal that names it.
+  const foreign = await f.request(b.owner, 'POST', url, request(await product(a)));
+  expect(foreign.statusCode, foreign.body).toBe(404);
+  expect((await f.request(b.member, 'POST', url, request(own))).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', url, { ...request(own), style: 'neon' })).statusCode,
+  ).toBe(400);
+});
+
 fixture('POST /content-pieces/generate', async () => {
   const { a, b } = await pair();
   await success(a, 'PUT', '/brand-profile', 200, brandProfile);

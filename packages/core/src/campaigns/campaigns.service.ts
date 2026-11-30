@@ -30,6 +30,7 @@ import { CampaignAnalyticsRepository } from './campaign-analytics.repository';
 import { CampaignApprovalRepository } from './campaign-approval.repository';
 import {
   audienceDecisionTime,
+  changesAudience,
   audiencePartCount,
   CampaignAudienceService,
   MESSENGER_CAMPAIGN_WINDOW_MS,
@@ -172,10 +173,9 @@ export class CampaignsService {
     campaignId: string,
     change: ChangeCampaignInput,
   ) {
-    const { content, channelConnectionId, includeSegmentIds, excludeSegmentIds } = change;
+    const { content, channelConnectionId } = change;
     const { channel, sourceCampaignId } = await this.find(storeId, campaignId);
-    if (sourceCampaignId && (includeSegmentIds ?? excludeSegmentIds) !== undefined)
-      throw campaignError('CAMPAIGN_AUDIENCE_FIXED');
+    if (sourceCampaignId && changesAudience(change)) throw campaignError('CAMPAIGN_AUDIENCE_FIXED');
     const messenger = channel === 'messenger';
     const contentFits =
       content === undefined ||

@@ -11,7 +11,7 @@ import {
 
 import { useSaveCampaign } from '../api/save-campaign';
 import { scheduledForOf, scheduleSchema, scheduleValuesOf } from './campaign-schedule';
-import { changedAudience } from './changed-audience';
+import { audienceValuesOf, changedAudience } from './changed-audience';
 
 const draftSchema = campaignDetailsSchema
   .extend(campaignAudienceSchema.shape)
@@ -23,8 +23,7 @@ function valuesOf(campaign: CampaignResponse): SmsDraftInput {
   return {
     name: campaign.name,
     goal: campaign.goal,
-    includeSegmentIds: campaign.includeSegmentIds,
-    excludeSegmentIds: campaign.excludeSegmentIds,
+    ...audienceValuesOf(campaign),
     content: smsCampaignContentSchema.parse(campaign.content),
     schedule: scheduleValuesOf(campaign.scheduledFor),
   };

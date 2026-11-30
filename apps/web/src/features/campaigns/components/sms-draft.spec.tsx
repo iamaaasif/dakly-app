@@ -25,6 +25,8 @@ const draft: CampaignResponse = {
   channelConnectionId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   scheduledFor: null,
   source: null,
   status: 'draft',
@@ -92,6 +94,8 @@ function show() {
       patches.push(change);
       return Response.json({ ...draft, ...change }, { headers });
     }
+    if (url.includes('/channel-reach'))
+      return Response.json({ sms: 2077, whatsapp: 0, messenger: 0, instagram: 0 }, { headers });
     if (url.includes('/estimate')) return Response.json(estimate, { headers });
     return Response.json({ items: segments, nextCursor: null }, { headers });
   });
@@ -139,5 +143,18 @@ describe('SMS audience step', () => {
       includeSegmentIds: [segments[0]!.id],
       excludeSegmentIds: [segments[1]!.id],
     });
+  });
+
+  it('sends to all customers and skips recent buyers', async () => {
+    const patches = show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: /All customers/ }));
+    expect(screen.queryByRole('group', { name: 'Send to' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: /Skip customers who ordered/ }));
+    const card = await screen.findByRole('region', { name: 'Who gets this campaign' });
+    expect(card.textContent).toContain('All customers');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({ audienceAll: true, skipRecentBuyerDays: 7 });
   });
 });

@@ -229,7 +229,11 @@ function responseRequestBody(request: LlmRequest): string {
   }
 }
 
-function responseError(error: unknown, signal: AbortSignal, deadline: AbortSignal): LlmError {
+export function responseError(
+  error: unknown,
+  signal: AbortSignal,
+  deadline: AbortSignal,
+): LlmError {
   if (signal.aborted) {
     const timedOut = deadline.aborted && signal.reason === deadline.reason;
     return new LlmError(timedOut ? 'LLM_TIMEOUT' : 'LLM_ABORTED');
@@ -239,7 +243,7 @@ function responseError(error: unknown, signal: AbortSignal, deadline: AbortSigna
   return new LlmError('LLM_REQUEST_FAILED');
 }
 
-function httpError(status: number): LlmError {
+export function httpError(status: number): LlmError {
   if (status === 429) return new LlmError('LLM_RATE_LIMITED');
   if (status >= 500) return new LlmError('LLM_UNAVAILABLE');
   return new LlmError('LLM_REQUEST_FAILED');

@@ -14,7 +14,7 @@ import type { ChannelConnection } from '@dakly/contracts/channels';
 
 import { useSaveCampaign } from '../api/save-campaign';
 import { scheduledForOf, scheduleSchema, scheduleValuesOf } from './campaign-schedule';
-import { changedAudience } from './changed-audience';
+import { audienceValuesOf, changedAudience, noAudience } from './changed-audience';
 
 const draftSchema = campaignDetailsSchema.extend(campaignAudienceSchema.shape).extend({
   channelConnectionId: z.uuid('Choose a Facebook Page.'),
@@ -32,8 +32,7 @@ function valuesOf(campaign: CampaignResponse, pageId: string): DraftInput {
   return {
     name: campaign.name,
     goal: campaign.goal,
-    includeSegmentIds: campaign.includeSegmentIds,
-    excludeSegmentIds: campaign.excludeSegmentIds,
+    ...audienceValuesOf(campaign),
     channelConnectionId: pageId,
     content: messengerCampaignContentSchema.parse(campaign.content),
     schedule: scheduleValuesOf(campaign.scheduledFor),
@@ -46,8 +45,7 @@ function startingValues(pages: ChannelConnection[], campaign?: CampaignResponse)
     return {
       name: '',
       goal: null,
-      includeSegmentIds: [],
-      excludeSegmentIds: [],
+      ...noAudience,
       channelConnectionId: pages[0]?.id ?? '',
       content: emptyContent,
       schedule: scheduleValuesOf(null),
