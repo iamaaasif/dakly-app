@@ -216,6 +216,16 @@ permission. Dakly shows a warning if it cannot confirm the comment.
 The web screens (SOC-5) are a separate task. SOC-4 adds AI
 caption generation and checks generated text before scheduling.
 
+### AI pictures for the post wizard (SOC-11)
+
+`POST /post-pictures` (needs `social.edit` and product view) makes the step 3 picture from a product's first photo. The body is `{ productId, style, language, discountPercent, instructions }`; style is `clean`, `bold`, `sale` or `festive`, and `instructions` are the owner's changes so far (at most 5, 300 characters each, any language, newest last). Regenerate sends the same body again; change by prompt adds one instruction. Each call starts from the product photo, so nothing is stored between calls. It returns `{ id, url }` of a ready `post_media` file, a square JPEG that Instagram also accepts.
+
+- The model (`AiService.generateImage`, tier `image`, `AI_IMAGE_MODEL`, default `gpt-image-1`, behind `ImageDriver` in `packages/providers/src/image/`) changes only the background and light. The prompt forbids any writing of its own and ignores requests for text, prices or discounts.
+- The price and the offer are drawn by the server (`post-picture-overlay.ts`, sharp) from the product's single price and the `discountPercent` the owner chose in step 1. A product whose variants have different prices gets no price on the picture. The discounted price is rounded to whole taka, like the caption writer. Production images need Noto Sans Bengali installed for the text.
+- A vision check (`check_post_picture`) compares the picture with the photo. A picture with added writing or a changed product is thrown away and drawn once more; after two failures the call ends with `POST_PICTURE_REJECTED`.
+- Credits: the call needs `POST_PICTURE_CONTENT_UNITS` (4, a placeholder) of `ai_content` and is charged once, after the picture is accepted, with reference `post-picture:<run id>`.
+- Errors: `POST_PICTURE_NO_PHOTO`, `POST_PICTURE_PHOTO_UNREADABLE`, `POST_PICTURE_CREDITS_UNAVAILABLE`, `POST_PICTURE_REJECTED`, `POST_PICTURE_TIMEOUT`, `POST_PICTURE_UNAVAILABLE`.
+
 ### Screens in release 1
 
 ![Social hub](../design/screenshots/social-hub.webp)

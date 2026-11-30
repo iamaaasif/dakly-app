@@ -5,9 +5,12 @@ import { aiError } from './ai.errors';
 
 export const AI_CONFIG = Symbol('AI_CONFIG');
 export const LLM_DRIVER = Symbol('LLM_DRIVER');
+export const IMAGE_DRIVER = Symbol('IMAGE_DRIVER');
 export const aiTimeoutMs = 20_000;
+// Drawing a picture takes much longer than a reply.
+export const imageTimeoutMs = 90_000;
 
-export type AiTier = 'reply' | 'fast' | 'vision' | 'handwriting' | 'writer';
+export type AiTier = 'reply' | 'fast' | 'vision' | 'handwriting' | 'writer' | 'image';
 
 const pricesByModel = z.record(
   z.string().min(1),
@@ -30,6 +33,8 @@ const standardPrices: AiConfig['prices'] = {
   'text-embedding-3-large': { input: 130_000, cachedInput: 0, output: 0 },
   'gpt-4o-transcribe': { input: 6_000_000, cachedInput: 0, output: 10_000_000 },
   'gpt-6.1-terra': { input: 1_000_000, cachedInput: 50_000, output: 5_000_000 },
+  // Per million tokens; every input token is priced as a picture token, the dearer kind.
+  'gpt-image-1': { input: 10_000_000, cachedInput: 2_500_000, output: 40_000_000 },
   'gpt-6-luna': { input: 100_000, cachedInput: 10_000, output: 500_000 },
 };
 
@@ -41,6 +46,7 @@ export function loadAiConfig(): AiConfig {
     vision: env.AI_VISION_MODEL,
     handwriting: env.AI_HANDWRITING_MODEL,
     writer: env.AI_WRITER_MODEL,
+    image: env.AI_IMAGE_MODEL,
   };
   let prices: AiConfig['prices'];
   try {

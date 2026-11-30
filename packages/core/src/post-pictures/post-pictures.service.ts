@@ -1,0 +1,153 @@
+import { Inject, Injectable } from '@nestjs/common';
+import sharp from 'sharp';
+import { z } from 'zod';
+
+import type { GeneratePostPictureInput, PostPictureResponse } from '@dakly/contracts/post-picture';
+import type { StoreAccess } from '@dakly/contracts/team';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+
+import { AiService } from '../ai/ai.service';
+import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
+import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { ProductMediaService } from '../products/product-media.service';
+import { ProductsService } from '../products/products.service';
+import { PostMediaService } from '../social/post-media.service';
+import { TeamService } from '../team/team.service';
+import { UsageService } from '../usage/usage.service';
+import { drawOverlay, overlayText } from './post-picture-overlay';
+import { postPictureCheck, postPicturePrompt, postPictureVersion } from './post-picture.prompt';
+import { postPictureError, postPictureFailure } from './post-pictures.errors';
+
+// Placeholder weight, five times a caption draft, until docs/plans/ai-credit-pricing.md prices pictures.
+export const POST_PICTURE_CONTENT_UNITS = 4;
+const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+// One more try when the first picture carries writing of its own or changes the product.
+const MAX_DRAWS = 2;
+
+const checkSchema = z.object({ addedWriting: z.boolean(), productChanged: z.boolean() });
+
+@Injectable()
+export class PostPicturesService {
+  constructor(
+    @Inject(AiService) private readonly ai: AiService,
+    @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(ProductMediaService) private readonly productMedia: ProductMediaService,
+    @Inject(PostMediaService) private readonly media: PostMediaService,
+    @Inject(TeamService) private readonly team: TeamService,
+    @Inject(UsageService) private readonly usage: UsageService,
+    @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+  ) {}
+
+  // Every generation starts from the product's own photo, so regenerating and changing by prompt
+  // are the same call: the owner's changes so far are sent each time.
+  async generate(
+    storeId: string,
+    userId: string,
+    access: StoreAccess,
+    input: GeneratePostPictureInput,
+  ): Promise<PostPictureResponse> {
+    if (!this.team.canAccess(access, 'products', 'view'))
+      throw new AppError('PERMISSION_DENIED', PLATFORM_ERRORS.PERMISSION_DENIED);
+    const [product, file] = await Promise.all([
+      this.products.getById(storeId, input.productId),
+      this.productMedia.firstPhotoFile(storeId, input.productId),
+    ]);
+    if (!file) throw postPictureError('POST_PICTURE_NO_PHOTO');
+    if (!(await this.usage.hasAllowance(storeId, 'ai_content', POST_PICTURE_CONTENT_UNITS)))
+      throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
+
+    const source = await this.readSource(file.objectKey);
+    const drawn = await this.drawAccepted(storeId, source, input);
+    const picture = await drawOverlay(
+      drawn.bytes,
+      input.style,
+      overlayText({
+        language: input.language,
+        name: product.name,
+        pricePoisha: uniformPrice(product.variants),
+        discountPercent: input.discountPercent,
+      }),
+    );
+    await this.charge(storeId, drawn.aiRunId);
+    return this.media.saveGenerated(storeId, userId, picture);
+  }
+
+  private async readSource(objectKey: string) {
+    const stored = await this.storage.readBytes(objectKey, PRODUCT_PHOTO_MAX_BYTES);
+    const source = stored.kind === 'found' ? await preparePhoto(stored.bytes) : undefined;
+    if (!source) throw postPictureError('POST_PICTURE_PHOTO_UNREADABLE');
+    return source;
+  }
+
+  private async drawAccepted(
+    storeId: string,
+    source: { contentType: string; bytes: Uint8Array },
+    input: GeneratePostPictureInput,
+  ) {
+    const prompt = postPicturePrompt(input.style, input.instructions);
+    for (let attempt = 0; attempt < MAX_DRAWS; attempt += 1) {
+      const result = await this.ai.generateImage(storeId, {
+        prompt,
+        image: source,
+        promptVersion: postPictureVersion,
+      });
+      if (result.kind === 'failure') throw postPictureFailure(result.code);
+      if (await this.passesCheck(storeId, source, result.image))
+        return { bytes: result.image.bytes, aiRunId: result.aiRunId };
+    }
+    throw postPictureError('POST_PICTURE_REJECTED');
+  }
+
+  // Billed once the picture is accepted, so a picture that was thrown away costs nothing.
+  private async charge(storeId: string, aiRunId: string) {
+    try {
+      await this.usage.consume(storeId, {
+        unit: 'ai_content',
+        reference: `post-picture:${aiRunId}`,
+        quantity: POST_PICTURE_CONTENT_UNITS,
+      });
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'USAGE_ALLOWANCE_EXCEEDED')
+        throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
+      throw error;
+    }
+  }
+
+  // A picture that cannot be checked is not used: the model's word on its own work is not enough
+  // to put writing on a shop's page.
+  private async passesCheck(
+    storeId: string,
+    source: { contentType: string; bytes: Uint8Array },
+    picture: { contentType: string; bytes: Uint8Array },
+  ): Promise<boolean> {
+    const result = await this.ai.run(storeId, {
+      purpose: 'check_post_picture',
+      tier: 'vision',
+      prompt: { version: postPictureCheck.version, instructions: postPictureCheck.instructions },
+      input: 'Compare the two pictures.',
+      images: [source, picture],
+      output: checkSchema,
+    });
+    return result.kind === 'output' && !result.output.addedWriting && !result.output.productChanged;
+  }
+}
+
+// The photo goes to the model as a plain, upright JPEG of a size it takes.
+async function preparePhoto(bytes: Uint8Array) {
+  try {
+    const jpeg = await sharp(bytes)
+      .rotate()
+      .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    return { contentType: 'image/jpeg', bytes: new Uint8Array(jpeg) };
+  } catch {
+    return undefined;
+  }
+}
+
+function uniformPrice(variants: { pricePoisha: number }[]): number | undefined {
+  const first = variants[0]?.pricePoisha;
+  return first && variants.every(({ pricePoisha }) => pricePoisha === first) ? first : undefined;
+}
