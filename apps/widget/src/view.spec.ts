@@ -10,6 +10,7 @@ function build() {
     open: vi.fn(),
     close: vi.fn(),
     send: vi.fn(),
+    tapCardButton: vi.fn(),
     sendPhoto: vi.fn(),
     savePhone: vi.fn(),
     skipPhone: vi.fn(),
@@ -149,5 +150,65 @@ describe('View', () => {
     expect(shadow.textContent).toContain(stringsFor('bn').seen);
     shadow.querySelector<HTMLElement>('.bubble.failed')!.click();
     expect(actions.retry).toHaveBeenCalledWith('c1');
+  });
+
+  it('draws a product card with its photo, price and buttons, and sends a tapped button as words', () => {
+    const { view, shadow, actions } = build();
+    const card = {
+      elements: [
+        {
+          title: 'T-shirt',
+          subtitle: '৳ ৮৫০',
+          imageUrl: 'https://files.example/t.jpg',
+          buttons: [
+            { type: 'postback' as const, title: 'Order now' },
+            { type: 'link' as const, title: 'Details', url: 'https://shop.example/t' },
+            { type: 'link' as const, title: 'Bad', url: 'javascript:alert(1)' },
+          ],
+        },
+      ],
+    };
+    view.render(
+      model({
+        messages: [
+          {
+            id: 'a',
+            from: 'shop',
+            text: 'T-shirt ৳ ৮৫০',
+            card,
+            createdAt: '2026-11-29T06:00:00Z',
+            status: 'sent',
+          },
+        ],
+      }),
+    );
+    expect(shadow.querySelector('.card-title')!.textContent).toBe('T-shirt');
+    expect(shadow.querySelector('.card img')!.getAttribute('src')).toBe(
+      'https://files.example/t.jpg',
+    );
+    expect(shadow.querySelectorAll('a.card-button')).toHaveLength(1);
+    shadow.querySelector<HTMLButtonElement>('button.card-button')!.click();
+    expect(actions.tapCardButton).toHaveBeenCalledWith('Order now');
+  });
+
+  it("shows the shop's photo above its text", () => {
+    const { view, shadow } = build();
+    view.render(
+      model({
+        messages: [
+          {
+            id: 'a',
+            from: 'shop',
+            text: 'ছবি দেখুন',
+            imageUrl: 'https://files.example/p.jpg',
+            createdAt: '2026-11-29T06:00:00Z',
+            status: 'sent',
+          },
+        ],
+      }),
+    );
+    expect(shadow.querySelector('.bubble img')!.getAttribute('src')).toBe(
+      'https://files.example/p.jpg',
+    );
   });
 });
