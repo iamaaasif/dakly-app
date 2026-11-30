@@ -27,6 +27,13 @@ const overview = {
     { key: 'automations', used: 4, allowance: 0, isUnlimited: true },
   ],
 };
+const creditPool = {
+  total: 700,
+  fromPlan: 500,
+  purchased: 200,
+  planAllowance: 2000,
+  planResetsAt: periodEnd,
+};
 const packs = {
   packs: [
     { id: 'small', name: 'Small', credits: 1000, pricePoisha: 40000 },
@@ -85,7 +92,6 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
     scheduled: false,
     purchaseStatus: null as string | null,
     quoteExpiry: expiresAt,
-    creditPool: {} as object | undefined,
   };
   await page.route('**/api/plans', (route) =>
     route.fulfill({
@@ -103,7 +109,7 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
         ...overview,
         status: state.billingStatus,
         isCancellationScheduled: state.scheduled,
-        aiCredits: state.creditPool,
+        aiCredits: creditPool,
       });
     if (path.endsWith('/invoices')) {
       const cursor = new URL(route.request().url()).searchParams.get('cursor');
@@ -175,7 +181,10 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
     }),
   );
   await page.goto('/billing');
-  await expect(page.getByRole('heading', { name: 'AI chat credits left' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AI credits left' })).toBeVisible();
+  await expect(
+    page.getByText('500 from your plan · 200 purchased', { exact: false }),
+  ).toBeVisible();
   const evidence = process.env.PAY9_EVIDENCE;
   if (evidence) await mkdir(evidence, { recursive: true });
   await captureWidths(page, 'overview', evidence);
@@ -221,7 +230,6 @@ async function captureBillingStates(
     scheduled: boolean;
     purchaseStatus: string | null;
     quoteExpiry: string;
-    creditPool: object | undefined;
   },
 ) {
   await page.getByRole('button', { name: /Quarterly/ }).click();
@@ -260,11 +268,6 @@ async function captureBillingStates(
     await page.screenshot({ path: resolve(evidence, `shop-${status}.png`), fullPage: true });
   }
   state.billingStatus = 'active';
-  state.creditPool = undefined;
-  await page.goto('/billing');
-  await expect(page.getByText('AI credit purchases are not available yet.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Review top-up' })).toHaveCount(0);
-  await page.screenshot({ path: resolve(evidence, 'top-up-unavailable.png'), fullPage: true });
   await captureRequestStates(page, evidence);
 }
 
