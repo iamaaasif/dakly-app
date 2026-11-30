@@ -32,7 +32,7 @@ export const isBudgetLimit = (wordsAroundAmount: string) => budgetPattern.test(w
 
 // "৳1000-এর মধ্যে হবে না": the reply says the budget does not fit, which promises nothing.
 const budgetRefusal =
-  /(?:হবে|হচ্ছে|পড়ছে|পড়বে|হয়|সম্ভব)\s*না|\b(?:hobe|hoy|porbe|sombhob)\s+na\b|\b(?:not|won't|can't|cannot|doesn't|isn't)\b/iu;
+  /(?<![\p{L}\p{M}])(?:না|নাই|নয়|নেই)(?![\p{L}\p{M}])|\b(?:na|nai|nei|not|won't|can't|cannot|doesn't|isn't)\b/iu;
 
 export type ClaimedAmount = { value: number; around: string };
 
@@ -50,7 +50,8 @@ export function hasWrongAmount(
   if (unknown.some((amount) => !isBudgetEcho(amount))) return true;
   if (unknown.length === 0) return false;
   const quoted = amounts.filter(({ value }) => isKnown(value));
-  if (unknown.every(({ around }) => budgetRefusal.test(around))) return false;
+  if (unknown.every(({ around }) => budgetRefusal.test(around.split(/[।!?]|\.(?!\d)/u)[0] ?? '')))
+    return false;
   const budget = Math.min(...unknown.map(({ value }) => value));
   return quoted.length === 0 || quoted.some(({ value }) => value > budget);
 }

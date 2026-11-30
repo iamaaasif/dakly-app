@@ -33,6 +33,17 @@ describe('hasWrongAmount budget refusal', () => {
     expect(hasWrongAmount(amounts, known, budget)).toBe(false);
   });
 
+  it.each(['৳1000 এর মধ্যে নয়।', '৳1000 এর মধ্যে দেওয়া যাবে না।'])(
+    'reads "%s" as a refusal',
+    (around) => {
+      const amounts = [
+        { value: 1450, around: 'কুর্তির দাম ৳1450, ' },
+        { value: 1000, around },
+      ];
+      expect(hasWrongAmount(amounts, known, budget)).toBe(false);
+    },
+  );
+
   it('still rejects the budget as a promised price next to a dearer product', () => {
     const amounts = [
       { value: 1450, around: 'কুর্তি ৳1450 আছে, ' },
