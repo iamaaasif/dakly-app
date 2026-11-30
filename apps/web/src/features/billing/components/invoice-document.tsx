@@ -54,7 +54,9 @@ export function InvoiceDocument({ invoice }: { invoice: InvoiceDetail }) {
       </table>
       <dl className="ml-auto w-full max-w-xs space-y-1 text-sm">
         <Total label="Subtotal" amount={invoice.subtotalPoisha} />
-        <Total label={`VAT (${invoice.vatRateBasisPoints / 100}%)`} amount={invoice.vatPoisha} />
+        {invoice.vatPoisha > 0 && (
+          <Total label={`VAT (${invoice.vatRateBasisPoints / 100}%)`} amount={invoice.vatPoisha} />
+        )}
         <Total label="Total" amount={invoice.totalPoisha} strong />
       </dl>
     </article>

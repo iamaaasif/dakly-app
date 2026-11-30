@@ -1,6 +1,6 @@
 'use client';
 
-import { Zap } from 'lucide-react';
+import { Plus, Zap } from 'lucide-react';
 import Link from 'next/link';
 
 import { formatCount, formatMoney } from '@dakly/contracts/money';
@@ -16,6 +16,8 @@ import { type BillingOverview, useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
 import { CreditPoolSummary } from './credit-pool';
+import { CreditTopUp } from './credit-top-up';
+import { PaymentHistory } from './payment-history';
 import { UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -48,9 +50,11 @@ export function BillingScreen() {
             ) : (
               <Credits overview={overview.data} />
             )}
+            {canEdit && <CreditTopUp available={Boolean(overview.data.aiCredits)} />}
           </Card>
         </>
       )}
+      <PaymentHistory />
       {overview.data && canEdit && <CancelPlan overview={overview.data} />}
     </BillingLayout>
   );
@@ -86,6 +90,14 @@ function PlanSummary({ overview, canEdit }: { overview: BillingOverview; canEdit
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
+        {canEdit && (
+          <a
+            href="#add-ai-credits"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            <Plus size={16} aria-hidden="true" /> Add AI credits
+          </a>
+        )}
         <Link
           href="/billing/plans"
           className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
