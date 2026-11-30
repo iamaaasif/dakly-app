@@ -570,6 +570,17 @@ chunks. The worker saves the SHA-256 of the bytes it read. Typed and extracted
 text is untrusted data. The worker extracts only PDF text and disables PDF.js
 font faces and evaluation.
 
+A PDF with almost no text layer (under 10 letters a page) is a scan, and the
+worker sends the whole file once to the `vision` tier as purpose
+`read_scanned_pdf`, which copies the Bangla and English text. A file with a text
+layer never calls the model. A scan draws nothing from the chat allowance; the
+run and its cost are recorded like product photo tagging. Scans over 20 pages
+are rejected so the cost stays bounded, unless the file also has some text. A
+rejected file shows a plain reason on its row: `knowledge_file_scan_page_limit`
+(too long), `knowledge_file_scan_unreadable` (no text found) or
+`knowledge_file_scan_unavailable` (the model was down on the last try; a busy
+model is retried first). The text still never decides a price or stock.
+
 Indexing uses 512-dimension embeddings in groups of up to 64 chunks.
 `AI_EMBEDDING_MODEL` defaults to `text-embedding-3-large`, at the same 512
 dimensions as the table column. Search only reads chunks made by the configured

@@ -1,5 +1,5 @@
 {
-  "id": "f3980cee-b5de-444b-b8d1-2fb42a44011e",
+  "id": "4bad7610-0556-4c9e-bb68-97036c292406",
   "prevId": "310830e9-0c97-4071-ba4c-3f3945edcfee",
   "version": "7",
   "dialect": "postgresql",
@@ -3618,7 +3618,7 @@
       "checkConstraints": {
         "ai_runs_purpose": {
           "name": "ai_runs_purpose",
-          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill')"
+          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf')"
         },
         "ai_runs_tier": {
           "name": "ai_runs_tier",
@@ -3822,16 +3822,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "search_keys": {
-          "name": "search_keys",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "generated": {
-            "as": "knowledge_search_keys(content)",
-            "type": "stored"
-          }
         },
         "embedding": {
           "name": "embedding",

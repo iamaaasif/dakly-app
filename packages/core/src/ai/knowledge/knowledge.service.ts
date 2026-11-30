@@ -68,7 +68,7 @@ export class KnowledgeService {
       const now = this.clock.now();
       const item = await this.repository.create(storeId, actor.userId, input, now);
       await this.requestIndex(storeId, item);
-      return toResponse({ ...item, fileName: file?.fileName ?? null });
+      return toResponse({ ...item, fileName: file?.fileName ?? null, fileRejectReason: null });
     });
   }
 
@@ -121,7 +121,7 @@ export class KnowledgeService {
       const item = await this.repository.change(storeId, itemId, input, now);
       if (!item) throw knowledgeError('KNOWLEDGE_ITEM_NOT_FOUND');
       await this.requestIndex(storeId, item);
-      return toResponse({ ...item, fileName: file?.fileName ?? null });
+      return toResponse({ ...item, fileName: file?.fileName ?? null, fileRejectReason: null });
     });
   }
 
@@ -153,16 +153,33 @@ export class KnowledgeService {
   }
 }
 
-function toResponse(item: KnowledgeListItem): KnowledgeItemResponse {
+function toResponse({ fileRejectReason, ...item }: KnowledgeListItem): KnowledgeItemResponse {
   return {
     ...item,
-    failureReason: item.status === 'failed' ? failureReason(item.kind) : null,
+    failureReason: item.status === 'failed' ? failureReason(item.kind, fileRejectReason) : null,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
 }
 
-function failureReason(kind: KnowledgeListItem['kind']): string {
+const fileFailureReasons: Record<string, string> = {
+  knowledge_file_scan_page_limit:
+    'This PDF is a scan with more than 20 pages, which is too long for Dakly to read. Split it into shorter files and upload them again.',
+  knowledge_file_scan_unreadable:
+    'Dakly could not read any text in this scanned PDF. Upload a clearer scan, or add the answers by typing them.',
+  knowledge_file_scan_unavailable:
+    'Dakly could not read this scanned PDF right now. Save it again in a few minutes, or add the answers by typing them.',
+  knowledge_file_page_limit:
+    'This PDF has more than 100 pages. Split it into shorter files and upload them again.',
+  knowledge_file_text_limit:
+    'This file has too much text. Split it into shorter files and upload them again.',
+  knowledge_file_size_limit: 'This file is larger than 10 MB. Upload a smaller file.',
+  knowledge_file_empty: 'Dakly found no text in this file. Choose another file and save again.',
+};
+
+function failureReason(kind: KnowledgeListItem['kind'], fileReason: string | null): string {
+  const fileMessage = fileReason ? fileFailureReasons[fileReason] : undefined;
+  if (fileMessage) return fileMessage;
   return kind === 'url'
     ? 'Dakly could not read this page. Check that the link opens without signing in, then add it again.'
     : 'Dakly could not prepare this item for AI answers. Check the text or choose another file and save again.';
