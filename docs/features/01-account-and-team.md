@@ -982,7 +982,7 @@ landing with verified account/shop identity and working Customers, Security and
 Support access destinations according to current access. Analytics, setup
 checklists and checkout remain separate tasks.
 
-Registration requires `WEB_TERMS_URL`, `WEB_PRIVACY_URL` and `WEB_TERMS_VERSION`.
+Registration requires `WEB_TERMS_URL`, `WEB_PRIVACY_URL` and `WEB_TERMS_VERSION`. Dakly serves its own public pages at `/privacy`, `/terms` and `/data-deletion`, with no sign-in. Set `WEB_TERMS_URL` and `WEB_PRIVACY_URL` to the first two, and use the third as the Meta user data deletion instructions URL. The text names the Facebook and Instagram data Dakly reads. The legal entity name is not on the pages yet.
 The URLs must be published HTTPS documents. Missing configuration disables
 registration while existing-account sign-in remains available. The accepted
 version is sent through the existing signup contract. No legal text or version is
