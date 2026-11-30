@@ -33,6 +33,24 @@ describe('OpenAiImageDriver', () => {
     expect(result.usage).toEqual({ inputTokens: 300, cachedInputTokens: 20, outputTokens: 1056 });
   });
 
+  it('reads the usage the API really sends, which has no cached count', async () => {
+    const driver = new OpenAiImageDriver('test-key', async () =>
+      Response.json({
+        data: [{ b64_json: Buffer.from('x').toString('base64') }],
+        usage: {
+          input_tokens: 356,
+          input_tokens_details: { image_tokens: 300, text_tokens: 56 },
+          output_tokens: 1312,
+        },
+      }),
+    );
+    expect((await driver.edit(request)).usage).toEqual({
+      inputTokens: 356,
+      cachedInputTokens: 0,
+      outputTokens: 1312,
+    });
+  });
+
   it.each([
     [429, 'LLM_RATE_LIMITED'],
     [503, 'LLM_UNAVAILABLE'],

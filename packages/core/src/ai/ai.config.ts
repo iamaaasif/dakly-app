@@ -34,7 +34,7 @@ const standardPrices: AiConfig['prices'] = {
   'gpt-4o-transcribe': { input: 6_000_000, cachedInput: 0, output: 10_000_000 },
   'gpt-6.1-terra': { input: 1_000_000, cachedInput: 50_000, output: 5_000_000 },
   // Per million tokens; every input token is priced as a picture token, the dearer kind.
-  'gpt-image-1': { input: 10_000_000, cachedInput: 2_500_000, output: 40_000_000 },
+  'gpt-image-1.5': { input: 10_000_000, cachedInput: 2_500_000, output: 40_000_000 },
   'gpt-6-luna': { input: 100_000, cachedInput: 10_000, output: 500_000 },
 };
 

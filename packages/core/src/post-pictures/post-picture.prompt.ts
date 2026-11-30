@@ -35,6 +35,6 @@ export const postPictureCheck = {
   instructions: [
     'You compare two pictures. The first is a product photo. The second is a picture made from it.',
     'Answer true for addedWriting when the second picture shows any readable words, letters, numbers, prices, discounts or logos that are not already on the product in the first photo. Writing that is part of the product itself does not count.',
-    'Answer true for productChanged when the product in the second picture is clearly a different product from the first: another shape, colour, pattern or missing or added parts.',
+    'Answer true for productChanged when the product in the second picture is clearly a different product from the first: another outline, proportions, colour or pattern, or missing or added parts. Compare the silhouette closely: a tapered item that became straight-sided is changed.',
   ].join('\n'),
 };

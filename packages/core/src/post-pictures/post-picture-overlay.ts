@@ -8,12 +8,37 @@ const SIZE = 1024;
 const MARGIN = 56;
 const NAME_MAX_CHARACTERS = 28;
 
-type Look = { text: string; badge: string; badgeText: string; oldPrice: string };
+// The plate sits behind the text, so an owner's colour request cannot make it unreadable.
+type Look = { text: string; badge: string; badgeText: string; oldPrice: string; plate: string };
 const looks: Record<PostPictureStyle, Look> = {
-  clean: { text: '#1f1b16', badge: '#1f1b16', badgeText: '#ffffff', oldPrice: '#6b645c' },
-  bold: { text: '#ffffff', badge: '#f26a1b', badgeText: '#ffffff', oldPrice: '#b8b2aa' },
-  sale: { text: '#ffffff', badge: '#ffffff', badgeText: '#c2410c', oldPrice: '#ffe2cf' },
-  festive: { text: '#f5e6b8', badge: '#f5e6b8', badgeText: '#12372d', oldPrice: '#b9c9bd' },
+  clean: {
+    text: '#1f1b16',
+    badge: '#1f1b16',
+    badgeText: '#ffffff',
+    oldPrice: '#6b645c',
+    plate: 'rgba(255,255,255,0.78)',
+  },
+  bold: {
+    text: '#ffffff',
+    badge: '#f26a1b',
+    badgeText: '#ffffff',
+    oldPrice: '#b8b2aa',
+    plate: 'rgba(0,0,0,0.55)',
+  },
+  sale: {
+    text: '#ffffff',
+    badge: '#ffffff',
+    badgeText: '#c2410c',
+    oldPrice: '#ffe2cf',
+    plate: 'rgba(124,45,18,0.6)',
+  },
+  festive: {
+    text: '#f5e6b8',
+    badge: '#f5e6b8',
+    badgeText: '#12372d',
+    oldPrice: '#b9c9bd',
+    plate: 'rgba(11,42,34,0.6)',
+  },
 };
 
 export type OverlayText = {
@@ -71,6 +96,19 @@ async function renderText(markup: string, size: number, bold: boolean) {
   return { input: data, width: info.width, height: info.height };
 }
 
+const PLATE_PADDING = 16;
+function plate(color: string, area: { left: number; top: number; width: number; height: number }) {
+  const { left, top, width, height } = area;
+  const box = {
+    left: Math.max(0, left - PLATE_PADDING),
+    top: Math.max(0, top - PLATE_PADDING / 2),
+    width: width + PLATE_PADDING * 2,
+    height: height + PLATE_PADDING,
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}"><rect width="${box.width}" height="${box.height}" rx="16" fill="${color}"/></svg>`;
+  return { input: Buffer.from(svg), left: box.left, top: box.top };
+}
+
 const colored = (color: string, text: string) =>
   `<span foreground="${color}">${escapeMarkup(text)}</span>`;
 
@@ -83,14 +121,21 @@ export async function drawOverlay(
 ): Promise<Uint8Array> {
   const look = looks[style];
   const layers: sharp.OverlayOptions[] = [];
-  let top = MARGIN;
-  if (text.headline) {
-    const headline = await renderText(colored(look.text, text.headline), 64, true);
-    layers.push({ input: headline.input, left: MARGIN, top });
-    top += headline.height + 8;
-  }
+  const headline = text.headline
+    ? await renderText(colored(look.text, text.headline), 64, true)
+    : undefined;
   const name = await renderText(colored(look.text, text.name), 30, false);
-  layers.push({ input: name.input, left: MARGIN, top });
+  const nameTop = MARGIN + (headline ? headline.height + 8 : 0);
+  layers.push(
+    plate(look.plate, {
+      left: MARGIN,
+      top: MARGIN,
+      width: Math.max(headline?.width ?? 0, name.width),
+      height: nameTop - MARGIN + name.height,
+    }),
+  );
+  if (headline) layers.push({ input: headline.input, left: MARGIN, top: MARGIN });
+  layers.push({ input: name.input, left: MARGIN, top: nameTop });
 
   if (text.price) {
     const price = await renderText(colored(look.badgeText, text.price), 52, true);
@@ -108,12 +153,15 @@ export async function drawOverlay(
       { input: badge, left: MARGIN, top: badgeTop },
       { input: price.input, left: MARGIN + padding, top: badgeTop + Math.round(padding / 2) },
     );
-    if (old)
-      layers.push({
+    if (old) {
+      const left = MARGIN + badgeWidth + 16 + PLATE_PADDING;
+      const oldTop = badgeTop + badgeHeight - old.height - 8;
+      layers.push(plate(look.plate, { left, top: oldTop, width: old.width, height: old.height }), {
         input: old.input,
-        left: MARGIN + badgeWidth + 16,
-        top: badgeTop + badgeHeight - old.height - 8,
+        left,
+        top: oldTop,
       });
+    }
   }
 
   const result = await sharp(picture)

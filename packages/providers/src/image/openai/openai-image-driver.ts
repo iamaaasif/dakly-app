@@ -8,7 +8,9 @@ const imageEnvelope = z.object({
   usage: z
     .object({
       input_tokens: z.int().nonnegative(),
-      input_tokens_details: z.object({ cached_tokens: z.int().nonnegative() }).optional(),
+      input_tokens_details: z
+        .object({ cached_tokens: z.int().nonnegative().optional() })
+        .optional(),
       output_tokens: z.int().nonnegative(),
     })
     .nullish(),
