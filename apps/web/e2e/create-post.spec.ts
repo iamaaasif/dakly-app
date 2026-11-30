@@ -83,7 +83,11 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
       page.getByRole('heading', { name: 'Create a Facebook post', level: 1 }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
+    await capture(page, 'step-1-post-type');
 
+    await page.getByRole('button', { name: '25%', exact: true }).click();
+    await page.getByRole('radio', { name: 'Banglish' }).click();
+    await page.getByLabel('Short description').fill('Cotton kurti, all sizes, offer ends Friday');
     await page.getByRole('button', { name: /Write my Post/ }).click();
 
     await expect(page.getByRole('heading', { name: 'Pick your content' })).toBeVisible();
@@ -134,11 +138,27 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await expect(page.getByRole('heading', { name: 'Your post is scheduled' })).toBeVisible();
     await expect(page.getByText(/Sat, Mar 6 at 8:30 pm/)).toBeVisible();
     await capture(page, 'result-scheduled');
-    const scheduled = await database.pool.query<{ is_ai_written: boolean; status: string }>(
-      'select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1',
+    const scheduled = await database.pool.query<{
+      is_ai_written: boolean;
+      status: string;
+      brief: unknown;
+    }>(
+      'select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1',
       [storeId],
     );
-    expect(scheduled.rows).toEqual([{ is_ai_written: true, status: 'scheduled' }]);
+    expect(scheduled.rows).toEqual([
+      {
+        is_ai_written: true,
+        status: 'scheduled',
+        brief: {
+          postType: 'winter_sale',
+          discountPercent: 25,
+          productId: null,
+          language: 'banglish',
+          description: 'Cotton kurti, all sizes, offer ends Friday',
+        },
+      },
+    ]);
     const media = await database.pool.query<{ purpose: string; status: string }>(
       'select f.purpose, f.status from posts p join files f on f.id = any(p.media_file_ids) where p.store_id=$1',
       [storeId],
@@ -165,11 +185,16 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Typed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
-    const drafts = await database.pool.query<{ is_ai_written: boolean; status: string }>(
-      "select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
+    const drafts = await database.pool.query<{
+      is_ai_written: boolean;
+      status: string;
+      brief: unknown;
+    }>(
+      "select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
       [storeId],
     );
     expect(drafts.rows).toMatchObject([{ is_ai_written: false, status: 'draft' }]);
+    expect(drafts.rows[0]?.brief).toMatchObject({ postType: 'winter_sale', discountPercent: 15 });
 
     await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
     await expect(page.getByRole('heading', { name: 'Edit draft', level: 1 })).toBeVisible();
@@ -178,11 +203,12 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await caption.fill('Changed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
-    const edited = await database.pool.query<{ caption: string; status: string }>(
-      "select p.caption, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Changed by a person'",
+    const edited = await database.pool.query<{ caption: string; status: string; brief: unknown }>(
+      "select p.caption, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Changed by a person'",
       [storeId],
     );
     expect(edited.rows).toMatchObject([{ caption: 'Changed by a person', status: 'draft' }]);
+    expect(edited.rows[0]?.brief).toMatchObject({ postType: 'winter_sale' });
   } finally {
     await database.pool.query('delete from post_targets where store_id=$1', [storeId]);
     await database.pool.query('delete from posts where store_id=$1', [storeId]);

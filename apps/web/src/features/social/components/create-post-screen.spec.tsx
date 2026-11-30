@@ -22,6 +22,7 @@ const draft: PostResponse = {
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
@@ -95,6 +96,48 @@ async function openContent(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('heading', { name: 'What kind of post?' });
   await user.click(screen.getByRole('button', { name: /Write my Post/ }));
 }
+
+it('saves what step 1 asked as the draft brief', async () => {
+  const user = userEvent.setup();
+  show();
+  await screen.findByRole('heading', { name: 'What kind of post?' });
+  await user.click(screen.getByRole('button', { name: '25%' }));
+  await user.click(screen.getByRole('radio', { name: 'Banglish' }));
+  await user.type(screen.getByLabelText('Short description'), 'Offer ends Friday');
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  await vi.waitFor(() => expect(push).toHaveBeenCalled());
+  const patch = requests.find(({ method, url }) => method === 'POST' && url.endsWith('/posts'));
+  expect(patch?.body).toMatchObject({
+    brief: {
+      postType: 'winter_sale',
+      discountPercent: 25,
+      productId: null,
+      language: 'banglish',
+      description: 'Offer ends Friday',
+    },
+  });
+});
+
+it('drops the discount when the type is not a sale and brings a chip back for a sale', async () => {
+  // Radix Select expects pointer capture and scrolling APIs that jsdom lacks.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.scrollIntoView = () => undefined;
+  const user = userEvent.setup();
+  show();
+  await screen.findByRole('heading', { name: 'What kind of post?' });
+  await user.click(screen.getByRole('combobox', { name: 'Post type' }));
+  await user.click(await screen.findByRole('option', { name: 'New Arrival' }));
+  expect(screen.queryByRole('button', { name: '15%' })).toBeNull();
+  await user.click(screen.getByRole('combobox', { name: 'Post type' }));
+  await user.click(await screen.findByRole('option', { name: 'Flash Sale' }));
+  expect(screen.getByRole('button', { name: '15%' }).getAttribute('aria-pressed')).toBe('true');
+  await user.click(screen.getByRole('combobox', { name: 'Post type' }));
+  await user.click(await screen.findByRole('option', { name: 'New Arrival' }));
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  await vi.waitFor(() => expect(push).toHaveBeenCalled());
+  const saved = requests.find(({ method, url }) => method === 'POST' && url.endsWith('/posts'));
+  expect(saved?.body).toMatchObject({ brief: { postType: 'new_arrival', discountPercent: null } });
+});
 
 it('schedules at the chosen time and says when it will go out', async () => {
   const user = userEvent.setup();
