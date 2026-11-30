@@ -1,4 +1,0 @@
-ALTER TABLE "ai_runs" DROP CONSTRAINT "ai_runs_purpose";--> statement-breakpoint
-ALTER TABLE "ai_runs" DROP CONSTRAINT "ai_runs_tier";--> statement-breakpoint
-ALTER TABLE "ai_runs" ADD CONSTRAINT "ai_runs_purpose" CHECK ("purpose" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf', 'knowledge_relevance', 'generate_image', 'check_post_picture'));--> statement-breakpoint
-ALTER TABLE "ai_runs" ADD CONSTRAINT "ai_runs_tier" CHECK ("tier" in ('reply', 'fast', 'vision', 'handwriting', 'writer', 'image', 'embed', 'transcribe'));

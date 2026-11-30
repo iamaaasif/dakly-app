@@ -1,13 +1,13 @@
 import { formatCount } from '@dakly/contracts/money';
 import { TableFooter } from '@dakly/ui/table';
 
-import type { usePageTrail } from '../use-page-trail';
+import type { usePageTrail } from '@/lib/use-page-trail';
 
 type OrdersPagerProps = {
   shown: number;
   // The total, when nothing narrows the list.
   total?: number;
-  trail: ReturnType<typeof usePageTrail>;
+  trail: ReturnType<typeof usePageTrail<number>>;
   nextCursor: number | null;
 };
 

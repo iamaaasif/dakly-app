@@ -1,5 +1,5 @@
 {
-  "id": "c4aca781-4221-48b9-a630-c04950ed5a90",
+  "id": "bfe44b2b-564c-4b1d-82f6-f920d9d0a704",
   "prevId": "ed800845-4fce-4977-9440-21c7d18ad0a9",
   "version": "7",
   "dialect": "postgresql",
@@ -4387,11 +4387,11 @@
       "checkConstraints": {
         "ai_runs_purpose": {
           "name": "ai_runs_purpose",
-          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf', 'knowledge_relevance', 'generate_image', 'check_post_picture')"
+          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf', 'knowledge_relevance')"
         },
         "ai_runs_tier": {
           "name": "ai_runs_tier",
-          "value": "\"ai_runs\".\"tier\" in ('reply', 'fast', 'vision', 'handwriting', 'writer', 'image', 'embed', 'transcribe')"
+          "value": "\"ai_runs\".\"tier\" in ('reply', 'fast', 'vision', 'handwriting', 'writer', 'embed', 'transcribe')"
         },
         "ai_runs_outcome": {
           "name": "ai_runs_outcome",
@@ -9553,6 +9553,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "audience_all": {
+          "name": "audience_all",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "include_segment_ids": {
           "name": "include_segment_ids",
           "type": "uuid[]",
@@ -9566,6 +9573,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::uuid[]"
+        },
+        "skip_recent_buyer_days": {
+          "name": "skip_recent_buyer_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "source_campaign_id": {
           "name": "source_campaign_id",

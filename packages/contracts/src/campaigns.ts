@@ -128,25 +128,33 @@ const segmentIdsSchema = z
   .max(10)
   .refine((ids) => new Set(ids).size === ids.length, 'Choose each segment once');
 
-// The segments a draft reaches and leaves out, as the builder's audience step edits them.
+// Customers who ordered within this many days are left out when the owner asks for it.
+export const maxSkipRecentBuyerDays = 90;
+const skipRecentBuyerDaysSchema = z.number().int().min(1).max(maxSkipRecentBuyerDays).nullable();
+
+// Who a draft reaches, as the builder's audience step edits it: every customer, or the segments
+// picked, less the segments left out and, when set, customers who ordered recently.
 export const campaignAudienceSchema = z.object({
+  audienceAll: z.boolean(),
   includeSegmentIds: segmentIdsSchema,
   excludeSegmentIds: segmentIdsSchema,
+  skipRecentBuyerDays: skipRecentBuyerDaysSchema,
 });
 
 const campaignDraftShape = {
   name: z.string().trim().min(1).max(100),
   goal: z.enum(campaignGoals).nullable(),
-  includeSegmentIds: segmentIdsSchema,
-  excludeSegmentIds: segmentIdsSchema,
+  ...campaignAudienceSchema.shape,
   // Null sends on approval.
   scheduledFor: z.iso.datetime().nullable(),
 };
 const newDraftShape = {
   ...campaignDraftShape,
   goal: campaignDraftShape.goal.default(null),
+  audienceAll: campaignAudienceSchema.shape.audienceAll.default(false),
   includeSegmentIds: segmentIdsSchema.default([]),
   excludeSegmentIds: segmentIdsSchema.default([]),
+  skipRecentBuyerDays: skipRecentBuyerDaysSchema.default(null),
   scheduledFor: campaignDraftShape.scheduledFor.default(null),
 };
 
@@ -182,6 +190,32 @@ export const changeCampaignSchema = z
   .refine(
     (input) => Object.values(input).some((value) => value !== undefined),
     'Nothing to change',
+  );
+// The audience step asks how many people a pick of segments would reach before it is saved, so
+// the estimate can read segment lists in the query instead of the draft's own.
+const segmentIdsQuery = z
+  .string()
+  .transform((value) => (value ? value.split(',') : []))
+  .pipe(segmentIdsSchema);
+export const campaignEstimateQuerySchema = z
+  .strictObject({
+    audienceAll: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    includeSegmentIds: segmentIdsQuery.optional(),
+    excludeSegmentIds: segmentIdsQuery.optional(),
+    // An empty value is no skip.
+    skipRecentBuyerDays: z
+      .string()
+      .transform((value) => (value ? Number(value) : null))
+      .pipe(skipRecentBuyerDaysSchema)
+      .optional(),
+  })
+  .refine(
+    ({ includeSegmentIds = [], excludeSegmentIds = [] }) =>
+      includeSegmentIds.every((id) => !excludeSegmentIds.includes(id)),
+    { path: ['excludeSegmentIds'], message: 'A segment cannot be both sent to and left out' },
   );
 export const campaignListQuerySchema = z
   .strictObject({
@@ -229,6 +263,7 @@ export type MessengerCampaignContent = z.infer<typeof messengerCampaignContentSc
 export type CampaignContent = SmsCampaignContent | MessengerCampaignContent;
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type ChangeCampaignInput = z.infer<typeof changeCampaignSchema>;
+export type CampaignEstimateQuery = z.infer<typeof campaignEstimateQuerySchema>;
 export type CampaignListQuery = z.infer<typeof campaignListQuerySchema>;
 export type CampaignStatusCountsQuery = z.infer<typeof campaignStatusCountsQuerySchema>;
 export type CampaignStatusCountsResponse = Record<CampaignStatus | 'all', number>;
@@ -240,8 +275,10 @@ export type CampaignResponse = {
   content: CampaignContent;
   // The Facebook Page of a Messenger campaign; null for SMS.
   channelConnectionId: string | null;
+  audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
+  skipRecentBuyerDays: number | null;
   // Set when the audience comes from a finished campaign instead of segments.
   source: { campaignId: string; outcome: CampaignSourceOutcome } | null;
   scheduledFor: string | null;
