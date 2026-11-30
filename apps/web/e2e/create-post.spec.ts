@@ -69,11 +69,10 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
         headers: { 'x-session-context': contextTag },
         json: {
           aiRunId: '00000000-0000-4000-8000-000000000001',
-          options: [
-            'New winter kurtis are here. 15% off this weekend, cash on delivery.',
-            'Stay warm in style. Our winter kurtis are 15% off this weekend.',
-            'Winter kurtis, 15% off. Order now and pay on delivery.',
-          ],
+          options:
+            route.request().postDataJSON().operation === 'revise'
+              ? ['Winter kurtis, 15% off. Order now.']
+              : ['New winter kurtis are here. 15% off this weekend, cash on delivery.'],
         },
       }),
     );
@@ -91,17 +90,16 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('button', { name: /Write my Post/ }).click();
 
     await expect(page.getByRole('heading', { name: 'Pick your content' })).toBeVisible();
-    await page.getByLabel('What’s this post about?').fill('New winter kurtis, 15% off');
-    await page.getByRole('button', { name: 'Generate captions' }).click();
-    const options = page.getByRole('list', { name: 'Caption options' });
-    await expect(options.getByRole('listitem')).toHaveCount(3);
-    await options.getByRole('button').first().click();
-    await expect(page.getByRole('textbox', { name: 'Caption', exact: true })).toHaveValue(
-      /New winter kurtis/,
-    );
+    const post = page.getByRole('textbox', { name: 'Post text' });
+    await expect(post).toHaveValue(/New winter kurtis/);
     await expect(page.getByRole('complementary', { name: 'Live preview' })).toContainText(
       'New winter kurtis',
     );
+    await capture(page, 'step-2-content');
+    await page.getByLabel('What should Dakly AI change?').fill('make it shorter');
+    await page.getByRole('button', { name: 'Change the post' }).click();
+    await expect(post).toHaveValue('Winter kurtis, 15% off. Order now.');
+    await capture(page, 'step-2-content-changed');
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
 
     await expect(page.getByRole('heading', { name: 'Make the picture' })).toBeVisible();
@@ -168,20 +166,23 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('button', { name: 'Create another post' }).click();
     await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
     await page.getByRole('button', { name: /Write my Post/ }).click();
-    await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Typed by a person');
+    const written = page.getByRole('textbox', { name: 'Post text' });
+    await expect(written).toHaveValue(/New winter kurtis/);
+    await written.fill('Typed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
     const drafts = await database.pool.query<{ is_ai_written: boolean; status: string }>(
       "select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
       [storeId],
     );
-    expect(drafts.rows).toEqual([{ is_ai_written: false, status: 'draft' }]);
+    // Typing over a draft Dakly AI started does not make it a person's own text.
+    expect(drafts.rows).toEqual([{ is_ai_written: true, status: 'draft' }]);
 
     await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
     await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
     await page.getByLabel('Short description').fill('Edited brief');
     await page.getByRole('button', { name: /Write my Post/ }).click();
-    const caption = page.getByRole('textbox', { name: 'Caption', exact: true });
+    const caption = page.getByRole('textbox', { name: 'Post text' });
     await expect(caption).toHaveValue('Typed by a person');
     await caption.fill('Changed by a person');
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
