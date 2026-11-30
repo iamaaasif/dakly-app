@@ -31,7 +31,7 @@ import { TeamService } from '../team/team.service';
 import { UsageService } from '../usage/usage.service';
 import { contentPieceNotFound, contentWriteError, writingFailure } from './content.errors';
 import { ContentRepository } from './content.repository';
-import { contentWritingV3 } from './prompts/content-writing.v3';
+import { contentWritingV4 } from './prompts/content-writing.v4';
 
 type Actor = Extract<AuditEntry['actor'], { kind: 'user' }>;
 
@@ -160,7 +160,7 @@ export class ContentService {
       ? productWritingDetails(savedProduct)
       : {};
     const visibleBrand = this.team.canAccess(access, 'social', 'view') ? brand : undefined;
-    const quantity = input.operation === 'generate' ? 3 : 1;
+    const quantity = optionCount(input);
     if (!(await this.usage.hasAllowance(storeId, 'ai_content', quantity)))
       throw contentWriteError('CONTENT_CREDITS_UNAVAILABLE');
     const { avoided, limit, hashtags, discountPercent, owner } = writingChoices(
@@ -185,7 +185,7 @@ export class ContentService {
       usageReference: randomUUID(),
       usageQuantity: quantity,
       tier: 'writer',
-      prompt: contentWritingV3,
+      prompt: contentWritingV4,
       input: JSON.stringify({ request, brand: visibleBrand, product, characterLimit: limit }),
       output,
     });
@@ -248,7 +248,7 @@ function writingChoices(input: ContentWriteInput, brand: BrandProfile, hasProduc
     limit,
     hashtags: choices?.hashtags !== false,
     discountPercent,
-    owner: hasProduct ? undefined : ownerWords(input),
+    owner: hasProduct ? undefined : ownerWords(input, brand, discountPercent),
   };
 }
 
@@ -262,11 +262,22 @@ const formatLimits: Record<ContentWriteInput['kind'], number> = {
   product_description: 10_000,
 };
 
-// With no saved product, a revision may carry only the numbers and offer words the owner wrote.
-function ownerWords(input: ContentWriteInput) {
-  if (input.operation !== 'revise') return undefined;
-  const written = `${input.body} ${input.instruction}`;
-  return { numbers: numbersIn(written), text: normalize(written) };
+// With no saved product, a post may carry only the numbers and offer words the owner supplied:
+// the topic or text and instruction, the brand call to action, and the offer chosen in the wizard.
+function ownerWords(input: ContentWriteInput, brand: BrandProfile, discountPercent?: number) {
+  if (input.operation !== 'revise' && input.operation !== 'generate') return undefined;
+  const written =
+    input.operation === 'revise'
+      ? `${input.body} ${input.instruction}`
+      : `${input.topic ?? ''} ${brand.callToActionBn ?? ''} ${brand.callToActionEn ?? ''}`;
+  return {
+    numbers: [...numbersIn(written), ...(discountPercent ? [String(discountPercent)] : [])],
+    text: normalize(written),
+  };
+}
+
+function optionCount(input: ContentWriteInput) {
+  return input.operation === 'generate' && !input.single ? 3 : 1;
 }
 
 function normalize(text: string): string {
@@ -307,8 +318,7 @@ function validProductNumbers(
   if (stockClaim.test(ascii)) return false;
   if (discountClaim.test(ascii)) {
     if (!discountPercent) return false;
-    if ([...ascii.matchAll(statedPercent)].some(([, stated]) => Number(stated) !== discountPercent))
-      return false;
+    if (statesOtherPercent(text, discountPercent)) return false;
   }
   // The offer price is the saved price less the owner's percent, to the poisha or the whole taka.
   const offered =
@@ -330,10 +340,21 @@ function validProductNumbers(
   return validPrices && numbersIn(withoutPrices).every((number) => allowedNumbers.includes(number));
 }
 
-// A revision with no saved product may keep the numbers and offer words the owner wrote, never add one.
-function withinOwnerWords(text: string, owner: { numbers: string[]; text: string }) {
+// With no saved product a post may keep the numbers and offer words the owner supplied, never add one.
+function withinOwnerWords(
+  text: string,
+  owner: { numbers: string[]; text: string },
+  discountPercent?: number,
+) {
   if (!numbersIn(text).every((number) => owner.numbers.includes(number))) return false;
-  return !discountClaim.test(text) || discountClaim.test(owner.text);
+  if (discountPercent && statesOtherPercent(text, discountPercent)) return false;
+  return !discountClaim.test(text) || Boolean(discountPercent) || discountClaim.test(owner.text);
+}
+
+function statesOtherPercent(text: string, discountPercent: number) {
+  return [...toAsciiDigits(text).matchAll(statedPercent)].some(
+    ([, stated]) => Number(stated) !== discountPercent,
+  );
 }
 
 function validOptions(
@@ -356,7 +377,7 @@ function validOptions(
     if (!text || original.length > rules.limit || original.includes('\u0000')) return false;
     if (rules.avoided.some((word) => text.includes(word))) return false;
     if (!rules.hashtags && /[#＃]\p{L}/u.test(original)) return false;
-    if (rules.owner && !withinOwnerWords(text, rules.owner)) return false;
+    if (rules.owner && !withinOwnerWords(text, rules.owner, rules.discountPercent)) return false;
     const supportedNumbers = rules.supportedNumbers;
     return (
       !supportedNumbers ||
