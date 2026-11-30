@@ -69,7 +69,7 @@ function SavedDraft({
   const scheduleBlocked = isScheduleBlocked(schedule, 'messenger');
   return (
     <CampaignDraftShell
-      title={campaign.name}
+      title="Choose campaign type"
       channel="messenger"
       formId={useId()}
       onSubmit={submit}

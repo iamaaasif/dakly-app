@@ -141,7 +141,7 @@ describe('Messenger draft', () => {
     const patches = show();
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText('Win back customers'));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Continue to Content' }));
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith('/campaigns/draft?step=content'),
     );

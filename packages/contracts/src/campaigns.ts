@@ -298,6 +298,12 @@ export type CampaignResultsResponse = {
   optedOutCount: number;
 };
 export type CampaignListResponse = { items: CampaignResponse[]; nextCursor: string | null };
+// People who agreed to hear from the shop on each channel, before any audience is picked. It is
+// what the channel cards show; the estimate of a saved draft still applies the send checks.
+export type CampaignChannelReachResponse = Record<
+  'whatsapp' | 'sms' | 'messenger' | 'instagram',
+  number
+>;
 // SMS is counted in credits, one per part, and has no poisha rate yet, so costPoisha is 0.
 // The estimate reads at most 20,000 contacts; isComplete is false when the audience is larger, so
 // the counts are a floor. Approval checks the whole audience.
