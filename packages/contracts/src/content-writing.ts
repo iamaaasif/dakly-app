@@ -30,6 +30,13 @@ export const contentWriteRequestSchema = z
       operation: z.enum(['shorten', 'friendlier', 'translate']),
       body: searchText.max(20_000),
     }),
+    writeRequestSchema.extend({
+      operation: z.literal('revise'),
+      body: searchText.max(20_000),
+      instruction: searchText.max(500),
+      // The offer the owner chose in the wizard; it is the only discount a revision may state.
+      discountPercent: z.number().int().min(1).max(90).optional(),
+    }),
   ])
   .superRefine((input, context) => {
     if (input.kind === 'product_description' && !input.productId)
