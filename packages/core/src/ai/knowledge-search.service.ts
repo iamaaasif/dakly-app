@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { AiService } from './ai.service';
+import { withoutFillerWords } from './knowledge/knowledge-search-terms';
 import { KnowledgeRepository, type KnowledgeHit } from './knowledge/knowledge.repository';
 import { UnansweredQuestionsService } from './unanswered/unanswered-questions.service';
 
@@ -47,7 +48,12 @@ export class KnowledgeSearchService {
       model,
     } = await this.ai.embed(storeId, [query]);
     if (!embedding) throw new Error('Embedding result is missing a vector');
-    const hits = await this.repository.search(storeId, { query, embedding, model, limit });
+    const hits = await this.repository.search(storeId, {
+      query: withoutFillerWords(query),
+      embedding,
+      model,
+      limit,
+    });
     if (isRealChat && !hits.some((hit) => hit.related))
       await this.unanswered.record(storeId, {
         question: query,

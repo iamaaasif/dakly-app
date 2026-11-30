@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0143_snapshot.json`: **119 tables, 1533 columns, 461 explicit indexes and 363 foreign keys**.
+Built from `packages/db/migrations/meta/0144_snapshot.json`: **119 tables, 1534 columns, 461 explicit indexes and 363 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1439,6 +1439,7 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         uuid knowledge_item_id FK "NOT NULL; uuid"
         text content "NOT NULL; text"
+        text search_keys "NULL; text"
         vector_512_ embedding "NOT NULL; vector(512)"
         text embedding_model "NOT NULL; text"
         integer token_count "NOT NULL; integer"
