@@ -88,7 +88,7 @@ function StepBody({ id, accounts, preview, publishTime, needPage }: StepBodyProp
   return (
     <div className="space-y-3">
       {id === 'type' && <TypeStep />}
-      {id === 'content' && <ContentStep accounts={accounts} preview={preview} />}
+      {id === 'content' && <ContentStep />}
       {id === 'picture' && <PictureStep accounts={accounts} preview={preview} />}
       {id === 'publish' && <PublishStep accounts={accounts} publishTime={publishTime} />}
       {id === 'publish' && needPage && (
