@@ -53,11 +53,11 @@ export class PostPicturesService {
       this.products.getById(storeId, input.productId),
       this.productMedia.firstPhotoFile(storeId, input.productId),
     ]);
+    if (!file) throw postPictureError('POST_PICTURE_NO_PHOTO');
     // An offer picture for something the shop cannot sell is refused, by the products service's own
     // readiness answer.
     if (product.readiness.some((state) => state === 'hidden' || state === 'out_of_stock'))
       throw postPictureError('POST_PICTURE_PRODUCT_UNAVAILABLE');
-    if (!file) throw postPictureError('POST_PICTURE_NO_PHOTO');
     if (!(await this.usage.hasAllowance(storeId, 'ai_content', POST_PICTURE_CONTENT_UNITS)))
       throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
 
