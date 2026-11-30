@@ -21,7 +21,7 @@ export function KnowledgeTab({ canEdit }: { canEdit: boolean }) {
     return (
       <>
         <UnansweredQuestions canEdit={canEdit} />
-        <div className="flex flex-col items-center gap-3 min-h-[25rem] justify-center rounded-lg border border-border bg-surface px-4 py-16 text-center">
+        <div className="flex min-h-[25rem] flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface px-4 py-16 text-center">
           <AgentRobotIllustration />
           <h2 className="text-lg font-medium">No knowledge added yet</h2>
           <p className="text-sm text-text-muted">

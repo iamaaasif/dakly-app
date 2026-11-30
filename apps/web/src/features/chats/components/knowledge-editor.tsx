@@ -14,7 +14,6 @@ import {
   type KnowledgeItemResponse,
 } from '@dakly/contracts/knowledge';
 import { Button, buttonVariants } from '@dakly/ui/button';
-import { cn } from '@dakly/ui/cn';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { QueryError } from '@dakly/ui/query-error';
@@ -112,10 +111,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         </h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
-          className={cn(
-            buttonVariants({ variant: 'secondary' }),
-            'border-transparent bg-border hover:bg-border-strong',
-          )}
+          className={buttonVariants({ variant: 'secondary' })}
         >
           Cancel
         </Link>
