@@ -301,7 +301,7 @@ function KnowledgeRow({ item, canEdit, checked, onCheck, onDelete }: KnowledgeRo
           {canEdit ? (
             <Button
               variant="secondary"
-              className="min-h-8 min-w-8 border-0 p-0 text-text-muted"
+              className="min-h-8 min-w-8 border-0 bg-surface-hover p-0 text-text-muted"
               aria-label={`Delete ${title}`}
               onClick={onDelete}
             >
