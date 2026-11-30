@@ -15,8 +15,6 @@ import {
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV20 } from '../../ai-agent/prompts/chat-reply.v20';
-import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
 import {
@@ -37,6 +35,7 @@ import type { EvalOutcome, GoldenCase } from '../golden-case';
 import { deliveryZones, evalPhotoKey, evalProducts, evalShop } from './eval-catalog';
 import type { EvalMeter } from './eval-meter';
 import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
+import { replyInstructions } from './reply-instructions';
 
 const TIMEOUT_MS = 60_000;
 const MIN_SEARCH_LENGTH = 3;
@@ -380,7 +379,7 @@ function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: R
   const last20 = history === 'last20';
   const canOffer =
     !last20 && !rules.handover.discounts && !!productDiscountRequest(golden.question);
-  const instructions = last20 ? chatReplyV9.instructions : chatReplyV20.instructions;
+  const instructions = replyInstructions(last20, golden.channel);
   return { instructions, tools: salesAgentToolsFor(rules, canOffer, golden.channel) };
 }
 
