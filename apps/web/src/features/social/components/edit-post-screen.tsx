@@ -7,8 +7,8 @@ import { QueryError } from '@dakly/ui/query-error';
 import { usePost } from '../api/get-post';
 import { useSocialAccounts } from '../api/get-social-accounts';
 import { useUpdateDraft } from '../api/update-draft';
+import { PostEditor } from './post-editor/post-editor';
 import { scheduleOf } from './post-editor/post-editor-types';
-import { PostWizard } from './post-wizard/post-wizard';
 import { SocialHubLoading } from './social-hub-loading';
 
 function startingValues(post: PostResponse) {
@@ -38,7 +38,8 @@ export function EditPostScreen({ postId }: { postId: string }) {
     );
   if (!accounts.data || !post.data) return <SocialHubLoading />;
   return (
-    <PostWizard
+    <PostEditor
+      title="Edit draft"
       backHref="/social/posts?tab=draft"
       accounts={accounts.data}
       initial={startingValues(post.data)}
