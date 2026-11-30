@@ -14,6 +14,7 @@ import { useAiFeedback } from '../api/ai-feedback';
 import { FeedbackItemCard } from './feedback-item-card';
 import { feedbackReasonLabels } from './feedback-reasons';
 import { FixReplyDialog } from './fix-reply-dialog';
+import { SuggestedAnswersCard } from './suggested-answers-card';
 
 type Filter = AiFeedbackQuery['filter'];
 // The order follows the design.
@@ -33,10 +34,16 @@ const emptyText: Record<Filter, string> = {
 type FeedbackTabProps = {
   filter: Filter;
   canFix: boolean;
+  canReviewSuggestions: boolean;
   onFilterChange: (filter: Filter) => void;
 };
 
-export function FeedbackTab({ filter, canFix, onFilterChange }: FeedbackTabProps) {
+export function FeedbackTab({
+  filter,
+  canFix,
+  canReviewSuggestions,
+  onFilterChange,
+}: FeedbackTabProps) {
   const feedback = useAiFeedback(filter);
   const [fixing, setFixing] = useState<AiFeedbackItem | null>(null);
   if (feedback.isPending) return <Skeleton className="h-96 w-full" />;
@@ -49,6 +56,7 @@ export function FeedbackTab({ filter, canFix, onFilterChange }: FeedbackTabProps
         Every good or bad rating you give in Chats lands here. Fix a bad answer once and Dakly uses
         the better one from then on.
       </p>
+      <SuggestedAnswersCard canReview={canReviewSuggestions} />
       <FeedbackSummary summary={summary} />
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {(Object.keys(filterLabels) as Filter[]).map((name) => (
