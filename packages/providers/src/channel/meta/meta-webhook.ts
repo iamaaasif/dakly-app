@@ -9,6 +9,7 @@ import type {
   InboundMessage,
   InboundPostback,
   InboundReferral,
+  InboundRemoval,
 } from '../channel-driver';
 import { parseWhatsAppMessages } from '../whatsapp/whatsapp-webhook';
 
@@ -165,6 +166,19 @@ function inboundMessage(channel: MetaMessagingChannel, account: string, event: u
   } satisfies InboundMessage;
 }
 
+function inboundRemoval(channel: MetaMessagingChannel, account: string, event: unknown) {
+  const parsed = messagingEvent.safeParse(event).data;
+  if (!parsed || channel !== 'instagram' || !parsed.message.is_deleted) return undefined;
+  if (parsed.recipient.id !== account || parsed.sender.id === account) return undefined;
+  return {
+    channel,
+    accountExternalId: account,
+    senderExternalId: parsed.sender.id,
+    externalMessageId: parsed.message.mid,
+    occurredAt: new Date(parsed.timestamp),
+  } satisfies InboundRemoval;
+}
+
 function inboundPostback(channel: MetaMessagingChannel, account: string, event: unknown) {
   const parsed = postbackEvent.safeParse(event).data;
   if (!parsed || parsed.recipient.id !== account || parsed.sender.id === account) return undefined;
@@ -250,6 +264,10 @@ function parseDelivery<T>(
 
 export function parseMetaWebhook(payload: unknown): InboundMessage[] {
   return [...parseDelivery(payload, inboundMessage), ...parseWhatsAppMessages(payload)];
+}
+
+export function parseMetaRemovals(payload: unknown): InboundRemoval[] {
+  return parseDelivery(payload, inboundRemoval);
 }
 
 export function parseMetaPostbacks(payload: unknown): InboundPostback[] {

@@ -4,6 +4,7 @@ import {
   parseMetaComments,
   parseMetaPostbacks,
   parseMetaReceipts,
+  parseMetaRemovals,
   parseMetaWebhook,
 } from './meta-webhook';
 
@@ -152,6 +153,38 @@ describe('Meta webhook messages', () => {
         object: 'whatsapp_business_account',
         entry: [{ id: '10001', messaging: [message] }],
       }),
+    ).toEqual([]);
+  });
+});
+
+describe('Meta webhook unsent messages', () => {
+  const unsent = { ...message, message: { mid: 'mid.10004', is_deleted: true } };
+  const delivery = (object: string, event: unknown) => ({
+    object,
+    entry: [{ id: '10001', messaging: [event] }],
+  });
+
+  it('reads an Instagram message the customer unsent', () => {
+    expect(parseMetaRemovals(delivery('instagram', unsent))).toEqual([
+      {
+        channel: 'instagram',
+        accountExternalId: '10001',
+        senderExternalId: '10003',
+        externalMessageId: 'mid.10004',
+        occurredAt: new Date(timestamp),
+      },
+    ]);
+  });
+
+  it('does not treat an unsent message as a new message', () => {
+    expect(parseMetaWebhook(delivery('instagram', unsent))).toEqual([]);
+  });
+
+  it('ignores Messenger events, normal messages and the shop unsending its own', () => {
+    expect(parseMetaRemovals(delivery('page', unsent))).toEqual([]);
+    expect(parseMetaRemovals(delivery('instagram', message))).toEqual([]);
+    expect(
+      parseMetaRemovals(delivery('instagram', { ...unsent, sender: { id: '10001' } })),
     ).toEqual([]);
   });
 });
