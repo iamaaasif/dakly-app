@@ -169,6 +169,20 @@ describe('Campaign estimate and approval (Postgres)', () => {
     });
   });
 
+  it('estimates a pick of segments that is not saved, leaving the draft as it is', async () => {
+    const unsaved = await service.estimate(storeId, campaignId, {
+      includeSegmentIds: [includeId],
+      excludeSegmentIds: [],
+    });
+
+    expect(unsaved).toMatchObject({
+      audienceCount: 130,
+      skippedByReason: { no_consent: 19, frequency_cap: 6 },
+      recipientsCount: 105,
+    });
+    expect((await service.estimate(storeId, campaignId)).audienceCount).toBe(128);
+  });
+
   it('refuses a Marketer while only owners and admins approve', async () => {
     await expect(
       service.approve(storeId, campaignId, { access: access('marketer'), actor }),

@@ -183,6 +183,22 @@ export const changeCampaignSchema = z
     (input) => Object.values(input).some((value) => value !== undefined),
     'Nothing to change',
   );
+// The audience step asks how many people a pick of segments would reach before it is saved, so
+// the estimate can read segment lists in the query instead of the draft's own.
+const segmentIdsQuery = z
+  .string()
+  .transform((value) => (value ? value.split(',') : []))
+  .pipe(segmentIdsSchema);
+export const campaignEstimateQuerySchema = z
+  .strictObject({
+    includeSegmentIds: segmentIdsQuery.optional(),
+    excludeSegmentIds: segmentIdsQuery.optional(),
+  })
+  .refine(
+    ({ includeSegmentIds = [], excludeSegmentIds = [] }) =>
+      includeSegmentIds.every((id) => !excludeSegmentIds.includes(id)),
+    { path: ['excludeSegmentIds'], message: 'A segment cannot be both sent to and left out' },
+  );
 export const campaignListQuerySchema = z
   .strictObject({
     cursor: z.uuid().optional(),
@@ -229,6 +245,7 @@ export type MessengerCampaignContent = z.infer<typeof messengerCampaignContentSc
 export type CampaignContent = SmsCampaignContent | MessengerCampaignContent;
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type ChangeCampaignInput = z.infer<typeof changeCampaignSchema>;
+export type CampaignEstimateQuery = z.infer<typeof campaignEstimateQuerySchema>;
 export type CampaignListQuery = z.infer<typeof campaignListQuerySchema>;
 export type CampaignStatusCountsQuery = z.infer<typeof campaignStatusCountsQuerySchema>;
 export type CampaignStatusCountsResponse = Record<CampaignStatus | 'all', number>;

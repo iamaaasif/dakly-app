@@ -243,6 +243,9 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     const estimateCard = page.getByRole('region', { name: 'Estimate' });
     await expect(estimateCard).toContainText('3 SMS credits');
     await expect(estimateCard).toContainText('1 have not agreed to messages');
+    const breakdown = page.getByRole('region', { name: 'Who gets this campaign' });
+    await expect(breakdown).toContainText('will get it on SMS');
+    await expect(breakdown).toContainText('No SMS consent');
     await capture(page, 'sms-audience-step', true);
 
     await page.getByRole('link', { name: '4. Schedule' }).click();
