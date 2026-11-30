@@ -7,13 +7,10 @@ const MODEL_SIDE = 320;
 const MEAN = [0.485, 0.456, 0.406];
 const DEVIATION = [0.229, 0.224, 0.225];
 
-type Runtime = typeof Ort;
-type Session = Ort.InferenceSession;
-
 // U2-Net (the small u2netp file, Apache 2.0) run on this machine, so a shop's photos go to no
 // outside service. The model is loaded once, on the first photo.
 export class U2NetBackgroundRemover implements BackgroundRemover {
-  private session: Promise<{ runtime: Runtime; session: Session }> | undefined;
+  private session: Promise<{ runtime: typeof Ort; session: Ort.InferenceSession }> | undefined;
 
   constructor(private readonly modelPath: string) {}
 

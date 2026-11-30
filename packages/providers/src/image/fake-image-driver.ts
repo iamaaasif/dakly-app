@@ -1,12 +1,6 @@
-import type { ImageDriver, ImageRequest, ImageResult } from './image-driver';
+import sharp from 'sharp';
 
-// A one pixel PNG, so local runs and tests get a picture the next step can decode.
-const onePixelPng = Uint8Array.from(
-  Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
-    'base64',
-  ),
-);
+import type { ImageDriver, ImageRequest, ImageResult } from './image-driver';
 
 export class FakeImageDriver implements ImageDriver {
   constructor(private readonly results: (ImageResult | Error)[] = []) {}
@@ -14,10 +8,12 @@ export class FakeImageDriver implements ImageDriver {
   async generate(request: ImageRequest): Promise<ImageResult> {
     const next = this.results.shift();
     if (next instanceof Error) throw next;
+    // A plain one pixel picture, so local runs and tests get something the next step can decode.
+    const pixel = sharp({ create: { width: 1, height: 1, channels: 3, background: '#808080' } });
     return (
       next ?? {
         model: request.model,
-        image: { contentType: 'image/png', bytes: onePixelPng },
+        image: { contentType: 'image/png', bytes: new Uint8Array(await pixel.png().toBuffer()) },
         usage: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
       }
     );

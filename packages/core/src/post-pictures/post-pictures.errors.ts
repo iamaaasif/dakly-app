@@ -21,14 +21,11 @@ export function postPictureError(code: keyof typeof errors): AppError {
   return new AppError(code, errors[code]);
 }
 
-export function postPictureFailure(code: string): AppError {
-  switch (code) {
-    case 'USAGE_ALLOWANCE_EXCEEDED':
-      return postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
-    case 'LLM_TIMEOUT':
-    case 'LLM_ABORTED':
-      return postPictureError('POST_PICTURE_TIMEOUT');
-    default:
-      return postPictureError('POST_PICTURE_UNAVAILABLE');
-  }
-}
+const failureCodes: Record<string, keyof typeof errors> = {
+  USAGE_ALLOWANCE_EXCEEDED: 'POST_PICTURE_CREDITS_UNAVAILABLE',
+  LLM_TIMEOUT: 'POST_PICTURE_TIMEOUT',
+  LLM_ABORTED: 'POST_PICTURE_TIMEOUT',
+};
+
+export const postPictureFailure = (code: string): AppError =>
+  postPictureError(failureCodes[code] ?? 'POST_PICTURE_UNAVAILABLE');

@@ -9,34 +9,30 @@ const MARGIN = 56;
 const NAME_MAX_CHARACTERS = 28;
 
 // The plate sits behind the text, so an owner's colour request cannot make it unreadable.
-type Look = { text: string; badge: string; badgeText: string; oldPrice: string; plate: string };
+type Look = { text: string; badge: string; badgeText: string; plate: string };
 const looks: Record<PostPictureStyle, Look> = {
   clean: {
     text: '#1f1b16',
     badge: '#1f1b16',
     badgeText: '#ffffff',
-    oldPrice: '#6b645c',
     plate: 'rgba(255,255,255,0.78)',
   },
   bold: {
     text: '#ffffff',
     badge: '#f26a1b',
     badgeText: '#ffffff',
-    oldPrice: '#b8b2aa',
     plate: 'rgba(0,0,0,0.55)',
   },
   sale: {
     text: '#ffffff',
     badge: '#ffffff',
     badgeText: '#c2410c',
-    oldPrice: '#ffe2cf',
     plate: 'rgba(124,45,18,0.6)',
   },
   festive: {
     text: '#f5e6b8',
     badge: '#f5e6b8',
     badgeText: '#12372d',
-    oldPrice: '#b9c9bd',
     plate: 'rgba(11,42,34,0.6)',
   },
 };
@@ -140,7 +136,7 @@ export async function drawOverlay(
   if (text.price) {
     const price = await renderText(colored(look.badgeText, text.price), 52, true);
     const old = text.oldPrice
-      ? await renderText(`<s>${colored(look.oldPrice, text.oldPrice)}</s>`, 38, true)
+      ? await renderText(`<s>${colored(look.text, text.oldPrice)}</s>`, 38, true)
       : undefined;
     const padding = 22;
     const badgeWidth = price.width + padding * 2;
