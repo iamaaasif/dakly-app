@@ -8,6 +8,7 @@ import { AiAgentSettingsModule } from '@dakly/core/ai-agent/ai-agent-settings.mo
 import { AiPracticeModule } from '@dakly/core/ai-agent/ai-practice.module';
 import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
 import { AnalyticsOverviewModule } from '@dakly/core/analytics/analytics-overview.module';
+import { AnswerSuggestionsModule } from '@dakly/core/answer-suggestions/answer-suggestions.module';
 import { AssistantModule } from '@dakly/core/assistant/assistant.module';
 import { AuditLogModule } from '@dakly/core/audit/audit-log.module';
 import { AuthModule } from '@dakly/core/auth/auth.module';
@@ -79,6 +80,7 @@ import { HealthController } from './health.controller';
     SavedRepliesModule,
     AdLinksModule,
     AiReplyFeedbackModule,
+    AnswerSuggestionsModule,
     OrdersModule,
     PaymentsModule,
     ConsentsModule,

@@ -37,6 +37,7 @@ import {
   reportReply,
   reportSegmentRules,
   reportSuggest,
+  reportTaughtAnswers,
   reportTranscribe,
   reportVision,
   type JobContext,
@@ -54,6 +55,7 @@ const jobs = [
   'embed',
   'memory',
   'suggest',
+  'taught',
   'segments',
   'longchat',
 ] as const;
@@ -71,6 +73,7 @@ const defaultModels: Record<Job, string[]> = {
   embed: ['text-embedding-3-small', 'text-embedding-3-large'],
   memory: chatModels,
   suggest: ['gpt-6.1-terra', 'gpt-6-luna'],
+  taught: ['gpt-6.1-terra', 'gpt-6-luna'],
   segments: ['gpt-6-luna'],
   longchat: ['gpt-6-luna', 'gpt-6.1-terra'],
 };
@@ -146,6 +149,7 @@ async function main() {
     embed: () => reportEmbed(context, modelsFor('embed')),
     memory: () => reportMemory(context, modelsFor('memory')),
     suggest: () => reportSuggest(context, modelsFor('suggest')),
+    taught: () => reportTaughtAnswers(context, modelsFor('taught')),
     segments: () => reportSegmentRules(context, modelsFor('segments')),
     longchat: () =>
       reportLongChats(
