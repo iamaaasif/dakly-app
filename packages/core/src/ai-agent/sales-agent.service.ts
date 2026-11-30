@@ -35,9 +35,9 @@ import { shorten } from './message-shortening';
 import type { OfferQuote } from './offer-lower-price';
 import { customerConfirms } from './order-confirmation';
 import { photoNotOpenedBlock } from './reply-burst';
-import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
+import { checkReplyFacts, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
-import { MAX_REPLY_ROUNDS, roundInput } from './reply-rounds';
+import { MAX_REPLY_ROUNDS, rejectedBlock, roundInput } from './reply-rounds';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
 import { type ToolScope, isOutOfStock, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
@@ -155,6 +155,7 @@ export class SalesAgentService {
         linkBaseUrl: loadEnv().SHORT_LINK_BASE_URL,
         earlierCustomerTexts: composed.earlierCustomerTexts,
         offerQuotes: composed.offerQuotes,
+        matchCustomerScript: input.rules.replyLanguage === 'match_customer',
       },
       input.customerTexts,
     );
@@ -449,9 +450,4 @@ function isUnconfirmed(
       call.argumentsJson.includes(String(result.orderNumber)),
   );
   return drafted;
-}
-
-// The retry's first lines tell the model why its last reply was not sent.
-function rejectedBlock(rejected: { failure: FactCheckFailure; reply: string } | undefined) {
-  return rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
 }

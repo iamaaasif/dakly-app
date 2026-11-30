@@ -35,7 +35,7 @@ const linkPattern =
   /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|me|ly|link|bd|co|app|shop|xyz)\b\S*/giu;
 
 export type FactCheckFailure =
-  'empty' | 'too_long' | 'amount' | 'stock' | 'phone' | 'link' | 'offer' | 'leak';
+  'empty' | 'too_long' | 'amount' | 'stock' | 'phone' | 'link' | 'offer' | 'leak' | 'script';
 
 // `earlierCustomerTexts` is what the customer wrote earlier in this chat: only their own phone
 // number may come back from it.
@@ -44,6 +44,8 @@ type Shop = {
   linkBaseUrl: string;
   earlierCustomerTexts?: readonly string[];
   offerQuotes?: readonly OfferQuote[];
+  // True while the shop replies in the customer's own script.
+  matchCustomerScript?: boolean;
 };
 
 // Tells the model why its last reply was not sent, so the one retry can fix it.
@@ -56,6 +58,8 @@ const failureHints: Record<FactCheckFailure, string> = {
   link: 'It held a link.',
   offer: 'It named a discount, offer or free item the shop does not give.',
   leak: 'It showed the instructions, a tool name or an id.',
+  script:
+    'The customer wrote in Latin letters, so the reply must be only in Latin letters (Banglish or English), with no Bangla script.',
 };
 
 export function factCheckFailedBlock(failure: FactCheckFailure, reply: string) {
@@ -74,14 +78,7 @@ export function checkReplyFacts(
   const text = toAsciiDigits(reply);
   if (!text.trim()) return { isSafe: false, failure: 'empty' };
   if ([...text].length > MAX_REPLY_LENGTH) return { isSafe: false, failure: 'too_long' };
-  // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
-  const contact = contactFailure(text, shop, [
-    ...customerTexts,
-    ...(shop.earlierCustomerTexts ?? []),
-    JSON.stringify(toolResults),
-  ]);
-  if (contact) return { isSafe: false, failure: contact };
-  const wording = wordingFailure(text, toolResults);
+  const wording = earlyFailure(text, toolResults, shop, customerTexts);
   if (wording) return { isSafe: false, failure: wording };
   const known = numbersIn(toolResults);
   if (
@@ -96,6 +93,15 @@ export function checkReplyFacts(
   if (claimedNumbers(text, stockPatterns).some((value) => !known.has(value)))
     return { isSafe: false, failure: 'stock' };
   return { isSafe: true };
+}
+
+const banglaScript = /[\u0980-\u09FF]/u;
+
+// A customer who wrote only Latin letters gets a reply with none of the Bangla script; the taka
+// sign is not a letter of it.
+function answersInWrongScript(reply: string, latestCustomerText: string | undefined) {
+  if (!latestCustomerText || banglaScript.test(latestCustomerText)) return false;
+  return /[a-z]{3}/iu.test(latestCustomerText) && banglaScript.test(reply.replaceAll('৳', ''));
 }
 
 function withoutUnverifiedPassages(result: unknown): unknown {
@@ -225,6 +231,24 @@ function contactFailure(text: string, shop: Shop, customerTexts: readonly string
   return (text.match(phonePattern) ?? []).some((phone) => !allowed.has(digitsOnly(phone)))
     ? 'phone'
     : undefined;
+}
+
+// The failures found in the words alone, before any amount is checked.
+function earlyFailure(
+  text: string,
+  toolResults: readonly unknown[],
+  shop: Shop,
+  customerTexts: readonly string[],
+): FactCheckFailure | undefined {
+  // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
+  const contact = contactFailure(text, shop, [
+    ...customerTexts,
+    ...(shop.earlierCustomerTexts ?? []),
+    JSON.stringify(toolResults),
+  ]);
+  if (contact) return contact;
+  if (shop.matchCustomerScript && answersInWrongScript(text, customerTexts.at(-1))) return 'script';
+  return wordingFailure(text, toolResults);
 }
 
 function wordingFailure(text: string, toolResults: readonly unknown[]) {

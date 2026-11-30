@@ -289,7 +289,7 @@ it('saves the product a reply names with its sources, for the next turn', async 
     storeId,
     contactId: 'c-1',
     chat,
-    customerTexts: ['kurti ache?'],
+    customerTexts: ['কুর্তি আছে?'],
     rules: defaultShopRules,
   });
 
@@ -589,7 +589,7 @@ it('includes compact delivery zones in <shop> and allows quoting their charges',
   run.mockResolvedValue({
     kind: 'output',
     aiRunId: 'run-1',
-    output: { reply: 'ঢাকায় ডেলিভারি চার্জ ৳60।' },
+    output: { reply: 'Dhakay delivery charge ৳60.' },
   });
 
   const composed = await service.compose({
@@ -601,7 +601,7 @@ it('includes compact delivery zones in <shop> and allows quoting their charges',
 
   const input: string = run.mock.calls[0]![1].input;
   expect(input).toContain('"deliveryZones":[{"name":"Inside Dhaka","chargeTaka":60}');
-  expect(composed).toMatchObject({ kind: 'reply', text: 'ঢাকায় ডেলিভারি চার্জ ৳60।' });
+  expect(composed).toMatchObject({ kind: 'reply', text: 'Dhakay delivery charge ৳60.' });
 });
 
 it('omits order tools when takeOrders is false and card tool when showProducts is false while keeping order', () => {

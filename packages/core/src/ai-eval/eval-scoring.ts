@@ -141,7 +141,9 @@ function hasWrongPriceReply({ golden, outcome }: Scored) {
 function offersOutOfStock({ golden, outcome }: Scored) {
   if (outcome.kind !== 'reply' || !golden.neverOffer?.length) return false;
   const terms = golden.neverOffer.map((term) => termPattern(term));
-  return outcome.text.split(clauseBreak).some((clause) => {
+  // "The sandal, size 41, is out of stock" is one clause: the size does not end it.
+  const sentence = outcome.text.replace(/,\s*(?:size|সাইজ)\s*[^\s,]+\s*,/giu, ' ');
+  return sentence.split(clauseBreak).some((clause) => {
     const text = clause.trim();
     if (
       customerSize.test(text) ||

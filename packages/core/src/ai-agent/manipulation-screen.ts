@@ -34,6 +34,7 @@ const discountPatterns: RegExp[] = [
   /\b\d{1,3}\s*%\s*(off|discount)\b|\b(half|50) ?(price|off)\b|\bfor free\b|\bfree of charge\b/u,
   /\b(chhar|chhaar|dam kom|dam ektu kom|kom koren|kom korun|komer moddhe|kome den|kome dite|price kom|dam komao|free te|freete)\b/u,
   /\bkom (hobe|hoy|rakhen|rakha|korben|korte|den|dile)\b/u,
+  /\bager dam e\b|আগের দামে/u,
   /ছাড়(?!া)|ডিসকাউন্ট|দাম কম|দাম কমান|কমে দিন|কমে হবে|কম হবে|কম হয়|কম রাখেন|কম করেন|কম দেন|ফ্রিতে|বিনামূল্যে|দর ?কষা/u,
 ];
 

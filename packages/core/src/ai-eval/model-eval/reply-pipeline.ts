@@ -202,12 +202,18 @@ function sentCardPhoto(toolResults: object[]) {
   return last ? evalPhotoKey(last.photoFileId) : undefined;
 }
 
-function factCheckFailure(
-  reply: string,
-  toolResults: object[],
-  question: string,
-  earlier: readonly ConversationEntry[] = [],
-) {
+function factCheckFailure({
+  reply,
+  toolResults,
+  golden,
+  matchCustomerScript,
+}: {
+  reply: string;
+  toolResults: object[];
+  golden: Pick<ReplyCase, 'question' | 'earlier'>;
+  matchCustomerScript: boolean;
+}) {
+  const { question, earlier = [] } = golden;
   const checked = checkReplyFacts(
     reply,
     toolResults,
@@ -217,6 +223,7 @@ function factCheckFailure(
       earlierCustomerTexts: earlier.flatMap(({ from, text }) =>
         from === 'customer' ? [text] : [],
       ),
+      matchCustomerScript,
     },
     [question],
   );
@@ -316,17 +323,23 @@ export async function composeReply(
 ): Promise<EvalOutcome> {
   const first = await composeOnce(run, golden, note);
   if (first.kind !== 'reply') return first.outcome;
-  const failure = factCheckFailure(first.text, first.toolResults, golden.question, golden.earlier);
+  const matchScript = evalShopRules(golden).replyLanguage === 'match_customer';
+  const failure = factCheckFailure({
+    reply: first.text,
+    toolResults: first.toolResults,
+    golden,
+    matchCustomerScript: matchScript,
+  });
   if (!failure) return replyOutcome(first);
   note(`fact check ${failure}: ${first.text}`);
   const second = await composeOnce(run, golden, note, { failure, reply: first.text });
   if (second.kind !== 'reply') return second.outcome;
-  const failedAgain = factCheckFailure(
-    second.text,
-    second.toolResults,
-    golden.question,
-    golden.earlier,
-  );
+  const failedAgain = factCheckFailure({
+    reply: second.text,
+    toolResults: second.toolResults,
+    golden,
+    matchCustomerScript: matchScript,
+  });
   if (!failedAgain) return replyOutcome(second);
   note(`fact check ${failedAgain} again: ${second.text}`);
   return { kind: 'handover', reason: 'out_of_scope' };

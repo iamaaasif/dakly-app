@@ -519,3 +519,27 @@ describe('checkReplyFacts totals for the piece count the customer named', () => 
     expect(check('৳1950 hobe.', polo)).toEqual({ isSafe: false, failure: 'amount' });
   });
 });
+
+describe('checkReplyFacts script', () => {
+  const polo = [{ products: [{ name: 'Polo', variants: [{ priceTaka: 650 }] }] }];
+  const matching = { ...shop, matchCustomerScript: true };
+  it('rejects Bangla script for a customer who wrote Latin letters', () => {
+    const reply = 'পোলো শার্ট ৳650।';
+    expect(checkReplyFacts(reply, polo, matching, ['polo shirt dam koto?'])).toEqual({
+      isSafe: false,
+      failure: 'script',
+    });
+    expect(
+      checkReplyFacts('Polo shirt ৳650.', polo, matching, ['polo shirt dam koto?']).isSafe,
+    ).toBe(true);
+  });
+
+  it('allows Bangla script for a Bangla customer, a Bangla-only shop setting, or no check', () => {
+    expect(checkReplyFacts('পোলো শার্ট ৳650।', polo, matching, ['পোলো শার্টের দাম কত?']).isSafe).toBe(
+      true,
+    );
+    expect(checkReplyFacts('পোলো শার্ট ৳650।', polo, shop, ['polo shirt dam koto?']).isSafe).toBe(
+      true,
+    );
+  });
+});
