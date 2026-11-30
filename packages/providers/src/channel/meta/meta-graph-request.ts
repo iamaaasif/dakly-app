@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { MetaRequestError } from '../channel-driver';
 
-const graph = 'https://graph.facebook.com/v27.0/';
+export const graph = 'https://graph.facebook.com/v27.0/';
 
 const graphErrorSchema = z.object({
   error: z.object({ code: z.number(), error_subcode: z.number().optional() }),

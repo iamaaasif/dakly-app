@@ -49,7 +49,7 @@ export function replyMode(
   const canOffer = Boolean(input.chat?.discountAskMessageId && !input.rules.handover.discounts);
   return {
     purpose: 'chat_reply' as const,
-    prompt: promptWith(chatReplyV22, inChat, ad),
+    prompt: promptWith(chatReplyV22, inChat, ad, input.chat?.channel),
     tools: salesAgentToolsFor(input.rules, canOffer, input.chat?.channel),
     opening: '',
     allows: () => true,
