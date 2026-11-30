@@ -7760,3 +7760,60 @@ describe('every production shop route isolates its data', () => {
 
   for (const [route, run] of fixtures) it(route, run);
 });
+
+async function seedSuggestion(shop: Shop) {
+  const conversationId = await seedConversation(shop);
+  const { rows } = await f.admin.pool.query(
+    `insert into answer_suggestions(id,store_id,conversation_id,status,question,answer,keywords)
+     values(gen_random_uuid(),$1,$2,'pending','Exchange kora jabe?','জি, সাত দিনের মধ্যে এক্সচেঞ্জ করা যায়।','{exchange}')
+     returning id`,
+    [shop.id, conversationId],
+  );
+  return rows[0].id as string;
+}
+
+fixture('GET /ai-agent/suggested-answers', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const items = (await success(b, 'GET', '/ai-agent/suggested-answers', 200)).json().items;
+  expect(items.map((item: { id: string }) => item.id)).toEqual([own]);
+  expect(items.map((item: { id: string }) => item.id)).not.toContain(foreign);
+});
+
+fixture('POST /ai-agent/suggested-answers/:id/approve', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const url = (id: string) => `/ai-agent/suggested-answers/${id}/approve`;
+  const body = () => ({
+    question: 'Exchange kora jabe?',
+    answer: 'জি, সাত দিনের মধ্যে এক্সচেঞ্জ করা যায়।',
+    keywords: ['exchange'],
+  });
+  await hidden(b, 'POST', url, foreign, body);
+  await success(b, 'POST', url(own), 400, { ...body(), storeId: a.id });
+  await success(b, 'POST', url(own), 204, body());
+  const { rows: taught } = await f.admin.pool.query(
+    'select question from knowledge_items where store_id = $1',
+    [b.id],
+  );
+  expect(taught).toEqual([{ question: 'Exchange kora jabe?' }]);
+  expect(await f.row('answer_suggestions', own)).toMatchObject({ status: 'approved' });
+  expect(await f.row('answer_suggestions', foreign)).toMatchObject({ status: 'pending' });
+  await success(b, 'POST', url(own), 409, body());
+});
+
+fixture('POST /ai-agent/suggested-answers/:id/dismiss', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const url = (id: string) => `/ai-agent/suggested-answers/${id}/dismiss`;
+  await hidden(b, 'POST', url, foreign);
+  await success(b, 'POST', url(own), 204);
+  expect(await f.row('answer_suggestions', own)).toMatchObject({ status: 'dismissed' });
+  expect(await f.row('answer_suggestions', foreign)).toMatchObject({ status: 'pending' });
+  await success(b, 'POST', url(own), 409);
+  const items = (await success(b, 'GET', '/ai-agent/suggested-answers', 200)).json().items;
+  expect(items).toEqual([]);
+});
