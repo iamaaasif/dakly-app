@@ -228,7 +228,7 @@ function quotesPrice(text: string) {
 
 const sizeLabel = /(?<![\p{L}\p{M}\p{N}])(?:XS|S|M|L|X+L)(?![\p{L}\p{M}\p{N}])/iu;
 const customerSize = new RegExp(
-  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$|^আপনি\\s+(?:আগে\\s+)?বলেছিলেন\\s+${sizeLabel.source}\\s+(?:পরেন|লাগে)$`,
+  `^(?:আপনার\\s+(?:মাপ|সাইজ)|apnar\\s+(?:map|size)|your\\s+size\\s+is)\\s+${sizeLabel.source}$|^আপনি\\s+(?:আগে\\s+)?(?:${sizeLabel.source}\\s+(?:সাইজ\\s+)?(?:বলেছিলেন|বলেছেন|বলেন|পরেন|লাগে)|(?:বলেছিলেন|বলেছেন|বলেন)\\s+${sizeLabel.source}(?:\\s+(?:পরেন|লাগে))?)$`,
   'iu',
 );
 const clauseBreak = /[।.!,;—–\n]|(?<=\?)|\s(?:তবে|কিন্তু|but|kintu|tobe)\s/iu;
@@ -241,7 +241,7 @@ const restockNotice =
   /(?:stock|স্টক)\s*-?\s*(?:এ|ে)?\s*(?:এলে|আসলে|ফিরলে)|রিস্টক\s+হলে|(?:এলে|আসলে|পেলে)\s+(?:আপনাকে\s+)?জানা|(?:আবার\s+)?ফিরলে|আবার\s+(?:এলে|আসলে|পেলে)|\babar\s+(?:ele|ashle|aile)\b|\b(?:stock(?:\s*-?\s*e\s*|\s+)|restock\s*)(?:ashle|aile|ele|hole)\b|\b(?:when|once|if)\b[^.]*?\b(?:is back in stock|back in stock|is back|comes back|returns?)\b/iu;
 const recalledPreference = /মনে\s+আছে|\bmone\s+ache\b/iu;
 const inStockPhrase =
-  /(?:স্টকে\s+)?আছে|\b(?:ache|in stock|available|(?:can|will)\s+(?:ship|send|deliver)\s+it\s+(?:today|now|right away))\b/iu;
+  /(?:স্টকে\s+)?আছে|\b(?:ache|in stock|available(?!\s+(?:nei|nai)\b)|(?:can|will)\s+(?:ship|send|deliver)\s+it\s+(?:today|now|right away))\b/iu;
 const sameItemReference =
   /\b(?:(?:have|offer)\s+(?:it|this one|that one)|it\s+and)\b|(?<![\p{L}\p{M}])(?:এটা|ওটা|সেটা)(?:ও|ই)?(?:\s+(?:এখন|স্টকে))*\s*$/iu;
 const stockWording = new RegExp(

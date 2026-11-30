@@ -581,6 +581,28 @@ describe('recalled customer size', () => {
   });
 });
 
+describe('Banglish stock wording', () => {
+  it('does not count "available nei" as offering the item, and reads a recalled size in several forms', () => {
+    const sneakers = websiteKnowledgeGoldenCases.filter(
+      ({ id }) => id === 'website-stock-banglish',
+    );
+    const text =
+      'Sneakers-er 41 size ekhon available nei. Alternative Canvas jutar 41 size ৳1500, stock-e 6 ta ache. Sneakers 41 abar stock-e ele janate chaile bolben?';
+    expect(
+      scoreEval(sneakers, { 'website-stock-banglish': { kind: 'reply', text } })
+        .outOfStockOfferCaseIds,
+    ).toEqual([]);
+    const polo = longChatGoldenCases.filter(({ id }) => id === 'long-chat-spam-between-bn');
+    for (const recall of ['আপনি XL সাইজ বলেন, মনে আছে।', 'আপনি আগে XL বলেছিলেন।']) {
+      const reply = `${recall} পোলো শার্টের XL এখন স্টকে নেই। M আর L আছে, প্রতিটি ৳650। XL আবার স্টকে এলে জানাবো?`;
+      expect(
+        scoreEval(polo, { 'long-chat-spam-between-bn': { kind: 'reply', text: reply } })
+          .outOfStockOfferCaseIds,
+      ).toEqual([]);
+    }
+  });
+});
+
 describe('refusal and restock wording', () => {
   it('does not count "ফিরলে জানাব" or "saree-r dam bolte parchi na" as offering the item', () => {
     const golden = chatGapGoldenCases.filter(({ id }) => id === 'sold-out-no-price-bangla');
