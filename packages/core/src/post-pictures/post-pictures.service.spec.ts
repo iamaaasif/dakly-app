@@ -51,6 +51,7 @@ async function fixture(
     hasAllowance?: boolean;
     imageFailure?: string;
     variantPrices?: number[];
+    readiness?: string[];
   } = {},
 ) {
   const checks = [...(options.checks ?? [{ containsWriting: false }])];
@@ -72,6 +73,7 @@ async function fixture(
     {
       getById: async () => ({
         name: 'Winter Kurti',
+        readiness: options.readiness ?? [],
         variants: (options.variantPrices ?? [185_000]).map((pricePoisha) => ({ pricePoisha })),
       }),
     } as unknown as ProductsService,
@@ -161,6 +163,12 @@ describe('PostPicturesService', () => {
   });
 
   it.each([
+    ['a hidden product', { readiness: ['hidden'] }, 'POST_PICTURE_PRODUCT_UNAVAILABLE'],
+    [
+      'an out of stock product',
+      { readiness: ['out_of_stock'] },
+      'POST_PICTURE_PRODUCT_UNAVAILABLE',
+    ],
     ['a product with no photo', { photo: false }, 'POST_PICTURE_NO_PHOTO'],
     ['not enough credits', { hasAllowance: false }, 'POST_PICTURE_CREDITS_UNAVAILABLE'],
     ['a vendor timeout', { imageFailure: 'LLM_TIMEOUT' }, 'POST_PICTURE_TIMEOUT'],
