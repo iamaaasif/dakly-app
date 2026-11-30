@@ -17,21 +17,11 @@ import { useCreditPacks, useCreditQuote } from '../api/ai-credit-purchases';
 import { CreditConfirmation } from './credit-confirmation';
 import { useSessionContext } from '@/lib/session-context';
 
-export function CreditTopUp({ available }: { available: boolean }) {
-  if (!available)
-    return (
-      <section id="add-ai-credits" className="border-t border-border pt-4">
-        <CreditPurchasesUnavailable />
-      </section>
-    );
-  return <CreditCatalogue />;
-}
-
 function CreditPurchasesUnavailable() {
   return <p className="text-sm text-text-muted">AI credit purchases are not available yet.</p>;
 }
 
-function CreditCatalogue() {
+export function CreditTopUp() {
   const packs = useCreditPacks();
   const context = useSessionContext();
   const unavailable = packs.error instanceof ApiError && packs.error.status === 404;

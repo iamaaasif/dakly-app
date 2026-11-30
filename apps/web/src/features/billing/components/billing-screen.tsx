@@ -44,11 +44,7 @@ export function BillingScreen() {
           <PlanSummary overview={overview.data} canEdit={canEdit} />
           <Card className="space-y-4 p-5 shadow-none">
             <Credits overview={overview.data} />
-            {canEdit && (
-              <CreditTopUp
-                available={'aiCredits' in overview.data && Boolean(overview.data.aiCredits)}
-              />
-            )}
+            {canEdit && <CreditTopUp />}
           </Card>
         </>
       )}
@@ -126,11 +122,11 @@ function renewalDescription(overview: PlanOverview, date: string, method: string
 }
 
 function Credits({ overview }: { overview: PlanOverview }) {
-  const meter = overview.usage.find(({ key }) => key === 'ai_conversation');
+  const { total, fromPlan, purchased, planAllowance, planResetsAt } = overview.aiCredits;
   return (
     <div className="space-y-3">
       <div className="flex justify-between gap-3">
-        <h2 className="text-base font-semibold">AI chat credits left</h2>
+        <h2 className="text-base font-semibold">AI credits left</h2>
         <Link
           href="/billing/usage"
           className="shrink-0 text-sm font-medium underline underline-offset-2"
@@ -138,24 +134,18 @@ function Credits({ overview }: { overview: PlanOverview }) {
           See usage
         </Link>
       </div>
-      {meter ? (
-        <>
-          <p className="text-3xl leading-none font-bold tabular-nums">
-            {formatCount(Math.max(0, meter.allowance - meter.used))}
-          </p>
-          <p className="text-sm text-text-muted">
-            From your plan · resets {formatLongDate(overview.periodEnd)}
-          </p>
-          <UsageBar
-            value={meter.used}
-            max={meter.allowance}
-            label="AI chat credits used"
-            className="bg-primary"
-          />
-        </>
-      ) : (
-        <p className="text-sm text-text-muted">Your plan does not include AI chat credits.</p>
-      )}
+      <p className="text-3xl leading-none font-bold tabular-nums">{formatCount(total)}</p>
+      <p className="text-sm text-text-muted">
+        {formatCount(fromPlan)} from your plan
+        {purchased > 0 && ` · ${formatCount(purchased)} purchased`} · Plan resets{' '}
+        {formatLongDate(planResetsAt)}
+      </p>
+      <UsageBar
+        value={planAllowance - fromPlan}
+        max={planAllowance}
+        label="Plan AI credits used"
+        className="bg-primary"
+      />
     </div>
   );
 }

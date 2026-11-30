@@ -77,6 +77,21 @@ async function usedInStore(storeId: string) {
   return result.rows[0];
 }
 
+async function grantCredits(storeId: string, credits: number) {
+  await admin.pool.query(
+    "insert into ai_credit_ledger(id,store_id,revision,kind,quantity_delta,balance_after,idempotency_key) values(gen_random_uuid(),$1,1,'grant',$2,$2,$3)",
+    [storeId, credits, `test-grant:${randomUUID()}`],
+  );
+}
+
+async function ledgerBalance(storeId: string) {
+  const result = await admin.pool.query<{ balance: number; spends: number }>(
+    "select coalesce((array_agg(balance_after order by revision desc))[1],0)::int as balance, count(*) filter (where kind='spend')::int as spends from ai_credit_ledger where store_id=$1",
+    [storeId],
+  );
+  return result.rows[0];
+}
+
 const ask = (reference: string, quantity = 1) => ({
   unit: 'ai_ask' as const,
   quantity,
@@ -93,6 +108,7 @@ describe('UsageService.consume', () => {
       await app?.close();
     } finally {
       for (const table of [
+        'ai_credit_ledger',
         'usage_events',
         'notifications',
         'outbox_events',
@@ -260,5 +276,107 @@ describe('UsageService.consume', () => {
       other: 2,
     });
     expect(usage.periodStart).toBe('2026-11-16T00:00:00.000Z');
+  });
+
+  describe('purchased credits', () => {
+    it('spends purchased credits at the unit weight once the plan allowance is used up', async () => {
+      const { storeId } = await shop(2);
+      await grantCredits(storeId, 10);
+      await service.consume(storeId, ask('plan-1', 2));
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 10, spends: 0 });
+
+      const event = await service.consume(storeId, ask('extra-1'));
+
+      expect(event).toMatchObject({ unit: 'ai_ask', quantity: 1, source: 'top_up' });
+      // One Ask Dakly answer takes 2 credits.
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 8, spends: 1 });
+    });
+
+    it('takes the plan part first and charges only the rest to purchased credits', async () => {
+      const { storeId } = await shop(3);
+      await grantCredits(storeId, 10);
+      await service.consume(storeId, ask('plan-1', 2));
+
+      await service.consume(storeId, ask('split-1', 3));
+
+      // One unit left in the plan, two units at 2 credits each from the purchase.
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 6, spends: 1 });
+    });
+
+    it('refuses when the balance is short and charges nothing', async () => {
+      const { storeId } = await shop(0);
+      await grantCredits(storeId, 3);
+      await expect(service.consume(storeId, ask('too-big', 2))).rejects.toMatchObject({
+        code: 'USAGE_ALLOWANCE_EXCEEDED',
+      });
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 3, spends: 0 });
+      expect(await usedInStore(storeId)).toEqual({ count: 0, total: 0 });
+    });
+
+    it('charges a repeated reference once', async () => {
+      const { storeId } = await shop(0);
+      await grantCredits(storeId, 10);
+      const first = await service.consume(storeId, ask('retry-1'));
+      const second = await service.consume(storeId, ask('retry-1'));
+      expect(second).toEqual(first);
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 8, spends: 1 });
+    });
+
+    it('never spends more than the balance when consumes race', async () => {
+      const { storeId } = await shop(0);
+      await grantCredits(storeId, 5);
+      const results = await Promise.allSettled(
+        Array.from({ length: 4 }, () => service.consume(storeId, ask(randomUUID()))),
+      );
+      // 5 credits cover two answers of 2 credits each.
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(2);
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 1, spends: 2 });
+      expect(await usedInStore(storeId)).toEqual({ count: 2, total: 2 });
+    });
+
+    it('lets the plan allowance and purchased credits both count for hasAllowance', async () => {
+      const { storeId } = await shop(1);
+      expect(await service.hasAllowance(storeId, 'ai_ask', 2)).toBe(false);
+      await grantCredits(storeId, 2);
+      expect(await service.hasAllowance(storeId, 'ai_ask', 2)).toBe(true);
+      expect(await service.hasAllowance(storeId, 'ai_ask', 3)).toBe(false);
+    });
+
+    it('does not let free reply drafts use purchased credits', async () => {
+      const { storeId } = await shop(0, { ai_reply_draft: 1 });
+      await grantCredits(storeId, 10);
+      await service.consume(storeId, { unit: 'ai_reply_draft', quantity: 1, reference: 'd1' });
+      await expect(
+        service.consume(storeId, { unit: 'ai_reply_draft', quantity: 1, reference: 'd2' }),
+      ).rejects.toMatchObject({ code: 'USAGE_ALLOWANCE_EXCEEDED' });
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 10, spends: 0 });
+    });
+
+    it('keeps purchased credits across a new plan period', async () => {
+      const { storeId } = await shop(1);
+      await grantCredits(storeId, 10);
+      await service.consume(storeId, ask('plan-1'));
+      await service.consume(storeId, ask('extra-1'));
+      await startNextPeriod(storeId);
+      const usage = await service.aiUsage(storeId);
+      expect(usage.aiCredits).toMatchObject({ purchased: 8, fromPlan: 7 });
+    });
+
+    it('reports one credit total with the plan side at unit weights', async () => {
+      // Plan: 5 Ask x 2, 1 content x 5, no chat or scan credits.
+      const { storeId } = await shop(5);
+      await grantCredits(storeId, 100);
+      await service.consume(storeId, ask('ask-1', 2));
+
+      const { aiCredits } = await service.aiUsage(storeId);
+
+      expect(aiCredits).toEqual({
+        total: 111,
+        fromPlan: 6 + 5,
+        purchased: 100,
+        planAllowance: 15,
+        planResetsAt: '2026-12-16T04:00:00.000Z',
+      });
+    });
   });
 });

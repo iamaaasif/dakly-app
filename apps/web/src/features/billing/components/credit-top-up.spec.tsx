@@ -50,7 +50,7 @@ function show(expiresAt: string) {
   } as SessionContext);
   render(
     <QueryClientProvider client={client}>
-      <CreditTopUp available />
+      <CreditTopUp />
     </QueryClientProvider>,
   );
   return requests;

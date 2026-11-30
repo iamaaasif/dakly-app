@@ -1,3 +1,5 @@
+import type { WebsiteChatMessage } from '@dakly/contracts/website-chat';
+
 export type ChatMessage = {
   // Set once the server has the message; a message still sending has only a clientId.
   id?: string;
@@ -6,16 +8,14 @@ export type ChatMessage = {
   text: string;
   // A blob link to the photo this visitor just sent; it lives only in this window.
   photoUrl?: string;
+  // The shop's photo and product card, as links and labels the server made for this visitor.
+  imageUrl?: WebsiteChatMessage['imageUrl'];
+  card?: WebsiteChatMessage['card'];
   createdAt: string;
   status: 'sending' | 'sent' | 'failed';
 };
 
-export type ServerMessage = {
-  id: string;
-  from: 'visitor' | 'shop';
-  text: string;
-  createdAt: string;
-};
+export type ServerMessage = WebsiteChatMessage;
 
 // What the window shows. Messages come from three places (history, the socket or poll, and the
 // visitor's own sends), so the same message can arrive twice; the id settles which is which.

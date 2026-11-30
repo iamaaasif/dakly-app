@@ -13,6 +13,8 @@ export const aiCreditPurchaseStatuses = [
   'needs_review',
 ] as const;
 
+export const aiCreditLedgerKinds = ['grant', 'spend', 'refund_reversal'] as const;
+
 export const aiCreditQuoteSchema = z.union([
   z.strictObject({ packId: z.string().min(1).max(64) }),
   z.strictObject({ amountPoisha: z.int().positive() }),

@@ -32,6 +32,13 @@ const overview: PlanOverview = {
     { key: 'customers', used: 2_486, allowance: 10_000 },
     { key: 'seats', used: 5, allowance: 5 },
   ],
+  aiCredits: {
+    total: 700,
+    fromPlan: 500,
+    purchased: 200,
+    planAllowance: 2_000,
+    planResetsAt: '2026-12-01T00:00:00Z',
+  },
 };
 const plans: PlansResponse = {
   recommendations: {},
@@ -124,6 +131,14 @@ describe('Plan and usage', () => {
     expect(await screen.findByText('· ৳3,490 / month')).toBeTruthy();
     expect(screen.getByText('Next bill ৳4,013.50 including VAT')).toBeTruthy();
     expect(screen.getByText(/Renews Dec 1, 2026 · bKash auto-pay/)).toBeTruthy();
+  });
+
+  it('shows one AI credit pool with the plan and purchased parts', async () => {
+    show();
+    expect(await screen.findByText('700')).toBeTruthy();
+    expect(
+      screen.getByText('500 from your plan · 200 purchased · Plan resets Dec 1, 2026'),
+    ).toBeTruthy();
   });
 
   it('asks before cancelling and sends the change to the server', async () => {

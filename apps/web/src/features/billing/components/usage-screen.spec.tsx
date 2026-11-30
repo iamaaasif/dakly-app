@@ -27,6 +27,13 @@ const usage: AiUsage = {
     { type: 'answer_polish', used: 2 },
     { type: 'other', used: 0 },
   ],
+  aiCredits: {
+    total: 0,
+    fromPlan: 0,
+    purchased: 0,
+    planAllowance: 0,
+    planResetsAt: '2026-12-01T00:00:00Z',
+  },
 };
 
 function show(data: AiUsage) {
