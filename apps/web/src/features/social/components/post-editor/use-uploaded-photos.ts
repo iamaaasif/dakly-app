@@ -9,4 +9,3 @@ export function useUploadedPhotos(saved: UploadedPostPhoto[] = []) {
   return { photos, add: (photo: UploadedPostPhoto) => setPhotos((list) => [...list, photo]) };
 }
 
-export type UploadedPhotos = ReturnType<typeof useUploadedPhotos>;
