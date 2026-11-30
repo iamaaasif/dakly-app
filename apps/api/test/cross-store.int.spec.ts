@@ -7303,7 +7303,7 @@ describe('every production shop route isolates its data', () => {
     const taught = items.find((item) => item.question === 'Panjabi er kapor ki?').id;
     const search = new KnowledgeSearchService(repository, ai, undefined as never);
     // The relevance judge has no script in the fake model; it says the first passage answers.
-    vi.spyOn(ai, 'run').mockResolvedValue({
+    const judge = vi.spyOn(ai, 'run').mockResolvedValue({
       kind: 'output',
       output: { answering: [1] },
       aiRunId: randomUUID(),
@@ -7312,7 +7312,7 @@ describe('every production shop route isolates its data', () => {
     // team added, in Bangla letters, English letters or both.
     for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়'])
       expect((await search.search(shop.id, question, 1, false))[0]?.itemId, question).toBe(taught);
-    vi.restoreAllMocks();
+    judge.mockRestore();
   });
   it('returns the phone limit error to a masked member on contact search, create and edit', async () => {
     const shop = await f.shop();
