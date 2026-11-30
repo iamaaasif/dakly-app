@@ -60,6 +60,13 @@ describe('KnowledgeService', () => {
     });
   });
 
+  it('names the reason a scanned PDF could not be read', async () => {
+    const { service } = fixture(0, 'knowledge_file_scan_unreadable');
+    const item = await service.view(storeId, itemId);
+    expect(item.failureReason).toContain('scanned PDF');
+    expect(item).not.toHaveProperty('fileRejectReason');
+  });
+
   it('rejects a missing knowledge file before creating an item', async () => {
     const { service, events } = fixture();
 
@@ -115,7 +122,7 @@ describe('KnowledgeService', () => {
   });
 });
 
-function fixture(existingCount = 0) {
+function fixture(existingCount = 0, fileRejectReason?: string) {
   const created: { question: string; answer: string }[] = [];
   const events: DaklyEvent[] = [];
   const files: object[] = [];
@@ -161,6 +168,7 @@ function fixture(existingCount = 0) {
     },
     async find(): Promise<KnowledgeItem> {
       return {
+        ...(fileRejectReason && { fileRejectReason }),
         id: itemId,
         kind: 'policy',
         answer: 'ঢাকায় ৬০ টাকা।',

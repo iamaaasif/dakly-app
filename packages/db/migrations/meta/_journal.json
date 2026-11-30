@@ -995,6 +995,13 @@
       "when": 1795960492986,
       "tag": "0141_knowledge_title",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796002381795,
+      "tag": "0142_knowledge_scanned_pdf_purpose",
+      "breakpoints": true
     }
   ]
 }

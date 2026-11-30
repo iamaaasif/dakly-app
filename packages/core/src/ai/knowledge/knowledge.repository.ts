@@ -28,10 +28,17 @@ const columns = {
 };
 
 // Reads add the file's name; an insert or update cannot join, so the service supplies it.
-const listColumns = { ...columns, fileName: files.fileName };
+const listColumns = {
+  ...columns,
+  fileName: files.fileName,
+  fileRejectReason: files.rejectReason,
+};
 
 export type KnowledgeItem = Pick<typeof knowledgeItems.$inferSelect, keyof typeof columns>;
-export type KnowledgeListItem = KnowledgeItem & { fileName: string | null };
+export type KnowledgeListItem = KnowledgeItem & {
+  fileName: string | null;
+  fileRejectReason: string | null;
+};
 export type KnowledgeChunk = Pick<
   typeof knowledgeChunks.$inferInsert,
   'content' | 'embedding' | 'embeddingModel' | 'tokenCount'
