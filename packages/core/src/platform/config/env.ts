@@ -44,6 +44,8 @@ const envSchema = z.object({
   AI_VISION_MODEL: z.string().min(1).default('gpt-6-luna'),
   AI_HANDWRITING_MODEL: z.string().min(1).default('gpt-6.1-terra'),
   AI_WRITER_MODEL: z.string().min(1).default('gpt-6.1-terra'),
+  // The U2-Net file that cuts a product out of its photo for post pictures.
+  BACKGROUND_REMOVER_MODEL_PATH: z.string().min(1).optional(),
   AI_IMAGE_MODEL: z.string().min(1).default('gpt-image-1.5'),
   AI_TRANSCRIBE_MODEL: z.string().min(1).default('gpt-4o-transcribe'),
   AI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-large'),

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { Database } from '@dakly/db/client';
 import { FakeImageDriver } from '@dakly/providers/image/fake-image-driver';
-import type { ImageEditResult } from '@dakly/providers/image/image-driver';
+import type { ImageResult } from '@dakly/providers/image/image-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import {
   LlmError,
@@ -256,7 +256,6 @@ describe('AiService', () => {
 
     const result = await service.generateImage(storeId, {
       prompt: 'Warm background',
-      image: { contentType: 'image/jpeg', bytes: new Uint8Array([2]) },
       promptVersion: 'post-picture.v1',
     });
 
@@ -276,7 +275,6 @@ describe('AiService', () => {
 
     const result = await service.generateImage(storeId, {
       prompt: 'Warm background',
-      image: { contentType: 'image/jpeg', bytes: new Uint8Array([2]) },
       promptVersion: 'post-picture.v1',
     });
 
@@ -340,7 +338,7 @@ function fixture(
     failWrites?: boolean;
     embeddings?: (LlmEmbedding | Error)[];
     transcriptions?: LlmTranscription[];
-    images?: (ImageEditResult | Error)[];
+    images?: (ImageResult | Error)[];
   } = {},
 ) {
   let failures = 0;

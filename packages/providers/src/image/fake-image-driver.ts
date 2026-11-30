@@ -1,4 +1,4 @@
-import type { ImageDriver, ImageEditRequest, ImageEditResult } from './image-driver';
+import type { ImageDriver, ImageRequest, ImageResult } from './image-driver';
 
 // A one pixel PNG, so local runs and tests get a picture the next step can decode.
 const onePixelPng = Uint8Array.from(
@@ -9,11 +9,11 @@ const onePixelPng = Uint8Array.from(
 );
 
 export class FakeImageDriver implements ImageDriver {
-  readonly requests: ImageEditRequest[] = [];
+  readonly requests: ImageRequest[] = [];
 
-  constructor(private readonly results: (ImageEditResult | Error)[] = []) {}
+  constructor(private readonly results: (ImageResult | Error)[] = []) {}
 
-  async edit(request: ImageEditRequest): Promise<ImageEditResult> {
+  async generate(request: ImageRequest): Promise<ImageResult> {
     this.requests.push(request);
     const next = this.results.shift();
     if (next instanceof Error) throw next;

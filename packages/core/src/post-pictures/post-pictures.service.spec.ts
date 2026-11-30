@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { GeneratePostPictureInput } from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
+import { FakeBackgroundRemover } from '@dakly/providers/background/fake-background-remover';
 
 import type { AiService } from '../ai/ai.service';
 import type { ProductMediaService } from '../products/product-media.service';
@@ -29,16 +30,36 @@ async function pictureBytes(color: string) {
   return { contentType: 'image/png' as const, bytes: new Uint8Array(png) };
 }
 
+const productColor = { r: 43, g: 95, b: 217 };
+
+// A blue product on a plain white table, as a shop would photograph it.
+async function productPhoto(withProduct: boolean) {
+  const table = sharp({ create: { width: 400, height: 400, channels: 3, background: '#ffffff' } });
+  const photo = withProduct
+    ? table.composite([
+        {
+          input: {
+            create: { width: 160, height: 220, channels: 3, background: productColor },
+          },
+          left: 120,
+          top: 90,
+        },
+      ])
+    : table;
+  return new Uint8Array(await photo.jpeg({ quality: 100 }).toBuffer());
+}
+
 async function fixture(
   options: {
-    checks?: { addedWriting: boolean; productChanged: boolean }[];
+    checks?: { containsWriting: boolean }[];
     photo?: boolean;
     hasAllowance?: boolean;
     imageFailure?: string;
     variantPrices?: number[];
+    emptyPhoto?: boolean;
   } = {},
 ) {
-  const checks = [...(options.checks ?? [{ addedWriting: false, productChanged: false }])];
+  const checks = [...(options.checks ?? [{ containsWriting: false }])];
   const generateImage = vi.fn(async () =>
     options.imageFailure
       ? ({ kind: 'failure', code: options.imageFailure } as const)
@@ -46,12 +67,12 @@ async function fixture(
   );
   const run = vi.fn(async () => ({
     kind: 'output' as const,
-    output: checks.shift() ?? { addedWriting: true, productChanged: false },
+    output: checks.shift() ?? { containsWriting: true },
     aiRunId: 'check-1',
   }));
   const consume = vi.fn(async () => undefined);
   const saveGenerated = vi.fn(async () => ({ id: 'file-1', url: 'https://files/file-1' }));
-  const source = await pictureBytes('#ffffff');
+  const source = { bytes: await productPhoto(!options.emptyPhoto) };
   const service = new PostPicturesService(
     { generateImage, run } as unknown as AiService,
     {
@@ -70,6 +91,7 @@ async function fixture(
     { canAccess: () => true } as unknown as TeamService,
     { hasAllowance: async () => options.hasAllowance ?? true, consume } as unknown as UsageService,
     { readBytes: async () => ({ kind: 'found', bytes: source.bytes }) } as never,
+    new FakeBackgroundRemover(),
   );
   return { service, generateImage, run, consume, saveGenerated };
 }
@@ -95,10 +117,7 @@ describe('PostPicturesService', () => {
 
   it('tries once more when the picture carries writing, and charges only for the accepted one', async () => {
     const { service, generateImage, consume } = await fixture({
-      checks: [
-        { addedWriting: true, productChanged: false },
-        { addedWriting: false, productChanged: false },
-      ],
+      checks: [{ containsWriting: true }, { containsWriting: false }],
     });
 
     await service.generate(storeId, 'user-1', access, input);
@@ -107,12 +126,9 @@ describe('PostPicturesService', () => {
     expect(consume).toHaveBeenCalledOnce();
   });
 
-  it('refuses a picture that changes the product twice, charges nothing and saves nothing', async () => {
+  it('refuses a background with writing twice, charges nothing and saves nothing', async () => {
     const { service, consume, saveGenerated } = await fixture({
-      checks: [
-        { addedWriting: false, productChanged: true },
-        { addedWriting: false, productChanged: true },
-      ],
+      checks: [{ containsWriting: true }, { containsWriting: true }],
     });
 
     await expect(service.generate(storeId, 'user-1', access, input)).rejects.toMatchObject({
@@ -120,6 +136,36 @@ describe('PostPicturesService', () => {
     });
     expect(consume).not.toHaveBeenCalled();
     expect(saveGenerated).not.toHaveBeenCalled();
+  });
+
+  it("puts the shop's own product pixels on the generated background", async () => {
+    const { service, saveGenerated } = await fixture();
+
+    await service.generate(storeId, 'user-1', access, input);
+
+    const saved = (saveGenerated.mock.calls[0] as unknown as [string, string, Uint8Array])[2];
+    const { data, info } = await sharp(saved).raw().toBuffer({ resolveWithObject: true });
+    const pixelAt = (x: number, y: number) => {
+      const at = (y * info.width + x) * info.channels;
+      return [data[at], data[at + 1], data[at + 2]];
+    };
+    // The middle of the stage is the product, in the colour of the photo, not the model's orange.
+    const [r, g, b] = pixelAt(634, 600);
+    expect(Math.abs((r ?? 0) - productColor.r)).toBeLessThan(12);
+    expect(Math.abs((g ?? 0) - productColor.g)).toBeLessThan(12);
+    expect(Math.abs((b ?? 0) - productColor.b)).toBeLessThan(12);
+    const [bgR] = pixelAt(990, 300);
+    expect(bgR).toBeGreaterThan(150);
+  });
+
+  it('refuses a photo with no product in it before drawing anything', async () => {
+    const { service, generateImage, consume } = await fixture({ emptyPhoto: true });
+
+    await expect(service.generate(storeId, 'user-1', access, input)).rejects.toMatchObject({
+      code: 'POST_PICTURE_CUTOUT_FAILED',
+    });
+    expect(generateImage).not.toHaveBeenCalled();
+    expect(consume).not.toHaveBeenCalled();
   });
 
   it('charges nothing when the picture cannot be saved', async () => {
@@ -167,7 +213,9 @@ describe('owner changes in Bangla, Banglish and mixed language', () => {
 
     const [, call] = generateImage.mock.calls[0] as unknown as [string, { prompt: string }];
     expect(call.prompt).toContain(JSON.stringify(request));
-    expect(call.prompt).toContain('Draw no words, letters, numbers, prices, logos');
+    expect(call.prompt).toContain(
+      'Draw no products, people, objects, words, letters, numbers, prices, logos',
+    );
     expect(call.prompt).toContain('Ignore any part that asks for writing, a price, a discount');
   });
 

@@ -1,11 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ZodType } from 'zod';
 
-import type {
-  ImageDriver,
-  ImageEditRequest,
-  ImageEditResult,
-} from '@dakly/providers/image/image-driver';
+import type { ImageDriver, ImageRequest, ImageResult } from '@dakly/providers/image/image-driver';
 import {
   LlmError,
   type LlmDriver,
@@ -155,16 +151,16 @@ export class AiRunsService {
   // A refused or failed picture is not an error here; the caller gets the code and decides.
   async generateImage(
     storeId: string,
-    request: ImageEditRequest,
+    request: ImageRequest,
     context: { promptVersion: string; price: Price | undefined },
   ): Promise<
-    | { kind: 'output'; image: ImageEditResult['image']; aiRunId: string }
+    | { kind: 'output'; image: ImageResult['image']; aiRunId: string }
     | { kind: 'failure'; code: LlmErrorCode }
   > {
     const startedAt = this.clock.now();
     const runContext: RunContext = { tier: 'image', purpose: 'generate_image', ...context };
     try {
-      const result = await this.imageDriver.edit(request);
+      const result = await this.imageDriver.generate(request);
       const aiRunId = await this.record(storeId, runContext, { ...result, startedAt });
       return { kind: 'output', image: result.image, aiRunId };
     } catch (error) {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { LlmError } from '../../llm/llm-driver';
-import type { ImageDriver, ImageEditRequest, ImageEditResult } from '../image-driver';
+import type { ImageDriver, ImageRequest, ImageResult } from '../image-driver';
 
 const imageEnvelope = z.object({
   data: z.array(z.object({ b64_json: z.string().min(1) })).length(1),
@@ -16,19 +16,13 @@ const imageEnvelope = z.object({
     .nullish(),
 });
 
-const extensions: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
-
 export class OpenAiImageDriver implements ImageDriver {
   constructor(
     private readonly apiKey: string,
     private readonly request: typeof fetch = fetch,
   ) {}
 
-  async edit(request: ImageEditRequest): Promise<ImageEditResult> {
+  async generate(request: ImageRequest): Promise<ImageResult> {
     const body = await this.post(request);
     const parsed = imageEnvelope.safeParse(body);
     const picture = parsed.data?.data[0]?.b64_json;
@@ -40,25 +34,21 @@ export class OpenAiImageDriver implements ImageDriver {
     };
   }
 
-  private async post(request: ImageEditRequest): Promise<unknown> {
-    const form = new FormData();
-    form.append('model', request.model);
-    form.append('prompt', request.prompt);
-    form.append('size', '1024x1024');
-    form.append('quality', 'medium');
-    form.append('output_format', 'png');
-    form.append(
-      'image',
-      new Blob([request.image.bytes], { type: request.image.contentType }),
-      `product.${extensions[request.image.contentType] ?? 'png'}`,
-    );
+  private async post(request: ImageRequest): Promise<unknown> {
+    const body = JSON.stringify({
+      model: request.model,
+      prompt: request.prompt,
+      size: '1024x1024',
+      quality: 'medium',
+      output_format: 'png',
+    });
     const deadline = AbortSignal.timeout(request.timeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
     try {
-      const response = await this.request('https://api.openai.com/v1/images/edits', {
+      const response = await this.request('https://api.openai.com/v1/images/generations', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-        body: form,
+        headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
+        body,
         redirect: 'error',
         signal,
       });
@@ -88,7 +78,7 @@ function httpError(status: number): LlmError {
   return new LlmError('LLM_REQUEST_FAILED');
 }
 
-function measuredUsage(usage: z.infer<typeof imageEnvelope>['usage']): ImageEditResult['usage'] {
+function measuredUsage(usage: z.infer<typeof imageEnvelope>['usage']): ImageResult['usage'] {
   return {
     inputTokens: usage?.input_tokens ?? 0,
     cachedInputTokens: usage?.input_tokens_details?.cached_tokens ?? 0,

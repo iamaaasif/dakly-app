@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { GeneratePostPictureInput, PostPictureResponse } from '@dakly/contracts/post-picture';
 import type { StoreAccess } from '@dakly/contracts/team';
+import type { BackgroundRemover } from '@dakly/providers/background/background-remover';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { AiService } from '../ai/ai.service';
@@ -14,6 +15,8 @@ import { ProductsService } from '../products/products.service';
 import { PostMediaService } from '../social/post-media.service';
 import { TeamService } from '../team/team.service';
 import { UsageService } from '../usage/usage.service';
+import { BACKGROUND_REMOVER } from './background-remover.provider';
+import { composeProduct, usableCutOut } from './post-picture-compose';
 import { drawOverlay, overlayText } from './post-picture-overlay';
 import { postPictureCheck, postPicturePrompt, postPictureVersion } from './post-picture.prompt';
 import { postPictureError, postPictureFailure } from './post-pictures.errors';
@@ -21,10 +24,10 @@ import { postPictureError, postPictureFailure } from './post-pictures.errors';
 // Placeholder weight until docs/plans/ai-credit-pricing.md prices pictures.
 export const POST_PICTURE_CONTENT_UNITS = 4;
 const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-// One more try when the first picture carries writing of its own or changes the product.
+// One more try when the first background carries writing of its own.
 const MAX_DRAWS = 2;
 
-const checkSchema = z.object({ addedWriting: z.boolean(), productChanged: z.boolean() });
+const checkSchema = z.object({ containsWriting: z.boolean() });
 
 @Injectable()
 export class PostPicturesService {
@@ -36,6 +39,7 @@ export class PostPicturesService {
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(UsageService) private readonly usage: UsageService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(BACKGROUND_REMOVER) private readonly remover: BackgroundRemover,
   ) {}
 
   // Every generation starts from the product's own photo, so regenerating and changing by prompt
@@ -57,9 +61,13 @@ export class PostPicturesService {
       throw postPictureError('POST_PICTURE_CREDITS_UNAVAILABLE');
 
     const source = await this.readSource(file.objectKey);
-    const drawn = await this.drawAccepted(storeId, source, input);
+    const mask = await this.remover.foregroundMask(source.bytes);
+    const cutOut = mask && usableCutOut(mask);
+    if (!cutOut) throw postPictureError('POST_PICTURE_CUTOUT_FAILED');
+    const drawn = await this.drawAccepted(storeId, input);
+    const staged = await composeProduct(drawn.bytes, source.bytes, cutOut);
     const picture = await drawOverlay(
-      drawn.bytes,
+      staged,
       input.style,
       overlayText({
         language: input.language,
@@ -82,20 +90,15 @@ export class PostPicturesService {
     return source;
   }
 
-  private async drawAccepted(
-    storeId: string,
-    source: { contentType: string; bytes: Uint8Array },
-    input: GeneratePostPictureInput,
-  ) {
+  private async drawAccepted(storeId: string, input: GeneratePostPictureInput) {
     const prompt = postPicturePrompt(input.style, input.instructions);
     for (let attempt = 0; attempt < MAX_DRAWS; attempt += 1) {
       const result = await this.ai.generateImage(storeId, {
         prompt,
-        image: source,
         promptVersion: postPictureVersion,
       });
       if (result.kind === 'failure') throw postPictureFailure(result.code);
-      if (await this.passesCheck(storeId, source, result.image))
+      if (await this.passesCheck(storeId, result.image))
         return { bytes: result.image.bytes, aiRunId: result.aiRunId };
     }
     throw postPictureError('POST_PICTURE_REJECTED');
@@ -116,26 +119,25 @@ export class PostPicturesService {
     }
   }
 
-  // A picture that cannot be checked is not used: the model's word on its own work is not enough
-  // to put writing on a shop's page.
+  // A background that cannot be checked is not used: the model's word on its own work is not
+  // enough to put writing on a shop's page.
   private async passesCheck(
     storeId: string,
-    source: { contentType: string; bytes: Uint8Array },
     picture: { contentType: string; bytes: Uint8Array },
   ): Promise<boolean> {
     const result = await this.ai.run(storeId, {
       purpose: 'check_post_picture',
       tier: 'vision',
       prompt: { version: postPictureCheck.version, instructions: postPictureCheck.instructions },
-      input: 'Compare the two pictures.',
-      images: [source, picture],
+      input: 'Check the picture.',
+      images: [picture],
       output: checkSchema,
     });
-    return result.kind === 'output' && !result.output.addedWriting && !result.output.productChanged;
+    return result.kind === 'output' && !result.output.containsWriting;
   }
 }
 
-// The photo goes to the model as a plain, upright JPEG of a size it takes.
+// The photo is turned upright and kept to a size the cut-out and the picture work with.
 async function preparePhoto(bytes: Uint8Array) {
   try {
     const jpeg = await sharp(bytes)

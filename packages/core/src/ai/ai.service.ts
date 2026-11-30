@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ZodType } from 'zod';
 
 import type { aiRunPurposes } from '@dakly/contracts/ai';
-import type { ImageEditRequest } from '@dakly/providers/image/image-driver';
+import type { ImageRequest } from '@dakly/providers/image/image-driver';
 import type {
   LlmErrorCode,
   LlmImage,
@@ -145,11 +145,11 @@ export class AiService {
     );
   }
 
-  // Draws a picture from a photo. It is not billed here: the caller bills once the picture has
+  // Draws a picture from words. It is not billed here: the caller bills once the picture has
   // passed its own checks, so a picture that is thrown away costs the shop nothing.
   async generateImage(
     storeId: string,
-    request: Pick<ImageEditRequest, 'prompt' | 'image' | 'signal'> & { promptVersion: string },
+    request: Pick<ImageRequest, 'prompt' | 'signal'> & { promptVersion: string },
   ): Promise<
     | { kind: 'output'; image: { contentType: 'image/png'; bytes: Uint8Array }; aiRunId: string }
     | { kind: 'failure'; code: GateFailure | LlmErrorCode }
