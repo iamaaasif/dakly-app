@@ -143,6 +143,26 @@ export class ContactIdentitiesRepository {
     });
   }
 
+  // A name the customer gave about themselves fills an empty profile only, so it never replaces a
+  // name staff typed or one Meta verified.
+  async recordOwnName(storeId: string, contactId: string, name: string, now: Date) {
+    const saved = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ name, updatedAt: now })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.name),
+            isNull(contacts.deletedAt),
+          ),
+        )
+        .returning({ id: contacts.id }),
+    );
+    return saved.length > 0;
+  }
+
   // The page of the visitor's latest message. Call inside the transaction that stored it.
   recordVisitorPage(
     storeId: string,

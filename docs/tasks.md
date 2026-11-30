@@ -423,16 +423,18 @@ Still release 1 (D47), built after every other milestone. Start one only when no
 
 ## M16. Website chat
 
-| ID     | Task                                                                                               | Status    | Depends       | PR         | Notes                                             |
-| ------ | -------------------------------------------------------------------------------------------------- | --------- | ------------- | ---------- | ------------------------------------------------- |
-| WSC-1  | Website channel kind, hashed public site key, allowed domains, widget settings                     | In review | CHN-2         | #794       | Migration 0134; see ADR 0014                      |
-| WSC-2  | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check | In review | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)                        |
-| WSC-3  | Visitor socket on the gateway, replies to visitors, typing and seen, replay, long-poll fallback    | In review | WSC-2, RT-3   | #800       | No vendor driver: nothing outside Dakly is called |
-| WSC-4  | Visitor image upload with upload safety                                                            | In review | WSC-2         | #802       | Photos only; read by the same job as Meta photos  |
-| WSC-5  | Widget script: shadow DOM chat, Bangla and English, mobile sheet, history, slow network            | In review | WSC-3         | #805, #804 | Parts a1 (core) and a2 (screen); b follows        |
-| WSC-6  | Install screen in the Integrations card: code to paste, domains, look and preview                  | In review | WSC-1, CHN-5  | #813       | Screenshots still to add                          |
-| WSC-7  | Visitor card in the customer panel: first seen and last page                                       | In review | WSC-2, CHAT-3 | TBD        | Call-back requests follow separately              |
-| WSC-8  | Installed check on the install screen: the card shows when the widget last loaded                  | In review | WSC-6         | #818       | No design for this line; matches the card's text  |
-| WSC-9  | Call-back request from the widget, shown in the chat as a message and saved to the profile         | In review | WSC-5, WSC-7  | #819       | No design; no separate list yet                   |
-| WSC-10 | First message by page: the owner sets a greeting for a page or a section of the site               | In review | WSC-5, WSC-6  | #821       | No design; stored in widget settings              |
-| WSC-11 | Product photos and cards in the widget, through history and realtime                               | In review | WSC-5, CHAT-3 | #870       | No design frame; buttons send their label as text |
+| ID     | Task                                                                                                                   | Status    | Depends       | PR         | Notes                                                          |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- | --------- | ------------- | ---------- | -------------------------------------------------------------- |
+| WSC-1  | Website channel kind, hashed public site key, allowed domains, widget settings                                         | In review | CHN-2         | #794       | Migration 0134; see ADR 0014                                   |
+| WSC-2  | Public visitor API: visitor token, session, send and history, Turnstile, rate limits, domain check                     | In review | WSC-1, CHAT-3 | #796, #797 | Two PRs; no socket (WSC-3)                                     |
+| WSC-3  | Visitor socket on the gateway, replies to visitors, typing and seen, replay, long-poll fallback                        | In review | WSC-2, RT-3   | #800       | No vendor driver: nothing outside Dakly is called              |
+| WSC-4  | Visitor image upload with upload safety                                                                                | In review | WSC-2         | #802       | Photos only; read by the same job as Meta photos               |
+| WSC-5  | Widget script: shadow DOM chat, Bangla and English, mobile sheet, history, slow network                                | In review | WSC-3         | #805, #804 | Parts a1 (core) and a2 (screen); b follows                     |
+| WSC-6  | Install screen in the Integrations card: code to paste, domains, look and preview                                      | In review | WSC-1, CHN-5  | #813       | Screenshots still to add                                       |
+| WSC-7  | Visitor card in the customer panel: first seen and last page                                                           | In review | WSC-2, CHAT-3 | TBD        | Call-back requests follow separately                           |
+| WSC-8  | Installed check on the install screen: the card shows when the widget last loaded                                      | In review | WSC-6         | #818       | No design for this line; matches the card's text               |
+| WSC-9  | Call-back request from the widget, shown in the chat as a message and saved to the profile                             | In review | WSC-5, WSC-7  | #819       | No design; no separate list yet                                |
+| WSC-10 | First message by page: the owner sets a greeting for a page or a section of the site                                   | In review | WSC-5, WSC-6  | #821       | No design; stored in widget settings                           |
+| WSC-11 | Product photos and cards in the widget, through history and realtime                                                   | In review | WSC-5, CHAT-3 | #870       | No design frame; buttons send their label as text              |
+| WSC-12 | The AI asks the website visitor for their name and saves it to the contact, with Bangla, Banglish and mixed eval cases | In review | WSC-5, AI-8   | #869       | Tool `save_customer_details`, prompt chat-reply.v21            |
+| WSC-13 | Widget JS API: the shop's site passes a logged-in visitor's name, email or phone                                       | Todo      | WSC-12        | TBD        | Like Crisp's user:nickname; never replaces a verified identity |
