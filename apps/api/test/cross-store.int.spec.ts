@@ -3597,6 +3597,7 @@ const shopSending = {
   frequencyCap: { perChannelPerDay: 2, perSevenDays: 5 },
   onlyOwnersAndAdminsApprove: false,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 for (const [path, payload, expected] of [
   [
