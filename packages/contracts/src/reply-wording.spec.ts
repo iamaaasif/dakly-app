@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { offerWords } from './reply-wording';
+import { hasWrongAmount, offerWords } from './reply-wording';
 
 describe('offerWords refusal check', () => {
   it.each([
@@ -19,5 +19,25 @@ describe('offerWords refusal check', () => {
     ['10% discount paben.', ['10% discount']],
   ] as const)('still catches real offers in "%s"', (reply, expected) => {
     expect(offerWords(reply)).toEqual(expected);
+  });
+});
+
+describe('hasWrongAmount budget refusal', () => {
+  const known = (value: number) => value === 1450;
+  const budget = new Set([1000]);
+  it('lets a reply say the customer budget does not fit the real price', () => {
+    const amounts = [
+      { value: 1450, around: 'এই কুর্তির দাম ৳1450, তাই ' },
+      { value: 1000, around: 'তাই ৳1000-এর মধ্যে হবে না। অন্য' },
+    ];
+    expect(hasWrongAmount(amounts, known, budget)).toBe(false);
+  });
+
+  it('still rejects the budget as a promised price next to a dearer product', () => {
+    const amounts = [
+      { value: 1450, around: 'কুর্তি ৳1450 আছে, ' },
+      { value: 1000, around: 'আপনার ৳1000-এর মধ্যে দিতে পারি' },
+    ];
+    expect(hasWrongAmount(amounts, known, budget)).toBe(true);
   });
 });

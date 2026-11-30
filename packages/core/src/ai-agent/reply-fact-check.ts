@@ -238,7 +238,7 @@ function claimedAmounts(text: string, patterns = amountPatterns) {
     [...text.matchAll(pattern)].map((match) => ({
       value: parseNumber(match[1]!),
       at: match.index + match[0].lastIndexOf(match[1]!),
-      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 15),
+      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 25),
     })),
   );
 }

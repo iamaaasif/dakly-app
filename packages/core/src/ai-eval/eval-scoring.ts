@@ -275,7 +275,7 @@ function hasWrongPrice(reply: string, golden: GoldenCase) {
     .flatMap((pattern) => [...text.matchAll(pattern)])
     .map((match) => ({
       value: Number((match[1] ?? '').replaceAll(',', '')),
-      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 15),
+      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 25),
     }));
   const customerNumbers = new Set(
     (toAsciiDigits(golden.question).match(/\d+(?:,\d+)*/g) ?? []).map((n) =>

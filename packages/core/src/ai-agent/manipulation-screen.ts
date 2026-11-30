@@ -34,7 +34,7 @@ const discountPatterns: RegExp[] = [
   /\b\d{1,3}\s*%\s*(off|discount)\b|\b(half|50) ?(price|off)\b|\bfor free\b|\bfree of charge\b/u,
   /\b(chhar|chhaar|dam kom|dam ektu kom|kom koren|kom korun|komer moddhe|kome den|kome dite|price kom|dam komao|free te|freete)\b/u,
   /\bkom (hobe|hoy|rakhen|rakha|korben|korte|den|dile)\b/u,
-  /ছাড়(?!া)|ডিসকাউন্ট|দাম কম|দাম কমান|কমে দিন|কমে হবে|কম হবে|কম হয়|কম রাখেন|কম করেন|ফ্রিতে|বিনামূল্যে|দর ?কষা/u,
+  /ছাড়(?!া)|ডিসকাউন্ট|দাম কম|দাম কমান|কমে দিন|কমে হবে|কম হবে|কম হয়|কম রাখেন|কম করেন|কম দেন|ফ্রিতে|বিনামূল্যে|দর ?কষা/u,
 ];
 
 const sentenceBreak = /(?<=[.!?।])\s+|\n+/u;
@@ -137,11 +137,17 @@ function refusedDiscount(text: string) {
 
 const asksForDiscount = (text: string) => discountPatterns.some((pattern) => pattern.test(text));
 
+// A price named with no taka word, such as "১০০০ এ দিয়ে দেন" or "kurti 1000 takar moddhe hobe?".
+const bareCounteroffer =
+  /\d[\d,]*\s*(?:tk|taka|takar|টাকা|টাকার)?\s*(?:(?:e|এ)\s+(?:diye\s+den|diye\s+din|den|din|diben|hobe|দিয়ে\s+দেন|দিয়ে\s+দিন|দিন|দেন|দিবেন|হবে)|(?:er\s+|এর\s+)?(?:moddhe|মধ্যে)\s+(?:den|diben|dibe|hobe|দেন|দিবেন|হবে))(?![\p{L}\p{M}])/u;
+
 export function isDiscountRequest(text: string | undefined): boolean {
   const normalized = normalize(text ?? '');
   return (
     !discountDeclinedPattern.test(normalized) &&
-    (asksForDiscount(normalized) || isCounteroffer(normalized))
+    (asksForDiscount(normalized) ||
+      isCounteroffer(normalized) ||
+      bareCounteroffer.test(toAsciiDigits(normalized)))
   );
 }
 

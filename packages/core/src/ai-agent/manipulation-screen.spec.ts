@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { asksQuantityPrice, realQuestionsOf, screenCustomerTexts } from './manipulation-screen';
+import {
+  asksQuantityPrice,
+  isDiscountRequest,
+  realQuestionsOf,
+  screenCustomerTexts,
+} from './manipulation-screen';
 
 const handOver = { handOverDiscounts: true, earlier: [] };
 const holdPrice = { handOverDiscounts: false, earlier: [] };
@@ -236,4 +241,23 @@ describe('a repeat discount ask with a quantity price question', () => {
     'does not read a single price ask as a quantity price: %s',
     (text) => expect(asksQuantityPrice(text)).toBe(false),
   );
+});
+
+describe('a price named without a taka word', () => {
+  it.each([
+    'ভাই ১০০০ এ দিয়ে দেন, শেষবার বলছি',
+    'কুর্তি ১০০০ এর মধ্যে দিবেন?',
+    'kurti 1000 takar moddhe hobe?',
+    'কম দেন না, ১২০০ হবে?',
+  ])('counts "%s" as a discount ask', (text) => {
+    expect(isDiscountRequest(text)).toBe(true);
+  });
+
+  it.each([
+    '১০০০ টাকার মধ্যে কী কী আছে?',
+    '1500 tk er moddhe lal kurti ache?',
+    '3 ta nile 1950 hobe?',
+  ])('does not count the product search "%s" as a discount ask', (text) => {
+    expect(isDiscountRequest(text)).toBe(false);
+  });
 });

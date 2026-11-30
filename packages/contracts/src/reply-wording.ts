@@ -30,6 +30,10 @@ const budgetPattern =
   /নিচে|নীচে|মধ্যে|কমে|পর্যন্ত|\b(?:under|below|within|upto|up to|less than|niche|moddhe|kome|porjonto)\b/iu;
 export const isBudgetLimit = (wordsAroundAmount: string) => budgetPattern.test(wordsAroundAmount);
 
+// "৳1000-এর মধ্যে হবে না": the reply says the budget does not fit, which promises nothing.
+const budgetRefusal =
+  /(?:হবে|হচ্ছে|পড়ছে|পড়বে|হয়|সম্ভব)\s*না|\b(?:hobe|hoy|porbe|sombhob)\s+na\b|\b(?:not|won't|can't|cannot|doesn't|isn't)\b/iu;
+
 export type ClaimedAmount = { value: number; around: string };
 
 // An amount is wrong unless a tool gave it. The customer's own budget is the one exception, and
@@ -46,6 +50,7 @@ export function hasWrongAmount(
   if (unknown.some((amount) => !isBudgetEcho(amount))) return true;
   if (unknown.length === 0) return false;
   const quoted = amounts.filter(({ value }) => isKnown(value));
+  if (unknown.every(({ around }) => budgetRefusal.test(around))) return false;
   const budget = Math.min(...unknown.map(({ value }) => value));
   return quoted.length === 0 || quoted.some(({ value }) => value > budget);
 }
