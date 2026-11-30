@@ -12,6 +12,7 @@ import {
   type InvoiceLine,
   type InvoiceListResponse,
   type InvoiceSummary,
+  type invoicePurchaseKinds,
 } from '@dakly/contracts/billing';
 import type { paymentGateways } from '@dakly/contracts/payments';
 
@@ -46,26 +47,71 @@ export class InvoicesService {
       paymentGateway: (typeof paymentGateways)[number];
     },
   ): Promise<void> {
+    const planName = await this.repository.planName(storeId, input.planId);
+    const period = `${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)}`;
+    await this.issuePaid(storeId, {
+      name: `${planName} plan, ${input.billingCycle} (${period})`,
+      subtotalPoisha: input.subtotalPoisha,
+      vatPoisha: input.vatPoisha,
+      vatRateBasisPoints: subscriptionVatBasisPoints,
+      purchaseKind: 'subscription',
+      paymentGateway: input.paymentGateway,
+      periodStart: input.periodStart,
+      periodEnd: input.periodEnd,
+    });
+  }
+
+  // The receipt for an AI credit top-up, issued in the same transaction as the credit grant.
+  // The rate and VAT come from the stored quote.
+  issuePaidAiTopUpInvoice(
+    storeId: string,
+    input: {
+      credits: number;
+      subtotalPoisha: number;
+      vatPoisha: number;
+      vatRateBasisPoints: number;
+      paymentGateway: (typeof paymentGateways)[number];
+    },
+  ): Promise<string> {
+    return this.issuePaid(storeId, {
+      name: `AI credits, ${input.credits.toLocaleString('en')} credits`,
+      subtotalPoisha: input.subtotalPoisha,
+      vatPoisha: input.vatPoisha,
+      vatRateBasisPoints: input.vatRateBasisPoints,
+      purchaseKind: 'ai_top_up',
+      paymentGateway: input.paymentGateway,
+      periodStart: null,
+      periodEnd: null,
+    });
+  }
+
+  private async issuePaid(
+    storeId: string,
+    input: {
+      name: string;
+      subtotalPoisha: number;
+      vatPoisha: number;
+      vatRateBasisPoints: number;
+      purchaseKind: (typeof invoicePurchaseKinds)[number];
+      paymentGateway: (typeof paymentGateways)[number];
+      periodStart: Date | null;
+      periodEnd: Date | null;
+    },
+  ): Promise<string> {
     const now = this.clock.now();
     const financialYear = financialYearOf(now);
     const sequence = await this.repository.nextSequence(storeId, financialYear);
     const billTo: InvoiceBillTo = await this.repository.billTo(storeId);
-    const planName = await this.repository.planName(storeId, input.planId);
-    const period = `${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)}`;
-    const lines: InvoiceLine[] = [
-      {
-        name: `${planName} plan, ${input.billingCycle} (${period})`,
-        amountPoisha: input.subtotalPoisha,
-      },
-    ];
+    const lines: InvoiceLine[] = [{ name: input.name, amountPoisha: input.subtotalPoisha }];
+    const id = randomUUID();
     await this.repository.insert(storeId, {
-      id: randomUUID(),
+      id,
       number: invoiceNumber(financialYear, sequence),
       financialYear,
       lines,
       billTo,
       subtotalPoisha: input.subtotalPoisha,
-      vatRateBasisPoints: subscriptionVatBasisPoints,
+      vatRateBasisPoints: input.vatRateBasisPoints,
       vatPoisha: input.vatPoisha,
       totalPoisha: input.subtotalPoisha + input.vatPoisha,
       status: 'paid',
@@ -76,8 +122,9 @@ export class InvoicesService {
       paymentMethod: invoicePaymentMethod(input.paymentGateway),
       // Gateways do not return the payer number yet, so there is nothing to mask and show.
       paymentReference: null,
-      purchaseKind: 'subscription',
+      purchaseKind: input.purchaseKind,
     });
+    return id;
   }
 
   async list(storeId: string, query: InvoiceListQuery): Promise<InvoiceListResponse> {

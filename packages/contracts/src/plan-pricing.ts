@@ -16,6 +16,16 @@ export const cycleDiscountPercent = {
   yearly: 20,
 } as const satisfies Record<PricingCycle, number>;
 
+// Credits one unit of AI work takes from the shared pool. Placeholders from
+// docs/plans/ai-credit-pricing.md; a unit missing here (free reply drafts) never takes purchased
+// credits.
+export const aiCreditWeights = {
+  ai_conversation: 1,
+  ai_ask: 2,
+  ai_content: 5,
+  ai_scan: 5,
+} as const;
+
 export type PlanDetails = {
   code: string;
   name: string;

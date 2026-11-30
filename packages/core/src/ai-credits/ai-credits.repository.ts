@@ -70,4 +70,29 @@ export class AiCreditsRepository {
         .where(and(eq(aiCreditPurchases.storeId, storeId), eq(aiCreditPurchases.id, id))),
     );
   }
+
+  async lockPurchaseByIntent(storeId: string, paymentIntentId: string) {
+    const [purchase] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select()
+        .from(aiCreditPurchases)
+        .where(
+          and(
+            eq(aiCreditPurchases.storeId, storeId),
+            eq(aiCreditPurchases.paymentIntentId, paymentIntentId),
+          ),
+        )
+        .for('no key update'),
+    );
+    return purchase;
+  }
+
+  async markGranted(storeId: string, id: string, invoiceId: string, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(aiCreditPurchases)
+        .set({ invoiceId, grantedAt: now, updatedAt: now })
+        .where(and(eq(aiCreditPurchases.storeId, storeId), eq(aiCreditPurchases.id, id))),
+    );
+  }
 }
