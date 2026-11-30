@@ -540,4 +540,6 @@ Q1 (prices). City Bank card tokenisation is not confirmed (D15). Gateway API det
 
 - Overview shows renewal details, cancellation and payment history. Usage shows credit activity, automation limits and the SMS and WhatsApp balances. Plans has its own route.
 - Plan changes take effect at renewal. The frontend reads Monthly, Quarterly and Yearly prices from the plans API. Quarterly prices and cycle changes require PAY-13.
+- AI top-ups use the PAY-12 pack catalogue and a server quote. The confirmation uses the quoted price and supplies the quote ID and Nagad gateway at checkout. The return page reads the purchase status and refreshes balances when payment settles. bKash and Bangla QR are labelled as coming soon. The purchase controls require the shared credit balance so a merchant can see their purchased credits after settlement.
+- The invoice history renders server-reported purchase types, periods and masked references, loads older invoices by cursor, and links to printable receipts.
 - The new balance meter requires plan credits remaining, purchased credits remaining, allowance and reset date from Overview and Usage. With the current backend, the legacy allowance remains visible. The breakdown marks Campaign messages and Segments and insights as unavailable until the API reports those categories.
