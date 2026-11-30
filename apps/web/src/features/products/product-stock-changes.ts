@@ -43,16 +43,6 @@ export function stockChanges(
   });
 }
 
-export function hasStockEdits(
-  values: Pick<ProductFormValues, 'variants'>,
-  previous: ProductResponse,
-): boolean {
-  return (values.variants ?? []).some((row) => {
-    const typed = Number(row.initialStock) || 0;
-    return typed !== (row.id ? onHandBefore(previous, row.id) : 0);
-  });
-}
-
 type AdjustStock = (args: {
   variantId: string;
   input: { quantity: number; reason: string };

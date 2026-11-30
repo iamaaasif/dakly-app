@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { createProductSchema } from '@dakly/contracts/products';
+import { changeProductSchema, createProductSchema } from '@dakly/contracts/products';
 import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
@@ -118,6 +118,37 @@ describe('ProductsService with Postgres', () => {
     await f.close();
   });
 
+  it('saves variant barcodes and preserves them on edits that omit the barcode', async () => {
+    const options = [{ name: 'Size', values: ['S', 'M'] }];
+    const created = await service.create(
+      f.a,
+      createProductSchema.parse({
+        name: 'Barcode test shirt',
+        options,
+        variants: [
+          { optionValues: { Size: 'S' }, sku: 'BC-S', barcode: '0012345678905' },
+          { optionValues: { Size: 'M' }, sku: 'BC-M', barcode: '0009' },
+        ],
+      }),
+      actor,
+    );
+    const [small, medium] = created.variants;
+    expect([small?.barcode, medium?.barcode]).toEqual(['0012345678905', '0009']);
+    const updated = await service.edit(
+      f.a,
+      created.id,
+      changeProductSchema.parse({
+        options,
+        variants: [
+          { id: small!.id, optionValues: small!.optionValues, sku: 'BC-S', costPoisha: 1000 },
+          { id: medium!.id, optionValues: medium!.optionValues, sku: 'BC-M', barcode: null },
+        ],
+      }),
+      actor,
+    );
+    expect(updated.variants.map(({ barcode }) => barcode)).toEqual(['0012345678905', null]);
+  });
+
   it('creates exactly one default variant, inherits price and emits an event atomically', async () => {
     const product = await service.create(
       f.a,
@@ -229,6 +260,48 @@ describe('ProductsService with Postgres', () => {
       negotiationOpeningPoisha: 170000,
       negotiationFloorPoisha: 140000,
     });
+  });
+
+  it('charges each variant sale price and keeps it through a legacy edit', async () => {
+    const input = createProductSchema.parse({
+      name: 'Variant sale pricing',
+      options: [{ name: 'Size', values: ['M', 'L'] }],
+      variants: [
+        { optionValues: { Size: 'M' }, priceOverridePoisha: 150000, salePricePoisha: 110000 },
+        { optionValues: { Size: 'L' }, priceOverridePoisha: 170000 },
+      ],
+    });
+    const product = await service.create(f.a, input, actor);
+    expect(product.variants[0]).toMatchObject({
+      priceOverridePoisha: 150000,
+      salePricePoisha: 110000,
+      pricePoisha: 110000,
+      compareAtPricePoisha: 150000,
+    });
+    expect(product.variants[1]).toMatchObject({ pricePoisha: 170000, compareAtPricePoisha: null });
+    const link = await service.getForOrderLink(f.a, product.id);
+    expect(link.variants[0]).toMatchObject({ pricePoisha: 110000, compareAtPricePoisha: 150000 });
+    const chat = await service.getForChat(f.a, product.id);
+    expect(chat.variants[0]?.pricePoisha).toBe(110000);
+    const rows = await service.orderVariants(f.a, [product.variants[0]!.id], [], true);
+    expect(rows[0]?.unitPricePoisha).toBe(110000);
+    const legacy = input.variants.map(({ salePricePoisha: _sale, ...row }, index) => ({
+      ...row,
+      id: product.variants[index]!.id,
+    }));
+    await service.edit(f.a, product.id, { options: input.options, variants: legacy }, actor);
+    const edited = await service.getById(f.a, product.id);
+    expect(edited.variants[0]?.salePricePoisha).toBe(110000);
+    const cleared = await service.edit(
+      f.a,
+      product.id,
+      {
+        options: input.options,
+        variants: legacy.map((row) => ({ ...row, salePricePoisha: null })),
+      },
+      actor,
+    );
+    expect(cleared.variants[0]).toMatchObject({ pricePoisha: 150000, compareAtPricePoisha: null });
   });
 
   it('edits variant prices while preserving variant ids and stock', async () => {
@@ -827,13 +900,34 @@ describe('ProductsService with Postgres', () => {
     });
   });
 
+  it('makes the same product available to chat and the order link only while active', async () => {
+    const { id } = await service.create(
+      f.a,
+      createProductSchema.parse({ name: 'Linen shirt', pricePoisha: 45000, status: 'hidden' }),
+      actor,
+    );
+    await expect(service.getForChat(f.a, id)).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+    await expect(service.getForOrderLink(f.a, id)).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+    });
+
+    await service.edit(f.a, id, { status: 'active' }, actor);
+    await expect(service.getForChat(f.a, id)).resolves.toMatchObject({ id });
+    await expect(service.getForOrderLink(f.a, id)).resolves.toMatchObject({ id });
+
+    await service.edit(f.a, id, { status: 'hidden' }, actor);
+    await expect(service.getForChat(f.a, id)).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+    await expect(service.getForOrderLink(f.a, id)).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+    });
+  });
+
   it('saves the editor fields', async () => {
     const product = await service.create(
       f.a,
       createProductSchema.parse({
         name: 'Silk scarf',
         pricePoisha: 45000,
-        shortDescription: 'Soft and light',
         barcode: '8901234567890',
         isStockTracked: false,
         stockStatus: 'out_of_stock',
@@ -843,7 +937,6 @@ describe('ProductsService with Postgres', () => {
       actor,
     );
     expect(product).toMatchObject({
-      shortDescription: 'Soft and light',
       barcode: '8901234567890',
       stockStatus: 'out_of_stock',
       options: [{ colors: { Red: '#D32F2F' } }],
@@ -851,7 +944,6 @@ describe('ProductsService with Postgres', () => {
     });
     expect(await service.edit(f.a, product.id, { barcode: null }, actor)).toMatchObject({
       barcode: null,
-      shortDescription: 'Soft and light',
     });
   });
 

@@ -5,7 +5,6 @@ import { useState } from 'react';
 import type { AssistantProductDraft } from '@dakly/contracts/assistant';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { ApiError } from '@dakly/ui/api-client';
-import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { QueryError } from '@dakly/ui/query-error';
 
@@ -15,17 +14,16 @@ import { assistantFilledFields } from '../product-assistant-draft';
 import type { QuickAddHandoff } from '../quick-add-handoff';
 import { clearProductDraft } from '../use-product-draft';
 import { useStagedPhotos } from '../use-staged-photos';
-import { ChangeStockDialog } from './change-stock-dialog';
-import { ProductActionsMenu } from './product-actions-menu';
+import { ProductActions } from './product-actions';
 import { ProductChatPreview } from './product-chat-preview';
 import { ProductForm } from './product-form';
 import { ProductSaveError } from './product-form-layout';
 import { ProductLivePreview } from './product-live-preview';
 import { ProductPhotos } from './product-photos';
-import { ProductReadiness } from './product-readiness';
 import { ProductStagedPhotos } from './product-staged-photos';
 import { ProductStatusField } from './product-status-field';
 import { ProductsLoading } from './products-loading';
+import { useProductCardButtons } from '@/lib/product-card-buttons';
 import { useSessionContext } from '@/lib/session-context';
 
 type NewProductPageProps = {
@@ -58,6 +56,7 @@ type NewProductFormProps = Omit<NewProductPageProps, 'duplicateId'> & {
 function NewProductForm({ initial, assistantDraft, duplicateSource }: NewProductFormProps) {
   const router = useRouter();
   const staged = useStagedPhotos();
+  const { data: buttonSettings } = useProductCardButtons();
   const storeId = useSessionContext().data?.currentStore?.storeId;
   return (
     <ProductForm
@@ -74,8 +73,16 @@ function NewProductForm({ initial, assistantDraft, duplicateSource }: NewProduct
         backHref: '/products',
         notice: assistantDraft ? <AssistantNotice draft={assistantDraft} /> : undefined,
         photos: <ProductStagedPhotos staged={staged} />,
+        stagedPhotos: staged.photos.flatMap(({ fileId, previewUrl }) =>
+          fileId ? [{ id: fileId, url: previewUrl }] : [],
+        ),
         status: <StatusCard />,
-        preview: <ProductLivePreview photoUrl={staged.photos[0]?.previewUrl} />,
+        preview: (
+          <ProductLivePreview
+            photoUrl={staged.photos[0]?.previewUrl}
+            buttonSettings={buttonSettings}
+          />
+        ),
       }}
     />
   );
@@ -118,6 +125,7 @@ type LoadedProductPageProps = {
 
 function LoadedProductPage({ product, readOnly, onReload, reloadError }: LoadedProductPageProps) {
   const router = useRouter();
+  const { data: buttonSettings } = useProductCardButtons();
   const stock = stockKey(product);
   const [loaded, setLoaded] = useState({ version: product.version, stock });
   const changeStatus = useChangeProduct(product.id, (saved) =>
@@ -146,28 +154,24 @@ function LoadedProductPage({ product, readOnly, onReload, reloadError }: LoadedP
         notice: (
           <ProductPageNotice readOnly={readOnly} reloadError={reloadError} onReload={onReload} />
         ),
-        status: (
-          <>
-            {readOnly ? null : (
-              <div className="flex justify-end">
-                <ProductActionsMenu
-                  product={product}
-                  onArchived={() => router.replace('/products')}
-                />
-              </div>
-            )}
-            <StatusCard
-              product={product}
-              readOnly={readOnly}
-              disabled={changeStatus.isPending}
-              error={statusConflict ? null : statusError}
-              onChangeStatus={(status) =>
-                changeStatus.mutate({ status, expectedVersion: loaded.version })
-              }
-            />
-          </>
+        productActions: (
+          <ProductActions
+            product={product}
+            presentation="buttons"
+            onArchived={() => router.replace('/products')}
+          />
         ),
-        preview: <ProductChatPreview product={product} />,
+        status: (
+          <StatusCard
+            product={product}
+            disabled={changeStatus.isPending}
+            error={statusConflict ? null : statusError}
+            onChangeStatus={(status) =>
+              changeStatus.mutate({ status, expectedVersion: loaded.version })
+            }
+          />
+        ),
+        preview: <ProductChatPreview product={product} buttonSettings={buttonSettings} />,
       }}
     />
   );
@@ -212,35 +216,24 @@ function AssistantNotice({ draft }: { draft: AssistantProductDraft }) {
 
 type StatusCardProps = {
   product?: ProductResponse;
-  readOnly?: boolean;
   disabled?: boolean;
   error?: Error | null;
   onChangeStatus?: (status: 'active' | 'hidden') => void;
 };
 
-function StatusCard({ product, readOnly, disabled, error, onChangeStatus }: StatusCardProps) {
-  const [changingStock, setChangingStock] = useState(false);
+function StatusCard({ product, disabled, error, onChangeStatus }: StatusCardProps) {
   return (
-    <Card className="space-y-3">
+    <Card
+      role="group"
+      aria-label="Product status"
+      className="space-y-3 rounded-lg p-5 shadow-none [&_label]:text-base [&_label]:font-normal"
+    >
       <ProductStatusField
         savedStatus={product?.status}
         onChangeStatus={onChangeStatus}
         disabled={disabled}
       />
-      {product ? (
-        <>
-          <ProductReadiness product={product} />
-          {product.isStockTracked && !readOnly ? (
-            <Button type="button" variant="secondary" onClick={() => setChangingStock(true)}>
-              Change stock
-            </Button>
-          ) : null}
-          {changingStock ? (
-            <ChangeStockDialog product={product} onClose={() => setChangingStock(false)} />
-          ) : null}
-          <ProductSaveError error={error} />
-        </>
-      ) : null}
+      <ProductSaveError error={error} />
     </Card>
   );
 }

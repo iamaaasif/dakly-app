@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ProductResponse } from '@dakly/contracts/products';
 
-import { hasStockEdits, stockChanges } from './product-stock-changes';
+import { stockChanges } from './product-stock-changes';
 
 function product(variants: { id: string; title: string; onHand: number; values: object }[]) {
   return {
@@ -27,13 +27,11 @@ describe('stock changes on save', () => {
       { variantId: 'one', label: 'S', quantity: -3 },
       { variantId: 'two', label: 'M', quantity: 4 },
     ]);
-    expect(hasStockEdits({ variants: rows }, before)).toBe(true);
   });
 
   it('writes nothing when stock is unchanged', () => {
     const rows = [{ id: 'one', optionValues: { 0: 'S' }, initialStock: 12 }];
     expect(stockChanges(before, { options, variants: rows }, before)).toEqual([]);
-    expect(hasStockEdits({ variants: rows }, before)).toBe(false);
   });
 
   it('treats the stock of a new product as initial stock', () => {

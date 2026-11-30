@@ -1,4 +1,4 @@
-import type { ProductFormValues } from '@dakly/contracts/products';
+import { takaInput, type ProductFormValues } from '@dakly/contracts/products';
 
 export type GridOption = { name: string; values: string[] };
 export type GridVariant = NonNullable<ProductFormValues['variants']>[number];
@@ -53,7 +53,11 @@ function combinations(options: GridOption[]): string[][] {
   );
 }
 
-function blankVariant(options: GridOption[], values: string[], like?: GridVariant): GridVariant {
+export function blankVariant(
+  options: GridOption[],
+  values: string[],
+  like?: GridVariant,
+): GridVariant {
   return {
     optionValues: Object.fromEntries(
       options.flatMap((_, position) => (values[position] ? [[position, values[position]]] : [])),
@@ -179,11 +183,15 @@ export function addMissingCombinations(
   return sortRows(options, [...variants, ...added]).slice(0, MAX_VARIANTS);
 }
 
-export function variantLabel(variant: GridVariant, options: GridOption[]): string {
+export function variantLabel(
+  variant: GridVariant,
+  options: GridOption[],
+  groupPosition?: number,
+): string {
   return options
-    .map((_, position) => valueAt(variant, position))
+    .map((_, position) => (position === groupPosition ? undefined : valueAt(variant, position)))
     .filter(Boolean)
-    .join(' / ');
+    .join(groupPosition === undefined ? ' / ' : ' | ');
 }
 
 export type VariantGroup = { label: string; rows: { variant: GridVariant; index: number }[] };
@@ -207,8 +215,15 @@ export function groupVariants(
   );
 }
 
-export function availableStock(variant: GridVariant, reserved = 0) {
+export function availableStock(variant: Pick<GridVariant, 'initialStock'>, reserved = 0) {
   return Math.max(0, (Number(variant.initialStock) || 0) - reserved);
+}
+
+export function sharedStockThreshold(variants: GridVariant[]) {
+  const threshold = String(variants[0]?.lowStockThreshold ?? '');
+  return variants.every((variant) => String(variant.lowStockThreshold ?? '') === threshold)
+    ? threshold
+    : undefined;
 }
 
 function takaNumber(text: string | undefined): number | null {
@@ -227,10 +242,10 @@ export type PriceNotice = { tone: 'danger' | 'warning'; text: string };
 
 // Negotiation runs on the product price, so the server refuses variant prices while it is on.
 export function variantPriceNotice(
-  variant: Pick<GridVariant, 'priceOverridePoisha' | 'costPoisha'>,
+  variant: Pick<GridVariant, 'priceOverridePoisha' | 'salePricePoisha' | 'costPoisha'>,
   negotiationEnabled: boolean,
 ): PriceNotice | null {
-  const price = takaNumber(variant.priceOverridePoisha ?? undefined);
+  const price = takaNumber(variant.salePricePoisha || variant.priceOverridePoisha || undefined);
   if (price === null) return null;
   if (negotiationEnabled)
     return {
@@ -242,23 +257,40 @@ export function variantPriceNotice(
   return null;
 }
 
-export const pasteColumns: EditableField[] = [
-  'priceOverridePoisha',
-  'costPoisha',
-  'initialStock',
-  'sku',
-];
-
-// One cell is an ordinary paste; tabs or line breaks come from a spreadsheet and fill the grid.
-export function parsePastedCells(text: string): string[][] | null {
-  const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n');
-  if (lines.length === 1 && !lines[0]!.includes('\t')) return null;
-  return lines.map((line) => line.split('\t').map((cell) => cell.trim()));
+export function seedVariantPrices(
+  rows: GridVariant[],
+  {
+    regular,
+    sale,
+  }: {
+    regular?: string;
+    sale?: string | null;
+  },
+): GridVariant[] {
+  const parent = takaInput.safeParse(regular);
+  if (!parent.success || parent.data === 0) return rows;
+  const salePricePoisha = variantSalePriceError(regular, sale) ? undefined : sale || undefined;
+  return rows.map((row) =>
+    row.priceOverridePoisha
+      ? row
+      : {
+          ...row,
+          priceOverridePoisha: regular,
+          salePricePoisha,
+        },
+  );
 }
 
-// Spreadsheets copy 1,200 or ৳1,200; the field takes 1200.
-export function cleanPastedNumber(cell: string): string {
-  return cell.replace(/[৳,\s]/g, '');
+export function variantSalePriceError(
+  regular: string | null | undefined,
+  sale: string | null | undefined,
+) {
+  if (!sale) return '';
+  const paid = takaInput.safeParse(sale);
+  if (!paid.success || paid.data === 0)
+    return 'Enter an amount above zero with up to two decimal places.';
+  const list = takaInput.safeParse(regular);
+  return list.success && list.data > paid.data ? '' : 'Enter a sale price below the regular price.';
 }
 
 // Joins suggested values to an option with the same name, or adds the option while there is room.
@@ -279,5 +311,5 @@ export function rowKey(variant: GridVariant): string {
   return variant.id ?? `new:${JSON.stringify(variant.optionValues)}`;
 }
 
-export type EditableField =
-  'priceOverridePoisha' | 'costPoisha' | 'initialStock' | 'sku' | 'lowStockThreshold';
+export type VariantBulkField =
+  'priceOverridePoisha' | 'salePricePoisha' | 'costPoisha' | 'initialStock';

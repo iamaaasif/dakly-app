@@ -5,7 +5,7 @@ import { FormField } from '@dakly/ui/form-field';
 import { Textarea } from '@dakly/ui/textarea';
 
 type ProductLinesFieldProps = {
-  name: 'description' | 'aliases' | `options.${number}.values`;
+  name: 'description' | `options.${number}.values`;
   label: string;
   hint?: string;
 };

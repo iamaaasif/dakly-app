@@ -2,12 +2,14 @@
 import { useState, type ComponentProps } from 'react';
 
 import { Button } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
 
-import type { EditableField } from '../product-variant-grid';
+import type { VariantBulkField } from '../product-variant-grid';
 
-const bulkFields: { field: EditableField; label: string }[] = [
-  { field: 'priceOverridePoisha', label: 'Set price' },
+const bulkFields: { field: VariantBulkField; label: string }[] = [
+  { field: 'priceOverridePoisha', label: 'Set regular price' },
+  { field: 'salePricePoisha', label: 'Set sale price' },
   { field: 'costPoisha', label: 'Set cost' },
   { field: 'initialStock', label: 'Set stock' },
 ];
@@ -17,20 +19,25 @@ type ProductVariantBulkBarProps = {
   totalCount: number;
   showStock: boolean;
   missingCount: number;
-  removeBlocked: boolean;
-  onSet: (field: EditableField, value: string) => void;
+  onSet: (field: VariantBulkField, value: string) => string | void;
   onRemove: () => void;
   onAddMissing: () => void;
 };
 
 export function ProductVariantBulkBar(props: ProductVariantBulkBarProps) {
-  const { selectedCount, totalCount, showStock, missingCount, removeBlocked } = props;
+  const { selectedCount, totalCount, showStock, missingCount } = props;
   // With nothing selected the same actions run on every variant.
   const targetCount = selectedCount || totalCount;
   const [editing, setEditing] = useState<BulkField | null>(null);
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-muted p-3 text-sm">
-      <span className="font-medium text-text">
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-2 text-sm text-text-muted',
+        selectedCount > 0 &&
+          'order-first rounded-md border border-variation-border bg-variation-surface p-2 text-text',
+      )}
+    >
+      <span className="font-medium">
         {selectedCount ? `${selectedCount} selected` : 'Apply to all variants'}
       </span>
       {totalCount && editing ? (
@@ -50,15 +57,7 @@ export function ProductVariantBulkBar(props: ProductVariantBulkBarProps) {
                 {bulk.label}
               </SmallButton>
             ))}
-          {selectedCount ? (
-            <SmallButton
-              disabled={removeBlocked}
-              title={removeBlocked ? 'A product with options keeps at least one row' : undefined}
-              onClick={props.onRemove}
-            >
-              Remove
-            </SmallButton>
-          ) : null}
+          {selectedCount ? <SmallButton onClick={props.onRemove}>Remove</SmallButton> : null}
         </>
       ) : null}
       {missingCount ? (
@@ -66,25 +65,26 @@ export function ProductVariantBulkBar(props: ProductVariantBulkBarProps) {
           Add missing combinations ({missingCount})
         </SmallButton>
       ) : null}
-      <span className="text-text-muted">Paste from a spreadsheet to fill the grid.</span>
     </div>
   );
 }
 
-type BulkField = { field: EditableField; label: string };
+type BulkField = { field: VariantBulkField; label: string };
 
 type BulkEditorProps = {
   editing: BulkField;
   count: number;
-  onApply: (value: string) => void;
+  onApply: (value: string) => string | void;
   onClose: () => void;
 };
 
 function BulkEditor({ editing, count, onApply, onClose }: BulkEditorProps) {
   const [value, setValue] = useState('');
+  const [error, setError] = useState('');
   const apply = () => {
-    onApply(value.trim());
-    onClose();
+    const message = onApply(value.trim());
+    if (message) setError(message);
+    else onClose();
   };
   return (
     <>
@@ -92,7 +92,9 @@ function BulkEditor({ editing, count, onApply, onClose }: BulkEditorProps) {
         aria-label={editing.label}
         inputMode="decimal"
         autoFocus
+        placeholder={editing.field === 'salePricePoisha' ? 'Blank clears sale' : undefined}
         value={value}
+        aria-invalid={Boolean(error)}
         className="h-8 min-h-8 w-28 py-1"
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
@@ -105,6 +107,11 @@ function BulkEditor({ editing, count, onApply, onClose }: BulkEditorProps) {
         Apply to {count}
       </Button>
       <SmallButton onClick={onClose}>Cancel</SmallButton>
+      {error && (
+        <p role="alert" className="basis-full text-xs text-danger">
+          {error}
+        </p>
+      )}
     </>
   );
 }

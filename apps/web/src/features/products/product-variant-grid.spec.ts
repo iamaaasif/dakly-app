@@ -3,10 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addMissingCombinations,
   applyOptions,
-  cleanPastedNumber,
   groupVariants,
   missingCombinations,
-  parsePastedCells,
   profitPercent,
   removeOptionAt,
   variantPriceNotice,
@@ -105,15 +103,6 @@ describe('profit and paste', () => {
     expect(profitPercent('1200', '650')).toBe(46);
     expect(profitPercent('', '650')).toBeNull();
     expect(profitPercent('1200', '')).toBeNull();
-  });
-
-  it('reads spreadsheet cells and ignores a single plain value', () => {
-    expect(parsePastedCells('1,200\t650\r\n1,300\t700\r\n')).toEqual([
-      ['1,200', '650'],
-      ['1,300', '700'],
-    ]);
-    expect(parsePastedCells('1200')).toBeNull();
-    expect(cleanPastedNumber('৳1,200')).toBe('1200');
   });
 });
 

@@ -5,7 +5,7 @@ import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 const ORDER_ERRORS = {
   PRODUCT_HAS_OPEN_ORDERS: {
     status: 409,
-    message: 'Finish or cancel open orders before archiving this product',
+    message: 'Finish or cancel open orders before deleting this product.',
   },
   PRODUCT_VARIANT_IN_OPEN_ORDERS: {
     status: 409,

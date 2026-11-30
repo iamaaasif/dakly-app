@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0147_snapshot.json`: **121 tables, 1560 columns, 469 explicit indexes and 369 foreign keys**.
+Built from `packages/db/migrations/meta/0148_snapshot.json`: **121 tables, 1559 columns, 469 explicit indexes and 369 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1051,7 +1051,6 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         text name "NOT NULL; text"
         text description "NULL; text"
-        text short_description "NULL; text"
         text barcode "NULL; text"
         uuid category_id FK "NULL; uuid"
         uuid brand_id FK "NULL; uuid"
@@ -1066,8 +1065,6 @@ erDiagram
         jsonb options "NOT NULL; jsonb"
         boolean is_stock_tracked "NOT NULL; boolean"
         text stock_status "NOT NULL; text"
-        boolean is_visible_in_chats "NOT NULL; boolean"
-        boolean is_visible_in_order_link "NOT NULL; boolean"
         text status "NOT NULL; text"
         text source "NOT NULL; text"
         integer ask_count "NOT NULL; integer"
@@ -1098,7 +1095,9 @@ erDiagram
         text title "NOT NULL; text"
         jsonb option_values "NOT NULL; jsonb"
         text sku "NULL; text"
+        text barcode "NULL; text"
         bigint price_override_poisha "NULL; bigint"
+        bigint sale_price_poisha "NULL; bigint"
         bigint cost_poisha "NULL; bigint"
         integer on_hand "NOT NULL; integer"
         integer reserved "NOT NULL; integer"

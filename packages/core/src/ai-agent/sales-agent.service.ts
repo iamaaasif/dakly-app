@@ -3,11 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { getProductTool } from '@dakly/contracts/ai-agent-tools';
 import { chatReplyOutputSchema } from '@dakly/contracts/chat-reply';
 import { photoSearchText, type handoverReasons } from '@dakly/contracts/chats';
-import {
-  buildProductCardElement,
-  productCardElementSchema,
-  type ProductCardElement,
-} from '@dakly/contracts/product-card';
 
 import { AdLinksService } from '../ad-links/ad-links.service';
 import { AiRunsService } from '../ai/ai-runs.service';
@@ -19,6 +14,7 @@ import { loadEnv } from '../platform/config/env';
 import { ProductsService } from '../products/products.service';
 import { StoresService } from '../stores/stores.service';
 import { AD_PRODUCT_LIMIT, AD_PRODUCTS_TOOL, adProducts, isAdContextFresh } from './ad-context';
+import { describeProductCard, type ProductCard } from './card-messages';
 import {
   conversationEntries,
   type ConversationEntry,
@@ -38,7 +34,7 @@ import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
-import { type ToolScope, isOutOfStock, SalesAgentToolsService } from './sales-agent-tools.service';
+import { type ToolScope, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
 import { refuseToolCall, type ShopRules, shopRulesBlock, toolHandover } from './shop-rules';
 
@@ -69,14 +65,6 @@ export type ComposedReply =
     }
   | { kind: 'handover'; reason: Reason; summary?: string }
   | { kind: 'busy' };
-
-// The photo is sent before the text; a card with no photo is text only.
-export type ProductCard = {
-  text: string;
-  // The same product drawn as a Meta card; absent when it cannot be drawn.
-  element?: ProductCardElement;
-  image?: { objectKey: string; contentType: string; sizeBytes: number };
-};
 
 export type PreparedReply = {
   results: ToolResult[];
@@ -285,20 +273,15 @@ export class SalesAgentService {
     onlyVariantId: string | undefined,
     imageObjectKey: string | undefined,
   ) {
-    const product = await this.products.getForChat(storeId, productId);
-    const element = buildProductCardElement({
-      productId,
-      name: product.name,
-      variants: product.variants.map((variant) => ({
-        id: variant.id,
-        title: variant.title,
-        pricePoisha: variant.pricePoisha,
-        inStock: !isOutOfStock(product, variant),
-      })),
+    const [product, settings] = await Promise.all([
+      this.products.getForChat(storeId, productId),
+      this.stores.settings(storeId),
+    ]);
+    return describeProductCard(product, {
       onlyVariantId,
       imageObjectKey,
+      buttonSettings: settings.productCardButtons,
     });
-    return productCardElementSchema.safeParse(element).data;
   }
 
   private async answerToolCalls(

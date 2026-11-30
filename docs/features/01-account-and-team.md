@@ -1059,7 +1059,8 @@ verified-email recipients can sign in and accept immediately. Account Security n
 
 `/settings?tab=store|extensions` reads the current shop through scoped transport.
 Store information supports name, legal name, type, business mobile, email, address,
-district, BIN and trade licence. Saves include only edited fields; clearing an
+district, BIN and trade licence. The Currency card shows Bangladeshi taka (BDT),
+the currency used for product prices and orders. Saves include only edited fields; clearing an
 optional input sends null. Settings View and Edit come from TeamService's current
 policy. The separate extension capability uses the existing Owner/Admin policy;
 custom settings editors cannot change extensions. Core remains on, with Sales,

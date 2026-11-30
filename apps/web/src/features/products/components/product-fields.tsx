@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Controller, useController, useFormContext } from 'react-hook-form';
+import { useController, useFormContext } from 'react-hook-form';
 
 import { takaInput, type ProductFormValues } from '@dakly/contracts/products';
-import { Checkbox } from '@dakly/ui/checkbox';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
@@ -10,16 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { profitPercent } from '../product-variant-grid';
 import { ProductDescriptionField } from './product-description-field';
 import { ProductInputField } from './product-input-field';
-import { ProductLinesField } from './product-lines-field';
 import { ProductBrandField, ProductCategoryField } from './product-list-fields';
 import { ProductMoneyField } from './product-money-field';
-import { ProductShortDescriptionField } from './product-short-description';
 import { ProductTrackStock } from './product-track-stock';
 
-const extraFlags = [
-  ['isVisibleInChats', 'Show in chat replies'],
-  ['isVisibleInOrderLink', 'Show in the order link'],
-] as const;
 type ProductFieldsProps = { productId?: string; onPage?: boolean };
 
 // The modal shows every field in one flow; the full page puts the same parts in titled cards.
@@ -28,8 +21,8 @@ export function ProductFields({ productId }: ProductFieldsProps) {
     <>
       <ProductNameFields productId={productId} />
       <ProductPriceFields productId={productId} />
-      <ProductDescriptionFields productId={productId} />
-      <ProductStockFields productId={productId} />
+      <ProductDescriptionField productId={productId} />
+      <ProductTrackStock />
     </>
   );
 }
@@ -47,7 +40,7 @@ export function ProductNameFields({ productId, onPage }: ProductFieldsProps) {
       <ProductInputField
         name="name"
         label={onPage ? 'Title' : 'Name'}
-        placeholder="e.g. Cotton Panjabi"
+        placeholder={onPage ? 'e.g. Yellow T-Shirt' : 'e.g. Cotton Panjabi'}
         autoFocus={!productId}
       />
       {onPage ? null : (
@@ -186,54 +179,6 @@ function WeightUnitSelect({
         <SelectItem value="kg">kg</SelectItem>
       </SelectContent>
     </Select>
-  );
-}
-
-export function ProductDescriptionFields({ productId, onPage }: ProductFieldsProps) {
-  return (
-    <>
-      <ProductDescriptionField productId={productId} onPage={onPage} />
-      {onPage ? <ProductShortDescriptionField /> : null}
-      {productId ? (
-        <ProductLinesField name="aliases" label="Other names" hint="One name per line." />
-      ) : null}
-    </>
-  );
-}
-
-function ProductStockFields({ productId }: ProductFieldsProps) {
-  return (
-    <>
-      <ProductTrackStock />
-      {productId ? <ProductVisibilityFields /> : null}
-    </>
-  );
-}
-
-export function ProductVisibilityFields() {
-  const form = useFormContext<ProductFormValues>();
-  return (
-    <div className="space-y-3">
-      {extraFlags.map(([name, label]) => (
-        <FormField key={name} name={name} label={label}>
-          {(control) => (
-            <Controller
-              control={form.control}
-              name={name}
-              render={({ field }) => (
-                <Checkbox
-                  {...control}
-                  checked={field.value}
-                  onCheckedChange={(value) => field.onChange(value === true)}
-                  onBlur={field.onBlur}
-                  ref={field.ref}
-                />
-              )}
-            />
-          )}
-        </FormField>
-      ))}
-    </div>
   );
 }
 

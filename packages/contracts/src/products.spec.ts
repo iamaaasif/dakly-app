@@ -102,6 +102,25 @@ describe('product contracts', () => {
     );
   });
 
+  it('keeps a variant barcode as text and distinguishes omission from clearing', () => {
+    const id = '019c01ea-cf15-7d31-a7f5-d73d66007ae2';
+    const options = [{ name: 'Size', values: ['M'] }];
+    const existing = { id, optionValues: { Size: 'M' } };
+    const parseChange = (variants: object[]) =>
+      changeProductSchema.parse({ options, variants }).variants?.[0];
+    expect(parseChange([{ ...existing, barcode: ' 0012345678905 ' }])?.barcode).toBe(
+      '0012345678905',
+    );
+    expect(parseChange([existing])).not.toHaveProperty('barcode');
+    expect(parseChange([{ ...existing, barcode: null }])?.barcode).toBeNull();
+    const edited = productFormSchema.parse({
+      name: 'T-shirt',
+      options,
+      variants: [{ ...existing, optionValues: { 0: 'M' }, barcode: '' }],
+    });
+    expect(edited.variants[0]?.barcode).toBeNull();
+  });
+
   it('keeps omitted PATCH fields absent and requires option changes with variants', () => {
     expect(changeProductSchema.parse({ name: 'New name' })).toEqual({ name: 'New name' });
     expect(changeProductSchema.safeParse({}).success).toBe(false);
@@ -170,5 +189,37 @@ describe('product contracts', () => {
     expect(isInStock({ isStockTracked: true, stockStatus: 'out_of_stock' }, 2)).toBe(true);
     expect(isInStock({ isStockTracked: false, stockStatus: 'out_of_stock' }, 9)).toBe(false);
     expect(isInStock({ isStockTracked: false, stockStatus: 'in_stock' }, 0)).toBe(true);
+  });
+});
+
+describe('variant sale pricing', () => {
+  const options = [{ name: 'Size', values: ['M'] }];
+
+  it('accepts a sale below the variant regular price and rejects invalid pairs', () => {
+    const variant = {
+      optionValues: { Size: 'M' },
+      priceOverridePoisha: 120000,
+      salePricePoisha: 95000,
+    };
+    const product = { name: 'Shirt', options, variants: [variant] };
+    expect(createProductSchema.parse(product).variants[0]?.salePricePoisha).toBe(95000);
+    for (const invalid of [
+      { ...variant, salePricePoisha: 120000 },
+      { ...variant, priceOverridePoisha: null },
+    ])
+      expect(createProductSchema.safeParse({ ...product, variants: [invalid] }).success).toBe(
+        false,
+      );
+  });
+
+  it('keeps older changes valid and accepts an explicit sale price clear', () => {
+    const variant = { optionValues: { Size: 'M' }, priceOverridePoisha: 120000 };
+    expect(
+      changeProductSchema.parse({ options, variants: [variant] }).variants?.[0]?.salePricePoisha,
+    ).toBeUndefined();
+    expect(
+      changeProductSchema.parse({ options, variants: [{ ...variant, salePricePoisha: null }] })
+        .variants?.[0]?.salePricePoisha,
+    ).toBeNull();
   });
 });

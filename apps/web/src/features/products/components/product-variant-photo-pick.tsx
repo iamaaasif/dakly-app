@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import Image from 'next/image';
+import { useContext, type ReactElement, type ReactNode } from 'react';
 import { useFormContext } from 'react-hook-form';
 
 import type {
@@ -8,6 +9,60 @@ import type {
   ProductVariantResponse,
 } from '@dakly/contracts/products';
 import { cn } from '@dakly/ui/cn';
+import { Popover, PopoverContent, PopoverTrigger } from '@dakly/ui/popover';
+
+import { ProductPhotos } from './product-photos';
+import { SessionInteraction } from '@/components/session-interaction';
+
+export function VariantPhotoPopover({
+  label,
+  trigger,
+  children,
+}: {
+  label: string;
+  trigger: ReactElement;
+  children: ReactNode;
+}) {
+  const blocked = useContext(SessionInteraction);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      {!blocked ? (
+        <PopoverContent
+          aria-label={`Photos for ${label}`}
+          className="max-h-96 space-y-3 overflow-y-auto"
+        >
+          {children}
+        </PopoverContent>
+      ) : null}
+    </Popover>
+  );
+}
+
+export function ProductVariantPhotos({
+  index,
+  label,
+  product,
+  photos,
+  saved,
+}: ProductVariantPhotoPickProps & {
+  product?: ProductResponse;
+}) {
+  return (
+    <>
+      <ProductVariantPhotoPick {...{ index, label, photos, saved }} />
+      {saved && product ? (
+        <ProductPhotos product={product} variant={{ ...saved, title: label }} />
+      ) : (
+        <p className="text-sm text-text-muted">
+          {photos.length
+            ? 'Save the variant to upload its own photos.'
+            : 'Add photos in Media to use them here.'}
+        </p>
+      )}
+    </>
+  );
+}
 
 type ProductVariantPhotoPickProps = {
   index: number;
@@ -18,21 +73,34 @@ type ProductVariantPhotoPickProps = {
 
 // One click gives this size one of the product's photos. Until a photo is picked here the
 // variant keeps whatever it has, so a size with its own photos is not changed by opening this.
-export function ProductVariantPhotoPick({
-  index,
-  label,
-  photos,
-  saved,
-}: ProductVariantPhotoPickProps) {
+function ProductVariantPhotoPick({ index, label, photos, saved }: ProductVariantPhotoPickProps) {
   const form = useFormContext<ProductFormValues>();
   const picked = form.watch(`variants.${index}.imageFileId`);
   const current = picked === undefined ? (saved?.imageFileId ?? null) : picked;
-  if (!photos.length) return null;
   const choose = (fileId: string | null) =>
     form.setValue(`variants.${index}.imageFileId`, fileId, { shouldDirty: true });
   return (
+    <VariantPhotoChoices {...{ label, photos, current, choose }} title="Photo for this variant" />
+  );
+}
+
+export function VariantPhotoChoices({
+  label,
+  photos,
+  current,
+  choose,
+  title,
+}: {
+  label: string;
+  photos: ProductResponse['photos'];
+  current?: string | null;
+  choose: (id: string | null) => void;
+  title: string;
+}) {
+  if (!photos.length) return null;
+  return (
     <div role="group" aria-label={`Photo for ${label}`} className="space-y-2">
-      <p className="text-sm font-medium text-text">Photo for this variant</p>
+      <p className="text-sm font-medium text-text">{title}</p>
       <ul className="flex flex-wrap gap-2">
         {photos.map(({ id, url }, position) => (
           <li key={id}>

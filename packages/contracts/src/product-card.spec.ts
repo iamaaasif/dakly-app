@@ -44,6 +44,23 @@ describe('buildProductCardElement', () => {
     expect(element.subtitle).not.toContain('9,999');
   });
 
+  it('uses the shop labels and keeps the original actions for enabled buttons', () => {
+    const element = buildProductCardElement({
+      productId: 'p1',
+      name: 'Panjabi',
+      variants: sizes,
+      buttonSettings: {
+        order: { enabled: true, label: 'Buy this' },
+        sizes: { enabled: false, label: 'Sizes' },
+        human: { enabled: true, label: 'Chat with us' },
+      },
+    });
+    expect(element.buttons).toEqual([
+      { type: 'postback', title: 'Buy this', payload: 'card:order:p1' },
+      { type: 'postback', title: 'Chat with us', payload: 'card:human' },
+    ]);
+  });
+
   it('marks a sold-out product and offers no order button', () => {
     const element = buildProductCardElement({
       productId: 'p1',

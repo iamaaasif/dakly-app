@@ -105,7 +105,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
     return <p className="text-text-muted">Only owners and admins can test the agent.</p>;
   return (
     <div className="grid gap-6 rounded-lg bg-surface p-4 md:p-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <AgentChatWidget chat={chat} className="border border-border" />
+      <AgentChatWidget chat={chat} />
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold">Test Dakly AI with your knowledge</h2>
@@ -117,7 +117,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
           Type a question or try one of these examples to see how Dakly responds. Test questions do
           not count toward your AI conversations.
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col items-start gap-3">
           {examples.map((example) => (
             <Button
               key={example}

@@ -8,7 +8,6 @@ import { PageHeader } from '@dakly/ui/page-header';
 import { productsSearch, useProducts } from '../api/products';
 import { parseProductsScreen } from '../products-url';
 import { useBulkSelection } from '../use-bulk-selection';
-import { ChangeStockDialog } from './change-stock-dialog';
 import { ImportProductsDialog } from './import-products-dialog';
 import { ProductBulkPanel } from './product-bulk-panel';
 import { ProductBulkSection } from './product-bulk-section';
@@ -30,11 +29,9 @@ export function ProductsScreen(initial: ProductsScreenProps) {
   const { data: session } = useSessionContext();
   const products = useProducts(query);
   const router = useUrlRouter();
-  const [changingStockOf, setChangingStockOf] = useState<string>();
   const [quickAdding, setQuickAdding] = useState(false);
   const listHref = `/products?${productsSearch(query)}`;
   const onAdjust = (id: string) => router.push(`${listHref}&adjust=${encodeURIComponent(id)}`);
-  const changingStock = products.data?.items.find((item) => item.id === changingStockOf);
   const canEdit = Boolean(session?.currentStore?.canEditProducts);
   const bulk = useBulkSelection(canEdit);
   const editActions = canEdit
@@ -42,7 +39,6 @@ export function ProductsScreen(initial: ProductsScreenProps) {
         onAddProduct: () => setQuickAdding(true),
         onImport: () => router.push(`${listHref}&import=1`),
         onAdjust,
-        onChangeStock: setChangingStockOf,
       }
     : {};
   return (
@@ -65,12 +61,6 @@ export function ProductsScreen(initial: ProductsScreenProps) {
           onClose={() => router.replace(listHref)}
         />
         {quickAdding && canEdit ? <QuickAddModal onClose={() => setQuickAdding(false)} /> : null}
-        {changingStock ? (
-          <ChangeStockDialog
-            product={changingStock}
-            onClose={() => setChangingStockOf(undefined)}
-          />
-        ) : null}
         <SelectedRestock
           products={products.data}
           variantId={canEdit ? adjust : undefined}

@@ -1,5 +1,5 @@
 {
-  "id": "a46703c3-f9ba-4c44-afbe-28f0a6df657a",
+  "id": "a8dcebd5-b4bb-4537-bbab-4ac41370afc4",
   "prevId": "0efd274b-b1b8-44c7-81c1-5eeeb920c8c3",
   "version": "7",
   "dialect": "postgresql",
@@ -3817,7 +3817,7 @@
       "checkConstraints": {
         "ai_runs_purpose": {
           "name": "ai_runs_purpose",
-          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf', 'knowledge_relevance')"
+          "value": "\"ai_runs\".\"purpose\" in ('chat_reply', 'suggest_reply', 'rewrite_reply', 'classify', 'comment_reply', 'summary', 'transcribe', 'describe_image', 'content', 'ask', 'segment_rules', 'voice_add', 'teach', 'embedding', 'contact_memory', 'grade_test', 'tag_product_photo', 'suggest_product_options', 'khata_scan', 'order_fill', 'read_scanned_pdf')"
         },
         "ai_runs_tier": {
           "name": "ai_runs_tier",
@@ -23275,8 +23275,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "barcode": {
+          "name": "barcode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "price_override_poisha": {
           "name": "price_override_poisha",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sale_price_poisha": {
+          "name": "sale_price_poisha",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
@@ -23555,6 +23567,10 @@
         "product_variants_money": {
           "name": "product_variants_money",
           "value": "coalesce(\"product_variants\".\"price_override_poisha\", 1) > 0 and coalesce(\"product_variants\".\"cost_poisha\", 0) >= 0"
+        },
+        "product_variants_sale_price": {
+          "name": "product_variants_sale_price",
+          "value": "\"product_variants\".\"sale_price_poisha\" is null or (\"product_variants\".\"price_override_poisha\" is not null and \"product_variants\".\"sale_price_poisha\" > 0 and \"product_variants\".\"sale_price_poisha\" < \"product_variants\".\"price_override_poisha\")"
         }
       },
       "isRLSEnabled": false
@@ -23583,12 +23599,6 @@
         },
         "description": {
           "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "short_description": {
-          "name": "short_description",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -23683,20 +23693,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'in_stock'"
-        },
-        "is_visible_in_chats": {
-          "name": "is_visible_in_chats",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "is_visible_in_order_link": {
-          "name": "is_visible_in_order_link",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         },
         "status": {
           "name": "status",
@@ -23975,10 +23971,6 @@
         "products_stock_status": {
           "name": "products_stock_status",
           "value": "\"products\".\"stock_status\" in ('in_stock', 'out_of_stock')"
-        },
-        "products_short_description_length": {
-          "name": "products_short_description_length",
-          "value": "\"products\".\"short_description\" is null or char_length(\"products\".\"short_description\") <= 300"
         },
         "products_barcode_length": {
           "name": "products_barcode_length",

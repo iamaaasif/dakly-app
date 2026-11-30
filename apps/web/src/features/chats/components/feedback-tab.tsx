@@ -118,8 +118,8 @@ function FeedbackSummary({ summary }: { summary: AiFeedbackResponse['summary'] }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-lg bg-surface-muted p-3">
-      <dd className={`text-lg font-semibold ${tone}`}>{value}</dd>
+    <div className="rounded-lg bg-surface-muted p-4">
+      <dd className={`text-xl font-semibold ${tone}`}>{value}</dd>
       <dt className="text-sm text-text-muted">{label}</dt>
     </div>
   );

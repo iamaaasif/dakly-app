@@ -77,13 +77,14 @@ test('filters product readiness, adjusts stock and drops drafts when the shop ch
           await expect(page.getByRole('menu')).toHaveCount(0);
         }
       }
-      if (menuTrigger) await checkArchiveFocus(menuTrigger);
+      if (menuTrigger) await checkDeleteFocus(menuTrigger);
     }
   }
-  async function checkArchiveFocus(trigger: Locator) {
+  async function checkDeleteFocus(trigger: Locator) {
     await trigger.click();
-    await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: /^Archive .*\?$/ });
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Duplicate', 'Delete']);
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /^Delete .*\?$/ });
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

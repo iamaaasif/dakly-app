@@ -230,9 +230,7 @@ export class ProductsService {
   lockNegotiationTerms(storeId: string, productIds: string[]) {
     return this.transaction.run(storeId, async () => {
       const products = await this.orderVariantRepository.lockProducts(storeId, productIds);
-      const visible = products.filter(
-        ({ status, isVisibleInChats }) => status === 'active' && isVisibleInChats,
-      );
+      const visible = products.filter(({ status }) => status === 'active');
       if (!visible.length) return [];
       const variants = await this.repository.findVariants(
         storeId,
@@ -251,11 +249,17 @@ export class ProductsService {
     return product.variantIds;
   }
 
-  orderVariants(storeId: string, variantIds: string[], existingIds: string[]) {
+  orderVariants(
+    storeId: string,
+    variantIds: string[],
+    existingIds: string[],
+    publishedOnly = false,
+  ) {
+    const repository = this.orderVariantRepository;
     return this.transaction.run(storeId, async () => {
-      await this.orderVariantRepository.lockVariants(storeId, [...variantIds, ...existingIds]);
+      await repository.lockVariants(storeId, [...variantIds, ...existingIds]);
       if (!variantIds.length) return [];
-      const variants = await this.orderVariantRepository.orderVariants(storeId, variantIds);
+      const variants = await repository.orderVariants(storeId, variantIds, publishedOnly);
       if (variants.length !== variantIds.length) throw productError('PRODUCT_VARIANT_NOT_FOUND');
       return variants;
     });
@@ -414,7 +418,7 @@ export class ProductsService {
     await this.media.attach(storeId, product.id, photos.toAttach);
     for (const fileId of photos.released)
       await this.repository.expirePhoto(storeId, fileId, this.clock.now());
-    const writes = variantWrites(product.options, variants, photos.ids);
+    const writes = variantWrites(product.options, variants, photos.ids, current);
     const saved = await this.repository.saveVariants(storeId, product.id, writes, this.clock.now());
     if (!saved) throw productError('PRODUCT_SKU_TAKEN');
   }

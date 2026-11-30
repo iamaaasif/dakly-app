@@ -112,7 +112,6 @@ export class ProductImportService {
           category === null ? null : (await this.categories.resolvePath(storeId, category)).id,
         brandId: brand === null ? null : await this.brands.resolveName(storeId, brand),
         status: details.status ?? 'active',
-        shortDescription: null,
         barcode: null,
         tags: [],
         collections: [],
@@ -124,8 +123,6 @@ export class ProductImportService {
         negotiationFloorPoisha: null,
         isStockTracked: context.tracksStock,
         stockStatus: 'in_stock',
-        isVisibleInChats: true,
-        isVisibleInOrderLink: true,
         variants: variants.map(({ sku, optionValues, priceOverridePoisha, costPoisha }) => ({
           sku,
           optionValues,
@@ -165,13 +162,18 @@ export class ProductImportService {
       else if (context.duplicateMode === 'skip') results.push({ rowNumber, outcome: 'skipped' });
       else {
         updates.push({ match: match!, variant });
-        results.push({ rowNumber, outcome: 'updated' });
+        results.push({
+          rowNumber,
+          outcome: 'updated',
+          ...(removesSalePrice(match!, variant) && { message: 'The sale price was removed.' }),
+        });
       }
     }
     if (updates.length > 0) {
       const productId = targetProductId!;
       const changesVariantPrices = updates.some(
-        ({ variant }) => variant.costPoisha !== null || variant.priceOverridePoisha !== null,
+        ({ match, variant }) =>
+          variant.costPoisha !== null || importedVariantPrice(match, variant) !== null,
       );
       // Lock the product before its variants, in the same order as the editor.
       await this.updateProduct(storeId, productId, product, changesVariantPrices);
@@ -190,16 +192,18 @@ export class ProductImportService {
   private async updateVariant(
     storeId: string,
     match: SkuMatch,
-    { priceOverridePoisha, costPoisha, onHand }: ImportVariant,
+    variant: ImportVariant,
     context: ImportContext,
   ): Promise<void> {
-    // A blank or repeated price leaves an existing price override as it is.
+    const { costPoisha, onHand } = variant;
+    const priceOverridePoisha = importedVariantPrice(match, variant);
     if (priceOverridePoisha !== null || costPoisha !== null)
       await this.repository.updateVariantPrices(
         storeId,
         match.id,
         {
           ...(priceOverridePoisha === null ? {} : { priceOverridePoisha }),
+          ...(removesSalePrice(match, variant) && { salePricePoisha: null }),
           ...(costPoisha === null ? {} : { costPoisha }),
         },
         this.clock.now(),
@@ -242,4 +246,18 @@ export class ProductImportService {
       reference: { actor, reason: `Product import ${importId}` },
     });
   }
+}
+
+// A new price from the file replaces the price customers pay, so a sale on that size ends.
+function removesSalePrice(match: SkuMatch, variant: ImportVariant) {
+  const { priceOverridePoisha: regular, pricePoisha: selling } = match.current;
+  return importedVariantPrice(match, variant) !== null && regular != null && selling < regular;
+}
+
+function importedVariantPrice({ current }: SkuMatch, variant: ImportVariant) {
+  // A repeated file price still belongs to that SKU when it has independent pricing.
+  let price = variant.priceOverridePoisha;
+  if (current.priceOverridePoisha != null && variant.rowPricePoisha !== undefined)
+    price = variant.rowPricePoisha;
+  return price && price !== current.pricePoisha ? price : null;
 }

@@ -17,32 +17,32 @@ export function ProductStatusField({
 }: ProductStatusFieldProps) {
   const { field } = useController<ProductFormValues, 'status'>({ name: 'status' });
   return (
-    <>
-      <FormField name="status" label="Status">
-        {(control) => (
-          <Select
-            value={savedStatus ?? field.value}
-            onValueChange={onChangeStatus ?? field.onChange}
-            disabled={disabled}
+    <FormField name="status" label="Status">
+      {(control) => (
+        <Select
+          value={savedStatus ?? field.value}
+          onValueChange={onChangeStatus ?? field.onChange}
+          disabled={disabled}
+        >
+          <SelectTrigger
+            {...control}
+            ref={field.ref}
+            onBlur={field.onBlur}
+            className="px-3.5 [&_svg]:text-text-muted"
           >
-            <SelectTrigger {...control} ref={field.ref} onBlur={field.onBlur}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="hidden">Hidden</SelectItem>
-              {savedStatus === 'archived' ? (
-                <SelectItem value="archived" disabled>
-                  Archived
-                </SelectItem>
-              ) : null}
-            </SelectContent>
-          </Select>
-        )}
-      </FormField>
-      <p className="text-xs text-text-muted">
-        Hidden products do not appear in chat replies or the order link.
-      </p>
-    </>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="hidden">Draft</SelectItem>
+            {savedStatus === 'archived' ? (
+              <SelectItem value="archived" disabled>
+                Archived
+              </SelectItem>
+            ) : null}
+          </SelectContent>
+        </Select>
+      )}
+    </FormField>
   );
 }

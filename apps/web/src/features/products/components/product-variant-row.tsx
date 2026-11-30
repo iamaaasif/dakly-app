@@ -1,5 +1,5 @@
-import { Camera, ChevronDown, Eye, Pencil } from 'lucide-react';
-import Image from 'next/image';
+import { Pencil } from 'lucide-react';
+import { useState } from 'react';
 import { useFormState, useWatch } from 'react-hook-form';
 
 import { formatMoney } from '@dakly/contracts/money';
@@ -7,6 +7,7 @@ import {
   takaInput,
   type ProductFormValues,
   type ProductPhotoResponse,
+  type ProductResponse,
   type ProductVariantResponse,
 } from '@dakly/contracts/products';
 import { Button } from '@dakly/ui/button';
@@ -18,42 +19,39 @@ import {
   availableStock,
   rowKey,
   variantLabel,
-  type EditableField,
   type GridOption,
   type GridVariant,
   variantPriceNotice,
   type PriceNotice,
-  type VariantGroup,
 } from '../product-variant-grid';
-import { VariantEditorField } from './product-variant-sheet';
+import { VariantEditDialog } from './product-variant-edit-dialog';
+import { VariantAmountInput } from './product-variant-fields';
+import {
+  VariantGroupHeader,
+  VariantPhoto,
+  variantTableColumns,
+  type VariantGroupHeaderProps,
+} from './product-variant-group';
+import { ProductVariantPhotos, VariantPhotoPopover } from './product-variant-photo-pick';
 
-export const variantTableColumns =
-  'grid-cols-[1.5rem_2rem_minmax(0,1fr)_2.5rem] gap-2 @lg:grid-cols-[1.5rem_2rem_minmax(0,1.5fr)_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)_minmax(4rem,0.8fr)_2.5rem]';
-
-type VariantGroupRowsProps = {
-  group: VariantGroup;
+type VariantGroupRowsProps = VariantGroupHeaderProps & {
+  onApply: (indexes: number[], patch: Partial<GridVariant>) => void;
   options: GridOption[];
-  savedById: Map<string, ProductVariantResponse>;
-  photos: ProductPhotoResponse[];
+  groupPosition: number;
+  product?: ProductResponse;
   productPrice: string;
-  showStock: boolean;
   negotiationEnabled: boolean;
-  readOnly?: boolean;
-  selected: ReadonlySet<string>;
-  collapsed: boolean;
-  onToggle: () => void;
   onSelect: (key: string, checked: boolean) => void;
-  onEdit: (key: string, button: HTMLButtonElement) => void;
-  onChange: (indexes: number[], field: EditableField, value: string) => void;
 };
 
 export function VariantGroupRows(props: VariantGroupRowsProps) {
-  const { group, options, savedById, productPrice, showStock, readOnly, selected, collapsed } =
-    props;
-  const { label, rows } = group;
+  const { group, collapsed } = props;
+  const grouped = props.groupPosition >= 0;
+  const [opened, setOpened] = useState(!collapsed);
+  if (!collapsed && !opened) setOpened(true);
   return (
-    <section aria-label={`${label} variants`}>
-      <VariantGroupHeader {...props} />
+    <section aria-label={grouped ? `${group.label} variants` : 'Variants'}>
+      {grouped ? <VariantGroupHeader {...props} /> : null}
       <div
         inert={collapsed}
         className={cn(
@@ -62,112 +60,37 @@ export function VariantGroupRows(props: VariantGroupRowsProps) {
         )}
       >
         <div className="overflow-hidden">
-          <ul>
-            {rows.map(({ variant, index }) => {
-              const key = rowKey(variant);
-              return (
-                <VariantTableRow
-                  key={key}
-                  index={index}
-                  variant={variant}
-                  label={variantLabel(variant, options)}
-                  saved={savedById.get(variant.id ?? '')}
-                  photos={props.photos}
-                  productPrice={productPrice}
-                  showStock={showStock}
-                  negotiationEnabled={props.negotiationEnabled}
-                  selected={selected.has(key)}
-                  readOnly={readOnly}
-                  onSelect={(checked) => props.onSelect(key, checked)}
-                  onEdit={(button) => props.onEdit(key, button)}
-                  onChange={(field, value) => props.onChange([index], field, value)}
-                />
-              );
-            })}
-          </ul>
+          {opened || !collapsed ? <VariantRows {...props} /> : null}
         </div>
       </div>
     </section>
   );
 }
 
-function VariantGroupHeader({
-  group,
-  savedById,
-  showStock,
-  readOnly,
-  collapsed,
-  onToggle,
-  onChange,
-}: VariantGroupRowsProps) {
-  const { label, rows } = group;
-  const indexes = rows.map(({ index }) => index);
-  const available = rows.reduce(
-    (total, { variant }) =>
-      total + availableStock(variant, savedById.get(variant.id ?? '')?.reserved),
-    0,
-  );
-  const amountLabel = showStock ? `${available} pcs` : 'Always available';
+function VariantRows(props: VariantGroupRowsProps) {
+  const { group, options, product, savedById, productPrice, showStock, readOnly, selected } = props;
   return (
-    <div
-      className={cn(
-        'grid items-center border-t border-border bg-surface-muted px-2 py-1',
-        variantTableColumns,
-      )}
-    >
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        className="col-span-4 flex min-h-10 min-w-0 items-center gap-2 rounded-sm text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus @lg:col-span-3"
-        onClick={onToggle}
-      >
-        <ChevronDown
-          aria-hidden="true"
-          className={cn('size-4 shrink-0', collapsed && '-rotate-90')}
-        />
-        <span className="min-w-0 truncate font-semibold text-text">{label}</span>
-        <span className="shrink-0 text-xs text-text-muted">
-          {rows.length} {rows.length === 1 ? 'variant' : 'variants'}
-        </span>
-        <span className="ml-auto shrink-0 text-xs text-text-muted @lg:hidden">{amountLabel}</span>
-      </button>
-      {!readOnly &&
-        (['priceOverridePoisha', 'costPoisha'] as const).map((field) => (
-          <GroupAmount
-            key={field}
-            group={group}
-            field={field}
-            onChange={(value) => onChange(indexes, field, value)}
+    <ul className="relative">
+      {group.rows.map(({ variant, index }) => {
+        const key = rowKey(variant);
+        return (
+          <VariantTableRow
+            key={key}
+            {...{ index, variant, product, productPrice, showStock, readOnly }}
+            label={variantLabel(variant, options)}
+            detailLabel={
+              props.groupPosition >= 0 ? variantLabel(variant, options, props.groupPosition) : ''
+            }
+            saved={savedById.get(variant.id ?? '')}
+            photos={props.photos}
+            negotiationEnabled={props.negotiationEnabled}
+            selected={selected.has(key)}
+            onSelect={(checked) => props.onSelect(key, checked)}
+            onApply={(patch) => props.onApply([index], patch)}
           />
-        ))}
-      <span className="hidden text-xs text-text-muted @lg:col-start-6 @lg:block">
-        {amountLabel}
-      </span>
-    </div>
-  );
-}
-
-function GroupAmount(props: {
-  group: VariantGroup;
-  field: 'priceOverridePoisha' | 'costPoisha';
-  onChange: (value: string) => void;
-}) {
-  const { group, field, onChange } = props;
-  const label = field === 'priceOverridePoisha' ? 'Price' : 'Cost';
-  const first = group.rows[0]?.variant[field] ?? '';
-  const mixed = group.rows.some(({ variant }) => (variant[field] ?? '') !== first);
-  return (
-    <label className="col-span-2 space-y-1 text-xs text-text-muted @lg:col-span-1">
-      <span className="@lg:sr-only">{label} for group</span>
-      <Input
-        aria-label={`${label} for all ${group.label} variants`}
-        inputMode="decimal"
-        value={mixed ? '' : first}
-        placeholder={mixed ? 'Mixed' : label}
-        className="px-1.5 py-1 text-sm"
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -175,7 +98,9 @@ type VariantTableRowProps = {
   index: number;
   variant: GridVariant;
   label: string;
+  detailLabel: string;
   saved?: ProductVariantResponse;
+  product?: ProductResponse;
   photos: ProductPhotoResponse[];
   productPrice: string;
   showStock: boolean;
@@ -183,24 +108,25 @@ type VariantTableRowProps = {
   selected: boolean;
   readOnly?: boolean;
   onSelect: (checked: boolean) => void;
-  onEdit: (button: HTMLButtonElement) => void;
-  onChange: (field: EditableField, value: string) => void;
+  onApply: (patch: Partial<GridVariant>) => void;
 };
 
 function VariantTableRow(props: VariantTableRowProps) {
-  const { index, variant, label, saved, productPrice, showStock, readOnly, selected } = props;
+  const { index, variant, label, detailLabel, saved, productPrice, showStock, readOnly, selected } =
+    props;
   const picked = useWatch<ProductFormValues>({ name: `variants.${index}.imageFileId` });
   const image =
     picked === undefined ? saved?.photos[0] : props.photos.find(({ id }) => id === picked);
-  const fields = { index, variant, label, readOnly, onChange: props.onChange };
   const pieces = availableStock(variant, saved?.reserved);
   const stock = showStock ? `${pieces} pcs` : 'Always available';
   const notice = variantPriceNotice(variant, props.negotiationEnabled);
-  const Icon = readOnly ? Eye : Pencil;
   return (
     <li
+      data-nested={Boolean(detailLabel)}
       className={cn(
-        'grid min-h-12 items-center border-t border-border px-2 py-1',
+        'group/variant relative grid min-h-12 items-center px-3 py-2',
+        detailLabel &&
+          '@lg:before:absolute @lg:before:inset-y-0 @lg:before:start-5 @lg:before:border-s @lg:before:border-variation-border @lg:after:absolute @lg:after:start-5 @lg:after:top-7 @lg:after:w-3 @lg:after:border-t @lg:after:border-variation-border @lg:last:before:bottom-auto @lg:last:before:h-7',
         variantTableColumns,
       )}
     >
@@ -209,98 +135,166 @@ function VariantTableRow(props: VariantTableRowProps) {
       ) : (
         <Checkbox
           aria-label={`Select ${label}`}
+          className="@lg:group-data-[nested=true]/variant:ms-5"
           checked={selected}
           onCheckedChange={(value) => props.onSelect(value === true)}
         />
       )}
-      <VariantPhoto image={image} label={label} />
+      <div className="@lg:group-data-[nested=true]/variant:translate-x-4">
+        <VariantPhotoControl image={image} {...props} />
+      </div>
       <RowSummary
-        {...{ index, label, stock, notice }}
-        price={variant.priceOverridePoisha || productPrice}
-        onEdit={props.onEdit}
+        {...{ index, label, detailLabel, stock, notice }}
+        price={sellingPrice(variant, productPrice)}
+        code={variant.sku || variant.barcode}
       />
-      <div className="hidden @lg:block">
-        <VariantEditorField
-          {...fields}
-          inline
-          field="priceOverridePoisha"
-          placeholder={productPrice}
-        />
-      </div>
-      <div className="hidden @lg:block">
-        <VariantEditorField {...fields} inline field="costPoisha" />
-      </div>
-      <AvailabilityCell showStock={showStock} pieces={pieces} />
-      <Button
-        type="button"
-        variant="secondary"
-        className="px-0"
-        aria-label={`${readOnly ? 'View' : 'Edit'} variant ${label}`}
-        onClick={(event) => props.onEdit(event.currentTarget)}
-      >
-        <Icon size={16} aria-hidden="true" />
-      </Button>
+      <VariantTableValues {...{ variant, label, productPrice, showStock, pieces }} />
+      {readOnly ? null : <VariantEditControl {...props} />}
     </li>
   );
 }
 
-function AvailabilityCell({ showStock, pieces }: { showStock: boolean; pieces: number }) {
-  const inStock = !showStock || pieces > 0;
-  let text = 'Out of stock';
-  if (inStock) text = showStock ? `In stock · ${pieces}` : 'In stock';
+function VariantTableValues({
+  variant,
+  label,
+  productPrice,
+  showStock,
+  pieces,
+}: Pick<VariantTableRowProps, 'variant' | 'label' | 'productPrice' | 'showStock'> & {
+  pieces: number;
+}) {
   return (
-    <span
-      className={cn(
-        'hidden text-xs font-medium tabular-nums @lg:block',
-        inStock ? 'text-success' : 'text-danger',
-      )}
-    >
-      {text}
-    </span>
+    <>
+      <div className="hidden @lg:col-start-4 @lg:row-start-1 @lg:block">
+        <VariantAmountInput
+          readOnly
+          tabIndex={-1}
+          aria-label={`Price for ${label}`}
+          value={variant.salePricePoisha || variant.priceOverridePoisha || ''}
+          placeholder={productPrice || '—'}
+          className={summaryCell}
+        />
+        {variant.salePricePoisha && variant.priceOverridePoisha && (
+          <del className="ps-1 text-xs text-text-muted tabular-nums">
+            {formatVariantAmount(variant.priceOverridePoisha)}
+          </del>
+        )}
+      </div>
+      <div className="hidden @lg:col-start-5 @lg:row-start-1 @lg:block">
+        <VariantAmountInput
+          readOnly
+          tabIndex={-1}
+          aria-label={`Cost for ${label}`}
+          value={variant.costPoisha ?? ''}
+          placeholder="—"
+          className={summaryCell}
+        />
+      </div>
+      <Input
+        readOnly
+        tabIndex={-1}
+        aria-label={`Available stock for ${label}`}
+        value={showStock ? pieces : 'Always available'}
+        className={cn(summaryCell, 'hidden @lg:col-start-6 @lg:row-start-1 @lg:block')}
+      />
+    </>
   );
 }
 
-function VariantPhoto({ image, label }: { image?: ProductPhotoResponse; label: string }) {
-  return image ? (
-    <Image
-      src={image.url}
-      alt={`Photo for ${label}`}
-      width={32}
-      height={32}
-      unoptimized
-      className="size-8 rounded-sm object-cover"
-    />
-  ) : (
-    <Camera
-      aria-hidden="true"
-      className="size-8 rounded-sm border border-dashed border-border-strong p-1.5 text-text-muted"
-    />
+function VariantEditControl({
+  variant,
+  label,
+  productPrice,
+  showStock,
+  saved,
+  negotiationEnabled,
+  onApply,
+}: VariantTableRowProps) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        className="col-start-4 row-start-1 border-variation-border px-0 @lg:col-start-7"
+        aria-label={`Edit variant ${label}`}
+        aria-haspopup="dialog"
+        onClick={() => setEditing(true)}
+      >
+        <Pencil size={16} aria-hidden="true" />
+      </Button>
+
+      {editing && (
+        <VariantEditDialog
+          title={`Edit ${label}`}
+          {...{ variant, productPrice, showStock }}
+          reserved={saved?.reserved}
+          negotiationEnabled={negotiationEnabled}
+          onApply={onApply}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </>
   );
+}
+
+const summaryCell =
+  'min-h-9 cursor-default border-variation-border bg-variation-surface px-2 py-1 text-sm tabular-nums';
+
+function VariantPhotoControl({
+  image,
+  index,
+  label,
+  product,
+  photos,
+  saved,
+  readOnly,
+}: Pick<VariantTableRowProps, 'index' | 'label' | 'product' | 'photos' | 'saved' | 'readOnly'> & {
+  image?: ProductPhotoResponse;
+}) {
+  const photo = <VariantPhoto image={image} label={label} />;
+  if (readOnly) return photo;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`Choose photo for ${label}`}
+      className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      {photo}
+    </button>
+  );
+  return (
+    <VariantPhotoPopover {...{ label, trigger }}>
+      <ProductVariantPhotos {...{ index, label, product, photos, saved }} />
+    </VariantPhotoPopover>
+  );
+}
+
+function sellingPrice(variant: GridVariant, fallback: string) {
+  return variant.salePricePoisha || variant.priceOverridePoisha || fallback;
+}
+
+function formatVariantAmount(amount: string) {
+  const result = takaInput.safeParse(amount);
+  return result.success ? formatMoney(result.data) : amount;
 }
 
 function RowSummary(
-  props: Pick<VariantTableRowProps, 'index' | 'label' | 'onEdit'> & {
+  props: Pick<VariantTableRowProps, 'index' | 'label' | 'detailLabel'> & {
     stock: string;
     price: string;
     notice: PriceNotice | null;
+    code?: string | null;
   },
 ) {
-  const { index, label, stock, price, notice, onEdit } = props;
+  const { index, label, detailLabel, stock, price, notice, code } = props;
   const { errors } = useFormState<ProductFormValues>({ name: `variants.${index}` });
   const paid = takaInput.safeParse(price);
   const summary = `${paid.success ? formatMoney(paid.data) : 'No price'} · ${stock}`;
   return (
-    <div className="min-w-0">
-      <button
-        type="button"
-        aria-label={`${label} summary, ${summary}`}
-        onClick={(event) => onEdit(event.currentTarget)}
-        className="flex min-h-10 w-full min-w-0 items-center gap-1 rounded-sm text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus @lg:hidden"
-      >
-        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-        <span className="max-w-[65%] truncate text-xs text-text-muted">{summary}</span>
-      </button>
-      <span className="hidden text-sm font-medium wrap-anywhere @lg:block">{label}</span>
+    <div className="min-w-0 group-data-[nested=true]/variant:ps-1 @lg:group-data-[nested=true]/variant:ps-5">
+      <span className="block text-sm font-medium wrap-anywhere">{detailLabel || label}</span>
+      <span className="block truncate text-xs text-text-muted @lg:hidden">{summary}</span>
+      {code && <span className="block truncate text-xs text-text-muted">{code}</span>}
       {notice && (
         <p
           role={notice.tone === 'danger' ? 'alert' : 'status'}
