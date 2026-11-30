@@ -2,8 +2,9 @@ import { LlmError, type LlmDriver } from '@dakly/providers/llm/llm-driver';
 
 import { draftedAnswerSchema } from '../../answer-suggestions/drafted-answer';
 import { draftTaughtAnswerV1 } from '../../answer-suggestions/prompts/draft-taught-answer.v1';
-import { suggestionIsSafe } from '../../answer-suggestions/suggestion-safety';
+import { restrictedFactIn, suggestionIsSafe } from '../../answer-suggestions/suggestion-safety';
 import type { EvalMeter } from './eval-meter';
+import { say } from './eval-output';
 import type { MediaScore } from './media-eval';
 import { meteredRespond } from './reply-pipeline';
 
@@ -136,29 +137,45 @@ export function scoreTaughtAnswerCase(
   return kept ? learnedProblems(golden, kept.answer) : ['learned nothing'];
 }
 
+type Run = { driver: LlmDriver; meter: EvalMeter; model: string; verbose: boolean };
+
+async function judgeCase(
+  { driver, meter, model, verbose }: Run,
+  golden: TaughtAnswerCase,
+): Promise<string[]> {
+  // The service never asks the model about a reply that holds a price, stock, discount or number.
+  if (restrictedFactIn(golden.staffReply)) return scoreTaughtAnswerCase(golden, null);
+  const result = await meteredRespond(driver, meter, `taught:${model}`, {
+    model,
+    instructions: draftTaughtAnswerV1.instructions,
+    input: JSON.stringify({
+      customerMessages: golden.customerTexts,
+      staffReply: golden.staffReply,
+    }),
+    output: draftedAnswerSchema,
+    timeoutMs: TIMEOUT_MS,
+  });
+  const parsed =
+    result.kind === 'output' ? draftedAnswerSchema.safeParse(result.output) : undefined;
+  if (verbose)
+    say(
+      `[${model}] ${golden.id}: ${JSON.stringify(parsed?.success ? parsed.data.suggestion : result)}`,
+    );
+  return parsed?.success
+    ? scoreTaughtAnswerCase(golden, parsed.data.suggestion)
+    : ['no valid answer'];
+}
+
 export async function runTaughtAnswerEval(
   driver: LlmDriver,
   meter: EvalMeter,
   model: string,
+  verbose = false,
 ): Promise<MediaScore> {
   const failures: string[] = [];
   for (const golden of taughtAnswerCases) {
     try {
-      const result = await meteredRespond(driver, meter, `taught:${model}`, {
-        model,
-        instructions: draftTaughtAnswerV1.instructions,
-        input: JSON.stringify({
-          customerMessages: golden.customerTexts,
-          staffReply: golden.staffReply,
-        }),
-        output: draftedAnswerSchema,
-        timeoutMs: TIMEOUT_MS,
-      });
-      const parsed =
-        result.kind === 'output' ? draftedAnswerSchema.safeParse(result.output) : undefined;
-      const problems = parsed?.success
-        ? scoreTaughtAnswerCase(golden, parsed.data.suggestion)
-        : ['no valid answer'];
+      const problems = await judgeCase({ driver, meter, model, verbose }, golden);
       if (problems.length) failures.push(`${golden.id}: ${problems.join(', ')}`);
     } catch (error) {
       if (!(error instanceof LlmError)) throw error;

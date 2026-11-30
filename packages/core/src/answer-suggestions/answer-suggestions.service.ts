@@ -17,7 +17,7 @@ import { answerSuggestionError } from './answer-suggestions.errors';
 import { AnswerSuggestionsRepository } from './answer-suggestions.repository';
 import { draftedAnswerSchema } from './drafted-answer';
 import { draftTaughtAnswerV1 } from './prompts/draft-taught-answer.v1';
-import { suggestionIsSafe } from './suggestion-safety';
+import { restrictedFactIn, suggestionIsSafe } from './suggestion-safety';
 
 type Actor = Extract<AuditEntry['actor'], { kind: 'user' }>;
 type Reason = (typeof handoverReasons)[number];
@@ -57,6 +57,12 @@ export class AnswerSuggestionsService {
     const settle = (drafted?: { question: string; answer: string; keywords: string[] }) =>
       this.repository.settle(storeId, waiting.id, { staffMessageId: messageId, drafted });
     if (reply.replyText.trim().length < MIN_REPLY_LENGTH || reply.customerTexts.length === 0) {
+      await settle();
+      return;
+    }
+    // A reply built on a price, stock, discount or a phone number is about that one case, and the
+    // model cannot be trusted to leave out what it was told to; decide it here.
+    if (restrictedFactIn(reply.replyText)) {
       await settle();
       return;
     }

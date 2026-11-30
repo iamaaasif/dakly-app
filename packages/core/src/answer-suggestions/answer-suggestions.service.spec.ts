@@ -112,6 +112,20 @@ describe('AnswerSuggestionsService.draftFromStaffReply', () => {
     expect(settled[0]?.drafted).toBeUndefined();
   });
 
+  it.each([
+    ['a phone number', 'Apni 01712345678 e call korun, sokal 10 ta theke raat 8 ta porjonto.'],
+    ['stock', 'Ji bhai M size stock e ache, ekhon order dile kal pathiye dibo.'],
+    ['a price', 'আপা শাড়িটার দাম ১২০০ টাকা, ডেলিভারি আলাদা।'],
+  ])('skips a reply with %s without calling the model', async (_name, replyText) => {
+    const { service, settled, modelInputs } = fixture({
+      reply: { replyText, customerTexts: ['ei bishoy e jante chai'] },
+      model: { suggestion: exchange },
+    });
+    await service.draftFromStaffReply('store', 'message');
+    expect(modelInputs).toEqual([]);
+    expect(settled).toEqual([{ id: 'row', staffMessageId: 'message', drafted: undefined }]);
+  });
+
   it('leaves the chat waiting when the AI is unavailable', async () => {
     const { service, settled } = fixture({
       reply: { replyText: 'জি, সাত দিনের মধ্যে এক্সচেঞ্জ করা যায়', customerTexts: ['exchange?'] },
