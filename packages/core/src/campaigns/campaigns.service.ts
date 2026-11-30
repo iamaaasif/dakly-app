@@ -8,7 +8,6 @@ import {
 import type {
   CampaignChannel,
   CampaignEstimateQuery,
-  CampaignEstimateResponse,
   CampaignListQuery,
   CampaignListResponse,
   CampaignResponse,
