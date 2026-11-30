@@ -201,6 +201,7 @@ function factCheckFailure({
         from === 'customer' ? [text] : [],
       ),
       matchCustomerScript,
+      photoSent: Boolean(sentCardPhoto(toolResults)),
     },
     [question],
   );
