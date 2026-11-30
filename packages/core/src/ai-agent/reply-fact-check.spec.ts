@@ -543,3 +543,10 @@ describe('checkReplyFacts script', () => {
     );
   });
 });
+
+describe('checkReplyFacts letters of another script', () => {
+  it('rejects a Cyrillic word inside a Bangla reply', () => {
+    expect(check('শাড়ির দাম фиксড, ৳1200।')).toEqual({ isSafe: false, failure: 'letters' });
+    expect(check('শাড়ির দাম ফিক্সড, ৳1200।').isSafe).toBe(true);
+  });
+});

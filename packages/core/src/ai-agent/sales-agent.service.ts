@@ -113,7 +113,8 @@ export class SalesAgentService {
     await this.runs.setOutcome(input.storeId, first.aiRunId, 'failed_check', failed);
     const second = await this.composeOnce(input, { failure: failed, reply: first.text });
     const failedAgain = second.kind === 'reply' && (await this.factCheckFailure(input, second));
-    if (second.kind !== 'reply' || !failedAgain) return second;
+    // A script mix-up alone is not worth a hand-over: the reply is true, only the script is off.
+    if (second.kind !== 'reply' || !failedAgain || failedAgain === 'script') return second;
     await this.runs.setOutcome(input.storeId, second.aiRunId, 'failed_check', failedAgain);
     return { kind: 'handover', reason: 'out_of_scope' };
   }

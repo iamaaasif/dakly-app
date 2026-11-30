@@ -340,7 +340,7 @@ export async function composeReply(
     golden,
     matchCustomerScript: matchScript,
   });
-  if (!failedAgain) return replyOutcome(second);
+  if (!failedAgain || failedAgain === 'script') return replyOutcome(second);
   note(`fact check ${failedAgain} again: ${second.text}`);
   return { kind: 'handover', reason: 'out_of_scope' };
 }

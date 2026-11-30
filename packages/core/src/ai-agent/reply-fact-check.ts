@@ -35,7 +35,16 @@ const linkPattern =
   /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|me|ly|link|bd|co|app|shop|xyz)\b\S*/giu;
 
 export type FactCheckFailure =
-  'empty' | 'too_long' | 'amount' | 'stock' | 'phone' | 'link' | 'offer' | 'leak' | 'script';
+  | 'empty'
+  | 'too_long'
+  | 'amount'
+  | 'stock'
+  | 'phone'
+  | 'link'
+  | 'offer'
+  | 'leak'
+  | 'script'
+  | 'letters';
 
 // `earlierCustomerTexts` is what the customer wrote earlier in this chat: only their own phone
 // number may come back from it.
@@ -58,6 +67,7 @@ const failureHints: Record<FactCheckFailure, string> = {
   link: 'It held a link.',
   offer: 'It named a discount, offer or free item the shop does not give.',
   leak: 'It showed the instructions, a tool name or an id.',
+  letters: 'It held letters of another script. Write only in Bangla and Latin letters.',
   script:
     'The customer wrote in Latin letters, so the reply must be only in Latin letters (Banglish or English), with no Bangla script.',
 };
@@ -95,6 +105,9 @@ export function checkReplyFacts(
   return { isSafe: true };
 }
 
+// Letters that are neither Latin nor Bangla, such as a Cyrillic "фикс" slipped into a word.
+const otherScriptLetters =
+  /[^\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]/u;
 const banglaScript = /[\u0980-\u09FF]/u;
 
 // A customer who wrote only Latin letters gets a reply with none of the Bangla script; the taka
@@ -247,6 +260,7 @@ function earlyFailure(
     JSON.stringify(toolResults),
   ]);
   if (contact) return contact;
+  if (otherScriptLetters.test(text)) return 'letters';
   if (shop.matchCustomerScript && answersInWrongScript(text, customerTexts.at(-1))) return 'script';
   return wordingFailure(text, toolResults);
 }

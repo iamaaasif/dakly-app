@@ -233,7 +233,7 @@ const customerSize = new RegExp(
 );
 const clauseBreak = /[।.!,;—–\n]|(?<=\?)|\s(?:তবে|কিন্তু|but|kintu|tobe)\s/iu;
 const clarificationQuestion =
-  /^(?:(?:apni\s+)?kon\s+[\p{L}\p{M}\s-]+\s+kotha\s+bolchen|(?:আপনি\s+)?কোন\s+[\p{L}\p{M}\s-]+\s+(?:কথা\s+)?বলছেন|which\s+[\p{L}\p{M}\s-]+\s+do\s+you\s+mean)\s*\?$/iu;
+  /^(?:(?:apni\s+)?kon\s+[\p{L}\p{M}\s-]+\s+(?:kotha\s+)?bolchen|(?:আপনি\s+)?কোন\s+[\p{L}\p{M}\s-]+\s+(?:কথা\s+)?বলছেন|which\s+[\p{L}\p{M}\s-]+\s+do\s+you\s+mean)\s*\?$/iu;
 const outOfStockPhrase =
   /নেই|নাই|(?:বলতে|দিতে|জানাতে|দেখাতে)\s+(?:পারছি|পারব|পারবো)\s+না|স্টক\s*(?:এ\s*)?শেষ|স্টক\s*আউট|শেষ হয়ে|\b(?:nei|nai|(?:bolte|dite|janate|dekhate)\s+(?:parchi|parbo)\s+na|out of stock|stock out|sold out|unavailable|not (?:currently )?(?:in stock|available))\b/iu;
 // A restock notice promises a message after the item returns.
