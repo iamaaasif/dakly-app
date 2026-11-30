@@ -1,5 +1,6 @@
 import type {
   WebsiteChatHistory,
+  WebsiteChatIdentifyInput,
   WebsiteChatUpload,
   WebsiteChatUploadInput,
   WebsiteChatPollResponse,
@@ -61,6 +62,10 @@ export class Api {
 
   savePhone(phone: string) {
     return this.call<{ saved: boolean }>('phone', 'POST', { phone });
+  }
+
+  identify(details: WebsiteChatIdentifyInput) {
+    return this.call<{ saved: boolean }>('identify', 'POST', details);
   }
 
   requestCallback(request: {

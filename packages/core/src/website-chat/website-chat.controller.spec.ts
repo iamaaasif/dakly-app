@@ -52,6 +52,7 @@ const service = new WebsiteChatService(
       stored.add(message.clientMessageId);
       return first ? 'stored' : 'duplicate';
     },
+    saveDetails: async () => undefined,
   } as never,
   {} as never,
   {
@@ -197,5 +198,41 @@ describe('website chat bot check over HTTP', () => {
     const forged = await post('not-a-token', 'https://shop.com', body);
     expect(forged.json().error.code).toBe('WEBSITE_CHAT_TOKEN_INVALID');
     expect(forged.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('takes the details of a known visitor only from an allowed page, in a valid shape', async () => {
+    const identify = async (token: string, origin: string, payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/public/website-chat/identify',
+        headers: { authorization: `Bearer ${token}`, origin },
+        payload,
+      });
+    const token = await visitorToken();
+    const good = await identify(token, 'https://shop.com', {
+      name: 'Rahim Uddin',
+      email: 'rahim@example.com',
+      phone: '01712345678',
+    });
+    expect(good.statusCode).toBe(200);
+    expect(good.headers['access-control-allow-origin']).toBe('https://shop.com');
+
+    for (const payload of [
+      {},
+      { name: 'A' },
+      { name: 'Rahim 2' },
+      { name: '<b>Rahim</b>' },
+      { email: 'not-an-email' },
+      { phone: '123' },
+      { name: 'Rahim', storeId: 'store-2' },
+    ])
+      expect((await identify(token, 'https://shop.com', payload)).statusCode).toBe(400);
+
+    const evil = await identify(token, 'https://evil.com', { name: 'Rahim' });
+    expect(evil.json().error.code).toBe('WEBSITE_CHAT_ORIGIN_NOT_ALLOWED');
+    expect(evil.headers['access-control-allow-origin']).toBeUndefined();
+    expect((await identify('not-a-token', 'https://shop.com', { name: 'Rahim' })).statusCode).toBe(
+      401,
+    );
   });
 });

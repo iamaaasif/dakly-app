@@ -243,6 +243,26 @@ The shop can also set a different first message for some pages. `settings.widget
 
 History and the socket carry the shop's photo (`imageUrl`, a link good for one hour) and product card (`card`: title, price line, photo link and buttons) as well as text, so a visitor sees what Messenger shows. Button payloads never reach the page. The widget draws a card as a strip of cards, writes everything with `textContent`, opens link buttons only for `http` and `https` addresses, and sends a tapped button's label as the visitor's own message, which the AI answers like any text.
 
+#### Pass a known visitor's details (WSC-13)
+
+A shop whose site has logged-in customers can tell the widget who they are, so staff and the AI do not ask. Put this on the page, before or after the widget script, once the details are known:
+
+```html
+<script>
+  window.dakly = window.dakly || [];
+  dakly.push([
+    'identify',
+    { name: 'Rahim Uddin', email: 'rahim@example.com', phone: '01712345678' },
+  ]);
+</script>
+```
+
+Every field is optional but at least one is needed. `name` is 2 to 60 characters with no digits, links or angle brackets; `email` is an email address; `phone` is a Bangladesh mobile number. A field that is not plain text of a sane size is dropped by the widget, and the server checks again.
+
+The widget keeps the details until the visitor has sent a first message, because the shop has no profile for the visitor before that, then sends them with `POST /public/website-chat/identify` (bearer visitor token, allowed Origin, 10 calls an hour per visitor). The same details on a later page of the visit are not sent again.
+
+The details come from the visitor's browser, so they are never treated as verified. Each one fills an empty field on the profile and nothing else: a name or email already there, from staff or the AI, stays, and a phone follows the buyer's own-phone rule (D27), so a number another profile holds becomes a possible match for staff and the answer never says so. The email is not used to match or merge profiles and gives no marketing consent. The call needs the visitor's own token and an allowed domain, and no store id is read from the request.
+
 ### Data
 
 `channel_connections` (posting schedule and WhatsApp ids in `settings`), `sms_sender_ids`, `webhook_events` (global, no `store_id`). The webhook finds its store through `store_id_for_channel_account`, a hardened `SECURITY DEFINER` function ([ADR 0005](../adr/0005-cross-store-access-through-functions.md)). Full design: [docs/data](../data/README.md).

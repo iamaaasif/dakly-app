@@ -163,6 +163,24 @@ export class ContactIdentitiesRepository {
     return saved.length > 0;
   }
 
+  // Same rule as the name: an address the customer gave about themselves fills an empty profile
+  // only. It proves nothing about who owns it, so it is never used to match or merge profiles.
+  async recordOwnEmail(storeId: string, contactId: string, email: string, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ email, updatedAt: now })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.email),
+            isNull(contacts.deletedAt),
+          ),
+        ),
+    );
+  }
+
   // The page of the visitor's latest message. Call inside the transaction that stored it.
   recordVisitorPage(
     storeId: string,

@@ -51,6 +51,23 @@ export class Storage {
     }
   }
 
+  // The details the shop's page last passed, so a page view that passes the same ones sends nothing.
+  lastIdentity(): string | undefined {
+    try {
+      return this.backend?.getItem(`${this.name}:identity`) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  markIdentity(key: string) {
+    try {
+      this.backend?.setItem(`${this.name}:identity`, key);
+    } catch {
+      // The same details may be sent again on the next page view, which the server accepts.
+    }
+  }
+
   private get name() {
     return `dakly-chat:${this.siteKey}`;
   }
