@@ -1,4 +1,4 @@
-import { MessageSquare, Smartphone } from 'lucide-react';
+import { Smartphone } from 'lucide-react';
 
 import type { SmsSenderIdResponse } from '@dakly/contracts/sms-senders';
 import { Badge } from '@dakly/ui/badge';
@@ -37,22 +37,6 @@ function CardFrame({
         {children}
       </div>
     </section>
-  );
-}
-
-// Connecting WhatsApp waits on CHN-3, which needs Meta's business verification.
-export function WhatsAppCard() {
-  return (
-    <CardFrame
-      name="WhatsApp"
-      icon={<MessageSquare aria-hidden="true" size={24} strokeWidth={1.75} />}
-      badge={<Badge variant="neutral">Waiting for setup</Badge>}
-    >
-      <p className="text-sm text-text-muted">
-        WhatsApp opens once Meta has verified Dakly’s business. We will tell you when you can
-        connect.
-      </p>
-    </CardFrame>
   );
 }
 

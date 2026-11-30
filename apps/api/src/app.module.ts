@@ -7,6 +7,7 @@ import { UnansweredQuestionsModule } from '@dakly/core/ai/unanswered/unanswered-
 import { AiAgentSettingsModule } from '@dakly/core/ai-agent/ai-agent-settings.module';
 import { AiPracticeModule } from '@dakly/core/ai-agent/ai-practice.module';
 import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
+import { AiCreditsModule } from '@dakly/core/ai-credits/ai-credits.module';
 import { AiRegressionCasesModule } from '@dakly/core/ai-regression/ai-regression-cases.module';
 import { AnalyticsOverviewModule } from '@dakly/core/analytics/analytics-overview.module';
 import { AnswerSuggestionsModule } from '@dakly/core/answer-suggestions/answer-suggestions.module';
@@ -41,6 +42,7 @@ import { PaymentsModule } from '@dakly/core/payments/payments.module';
 import { PlanOverviewModule } from '@dakly/core/plan-overview/plan-overview.module';
 import { DatabaseModule } from '@dakly/core/platform/database/database.module';
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
+import { PostPicturesModule } from '@dakly/core/post-pictures/post-pictures.module';
 import { ProductsModule } from '@dakly/core/products/products.module';
 import { RealtimeModule } from '@dakly/core/realtime/realtime.module';
 import { SavedRepliesModule } from '@dakly/core/saved-replies/saved-replies.module';
@@ -53,6 +55,7 @@ import { StoresModule } from '@dakly/core/stores/stores.module';
 import { WalletsModule } from '@dakly/core/wallets/wallets.module';
 import { WebsiteChannelModule } from '@dakly/core/website-channel/website-channel.module';
 import { WebsiteChatModule } from '@dakly/core/website-chat/website-chat.module';
+import { WhatsAppTemplatesModule } from '@dakly/core/whatsapp-templates/whatsapp-templates.module';
 
 import { HealthController } from './health.controller';
 
@@ -68,6 +71,7 @@ import { HealthController } from './health.controller';
     CustomerProfileModule,
     ContactMergeModule,
     ContentModule,
+    PostPicturesModule,
     AnalyticsOverviewModule,
     AssistantModule,
     DashboardModule,
@@ -79,6 +83,7 @@ import { HealthController } from './health.controller';
     DeliveryModule,
     ProductsModule,
     SavedRepliesModule,
+    WhatsAppTemplatesModule,
     AdLinksModule,
     AiReplyFeedbackModule,
     AnswerSuggestionsModule,
@@ -110,6 +115,7 @@ import { HealthController } from './health.controller';
     InvoicesModule,
     PlanOverviewModule,
     WalletsModule,
+    AiCreditsModule,
     SmsSendersModule,
   ],
   controllers: [HealthController],

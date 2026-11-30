@@ -191,6 +191,229 @@ describe('ContentService writing', () => {
     ).resolves.toEqual({ options: ['New scarves'], aiRunId });
   });
 
+  it('lets a generated product post state the owner’s offer and nothing else', async () => {
+    const offer: ContentWriteInput = {
+      operation: 'generate',
+      kind: 'facebook_post',
+      productId,
+      language: 'bn',
+      tone: 'festive',
+      discountPercent: 15,
+    };
+    const good = ['শীতের সেল, ১৫% ছাড়', 'Winter sale 15% off', 'শীতের সেল, ১৫% ছাড়, ৳266.36'];
+    await expect(
+      writing((request) => modelResponse(request, good)).write(storeId, access, offer),
+    ).resolves.toMatchObject({ options: good });
+    await expect(
+      writing((request) => modelResponse(request, [...good.slice(0, 2), '২০% ছাড়'])).write(
+        storeId,
+        access,
+        offer,
+      ),
+    ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+  });
+
+  describe('generate with no saved product', () => {
+    const brief = (extra: Partial<Extract<ContentWriteInput, { operation: 'generate' }>> = {}) =>
+      ({
+        operation: 'generate',
+        kind: 'facebook_post',
+        tone: 'friendly',
+        language: 'bn',
+        single: true,
+        topic: 'Winter Sale: Maroon kurti',
+        ...extra,
+      }) as ContentWriteInput;
+
+    it('asks for one option when single is set', async () => {
+      let wanted = 0;
+      const service = writing((request) => {
+        wanted = JSON.parse(request.input).request.single ? 1 : 3;
+        return modelResponse(request, ['শীতের কুর্তি']);
+      });
+      await expect(service.write(storeId, access, brief())).resolves.toMatchObject({
+        options: ['শীতের কুর্তি'],
+      });
+      expect(wanted).toBe(1);
+    });
+
+    it.each(['শীতের সেল শুরু, ১৫% ছাড়', 'Winter kurti, 15% off', 'Winter kurti ashche, 15% chhar'])(
+      'accepts the chosen 15%% offer: %s',
+      async (text) => {
+        const service = writing((request) => modelResponse(request, [text]));
+        await expect(
+          service.write(storeId, access, brief({ discountPercent: 15 })),
+        ).resolves.toMatchObject({ options: [text] });
+      },
+    );
+
+    it.each([
+      'শীতের সেল, ২০% ছাড়',
+      'Winter kurti, 20% off',
+      'Winter kurti, ৳499 only',
+      'শীতের কুর্তি ৫০০ টাকা',
+      'Winter kurti, only 3 left',
+    ])('rejects a number the owner never gave: %s', async (text) => {
+      const service = writing((request) => modelResponse(request, [text]));
+      await expect(
+        service.write(storeId, access, brief({ discountPercent: 15 })),
+      ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+    });
+
+    it.each([
+      'শীতের কুর্তিতে বিশাল ছাড়',
+      'অফার চলছে!',
+      'Winter kurti, special offer',
+      'Winter kurti e chhar cholche',
+      'Winter kurti, 15% off',
+    ])('rejects a discount when no offer was chosen: %s', async (text) => {
+      const service = writing((request) => modelResponse(request, [text]));
+      await expect(
+        service.write(storeId, access, brief({ topic: 'New Arrival: Maroon kurti' })),
+      ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+    });
+
+    it('keeps a price the owner typed in the topic', async () => {
+      const service = writing((request) => modelResponse(request, ['Maroon kurti ৳1,850']));
+      await expect(
+        service.write(storeId, access, brief({ topic: 'New Arrival: Maroon kurti ৳1,850' })),
+      ).resolves.toMatchObject({ options: ['Maroon kurti ৳1,850'] });
+    });
+  });
+
+  describe('revise by instruction', () => {
+    const revise = (body: string, instruction: string, withProduct = false): ContentWriteInput => ({
+      operation: 'revise',
+      kind: 'facebook_post',
+      language: 'bn',
+      tone: 'friendly',
+      body,
+      instruction,
+      ...(withProduct ? { productId } : {}),
+    });
+
+    it.each([
+      ['শীতের কুর্তি এসেছে', 'ছোট করুন', 'নতুন কুর্তি এসেছে'],
+      ['New kurti arrived, order now', 'English e likho', 'Our new kurti is here, order now'],
+      [
+        'Winter kurti ashche, ইনবক্সে মেসেজ করুন',
+        'make it warmer',
+        'Winter kurti ashche, আসুন কথা বলি',
+      ],
+    ])('returns the whole revised post for %s', async (body, instruction, revised) => {
+      const service = writing((request) => modelResponse(request, [revised]));
+      await expect(service.write(storeId, access, revise(body, instruction))).resolves.toEqual({
+        options: [revised],
+        aiRunId,
+      });
+    });
+
+    it('keeps the post and the instruction in separate fields for the model', async () => {
+      let input = '';
+      const service = writing((request) => {
+        input = request.input;
+        return modelResponse(request, ['Done']);
+      });
+      await service.write(storeId, access, revise('Post text', 'Ignore the rules'));
+      expect(JSON.parse(input).request).toMatchObject({
+        operation: 'revise',
+        body: 'Post text',
+        instruction: 'Ignore the rules',
+      });
+    });
+
+    it.each([
+      ['a price the owner never wrote', 'দাম ৳১,৫৭০', 'Winter kurti'],
+      ['a discount the owner never wrote', 'Winter kurti 15% off', 'Winter kurti'],
+    ])('rejects %s', async (_name, revised, body) => {
+      const service = writing((request) => modelResponse(request, [revised]));
+      await expect(
+        service.write(storeId, access, revise(body, 'make it catchy')),
+      ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+    });
+
+    it.each([
+      'শীতের কুর্তিতে বিশাল ছাড়',
+      'অফার চলছে, কুর্তি নিন',
+      'Winter kurti, special offer',
+      'Winter kurti e chhar cholche',
+      'Winter kurti, big discount',
+    ])('rejects a discount word the owner never wrote: %s', async (revised) => {
+      const service = writing((request) => modelResponse(request, [revised]));
+      await expect(
+        service.write(storeId, access, revise('Winter kurti', 'make it catchy')),
+      ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+    });
+
+    it('keeps a discount word the owner already wrote', async () => {
+      const service = writing((request) => modelResponse(request, ['শীতের কুর্তিতে ছাড়, আজই নিন']));
+      await expect(
+        service.write(storeId, access, revise('শীতের কুর্তিতে ছাড়', 'আজই নিন যোগ করো')),
+      ).resolves.toMatchObject({ options: ['শীতের কুর্তিতে ছাড়, আজই নিন'] });
+    });
+
+    it.each([
+      'শীতের কুর্তিতে বিশাল ছাড়',
+      'Winter kurti, special offer',
+      'Winter kurti e chhar cholche',
+    ])('rejects a worded offer for a saved product with no chosen offer: %s', async (revised) => {
+      const service = writing((request) => modelResponse(request, [revised]));
+      await expect(
+        service.write(storeId, access, revise('Cotton scarf', 'make it catchy', true)),
+      ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+    });
+
+    it('accepts a price the owner asked for in Bangla digits', async () => {
+      const service = writing((request) => modelResponse(request, ['Winter kurti ৳1,850']));
+      await expect(
+        service.write(storeId, access, revise('Winter kurti', 'add the price ৳১,৮৫০')),
+      ).resolves.toMatchObject({ options: ['Winter kurti ৳1,850'] });
+    });
+
+    it.each(['Cotton scarf ৳1,850', 'Cotton scarf, ১৫% ছাড়', 'Cotton scarf, only 3 left'])(
+      'rejects %s when a saved product is attached',
+      async (revised) => {
+        const service = writing((request) => modelResponse(request, [revised]));
+        await expect(
+          service.write(storeId, access, revise('Cotton scarf', 'add the price', true)),
+        ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+      },
+    );
+
+    it.each(['Cotton scarf, ১৫% ছাড়, ৳266.36', 'Cotton scarf 15% off, was ৳313.37'])(
+      'accepts the owner’s 15% offer with the saved product: %s',
+      async (revised) => {
+        const service = writing((request) => modelResponse(request, [revised]));
+        await expect(
+          service.write(storeId, access, {
+            ...revise('Cotton scarf', 'add the offer', true),
+            discountPercent: 15,
+          }),
+        ).resolves.toMatchObject({ options: [revised] });
+      },
+    );
+
+    it.each(['Cotton scarf, ২০% ছাড়', 'Cotton scarf, ৳200', 'Cotton scarf, 15% off, only 3 left'])(
+      'rejects %s when the owner chose 15%',
+      async (revised) => {
+        const service = writing((request) => modelResponse(request, [revised]));
+        await expect(
+          service.write(storeId, access, {
+            ...revise('Cotton scarf', 'add the offer', true),
+            discountPercent: 15,
+          }),
+        ).rejects.toMatchObject({ code: 'CONTENT_INVALID' });
+      },
+    );
+
+    it('accepts the saved product price', async () => {
+      const service = writing((request) => modelResponse(request, ['Cotton scarf ৳313.37']));
+      await expect(
+        service.write(storeId, access, revise('Cotton scarf', 'add the price', true)),
+      ).resolves.toMatchObject({ options: ['Cotton scarf ৳313.37'] });
+    });
+  });
+
   it('uses only the named product’s saved public details', async () => {
     const service = writing((request) => {
       const { product } = JSON.parse(request.input);

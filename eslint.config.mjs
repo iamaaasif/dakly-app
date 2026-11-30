@@ -196,6 +196,11 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
+    // The review shop seed reports what it did on the terminal.
+    files: ['packages/db/src/seed-review-shop.ts'],
+    rules: { 'no-console': 'off' },
+  },
+  {
     files: ['scripts/**/*.mjs', 'apps/web/*.spec.mjs', 'apps/widget/build.mjs'],
     languageOptions: { globals: { ...globals.node } },
     rules: { 'no-console': 'off' },

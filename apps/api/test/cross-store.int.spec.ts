@@ -3195,6 +3195,20 @@ fixture('GET /campaigns', async () => {
   expect(ids).toEqual([bId]);
   expect((await success(a, 'GET', '/campaigns', 200)).json().items[0].id).toBe(aId);
 });
+fixture('GET /campaigns/status-counts', async () => {
+  const { a, b } = await pair();
+  await campaign(a);
+  await campaign(a);
+  await campaign(b);
+  expect((await success(a, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 2,
+    draft: 2,
+  });
+  expect((await success(b, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 1,
+    draft: 1,
+  });
+});
 fixture('POST /campaigns', async () => {
   const { a, b } = await pair(),
     id = await campaign(a),
@@ -3259,6 +3273,26 @@ async function approvableCampaign(shop: Shop) {
   };
   return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
 }
+fixture('GET /campaigns/channel-reach', async () => {
+  const { a, b } = await pair();
+  const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
+  for (const [shop, people] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    for (let index = 0; index < people; index++)
+      await success(shop, 'POST', `/contacts/${await contact(shop)}/consents`, 201, answer);
+  for (const [shop, expected] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    expect((await success(shop, 'GET', '/campaigns/channel-reach', 200)).json()).toEqual({
+      whatsapp: 0,
+      sms: expected,
+      messenger: 0,
+      instagram: 0,
+    });
+});
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
@@ -3597,6 +3631,7 @@ const shopSending = {
   frequencyCap: { perChannelPerDay: 2, perSevenDays: 5 },
   onlyOwnersAndAdminsApprove: false,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 for (const [path, payload, expected] of [
   [
@@ -4755,6 +4790,69 @@ fixture('DELETE /push-subscriptions/:pushSubscriptionId', async () => {
   await hidden(b, 'DELETE', (value) => `/push-subscriptions/${value}`, id);
   await success(a, 'DELETE', `/push-subscriptions/${id}`, 204);
 });
+fixture('GET /billing/ai-credit-packs', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b])
+    expect((await success(shop, 'GET', '/billing/ai-credit-packs', 200)).json()).toMatchObject({
+      gateways: ['nagad'],
+    });
+  expect((await f.request(a.member, 'GET', '/billing/ai-credit-packs')).statusCode).toBe(403);
+});
+fixture('POST /billing/ai-credit-quotes', async () => {
+  const { a, b } = await pair();
+  const body = { amountPoisha: 60_000 };
+  const quote = (await success(a, 'POST', '/billing/ai-credit-quotes', 201, body)).json();
+  expect(quote).toMatchObject({ credits: 1_500, totalPoisha: 60_000, vatPoisha: 0 });
+  const stored = await f.admin.pool.query('select store_id from ai_credit_quotes where id=$1', [
+    quote.quoteId,
+  ]);
+  expect(stored.rows).toEqual([{ store_id: a.id }]);
+  await success(b, 'POST', '/billing/ai-credit-quotes', 201, body);
+  expect((await f.request(a.member, 'POST', '/billing/ai-credit-quotes', body)).statusCode).toBe(
+    403,
+  );
+});
+async function aiCreditPurchase(shop: Shop): Promise<{ quoteId: string; purchaseId: string }> {
+  const quote = (
+    await success(shop, 'POST', '/billing/ai-credit-quotes', 201, { packId: 'pack-1000' })
+  ).json();
+  const intentId = randomUUID();
+  const purchaseId = randomUUID();
+  await f.admin.pool.query(
+    `insert into payment_intents (id,store_id,flow,purpose,gateway,amount_poisha,merchant_reference,expires_at,status)
+     values($1,$2,'billing','ai_top_up','nagad',$3,$4,now() + interval '30 minutes','pending')`,
+    [intentId, shop.id, quote.totalPoisha, `DK-${randomUUID()}`],
+  );
+  await f.admin.pool.query(
+    `insert into ai_credit_purchases (id,store_id,quote_id,payment_intent_id,gateway,credits,total_poisha,redirect_url)
+     values($1,$2,$3,$4,'nagad',$5,$6,'https://nagad.test/pay')`,
+    [purchaseId, shop.id, quote.quoteId, intentId, quote.credits, quote.totalPoisha],
+  );
+  return { quoteId: quote.quoteId, purchaseId };
+}
+fixture('POST /billing/ai-credit-purchases', async () => {
+  const { a, b } = await pair();
+  const { quoteId } = await aiCreditPurchase(a);
+  const payload = (value: string) => ({ quoteId: value, gateway: 'nagad' });
+  await hidden(b, 'POST', () => '/billing/ai-credit-purchases', quoteId, payload);
+  const again = await success(a, 'POST', '/billing/ai-credit-purchases', 201, payload(quoteId));
+  expect(again.json()).toMatchObject({ status: 'pending', credits: 1_000 });
+  expect(
+    (await f.request(a.member, 'POST', '/billing/ai-credit-purchases', payload(quoteId)))
+      .statusCode,
+  ).toBe(403);
+});
+fixture('GET /billing/ai-credit-purchases/:id', async () => {
+  const { a, b } = await pair();
+  const { purchaseId } = await aiCreditPurchase(a);
+  const url = (value: string) => `/billing/ai-credit-purchases/${value}`;
+  expect((await success(a, 'GET', url(purchaseId), 200)).json()).toMatchObject({
+    id: purchaseId,
+    status: 'pending',
+  });
+  await hidden(b, 'GET', url, purchaseId);
+  expect((await f.request(a.member, 'GET', url(purchaseId))).statusCode).toBe(403);
+});
 fixture('GET /wallets', async () => {
   const { a, b } = await pair();
   await smsCredits(a, 120);
@@ -4915,6 +5013,156 @@ async function rejectMetaConflict(shop: Shop, accounts: (typeof pageSelection)[]
     subscription.mockRestore();
   }
 }
+
+const whatsappSignup = {
+  code: 'dakly-local-whatsapp-code',
+  wabaId: '2001001',
+  phoneNumberId: '2002001',
+  coexistence: false,
+};
+
+fixture('GET /channel-connections/meta/whatsapp/configuration', async () => {
+  const { a } = await pair();
+  expect(
+    (await success(a, 'GET', '/channel-connections/meta/whatsapp/configuration', 200)).json(),
+  ).toEqual({ appId: 'fake-app', configId: 'fake-whatsapp-config' });
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  const denied = await f.request(
+    a.member,
+    'GET',
+    '/channel-connections/meta/whatsapp/configuration',
+  );
+  expect(denied.statusCode).toBe(403);
+});
+
+fixture('POST /channel-connections/meta/whatsapp', async () => {
+  const { a, b } = await pair();
+  const path = '/channel-connections/meta/whatsapp';
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'POST', path, whatsappSignup)).statusCode).toBe(403);
+  const wrongNumber = await f.request(a.owner, 'POST', path, {
+    ...whatsappSignup,
+    phoneNumberId: '999',
+  });
+  expect(wrongNumber.statusCode).toBe(400);
+  expect(wrongNumber.json().error.code).toBe('WHATSAPP_NUMBER_UNAVAILABLE');
+
+  const { id } = (await success(a, 'POST', path, 201, whatsappSignup)).json();
+  const saved = await f.admin.pool.query(
+    'select store_id, kind, external_account_id, status, access_token_ciphertext from channel_connections where id=$1',
+    [id],
+  );
+  expect(saved.rows).toEqual([
+    {
+      store_id: a.id,
+      kind: 'whatsapp',
+      external_account_id: '2002001',
+      status: 'active',
+      access_token_ciphertext: expect.any(Buffer),
+    },
+  ]);
+  expect(saved.rows[0].access_token_ciphertext.toString()).not.toContain(
+    'fake-whatsapp-business-credential',
+  );
+
+  // The same number cannot be held by a second store.
+  const foreign = await f.request(b.owner, 'POST', path, whatsappSignup);
+  expect(foreign.statusCode).toBe(409);
+  expect(foreign.json().error.code).toBe('META_ACCOUNT_ALREADY_CONNECTED');
+  expect((await success(b, 'GET', '/channel-connections', 200)).json()).toEqual({
+    items: [],
+    nextCursor: null,
+  });
+});
+
+const templatePath = '/whatsapp-templates';
+// Each fixture needs its own name: the fake Meta account keeps its templates between fixtures.
+function eidTemplate() {
+  return {
+    name: `eid_${randomUUID().slice(0, 8).replaceAll('-', '')}`,
+    language: 'bn',
+    category: 'marketing',
+    body: 'ঈদ মোবারক {{1}}! আজ সব পণ্যে ছাড়।',
+    bodyExamples: ['রিনা'],
+    footer: null,
+    buttons: [],
+  };
+}
+
+// The same number cannot stay connected to two stores, and other fixtures connect it too.
+async function connectWhatsApp(shop: Shop) {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp' and status <> 'disconnected'",
+  );
+  await success(shop, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+}
+
+async function releaseWhatsApp() {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp'",
+  );
+}
+
+async function denyMarketer(shop: Shop, method: 'GET' | 'POST', url: string, payload?: object) {
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    shop.membership,
+  ]);
+  expect((await f.request(shop.member, method, url, payload)).statusCode).toBe(403);
+}
+
+fixture('GET /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const own = await success(a, 'GET', templatePath, 200);
+  expect(own.json().items).toMatchObject([{ name: template.name, status: 'pending' }]);
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  expect((await success(a, 'GET', `${templatePath}?status=approved`, 200)).json().items).toEqual(
+    [],
+  );
+  await success(a, 'GET', `${templatePath}?storeId=${b.id}`, 400);
+  await denyMarketer(a, 'GET', templatePath);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', templatePath, 409, template);
+  await connectWhatsApp(a);
+  const result = await success(a, 'POST', templatePath, 201, template);
+  expect(await f.row('whatsapp_templates', result.json().id)).toMatchObject({
+    store_id: a.id,
+    name: template.name,
+    status: 'pending',
+  });
+  await success(a, 'POST', templatePath, 409, template);
+  await success(a, 'POST', templatePath, 400, { ...template, storeId: b.id });
+  await success(a, 'POST', templatePath, 400, { ...template, bodyExamples: [] });
+  await denyMarketer(a, 'POST', templatePath, template);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates/sync', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', `${templatePath}/sync`, 409);
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const synced = await success(a, 'POST', `${templatePath}/sync`, 200);
+  // The fake Meta account lists every fixture's templates, so look for this one.
+  expect(synced.json().items).toContainEqual(
+    expect.objectContaining({ name: template.name, status: 'approved' }),
+  );
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  await denyMarketer(a, 'POST', `${templatePath}/sync`);
+  await releaseWhatsApp();
+});
 
 fixture('POST /channel-connections/meta', async () => {
   const { a, b } = await pair();
@@ -5311,6 +5559,7 @@ fixture('GET /channel-connections', async () => {
         disconnectedAt: null,
         isAiLive: false,
         followerCount: null,
+        whatsapp: null,
       },
     ],
   });
@@ -6914,6 +7163,30 @@ fixture('POST /content-pieces/weekly-plan', async () => {
     await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
     model.mockRestore();
   }
+});
+
+fixture('POST /post-pictures', async () => {
+  const { a, b } = await pair();
+  const url = '/post-pictures';
+  const request = (productId: string) => ({
+    productId,
+    style: 'clean',
+    language: 'english',
+    discountPercent: null,
+    instructions: [],
+  });
+  const own = await product(b);
+  // A product with no photo stops before any AI call is made or any credit is taken.
+  const noPhoto = await f.request(b.owner, 'POST', url, request(own));
+  expect(noPhoto.statusCode, noPhoto.body).toBe(409);
+  expect(noPhoto.json().error.code).toBe('POST_PICTURE_NO_PHOTO');
+  // The other shop's product is not found, not even as a refusal that names it.
+  const foreign = await f.request(b.owner, 'POST', url, request(await product(a)));
+  expect(foreign.statusCode, foreign.body).toBe(404);
+  expect((await f.request(b.member, 'POST', url, request(own))).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', url, { ...request(own), style: 'neon' })).statusCode,
+  ).toBe(400);
 });
 
 fixture('POST /content-pieces/generate', async () => {

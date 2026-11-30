@@ -60,12 +60,33 @@ export const websiteChatHistoryQuerySchema = z.strictObject({
 
 export type WebsiteChatHistoryQuery = z.infer<typeof websiteChatHistoryQuerySchema>;
 
-export type WebsiteChatMessage = {
-  id: string;
-  from: 'visitor' | 'shop';
-  text: string;
-  createdAt: string;
-};
+// What a visitor sees of a product card. A photo is a short-lived link, never the stored key.
+export const websiteChatCardSchema = z.object({
+  elements: z.array(
+    z.object({
+      title: z.string(),
+      subtitle: z.string(),
+      imageUrl: z.string().optional(),
+      buttons: z.array(
+        z.discriminatedUnion('type', [
+          z.object({ type: z.literal('postback'), title: z.string() }),
+          z.object({ type: z.literal('link'), title: z.string(), url: z.string() }),
+        ]),
+      ),
+    }),
+  ),
+});
+export type WebsiteChatCard = z.infer<typeof websiteChatCardSchema>;
+
+export const websiteChatMessageSchema = z.object({
+  id: z.uuid(),
+  from: z.enum(['visitor', 'shop']),
+  text: z.string(),
+  createdAt: z.string(),
+  imageUrl: z.string().optional(),
+  card: websiteChatCardSchema.optional(),
+});
+export type WebsiteChatMessage = z.infer<typeof websiteChatMessageSchema>;
 
 export type WebsiteChatHistory = { messages: WebsiteChatMessage[] };
 
@@ -83,12 +104,7 @@ export const visitorServerFrameSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('message'),
     id: z.uuid(),
-    data: z.object({
-      id: z.uuid(),
-      from: z.enum(['visitor', 'shop']),
-      text: z.string(),
-      createdAt: z.string(),
-    }),
+    data: websiteChatMessageSchema,
   }),
   z.object({ type: z.literal('typing'), data: z.object({ isTyping: z.boolean() }) }),
   // The shop has read the chat up to this time, so the widget marks earlier messages as seen.

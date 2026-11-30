@@ -1,6 +1,6 @@
 import type { handoverReasons } from '@dakly/contracts/chats';
 
-import { chatReplyV21 } from './prompts/chat-reply.v21';
+import { chatReplyV22 } from './prompts/chat-reply.v22';
 import { suggestReplyV2 } from './prompts/suggest-reply.v2';
 import { promptWith } from './reply-prompt-version';
 import { salesAgentLlmTools, salesAgentToolsFor } from './sales-agent-tool-definitions';
@@ -49,8 +49,8 @@ export function replyMode(
   const canOffer = Boolean(input.chat?.discountAskMessageId && !input.rules.handover.discounts);
   return {
     purpose: 'chat_reply' as const,
-    prompt: promptWith(chatReplyV21, inChat, ad),
-    tools: salesAgentToolsFor(input.rules, canOffer, input.chat?.channel === 'website'),
+    prompt: promptWith(chatReplyV22, inChat, ad),
+    tools: salesAgentToolsFor(input.rules, canOffer, input.chat?.channel),
     opening: '',
     allows: () => true,
   };

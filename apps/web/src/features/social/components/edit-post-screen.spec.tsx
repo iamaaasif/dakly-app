@@ -22,6 +22,7 @@ const draft: PostResponse = {
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
@@ -94,6 +95,8 @@ afterEach(() => {
 it('opens the saved draft, saves the changed caption to the same draft and returns to Draft', async () => {
   const user = userEvent.setup();
   show();
+  await user.click(await screen.findByRole('button', { name: 'Write my Post' }));
+  expect(await screen.findByRole('heading', { name: 'Edit draft', level: 1 })).toBeTruthy();
   const caption = (await screen.findByDisplayValue('Navy or maroon?')) as HTMLTextAreaElement;
   await user.clear(caption);
   await user.type(caption, 'Navy, maroon or olive?');

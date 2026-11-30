@@ -7,7 +7,7 @@ import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
-const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-5-create-post');
+const evidence = resolve(process.cwd(), '../../docs/design/evidence/dsn-20-post-wizard');
 
 async function capture(page: Page, name: string, scrollTo?: Locator) {
   await mkdir(evidence, { recursive: true });
@@ -49,7 +49,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     const accounts = await database.pool.query<{ id: string; kind: string }>(
       `insert into channel_connections(id,store_id,kind,external_account_id,display_name,status,token_expires_at) values
          (gen_random_uuid(),$1,'facebook_page','2001001','Urban Trend','active',null),
-         (gen_random_uuid(),$1,'instagram','2001002','@urbantrend.bd','needs_reconnect','2026-11-05T06:00:00Z')
+         (gen_random_uuid(),$1,'facebook_page','2001003','Urban Trend Chattogram','active',null)
        returning id, kind`,
       [storeId],
     );
@@ -79,11 +79,18 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     );
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/social/posts/new');
-    await expect(page.getByRole('heading', { name: 'Create post', level: 1 })).toBeVisible();
-    await expect(page.getByText('Access expired')).toBeVisible();
-    await expect(page.getByText('Coming soon')).toBeVisible();
-    await capture(page, 'create-post');
+    await expect(
+      page.getByRole('heading', { name: 'Create a Facebook post', level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
+    await capture(page, 'step-1-post-type');
 
+    await page.getByRole('button', { name: '25%', exact: true }).click();
+    await page.getByRole('radio', { name: 'Banglish' }).click();
+    await page.getByLabel('Short description').fill('Cotton kurti, all sizes, offer ends Friday');
+    await page.getByRole('button', { name: /Write my Post/ }).click();
+
+    await expect(page.getByRole('heading', { name: 'Pick your content' })).toBeVisible();
     await page.getByLabel('What’s this post about?').fill('New winter kurtis, 15% off');
     await page.getByRole('button', { name: 'Generate captions' }).click();
     const options = page.getByRole('list', { name: 'Caption options' });
@@ -92,13 +99,12 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await expect(page.getByRole('textbox', { name: 'Caption', exact: true })).toHaveValue(
       /New winter kurtis/,
     );
-    await page.getByRole('button', { name: 'Add hashtags' }).click();
-    await expect(page.getByRole('textbox', { name: 'Caption', exact: true })).toHaveValue(
-      /#winter/,
+    await expect(page.getByRole('complementary', { name: 'Live preview' })).toContainText(
+      'New winter kurtis',
     );
-    await expect(page.getByRole('complementary', { name: 'Preview' })).toContainText('#winter');
-    await capture(page, 'caption-written', page.getByRole('region', { name: 'Caption' }));
+    await page.getByRole('button', { name: /Continue to Picture/ }).click();
 
+    await expect(page.getByRole('heading', { name: 'Make the picture' })).toBeVisible();
     const photo = await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 240;
@@ -112,53 +118,97 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
       mimeType: 'image/jpeg',
       buffer: Buffer.from(photo, 'base64'),
     });
-    await expect(page.getByRole('button', { name: 'Uploaded photo' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByText('1 / 10')).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Preview' }).locator('img')).toBeVisible();
-    await capture(page, 'photo-uploaded', page.getByRole('region', { name: 'Photos' }));
+    await expect(page.getByRole('button', { name: 'My own photo', pressed: true })).toBeVisible();
+    await expect(
+      page.getByRole('complementary', { name: 'Live preview' }).locator('img'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /Continue to Publish/ }).click();
 
-    await page.getByRole('radio', { name: /Pick a date and time/ }).check();
-    await page.getByLabel('Scheduled time').fill('2027-03-01T10:00');
-    await page.getByRole('button', { name: 'Schedule', exact: true }).click();
-    await expect(page).toHaveURL(/\/social\/posts$/);
-    const scheduled = await database.pool.query<{ is_ai_written: boolean; status: string }>(
-      'select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1',
+    await expect(page.getByRole('heading', { name: 'Post it' })).toBeVisible();
+    // One Page starts selected; which one follows the order the API lists them in.
+    await page.getByLabel('Post to Urban Trend Chattogram').uncheck();
+    await page.getByLabel('Post to Urban Trend', { exact: true }).check();
+    await expect(page.getByLabel('Post to Urban Trend', { exact: true })).toBeChecked();
+    await capture(page, 'step-4-publish-now');
+    await page.getByRole('radio', { name: /Choose a time/ }).check();
+    await page.getByLabel('Schedule date').fill('2027-03-06');
+    await page.getByLabel('Schedule time').fill('20:30');
+    await capture(page, 'step-4-publish-schedule');
+    await page.getByRole('button', { name: 'Schedule Post' }).click();
+    await expect(page.getByRole('heading', { name: 'Your post is scheduled' })).toBeVisible();
+    await expect(page.getByText(/Sat, Mar 6 at 8:30 pm/)).toBeVisible();
+    await capture(page, 'result-scheduled');
+    const scheduled = await database.pool.query<{
+      is_ai_written: boolean;
+      status: string;
+      brief: unknown;
+    }>(
+      'select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1',
       [storeId],
     );
-    expect(scheduled.rows).toEqual([{ is_ai_written: true, status: 'scheduled' }]);
+    expect(scheduled.rows).toEqual([
+      {
+        is_ai_written: true,
+        status: 'scheduled',
+        brief: {
+          postType: 'winter_sale',
+          discountPercent: 25,
+          productId: null,
+          language: 'banglish',
+          description: 'Cotton kurti, all sizes, offer ends Friday',
+        },
+      },
+    ]);
     const media = await database.pool.query<{ purpose: string; status: string }>(
       'select f.purpose, f.status from posts p join files f on f.id = any(p.media_file_ids) where p.store_id=$1',
       [storeId],
     );
     expect(media.rows).toEqual([{ purpose: 'post_media', status: 'ready' }]);
 
+    await page.getByRole('button', { name: 'Create another post' }).click();
+    await expect(page.getByRole('heading', { name: 'What kind of post?' })).toBeVisible();
+    await page.getByRole('button', { name: /Write my Post/ }).click();
+    await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Posted by a person');
+    await page.getByRole('button', { name: /Continue to Picture/ }).click();
+    await page.getByRole('button', { name: /Continue to Publish/ }).click();
+    await page.getByRole('button', { name: 'Post Now' }).click();
+    await expect(page.getByRole('heading', { name: 'Your post is on its way' })).toBeVisible();
+    await expect(
+      page.getByText(
+        /^It goes out on Urban Trend.* within a minute\. You can check it in the calendar\.$/,
+      ),
+    ).toBeVisible();
+    await capture(page, 'result-on-its-way');
+
     await page.goto('/social/posts/new');
+    await page.getByRole('button', { name: /Write my Post/ }).click();
     await page.getByRole('textbox', { name: 'Caption', exact: true }).fill('Typed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page).toHaveURL(/\/social\/posts$/);
-    const drafts = await database.pool.query<{ is_ai_written: boolean; status: string }>(
-      "select p.is_ai_written, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
+    await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
+    const drafts = await database.pool.query<{
+      is_ai_written: boolean;
+      status: string;
+      brief: unknown;
+    }>(
+      "select p.is_ai_written, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Typed by a person'",
       [storeId],
     );
-    expect(drafts.rows).toEqual([{ is_ai_written: false, status: 'draft' }]);
+    expect(drafts.rows).toMatchObject([{ is_ai_written: false, status: 'draft' }]);
+    expect(drafts.rows[0]?.brief).toMatchObject({ postType: 'winter_sale', discountPercent: 15 });
 
-    await page.goto('/social/posts?tab=draft');
     await page.getByRole('link', { name: 'Edit draft: Typed by a person' }).click();
-    await expect(page.getByRole('heading', { name: 'Edit draft', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: /Write my Post/ }).click();
     const caption = page.getByRole('textbox', { name: 'Caption', exact: true });
     await expect(caption).toHaveValue('Typed by a person');
-    await capture(page, 'edit-draft');
     await caption.fill('Changed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
-    const edited = await database.pool.query<{ caption: string; status: string }>(
-      "select p.caption, t.status from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption like '% by a person'",
+    const edited = await database.pool.query<{ caption: string; status: string; brief: unknown }>(
+      "select p.caption, t.status, p.brief from posts p join post_targets t on t.post_id = p.id where p.store_id=$1 and p.caption='Changed by a person'",
       [storeId],
     );
-    expect(edited.rows).toEqual([{ caption: 'Changed by a person', status: 'draft' }]);
+    expect(edited.rows).toMatchObject([{ caption: 'Changed by a person', status: 'draft' }]);
+    expect(edited.rows[0]?.brief).toMatchObject({ postType: 'winter_sale' });
   } finally {
     await database.pool.query('delete from post_targets where store_id=$1', [storeId]);
     await database.pool.query('delete from posts where store_id=$1', [storeId]);

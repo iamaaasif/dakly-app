@@ -110,7 +110,7 @@ export class SendPolicyService {
     const settings = await this.stores.sendingSettings(storeId);
     const quietUntil = quietEnd(request.channel, request.at, settings);
     if (quietUntil) return { action: 'defer', until: quietUntil };
-    const limit = await this.smsLimitLeft(storeId, request.channel, request.at, settings);
+    const limit = await this.dailyLimitLeft(storeId, request.channel, request.at, settings);
     if (limit && limit.left <= 0) return { action: 'defer', until: limit.resetsAt };
     await this.repository.lockContact(storeId, request.contactId);
     const sends = await this.listWeekOfSends(storeId, [request.contactId], request.at, {
@@ -168,7 +168,7 @@ export class SendPolicyService {
       excludeCampaignRecipientId: campaignRecipientId,
       includeCommittedFuture: true,
     });
-    const limit = await this.smsLimitLeft(storeId, channel, this.clock.now(), settings);
+    const limit = await this.dailyLimitLeft(storeId, channel, this.clock.now(), settings);
     return (): { decision: SendDecision; at: Date } => {
       const at = this.clock.now();
       const until = quietEnd(channel, at, settings);
@@ -242,7 +242,7 @@ export class SendPolicyService {
     const settings = await this.stores.sendingSettings(storeId);
     const quietUntil = quietEnd(channel, at, settings);
     if (quietUntil) return () => ({ action: 'defer', until: quietUntil });
-    const limit = await this.smsLimitLeft(storeId, channel, at, settings);
+    const limit = await this.dailyLimitLeft(storeId, channel, at, settings);
     let left = limit?.left ?? Infinity;
     const sendsOf = new Map<string, MarketingSend[]>();
     for (const send of await this.listWeekOfSends(storeId, contactIds, at, capRead)) {
@@ -259,21 +259,24 @@ export class SendPolicyService {
     };
   }
 
-  // How many marketing SMS the shop may still send today, and when the count starts again.
-  private async smsLimitLeft(
+  // How many marketing messages the shop may still send today on SMS or WhatsApp, and when the
+  // count starts again.
+  private async dailyLimitLeft(
     storeId: string,
     channel: SendChannel,
     at: Date,
-    { sms, timeZone }: StoreSendingSettings,
+    settings: StoreSendingSettings,
   ): Promise<{ left: number; resetsAt: Date } | undefined> {
-    if (channel !== 'sms' || !sms.dailyLimit.on) return undefined;
-    const dayStart = startOfDayIn(timeZone, at);
-    const sent = await this.repository.countChannelSends(storeId, 'sms', {
+    if (channel !== 'sms' && channel !== 'whatsapp') return undefined;
+    const rules = channelRules(channel, settings);
+    if (!rules?.dailyLimit.on) return undefined;
+    const dayStart = startOfDayIn(settings.timeZone, at);
+    const sent = await this.repository.countChannelSends(storeId, channel, {
       after: new Date(dayStart.getTime() - 1),
       until: at,
     });
     return {
-      left: sms.dailyLimit.perDay - sent,
+      left: rules.dailyLimit.perDay - sent,
       resetsAt: new Date(dayStart.getTime() + DAY_MS),
     };
   }
@@ -314,12 +317,21 @@ function recipientSkip(
     if (consent !== 'granted') return 'no_consent';
   }
   if (channel === 'sms' && !contact.hasPhone) return 'no_address';
-  if (!windowAllowsSend(channel, at, windowClosesAt)) return 'window_closed';
+  if (!windowAllowsSend(channel, category, at, windowClosesAt)) return 'window_closed';
   return undefined;
 }
 
-function windowAllowsSend(channel: SendChannel, at: Date, closesAt?: Date | null): boolean {
-  return channel === 'sms' || (channel !== 'whatsapp' && !!closesAt && at < closesAt);
+// A WhatsApp marketing message needs an approved template (CAMP-1), so only replies inside the
+// 24-hour window go out on WhatsApp for now.
+function windowAllowsSend(
+  channel: SendChannel,
+  category: SendRequest['category'],
+  at: Date,
+  closesAt?: Date | null,
+): boolean {
+  if (channel === 'sms') return true;
+  if (channel === 'whatsapp' && category === 'marketing') return false;
+  return !!closesAt && at < closesAt;
 }
 
 function capReached(
@@ -334,13 +346,21 @@ function capReached(
   return onChannelToday >= perChannelPerDay || sends.length >= perSevenDays;
 }
 
-function quietEnd(
+// Exported for the WhatsApp rule tests: WhatsApp marketing is held at the template check
+// (CAMP-1) before it reaches quiet hours, so no send exercises this yet.
+export function quietEnd(
   channel: SendChannel,
   at: Date,
-  { quietHours, timeZone, sms }: StoreSendingSettings,
+  settings: StoreSendingSettings,
 ): Date | undefined {
-  if (channel === 'sms' && !sms.quietHoursOn) return undefined;
-  return quietHoursEnd(at, quietHours, timeZone);
+  if (channelRules(channel, settings)?.quietHoursOn === false) return undefined;
+  return quietHoursEnd(at, settings.quietHours, settings.timeZone);
+}
+
+// Messenger and Instagram have no rules of their own; they keep the shared hours.
+function channelRules(channel: SendChannel, { sms, whatsapp }: StoreSendingSettings) {
+  if (channel === 'sms') return sms;
+  return channel === 'whatsapp' ? whatsapp : undefined;
 }
 
 // Quiet hours always span midnight.

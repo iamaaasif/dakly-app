@@ -1,4 +1,4 @@
-export type SettingsTab = 'store' | 'sms' | 'notifications';
+export type SettingsTab = 'store' | 'sms' | 'whatsapp' | 'notifications';
 
 export const toSettingsTab = (tab: string | null | undefined): SettingsTab =>
-  tab === 'sms' || tab === 'notifications' ? tab : 'store';
+  tab === 'sms' || tab === 'whatsapp' || tab === 'notifications' ? tab : 'store';

@@ -1,8 +1,7 @@
 import Link from 'next/link';
 
-import { campaignListQuerySchema } from '@dakly/contracts/campaigns';
-
 import { StorePage } from '@/components/store-page';
+import { parseCampaignsAddress } from '@/features/campaigns/campaigns-query';
 import { CampaignsScreen } from '@/features/campaigns/components/campaigns-screen';
 import { requireSession } from '@/lib/require-session';
 
@@ -12,11 +11,11 @@ export default async function CampaignsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireSession();
-  const query = campaignListQuerySchema.safeParse(await searchParams);
+  const state = parseCampaignsAddress(await searchParams);
   return (
     <StorePage permission="canViewCampaigns">
-      {query.success ? (
-        <CampaignsScreen query={query.data} />
+      {state ? (
+        <CampaignsScreen {...state} />
       ) : (
         <p role="alert" className="p-6">
           The campaign filters are invalid.{' '}

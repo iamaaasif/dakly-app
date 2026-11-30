@@ -169,6 +169,36 @@ describe('Campaign estimate and approval (Postgres)', () => {
     });
   });
 
+  it('estimates a pick of segments that is not saved, leaving the draft as it is', async () => {
+    const unsaved = await service.estimate(storeId, campaignId, {
+      includeSegmentIds: [includeId],
+      excludeSegmentIds: [],
+    });
+
+    expect(unsaved).toMatchObject({
+      audienceCount: 130,
+      skippedByReason: { no_consent: 19, frequency_cap: 6 },
+      recipientsCount: 105,
+    });
+    expect((await service.estimate(storeId, campaignId)).audienceCount).toBe(128);
+  });
+
+  it('counts every customer, less those who ordered in the last 7 days', async () => {
+    await admin.pool.query(
+      `insert into contact_stats(contact_id, store_id, last_order_at)
+       select id, store_id, $2::timestamptz - interval '2 days' from contacts
+       where store_id = $1 and tags = '{}' order by id limit 10`,
+      [storeId, sendAt],
+    );
+    const everyone = { audienceAll: true, includeSegmentIds: [], excludeSegmentIds: [] };
+
+    expect((await service.estimate(storeId, campaignId, everyone)).audienceCount).toBe(130);
+    expect(
+      (await service.estimate(storeId, campaignId, { ...everyone, skipRecentBuyerDays: 7 }))
+        .audienceCount,
+    ).toBe(120);
+  });
+
   it('refuses a Marketer while only owners and admins approve', async () => {
     await expect(
       service.approve(storeId, campaignId, { access: access('marketer'), actor }),

@@ -752,9 +752,9 @@ it('answers price and delivery from tool results, saves the run and sources, and
     runs: [
       { purpose: 'classify' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v21' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v22' },
       { purpose: 'embedding' },
-      { purpose: 'chat_reply', prompt_version: 'chat-reply.v21' },
+      { purpose: 'chat_reply', prompt_version: 'chat-reply.v22' },
     ],
     usage: [{ id: expect.any(String) }],
   });

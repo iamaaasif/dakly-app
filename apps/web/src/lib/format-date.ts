@@ -197,6 +197,17 @@ export function formatDateAtTime(value: string, timeZone = 'Asia/Dhaka'): string
   return `${date} at ${time}`;
 }
 
+// "Sat, Nov 7 at 8:30 pm", for a post that goes out at a set time.
+export function formatWeekdayAtTime(value: string, timeZone = 'Asia/Dhaka'): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(parseInstant(value));
+  return `${day} at ${formatTime(value, timeZone)}`;
+}
+
 export function formatLongDate(value: string, timeZone = 'Asia/Dhaka'): string {
   return new Intl.DateTimeFormat('en-US', {
     timeZone,

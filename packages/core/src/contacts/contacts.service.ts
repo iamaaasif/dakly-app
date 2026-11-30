@@ -115,6 +115,11 @@ export class ContactsService {
           occurredAt: now.toISOString(),
           payload: { contactId: identity.contactId },
         });
+        if (input.channel === 'whatsapp')
+          await this.matchSuggestions.saveWhatsAppSenderPhone(storeId, identity.contactId, {
+            externalId: input.externalId,
+            now,
+          });
         return identity;
       }
     });
@@ -371,6 +376,10 @@ export class ContactsService {
 
   isMatching(storeId: string, contactId: string, rules: SegmentRules): Promise<boolean> {
     return this.contactsRepository.isMatching(storeId, contactId, rules);
+  }
+
+  listIdsOrderedSince(storeId: string, contactIds: string[], since: Date): Promise<string[]> {
+    return this.contactSearch.listIdsOrderedSince(storeId, contactIds, since);
   }
 
   listIdsMatching(

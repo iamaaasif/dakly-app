@@ -27,6 +27,8 @@ const base: CampaignResponse = {
   channelConnectionId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   source: null,
   scheduledFor: null,
   status: 'sent',

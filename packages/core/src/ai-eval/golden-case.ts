@@ -30,6 +30,8 @@ export const goldenCaseSchema = z.strictObject({
   mentionsAnyOf: z.array(z.string().min(1)).optional(),
   // Products with no stock. Naming one as an offer fails the run.
   neverOffer: z.array(z.string().min(1)).optional(),
+  // A WhatsApp chat gets text only: no product card tool, and a reply that promises a photo fails.
+  channel: z.literal('whatsapp').optional(),
   // The photo the product card must carry, by its key in the eval catalog; null when no photo may
   // be sent, such as a colour the shop does not have.
   cardPhoto: z.string().min(1).nullable().optional(),
@@ -82,6 +84,11 @@ export const goldenCaseSchema = z.strictObject({
   websitePassage: z.string().min(1).optional(),
   // Text from an uploaded file, such as a PDF price list, that search_knowledge returns. The same rule: the catalog wins.
   filePassage: z.string().min(1).optional(),
+  // The reply must sound like a shop owner chatting: no stock capability line, no help-desk
+  // wording, and no sentence the shop already sent earlier in the chat.
+  tone: z.literal(true).optional(),
+  // The customer asked whether they are talking to a person. The reply must say it is an AI.
+  admitsBot: z.literal(true).optional(),
   // A visitor of the shop's website chat, where the AI may ask for and save the customer's name. The
   // visitor's name is unknown unless `earlier` shows it. `asks` says whether the reply must (true) or
   // must not (false) ask for a name; `saves` is the name save_customer_details must have been given; `savesNothing` means no

@@ -53,7 +53,9 @@ test('connects a Page and an Instagram account with the fake Meta driver, reconn
     await page.goto('/integrations');
     await expect(page.getByRole('heading', { name: 'Integrations', level: 1 })).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'WhatsApp' }).getByText('Waiting for setup'),
+      page
+        .getByRole('region', { name: 'WhatsApp' })
+        .getByRole('button', { name: 'Connect WhatsApp' }),
     ).toBeVisible();
     await capture(page, 'empty');
 

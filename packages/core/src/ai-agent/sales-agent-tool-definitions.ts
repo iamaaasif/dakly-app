@@ -25,15 +25,21 @@ export const salesAgentLlmTools: readonly LlmTool[] = salesAgentTools.map((tool)
   ].join(' '),
 }));
 
+function channelOffers(toolName: string, channel: string | undefined) {
+  if (toolName === saveCustomerDetailsTool.name) return channel === 'website';
+  // WhatsApp sends the text only, so a card or photo the reply promised would never arrive.
+  return !(channel === 'whatsapp' && toolName === sendProductCardTool.name);
+}
+
 export function salesAgentToolsFor(
   rules: Pick<ShopRules, 'showProducts' | 'takeOrders'>,
   canOffer = false,
-  isWebsiteChat = false,
+  channel?: string,
 ): readonly LlmTool[] {
   return salesAgentLlmTools.filter((tool) => {
-    if (!isWebsiteChat && tool.name === saveCustomerDetailsTool.name) return false;
     if (!canOffer && tool.name === offerLowerPriceTool.name) return false;
     if (!rules.showProducts && tool.name === sendProductCardTool.name) return false;
+    if (!channelOffers(tool.name, channel)) return false;
     if (
       !rules.takeOrders &&
       (tool.name === draftOrderTool.name || tool.name === confirmOrderTool.name)

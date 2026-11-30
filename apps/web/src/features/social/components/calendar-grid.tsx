@@ -34,7 +34,7 @@ export function CalendarGrid({
           <div
             key={name}
             role="columnheader"
-            className="px-2 py-2 text-xs font-medium tracking-wide text-text-muted uppercase md:px-3"
+            className="px-2 py-3 text-xs font-semibold tracking-wide text-text-muted uppercase md:px-3 md:text-sm"
           >
             {name}
           </div>
@@ -95,12 +95,13 @@ function DayCell({
       }}
       className={cn(
         'min-w-0 space-y-1 border-r border-b border-border p-1 last:border-r-0 md:p-2',
-        tall ? 'min-h-64' : 'min-h-16 md:min-h-32',
+        outside && 'bg-surface-muted',
+        tall ? 'min-h-64' : 'min-h-16 md:min-h-40',
       )}
     >
       <p
         className={cn(
-          'grid size-7 place-items-center text-sm',
+          'grid size-7 place-items-center text-sm md:size-8 md:text-base',
           outside && 'text-text-subtle',
           isToday && 'rounded-full bg-action font-semibold text-on-primary',
         )}

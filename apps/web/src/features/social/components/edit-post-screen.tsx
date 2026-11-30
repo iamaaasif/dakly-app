@@ -7,17 +7,17 @@ import { QueryError } from '@dakly/ui/query-error';
 import { usePost } from '../api/get-post';
 import { useSocialAccounts } from '../api/get-social-accounts';
 import { useUpdateDraft } from '../api/update-draft';
-import { PostEditor } from './post-editor/post-editor';
 import { scheduleOf } from './post-editor/post-editor-types';
+import { PostWizard } from './post-wizard/post-wizard';
 import { SocialHubLoading } from './social-hub-loading';
 
 function startingValues(post: PostResponse) {
-  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten } = post;
+  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief } = post;
   const targets = post.targets.map(({ channelConnectionId, captionOverride }) => ({
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, targets };
+  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
 }
 
 export function EditPostScreen({ postId }: { postId: string }) {
@@ -38,7 +38,7 @@ export function EditPostScreen({ postId }: { postId: string }) {
     );
   if (!accounts.data || !post.data) return <SocialHubLoading />;
   return (
-    <PostEditor
+    <PostWizard
       title="Edit draft"
       backHref="/social/posts?tab=draft"
       accounts={accounts.data}

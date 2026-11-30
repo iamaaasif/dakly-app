@@ -1,0 +1,73 @@
+import { z } from 'zod';
+
+import { LlmError } from '../../llm/llm-driver';
+import { httpError, responseError } from '../../llm/openai/openai-llm-driver';
+import type { ImageDriver, ImageRequest, ImageResult } from '../image-driver';
+
+const imageEnvelope = z.object({
+  data: z.array(z.object({ b64_json: z.string().min(1) })).length(1),
+  usage: z
+    .object({
+      input_tokens: z.int().nonnegative(),
+      input_tokens_details: z
+        .object({ cached_tokens: z.int().nonnegative().optional() })
+        .optional(),
+      output_tokens: z.int().nonnegative(),
+    })
+    .nullish(),
+});
+
+export class OpenAiImageDriver implements ImageDriver {
+  constructor(
+    private readonly apiKey: string,
+    private readonly request: typeof fetch = fetch,
+  ) {}
+
+  async generate(request: ImageRequest): Promise<ImageResult> {
+    const body = await this.post(request);
+    const parsed = imageEnvelope.safeParse(body);
+    const picture = parsed.data?.data[0]?.b64_json;
+    if (!parsed.success || !picture) throw new LlmError('LLM_INVALID_RESPONSE');
+    return {
+      model: request.model,
+      image: { contentType: 'image/png', bytes: Uint8Array.from(Buffer.from(picture, 'base64')) },
+      usage: measuredUsage(parsed.data.usage),
+    };
+  }
+
+  private async post(request: ImageRequest): Promise<unknown> {
+    const body = JSON.stringify({
+      model: request.model,
+      prompt: request.prompt,
+      size: '1024x1024',
+      quality: 'medium',
+      output_format: 'png',
+    });
+    const deadline = AbortSignal.timeout(request.timeoutMs);
+    const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
+    try {
+      const response = await this.request('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
+        body,
+        redirect: 'error',
+        signal,
+      });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        throw httpError(response.status);
+      }
+      return (await response.json()) as unknown;
+    } catch (error) {
+      throw responseError(error, signal, deadline);
+    }
+  }
+}
+
+function measuredUsage(usage: z.infer<typeof imageEnvelope>['usage']): ImageResult['usage'] {
+  return {
+    inputTokens: usage?.input_tokens ?? 0,
+    cachedInputTokens: usage?.input_tokens_details?.cached_tokens ?? 0,
+    outputTokens: usage?.output_tokens ?? 0,
+  };
+}

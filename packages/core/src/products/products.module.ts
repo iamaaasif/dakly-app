@@ -110,6 +110,7 @@ import { StockAdjustmentsController } from './stock-adjustments.controller';
   ],
   exports: [
     ProductBrandsService,
+    ProductMediaService,
     ProductCategoriesService,
     ProductsService,
     ProductImportService,

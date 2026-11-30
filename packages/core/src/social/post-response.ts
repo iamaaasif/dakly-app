@@ -31,10 +31,10 @@ export function photosOf(post: Post, urls: Map<string, string>): Photo[] {
 }
 
 export function copyOf(source: PostResponse): CreatePostInput {
-  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten } = source;
+  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief } = source;
   const targets = source.targets.map(({ channelConnectionId, captionOverride }) => ({
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, targets };
+  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
 }

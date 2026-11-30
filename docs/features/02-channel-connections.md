@@ -129,11 +129,31 @@ CHN-5 builds the Messaging and social part of this screen at `/integrations`: a 
 
 Connect opens the Facebook window from the URL that `POST /channel-connections/meta/start` returns. Facebook sends the window back to `/integrations/meta`, which hands the code and state to the Integrations tab and closes. The tab lists the accounts, the shop ticks the ones to connect, and `POST /channel-connections/meta` saves them. Reconnect runs the same flow for an account in `needs_reconnect` or whose access ends within 7 days, with that account ticked. Disconnect asks for confirmation first and keeps all chats. Members without `storeSettings.edit` see the cards without buttons. Development and browser tests set `META_CHANNEL_DRIVER=fake` and `META_OAUTH_REDIRECT_URI` to this page.
 
-Left out until their tasks land: WhatsApp connect (CHN-3), and the expiry banner on Chats and Social (their screens).
+Left out until their tasks land: the expiry banner on Chats and Social (their screens).
 
 The prototype's WhatsApp connect is a one-click stub. The real flow is Meta Embedded Signup, which is not designed yet. POS cards show demo partners; release 1 is CSV only (D6).
 
 ### How it works
+
+WhatsApp (CHN-3, connect only)
+
+1. `GET /channel-connections/meta/whatsapp/configuration` returns the Meta app id and the Embedded Signup configuration id (`META_WHATSAPP_CONFIG_ID`) so the browser can open Meta's pop-up. Without that variable it answers 503 and WhatsApp stays off.
+2. When the pop-up finishes, the browser sends the code, the business account id, the phone number id and whether the number stays on the WhatsApp Business app (`coexistence`) to `POST /channel-connections/meta/whatsapp`. An Owner or Admin can do this.
+3. Dakly trades the code for the shop's business token, lists the numbers on that business account with the token, and accepts only a phone number id that appears there; the ids from the browser are never trusted alone. A number connected to another store is refused.
+4. Dakly subscribes its app to the business account, registers the number with a random six-digit PIN unless it is a coexistence number, then saves the connection (kind `whatsapp`, external account id = phone number id) with the encrypted token, the business account id and display number in `settings`, and the quality rating and messaging tier Meta reports. It publishes `channel.connected`.
+5. Meta posts WhatsApp deliveries (`object: whatsapp_business_account`) to the same `/webhooks/meta` URL, signed with the same app secret. The `messages` field is read for text, a tapped button or list row, and the click-to-WhatsApp ad referral. The phone number id in `metadata` finds the store. Pictures, voice notes and files, delivery receipts and quality updates come with sending. The first message from a Bangladeshi WhatsApp sender saves their number as the contact's phone and marks it verified, because WhatsApp itself proves it. A phone another contact already has is not taken: both contacts stay and staff get a possible match (D27). A sender from another country gets no phone.
+6. The Integrations WhatsApp card (CHN-3 part 4) loads Meta's Facebook SDK, opens Embedded Signup from `Connect WhatsApp`, and posts the code and the ids from the pop-up message to the endpoint above. Each number shows its name, display number, quality rating and daily limit from `whatsapp` on `GET /channel-connections`. Evidence: `docs/design/evidence/chn-3-whatsapp-connect/` at 1440 and 360. Store settings › WhatsApp (`/settings?tab=whatsapp`, nav item WhatsApp settings) shows the same number card as the design does: name, Connected, number · Verified by Meta, Disconnect and the Daily limit tile (no Add button or quality badge there). Evidence: `docs/design/evidence/chn-3-whatsapp-settings/`.
+7. Staff replies go out through `POST /conversations/:id/replies`, the same as Messenger. WhatsApp allows free text only within 24 hours of the customer's last message; there is no Human Agent extension, so a later reply is blocked until templates exist (CAMP-1). Meta's `delivered` and `read` statuses become receipts; `sent` and `failed` statuses are ignored because the send call already answers them. The AI answers WhatsApp chats like the others (practice mode first), but with no `send_product_card` tool because only text is sent, so it describes products in words. WhatsApp marketing messages and inbound pictures, voice notes and files are not built yet. The sign-up pop-up does not offer coexistence (`featureType` is empty), so the backend coexistence branch is unused for now. When a shop does keep the number on the WhatsApp Business app, replies the owner types there arrive as `smb_message_echoes`, which nothing reads yet, so the AI could answer over the owner; read them before offering coexistence.
+8. The Sending rules card on Store settings › WhatsApp (`/settings?tab=whatsapp`) has the same two rules as SMS: Don’t send at night, which uses the shared quiet hours and can be switched off for WhatsApp alone, and a Daily sending limit (default on, 1,000, up to 1,000,000). Both live in `settings.sending.whatsapp`, so no migration. Send policy defers WhatsApp marketing at night and past the day's count, counted since local midnight. WhatsApp marketing stays blocked until templates exist (CAMP-1), so these rules take effect then; replies and order updates are never limited by them.
+
+WhatsApp templates (CAMP-1 part 1, API)
+
+1. Templates belong to the business account, not to a number. Every call reads the account id saved when the number was connected and fails with `CHANNEL_NOT_CONNECTED` when no active WhatsApp number exists. A shop with numbers on two business accounts sees the templates of the oldest active number only. The `whatsapp_templates` table holds a copy; Meta holds the truth.
+2. `GET /whatsapp-templates?status=` lists the copy. `POST /whatsapp-templates/sync` reads every page of Meta's list, overwrites status, reason and quality rating, and removes a copy that Meta no longer lists unless it is ready-made. A partial list never deletes anything. A template Meta no longer lists is removed, or set to `disabled` when a campaign still uses it, so a later sync never fails on that link.
+3. `POST /whatsapp-templates` submits a new template: a lowercase name, language `bn` or `en`, category Marketing or Utility, a body with numbered variables and one example for each, an optional footer and up to 3 buttons (quick replies and at most 2 https links). The editor blocks a body that starts or ends with a variable and any variable inside a button link, which are Meta's rules. The row starts as `pending`.
+4. A rejection reason is stored as Meta's code and shown in plain words: format, abusive wording, category mismatch, scam, or a generic line when Meta gives none.
+5. Reading needs `storeSettings.view`; sync and submit need `storeSettings.edit`. Submit is written to the audit log.
+6. Left for part 2: Fix and send again for a rejected template, and the template manager screen, a header image (needs Meta's upload step), a status webhook and scheduled sync, and the campaign builder reading approved templates.
 
 Messenger and Instagram
 
@@ -155,7 +175,7 @@ Webhook intake
 1. `GET /webhooks/meta` returns the challenge as plain text when the subscription token matches `META_WEBHOOK_VERIFY_TOKEN`.
 2. `POST /webhooks/meta` checks `X-Hub-Signature-256` against the exact request bytes using `META_APP_SECRET`. A bad signature on a valid JSON request returns 401 and logs a security event. Fastify refuses malformed JSON and bodies over 1 MiB.
 3. The handler saves one payload per signed delivery in `webhook_events`. Its external id is the SHA-256 hex digest of the verified bytes. The handler queues one `process-webhook-event` job by row id and returns 200. An identical retry restores a missing job for an unprocessed row.
-4. The worker parses Messenger and Instagram messages with the driver and looks up each connected store through `store_id_for_channel_account(kind, externalId)`. It passes text messages for known accounts to `MessagingService.receiveInboundMessage`. Messaging checks when Dakly received the delivery and when Meta sent the message against the current connection’s start time. It ignores messages in the first minute of a connection to cover clock skew and keep a previous shop’s messages private after a transfer. The worker records a result and clears the payload. A tap on a button the shop sent arrives as a postback. The worker passes it to `MessagingService.receivePostback`, which finds the contact and chat by the sender's Page-scoped id and emits `message.postback_received` with the button's payload string. A tap is not stored as a message, but it counts as the customer acting: it moves the last inbound time and the 24-hour window like a message does. A tap from someone with no chat on that Page is ignored. CHAT-2 adds receipt handling. CHAT-7 adds stored media and attachment-only messages before live intake.
+4. The worker parses Messenger and Instagram messages with the driver and looks up each connected store through `store_id_for_channel_account(kind, externalId)`. It passes text messages for known accounts to `MessagingService.receiveInboundMessage`. Messaging checks when Dakly received the delivery and when Meta sent the message against the current connection’s start time. It ignores messages in the first minute of a connection to cover clock skew and keep a previous shop’s messages private after a transfer. The worker records a result and clears the payload. A tap on a button the shop sent arrives as a postback. The worker passes it to `MessagingService.receivePostback`, which finds the contact and chat by the sender's Page-scoped id and emits `message.postback_received` with the button's payload string. A tap is not stored as a message, but it counts as the customer acting: it moves the last inbound time and the 24-hour window like a message does. A tap from someone with no chat on that Page is ignored. CHAT-2 adds receipt handling. CHAT-7 adds stored media and attachment-only messages before live intake. When an Instagram customer unsends a message, Meta sends the same `messages` event with `is_deleted`. The worker passes it to `InboundRemovalService`, which finds the stored message by sender and Meta message id, clears its text, transcript, attachments and card, and sets `messages.removed_at`. The chat shows "The customer unsent this message." The AI and staff then read an empty message. Photo files already saved stay in storage until the shop is erased, and the staff view does not refresh until the thread is read again. Messenger does not send this event.
 
 For Facebook comment intake, subscribe to `feed` on the Page object in the Meta app. Public replies also require `pages_manage_engagement` and a Page access token granted by someone with the `MODERATE` task. Reconnect affected Pages after adding the permission to Facebook Login for Business. [Meta comment permissions](https://developers.facebook.com/docs/graph-api/reference/object/comments/)
 
@@ -221,7 +241,9 @@ The card also says whether the code is installed. Every session start from an al
 
 The shop can also set a different first message for some pages. `settings.widget.pageGreetings` is a list of up to 20 `{ path, greeting }` rules; a path is `/shoes` for one page or `/shop/*` for every page below `/shop`, with no query or fragment. The widget reads the page the visitor is on when it draws, picks the longest matching path, and falls back to the usual first message. Shops saved before this have an empty list. The list lives in `settings`, so it needs no migration. In the dialog it is one line per rule: the page, a space, the message.
 
-#### Pass a known visitor's details (WSC-12)
+History and the socket carry the shop's photo (`imageUrl`, a link good for one hour) and product card (`card`: title, price line, photo link and buttons) as well as text, so a visitor sees what Messenger shows. Button payloads never reach the page. The widget draws a card as a strip of cards, writes everything with `textContent`, opens link buttons only for `http` and `https` addresses, and sends a tapped button's label as the visitor's own message, which the AI answers like any text.
+
+#### Pass a known visitor's details (WSC-13)
 
 A shop whose site has logged-in customers can tell the widget who they are, so staff and the AI do not ask. Put this on the page, before or after the widget script, once the details are known:
 
@@ -256,6 +278,19 @@ The details come from the visitor's browser, so they are never treated as verifi
 
 - Given a connected Page, when a customer sends a message, then it shows in Chats within 5 seconds.
 - Given an expired Page token, when a send fails, then the Integrations card and the Chats header show Reconnect.
+
+## Meta App Review shop
+
+Meta reviewers get no role on the Dakly app, so they sign in to one ordinary shop with an owner email and password. Sign-up codes, invites and phone steps do not apply because the shop is created by a script, not the sign-up flow.
+
+Run `pnpm --filter @dakly/db build && pnpm --filter @dakly/db db:seed:review` with `DATABASE_ADMIN_URL`, `REVIEW_SHOP_EMAIL` and `REVIEW_SHOP_PASSWORD` set (the password follows the normal rules). It creates or updates the "Dakly Review Shop" owner, a paid year of the Growth plan, one product and, for each customer listed in `REVIEW_CHAT_CUSTOMERS` (for example `messenger:<page scoped id>,whatsapp:8801700000000`), a chat whose last customer message is three days old. That is past the 24 hour window and inside the seven day Human Agent window, so the composer shows the days left and a hand-written reply goes out with the Human Agent tag.
+
+Rules for the script:
+
+- Connect the shop's Page, Instagram account or WhatsApp number first. A channel with no active connection is skipped and reported; run the script again after connecting.
+- The customer id must be a real Page-scoped id or WhatsApp number of a test account, or the reply cannot be delivered.
+- Run it again before each recording. It moves the chat back to three days old and keeps one chat per customer.
+- It never runs in the sign-up path and holds no secrets; the password comes only from the environment.
 
 ## Open questions
 
