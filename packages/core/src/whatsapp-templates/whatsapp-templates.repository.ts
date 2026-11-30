@@ -64,16 +64,6 @@ export class WhatsAppTemplatesRepository {
     );
   }
 
-  async find(storeId: string, id: string) {
-    const [template] = await this.database.forStore(storeId, (tx) =>
-      tx
-        .select(fields)
-        .from(whatsappTemplates)
-        .where(and(eq(whatsappTemplates.storeId, storeId), eq(whatsappTemplates.id, id))),
-    );
-    return template;
-  }
-
   // Meta holds the truth, so a sync overwrites what the shop sees. A template Meta no longer
   // lists is removed unless it is one of the ready-made ones Dakly ships.
   async replaceFromMeta(
@@ -110,22 +100,6 @@ export class WhatsAppTemplatesRepository {
       if (!saved) throw new Error('Saved template not found');
       return saved;
     });
-  }
-
-  async updateAfterEdit(
-    storeId: string,
-    id: string,
-    values: Pick<TemplateToSave, 'category' | 'components'>,
-    now: Date,
-  ) {
-    const [template] = await this.database.forStore(storeId, (tx) =>
-      tx
-        .update(whatsappTemplates)
-        .set({ ...values, status: 'pending', rejectionReason: null, updatedAt: now })
-        .where(and(eq(whatsappTemplates.storeId, storeId), eq(whatsappTemplates.id, id)))
-        .returning(fields),
-    );
-    return template;
   }
 
   private async upsert(

@@ -150,10 +150,9 @@ WhatsApp templates (CAMP-1 part 1, API)
 1. Templates belong to the business account, not to a number. Every call reads the account id saved when the number was connected and fails with `CHANNEL_NOT_CONNECTED` when no active WhatsApp number exists. The `whatsapp_templates` table holds a copy; Meta holds the truth.
 2. `GET /whatsapp-templates?status=` lists the copy. `POST /whatsapp-templates/sync` reads every page of Meta's list, overwrites status, reason and quality rating, and removes a copy that Meta no longer lists unless it is ready-made. A partial list never deletes anything.
 3. `POST /whatsapp-templates` submits a new template: a lowercase name, language `bn` or `en`, category Marketing or Utility, a body with numbered variables and one example for each, an optional footer and up to 3 buttons (quick replies and at most 2 https links). The editor blocks a body that starts or ends with a variable and any variable inside a button link, which are Meta's rules. The row starts as `pending`.
-4. `PUT /whatsapp-templates/:id` is the Fix action for an approved, paused or rejected template: it sends the new content to Meta and puts the template back in review. A template with a header made in Meta's tools cannot be changed here, because the edit would drop the header.
-5. A rejection reason is stored as Meta's code and shown in plain words: format, abusive wording, category mismatch, scam, or a generic line when Meta gives none.
-6. Reading needs `storeSettings.view`; sync, submit and fix need `storeSettings.edit`. Submit and fix are written to the audit log.
-7. Left for later parts: the template manager screen (CAMP-1 part 2), a header image (needs Meta's upload step), a status webhook and scheduled sync, and the campaign builder reading approved templates.
+4. A rejection reason is stored as Meta's code and shown in plain words: format, abusive wording, category mismatch, scam, or a generic line when Meta gives none.
+5. Reading needs `storeSettings.view`; sync and submit need `storeSettings.edit`. Submit is written to the audit log.
+6. Left for part 2: Fix and send again for a rejected template, and the template manager screen, a header image (needs Meta's upload step), a status webhook and scheduled sync, and the campaign builder reading approved templates.
 
 Messenger and Instagram
 

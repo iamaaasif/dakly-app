@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MetaRequestError } from '../channel-driver';
-import {
-  editWhatsAppTemplate,
-  listWhatsAppTemplates,
-  submitWhatsAppTemplate,
-} from './whatsapp-templates';
+import { listWhatsAppTemplates, submitWhatsAppTemplate } from './whatsapp-templates';
 
 const content = {
   language: 'bn',
@@ -160,16 +155,5 @@ describe('WhatsApp templates', () => {
       code: 'rejected',
       graphError: { code: 100, subcode: 2388024 },
     });
-  });
-
-  it('edits a template by its Meta id', async () => {
-    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
-      expect(url.pathname).toMatch(/\/99$/);
-      expect(new Request(url, init).method).toBe('POST');
-      return Response.json({ success: false });
-    });
-    await expect(editWhatsAppTemplate('business-credential', '99', content)).rejects.toBeInstanceOf(
-      MetaRequestError,
-    );
   });
 });

@@ -110,26 +110,6 @@ export class FakeMetaChannelDriver
     return { externalId, status: 'pending' as const };
   }
 
-  async editTemplate(
-    accessToken: string,
-    externalId: string,
-    template: Pick<
-      WhatsAppTemplateContent,
-      'category' | 'body' | 'bodyExamples' | 'footer' | 'buttons'
-    >,
-  ): Promise<void> {
-    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
-    for (const [wabaId, templates] of this.templates)
-      this.templates.set(
-        wabaId,
-        templates.map((existing) =>
-          existing.externalId === externalId
-            ? { ...existing, ...template, status: 'pending', rejectionReason: null }
-            : existing,
-        ),
-      );
-  }
-
   signupConfiguration() {
     return { appId: 'fake-app', configId: 'fake-whatsapp-config' };
   }
