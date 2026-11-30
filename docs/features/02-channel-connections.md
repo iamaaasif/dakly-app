@@ -141,7 +141,8 @@ WhatsApp (CHN-3, connect only)
 2. When the pop-up finishes, the browser sends the code, the business account id, the phone number id and whether the number stays on the WhatsApp Business app (`coexistence`) to `POST /channel-connections/meta/whatsapp`. An Owner or Admin can do this.
 3. Dakly trades the code for the shop's business token, lists the numbers on that business account with the token, and accepts only a phone number id that appears there; the ids from the browser are never trusted alone. A number connected to another store is refused.
 4. Dakly subscribes its app to the business account, registers the number with a random six-digit PIN unless it is a coexistence number, then saves the connection (kind `whatsapp`, external account id = phone number id) with the encrypted token, the business account id and display number in `settings`, and the quality rating and messaging tier Meta reports. It publishes `channel.connected`.
-5. Receiving and sending WhatsApp messages and the connect screen come in later CHN-3 pull requests.
+5. Meta posts WhatsApp deliveries (`object: whatsapp_business_account`) to the same `/webhooks/meta` URL, signed with the same app secret. The `messages` field is read for text, a tapped button or list row, and the click-to-WhatsApp ad referral. The phone number id in `metadata` finds the store. Pictures, voice notes and files, delivery receipts and quality updates come with sending. A WhatsApp sender's phone is not yet saved on the contact; that needs a rule for matching existing contacts first.
+6. Sending WhatsApp messages and the connect screen come in the last CHN-3 pull request.
 
 Messenger and Instagram
 

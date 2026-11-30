@@ -11,6 +11,7 @@ import type {
   InboundReferral,
   InboundRemoval,
 } from '../channel-driver';
+import { parseWhatsAppMessages } from '../whatsapp/whatsapp-webhook';
 
 const deliverySchema = z.looseObject({
   object: z.string().min(1),
@@ -262,7 +263,7 @@ function parseDelivery<T>(
 }
 
 export function parseMetaWebhook(payload: unknown): InboundMessage[] {
-  return parseDelivery(payload, inboundMessage);
+  return [...parseDelivery(payload, inboundMessage), ...parseWhatsAppMessages(payload)];
 }
 
 export function parseMetaRemovals(payload: unknown): InboundRemoval[] {
