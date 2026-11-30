@@ -254,7 +254,7 @@ export type CampaignResponse = {
   finishedAt: string | null;
   counts: CampaignCounts;
   attribution?: { orders: string; revenuePoisha: string };
-  // The member who made the last change; only the list fills it, and null for a system change.
+  // The last member who changed the campaign; null if no member has. Only the list fills it.
   updatedByName?: string | null;
   createdAt: string;
   updatedAt: string;

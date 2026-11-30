@@ -172,7 +172,7 @@ export const campaigns = pgTable(
     failedCount: integer('failed_count').notNull().default(0),
     countsAt: timestamptz('counts_at'),
     createdByUserId: uuid('created_by_user_id').references(() => users.id),
-    // The member behind the last change a person made; null for a change the system made.
+    // The last member who changed the campaign; system changes leave it as it was.
     updatedByUserId: uuid('updated_by_user_id').references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
