@@ -17,6 +17,8 @@ const base: CampaignResponse = {
   channel: 'sms',
   content: { text: 'Winter sale today' },
   channelConnectionId: null,
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
   scheduledFor: '2026-11-22T13:30:00Z',
