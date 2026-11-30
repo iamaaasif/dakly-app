@@ -346,7 +346,9 @@ function capReached(
   return onChannelToday >= perChannelPerDay || sends.length >= perSevenDays;
 }
 
-function quietEnd(
+// Exported for the WhatsApp rule tests: WhatsApp marketing is held at the template check
+// (CAMP-1) before it reaches quiet hours, so no send exercises this yet.
+export function quietEnd(
   channel: SendChannel,
   at: Date,
   settings: StoreSendingSettings,
