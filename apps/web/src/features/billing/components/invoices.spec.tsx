@@ -46,11 +46,11 @@ afterEach(() => {
 });
 
 describe('Payments and invoices', () => {
-  it('shows the next payment, City Bank as coming soon and a download link per invoice', async () => {
+  it('shows the next payment, unavailable methods and a download link per invoice', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string) =>
-        Response.json(path.endsWith('/invoices') ? list : overview, {
+        Response.json(path.includes('/invoices?') ? list : overview, {
           headers: { 'x-session-context': 'verified' },
         }),
       ),
@@ -68,7 +68,7 @@ describe('Payments and invoices', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Next payment: ৳4,013.50 on Dec 1, 2026')).toBeTruthy();
-    expect(screen.getByText('Coming soon')).toBeTruthy();
+    expect(screen.getAllByText('Coming soon')).toHaveLength(2);
     const link = await screen.findByRole('link', { name: 'Download invoice DK-2026-27-000123' });
     expect(link.getAttribute('href')).toBe(
       '/billing/invoices/0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e5f/print#print',
