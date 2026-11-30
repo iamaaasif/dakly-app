@@ -89,6 +89,14 @@ const apiError = (status: number, code: string, message: string) => ({
   body: { error: { code, message } },
 });
 
+// Radix Toast counts a toast in an effect after it mounts and keeps the viewport at
+// pointer-events: none until then, so the Undo button can be in the page but not yet clickable.
+async function clickToastUndo(user: ReturnType<typeof userEvent.setup>) {
+  const undo = screen.getByRole('button', { name: 'Undo' });
+  await waitFor(() => expect(undo.closest('[style*="pointer-events: none"]')).toBeNull());
+  await user.click(undo);
+}
+
 // Set by a test that needs Send campaign, which only a member who edits campaigns sees.
 let canEditCampaigns = false;
 
@@ -516,7 +524,7 @@ describe('All contacts', () => {
       contactIds: [contactId],
       tag: 'eid',
     });
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await clickToastUndo(user);
     await waitFor(() =>
       expect(
         sent.find((request) => request.path === '/api/contacts/bulk-tags/remove')?.body,
@@ -559,11 +567,7 @@ describe('All contacts', () => {
     expect(screen.queryByRole('button', { name: 'Dhaka' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Eid picks' }));
     expect(await screen.findByText('Added 1 to Eid picks.')).toBeTruthy();
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    // Radix Toast counts a toast in an effect after it mounts and keeps the viewport at
-    // pointer-events: none until then, so the Undo button can be in the page but not yet clickable.
-    await waitFor(() => expect(undo.closest('[style*="pointer-events: none"]')).toBeNull());
-    await user.click(undo);
+    await clickToastUndo(user);
     await waitFor(() =>
       expect(
         sent.find((request) => request.path === '/api/segments/segment-1/customers/remove')?.body,
