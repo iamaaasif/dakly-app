@@ -1,5 +1,6 @@
-// The one place for Dakly's own prices until the admin panel can edit them. Every number is a
-// placeholder from the design; the pricing calculation task replaces them. Money is in poisha.
+// AI top-up prices until the admin panel can edit them. Every number is a placeholder from the
+// design; the pricing calculation task replaces them. Money is in poisha. Plan prices are in the
+// plan pricing file.
 export const aiTopUpPricing = {
   packs: [
     { id: 'pack-1000', name: '1,000 AI credits', credits: 1_000, pricePoisha: 40_000 },
@@ -13,24 +14,3 @@ export const aiTopUpPricing = {
   // Only Nagad is live for top-ups. Add a gateway here once its driver is ready.
   enabledGateways: ['nagad'],
 } as const;
-
-export const planPricing = [
-  {
-    code: 'starter',
-    name: 'Starter',
-    monthlyPricePoisha: 149_000,
-    limits: { customers: 2_000, aiCredits: 500, teamMembers: 2, automations: 3 },
-  },
-  {
-    code: 'growth',
-    name: 'Growth',
-    monthlyPricePoisha: 349_000,
-    limits: { customers: 10_000, aiCredits: 2_000, teamMembers: 5, automations: null },
-  },
-  {
-    code: 'pro',
-    name: 'Pro',
-    monthlyPricePoisha: 799_000,
-    limits: { customers: 50_000, aiCredits: 8_000, teamMembers: 15, automations: null },
-  },
-] as const;
