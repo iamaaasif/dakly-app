@@ -96,9 +96,7 @@ test('creates a product on its page, manages photos, edits it and changes stock'
         (response) => response.url().endsWith('/photos/confirm') && response.status() === 201,
       );
       await expect(page.getByLabel('Add photo')).toBeEnabled();
-      const choosing = page.waitForEvent('filechooser');
-      await page.getByLabel('Product photos').getByText('Add', { exact: true }).click();
-      await (await choosing).setFiles(png);
+      await page.getByLabel('Add photo', { exact: true }).setInputFiles(png);
       const withPhoto = (await (await confirmed).json()) as ProductResponse;
       fileIds.push(withPhoto.photos[count - 1]!.id);
       await expect(page.getByText(`${count} photo`)).toBeVisible();
