@@ -32,7 +32,7 @@ export function ChatsScreen({ query: initial }: { query: ChatScreenQuery }) {
   return (
     <main
       data-full-width
-      className="flex h-[calc(100dvh-6.5625rem)] min-h-[32rem] bg-surface text-text md:h-[calc(100dvh-3.5625rem)]"
+      className="flex min-h-0 flex-1 bg-surface text-text"
     >
       <InboxFolders query={query} folders={folders} />
       <div
@@ -68,7 +68,7 @@ function InboxLoading() {
     <main
       data-full-width
       role="status"
-      className="flex h-[calc(100dvh-6.5625rem)] min-h-[32rem] flex-col gap-3 bg-surface p-3.5 md:h-[calc(100dvh-3.5625rem)]"
+      className="flex min-h-0 flex-1 flex-col gap-3 bg-surface p-3.5"
     >
       <p className="sr-only">Loading your inbox…</p>
       <Skeleton className="h-9 w-full max-w-md" />

@@ -26,7 +26,7 @@ export function CommentsView({ query }: { query: ChatScreenQuery }) {
         aria-label="Posts with comments"
         className={`col-start-1 row-start-2 min-h-0 min-w-0 flex-col ${query.post ? 'hidden lg:flex' : 'flex'}`}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <PostRows query={query} posts={posts} comments={comments} />
         </div>
       </section>
