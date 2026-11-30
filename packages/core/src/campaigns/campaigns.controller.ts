@@ -13,15 +13,21 @@ import {
 } from '@nestjs/common';
 
 import {
+  type CampaignChannelReachResponse,
   type CampaignCustomersQuery,
   campaignCustomersQuerySchema,
   type CampaignCustomersResponse,
+  type CampaignEstimateQuery,
+  campaignEstimateQuerySchema,
   type CampaignEstimateResponse,
   type CampaignListQuery,
   campaignListQuerySchema,
   type CampaignListResponse,
   type CampaignResponse,
   type CampaignResultsResponse,
+  type CampaignStatusCountsQuery,
+  campaignStatusCountsQuerySchema,
+  type CampaignStatusCountsResponse,
   type ChangeCampaignInput,
   changeCampaignSchema,
   type CreateCampaignInput,
@@ -35,9 +41,11 @@ import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { RequireWritableStore } from '../platform/tenancy/writable-store.guard';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { CampaignChannelReachService } from './campaign-channel-reach.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSourceService } from './campaign-source.service';
+import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
 import { CampaignsService } from './campaigns.service';
 
@@ -48,7 +56,9 @@ export class CampaignsController {
     @Inject(CampaignResultsService) private readonly results: CampaignResultsService,
     @Inject(CampaignDuplicateService) private readonly copies: CampaignDuplicateService,
     @Inject(CampaignSourceService) private readonly sources: CampaignSourceService,
+    @Inject(CampaignStatusCountsService) private readonly statuses: CampaignStatusCountsService,
     @Inject(CampaignTestSendService) private readonly testSends: CampaignTestSendService,
+    @Inject(CampaignChannelReachService) private readonly channelReach: CampaignChannelReachService,
   ) {}
 
   @Get()
@@ -58,6 +68,23 @@ export class CampaignsController {
     @Query(new ZodValidationPipe(campaignListQuerySchema)) query: CampaignListQuery,
   ): Promise<CampaignListResponse> {
     return this.campaigns.list(storeId, query);
+  }
+
+  // Declared before `:campaignId`, which would otherwise take "status-counts" for an id.
+  @Get('status-counts')
+  @RequirePermission('campaigns.view')
+  statusCounts(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(campaignStatusCountsQuerySchema)) query: CampaignStatusCountsQuery,
+  ): Promise<CampaignStatusCountsResponse> {
+    return this.statuses.counts(storeId, query);
+  }
+
+  // Declared before `:campaignId`, which would otherwise take "channel-reach" for an id.
+  @Get('channel-reach')
+  @RequirePermission('campaigns.view')
+  reach(@CurrentStore() storeId: string): Promise<CampaignChannelReachResponse> {
+    return this.channelReach.reach(storeId);
   }
 
   @Get(':campaignId')
@@ -93,8 +120,9 @@ export class CampaignsController {
   estimate(
     @CurrentStore() storeId: string,
     @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @Query(new ZodValidationPipe(campaignEstimateQuerySchema)) query: CampaignEstimateQuery,
   ): Promise<CampaignEstimateResponse> {
-    return this.campaigns.estimate(storeId, campaignId);
+    return this.campaigns.estimate(storeId, campaignId, query);
   }
 
   @Post()

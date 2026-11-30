@@ -66,6 +66,7 @@ export class PlanOverviewService {
       pendingBillingCycle: subscription.pendingBillingCycle,
       renewalMethod: subscription.renewalMethod,
       usage: meters,
+      aiCredits: await this.usage.aiCredits(storeId, subscription.currentPeriodEnd),
     };
   }
 }

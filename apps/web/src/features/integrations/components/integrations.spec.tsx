@@ -64,14 +64,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers to connect Messenger and Instagram, shows WhatsApp as waiting and SMS on the shared sender', async () => {
+it('offers to connect Messenger, Instagram and WhatsApp and shows SMS on the shared sender', async () => {
   show();
   const messenger = await screen.findByRole('region', { name: 'Messenger' });
   expect(within(messenger).getByRole('button', { name: 'Connect Facebook Page' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Connect Instagram' })).toBeTruthy();
   const whatsapp = screen.getByRole('region', { name: 'WhatsApp' });
-  expect(within(whatsapp).getByText('Waiting for setup')).toBeTruthy();
-  expect(within(whatsapp).queryByRole('button')).toBeNull();
+  expect(within(whatsapp).getByRole('button', { name: 'Connect WhatsApp' })).toBeTruthy();
   expect(screen.getByText('Your SMS go out from Dakly’s shared sender.')).toBeTruthy();
   expect(screen.getByText('0 connected')).toBeTruthy();
 });

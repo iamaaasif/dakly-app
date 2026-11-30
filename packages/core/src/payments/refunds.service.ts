@@ -30,7 +30,7 @@ export class RefundsService {
     @Inject(PAYMENT_DRIVERS) private readonly drivers: readonly PaymentDriver[],
   ) {}
 
-  async billingPayments(storeId: string): Promise<RefundablePayment[]> {
+  async billingPayments(storeId: string): Promise<Omit<RefundablePayment, 'aiTopUp'>[]> {
     const rows = await this.repository.billingPayments(storeId);
     return rows.map((row) => {
       const paid = row.paidPoisha ?? 0;

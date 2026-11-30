@@ -15,6 +15,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
+import { InboundRemovalService } from './inbound-removal.service';
 import { InboxModule } from './inbox.module';
 import { InboxService } from './inbox.service';
 import { MessagingModule } from './messaging.module';
@@ -472,6 +473,44 @@ it('claims one identity even for concurrent contact service callers', async () =
   expect(rows).toEqual([{ id: ids[0].contactId, name: null, kind: 'chat_only' }]);
 });
 
+it('saves a WhatsApp sender phone as verified, and suggests a match instead of taking a phone another contact has', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId, 'whatsapp');
+  const contacts = app.get(ContactsService);
+  const whatsapp = (externalId: string) => ({
+    connectionId,
+    channel: 'whatsapp' as const,
+    externalId,
+  });
+
+  const first = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const second = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const otherNumber = await connection(storeId, 'whatsapp');
+  const duplicate = await contacts.findOrCreateByIdentity(storeId, {
+    ...whatsapp('8801711111111'),
+    connectionId: otherNumber,
+  });
+  const abroad = await contacts.findOrCreateByIdentity(storeId, whatsapp('14155550123'));
+
+  expect(second).toEqual(first);
+  const { rows } = await admin.pool.query(
+    'select id, phone, phone_verified_at is not null as verified, kind from contacts where store_id = $1 order by created_at',
+    [storeId],
+  );
+  expect(rows).toEqual([
+    { id: first.contactId, phone: '01711111111', verified: true, kind: 'lead' },
+    { id: duplicate.contactId, phone: null, verified: false, kind: 'chat_only' },
+    { id: abroad.contactId, phone: null, verified: false, kind: 'chat_only' },
+  ]);
+  const suggestions = await admin.pool.query(
+    'select contact_id, matched_contact_id, reason from contact_match_suggestions where store_id = $1',
+    [storeId],
+  );
+  expect(suggestions.rows).toEqual([
+    { contact_id: duplicate.contactId, matched_contact_id: first.contactId, reason: 'same_phone' },
+  ]);
+});
+
 it('does not recreate a deleted contact when an in-flight message is retried', async () => {
   const storeId = await store();
   const account = await connection(storeId);
@@ -750,3 +789,28 @@ async function conversationId(storeId: string) {
   ]);
   return rows.rows[0].id as string;
 }
+
+it('clears an Instagram message the customer unsent and ignores a repeat or an unknown one', async () => {
+  const storeId = await store();
+  const account = await connection(storeId, 'instagram');
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, {
+    ...inbound(account, 'mid.unsent', 'গোপন কথা'),
+    kind: 'instagram',
+  });
+  const unsend = (externalMessageId: string) =>
+    app.get(InboundRemovalService).removeInstagramMessage(storeId, {
+      externalAccountId: account,
+      externalSenderId: 'sender-test',
+      externalMessageId,
+      removedAt: sentAt,
+    });
+  expect(await unsend('mid.unsent')).toBe('stored');
+  expect(await unsend('mid.unsent')).toBe('unknown_message');
+  expect(await unsend('mid.never-seen')).toBe('unknown_message');
+  const { rows } = await admin.pool.query(
+    'select body, removed_at from messages where store_id = $1',
+    [storeId],
+  );
+  expect(rows).toEqual([{ body: null, removed_at: sentAt }]);
+});

@@ -5,7 +5,7 @@ import type { ContactsService } from '../contacts/contacts.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { StoresService, StoreSendingSettings } from '../stores/stores.service';
-import { type SendRequest, SendPolicyService } from './send-policy.service';
+import { type SendRequest, SendPolicyService, quietEnd } from './send-policy.service';
 import type { SendingRepository } from './sending.repository';
 
 const STORE_ID = '0193a3c4-5d1e-7b8f-9a0b-1c2d3e4f5a6b';
@@ -19,6 +19,7 @@ const settings: StoreSendingSettings = {
   frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
   onlyOwnersAndAdminsApprove: true,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 
 type MarketingSend = { channel: string; sentAt: Date };
@@ -39,6 +40,7 @@ describe('SendPolicyService', () => {
   let afterLock: () => void;
   let current: StoreSendingSettings;
   let smsSentToday: number;
+  let countedChannels: string[];
 
   beforeEach(() => {
     contact = { kind: 'customer', isBlocked: false, isOverPlanLimit: false, hasPhone: true };
@@ -49,6 +51,7 @@ describe('SendPolicyService', () => {
     afterLock = () => undefined;
     current = settings;
     smsSentToday = 0;
+    countedChannels = [];
     // The batch reads answer the same for every contact id they are given.
     const contacts = {
       lockForConsent: async () => undefined,
@@ -68,7 +71,10 @@ describe('SendPolicyService', () => {
     };
     const repository = {
       lockContact: async () => afterLock(),
-      countChannelSends: async () => smsSentToday,
+      countChannelSends: async (_storeId: string, channel: string) => {
+        countedChannels.push(channel);
+        return smsSentToday;
+      },
       listMarketingSends: async (
         _storeId: string,
         ids: string[],
@@ -138,7 +144,7 @@ describe('SendPolicyService', () => {
     });
   });
 
-  it.each(['messenger', 'instagram'] as const)(
+  it.each(['messenger', 'instagram', 'whatsapp'] as const)(
     'uses the current %s reply window at dispatch',
     async (channel) => {
       const windowClosesAt = new Date(NOON_DHAKA.getTime() + HOUR);
@@ -204,7 +210,12 @@ describe('SendPolicyService', () => {
       () => {},
       { channel: 'messenger' },
     ],
-    ['window_closed', 'WhatsApp before templates exist', () => {}, { channel: 'whatsapp' }],
+    [
+      'window_closed',
+      'a WhatsApp marketing message before templates exist',
+      () => {},
+      { channel: 'whatsapp', category: 'marketing' },
+    ],
     ['frequency_cap', 'a second SMS within 24 hours', () => sends.push(sentBefore(23)), {}],
     [
       'frequency_cap',
@@ -473,6 +484,54 @@ describe('SendPolicyService', () => {
         action: 'defer',
         until: new Date('2026-11-16T18:00:00Z'),
       });
+    });
+  });
+
+  describe('WhatsApp rules', () => {
+    const whatsapp = (quietHoursOn: boolean, on: boolean, perDay = 1000) => ({
+      ...settings,
+      whatsapp: { quietHoursOn, dailyLimit: { on, perDay } },
+    });
+    const NIGHT = new Date('2026-11-16T17:00:00Z'); // 23:00 in Dhaka
+    // WhatsApp marketing is held at the template check (CAMP-1) before these rules run, so the
+    // two parts are checked directly.
+    const limitLeft = (channel: 'sms' | 'whatsapp', rules: StoreSendingSettings) =>
+      (
+        service as unknown as {
+          dailyLimitLeft: (
+            storeId: string,
+            channel: string,
+            at: Date,
+            settings: StoreSendingSettings,
+          ) => Promise<{ left: number; resetsAt: Date } | undefined>;
+        }
+      ).dailyLimitLeft(STORE_ID, channel, NOON_DHAKA, rules);
+
+    it('defers WhatsApp marketing at night until quiet hours end', () => {
+      expect(quietEnd('whatsapp', NIGHT, whatsapp(true, true))).toEqual(
+        new Date('2026-11-17T03:00:00Z'),
+      );
+    });
+
+    it('lets WhatsApp marketing go out at night with its own switch off, while SMS still waits', () => {
+      const rules = whatsapp(false, true);
+      expect(quietEnd('whatsapp', NIGHT, rules)).toBeUndefined();
+      expect(quietEnd('sms', NIGHT, rules)).toEqual(new Date('2026-11-17T03:00:00Z'));
+    });
+
+    it('counts WhatsApp sends, not SMS, and runs out at the limit until local midnight', async () => {
+      smsSentToday = 1000;
+      const used = await limitLeft('whatsapp', whatsapp(true, true));
+      expect(countedChannels).toEqual(['whatsapp']);
+      expect(used).toEqual({ left: 0, resetsAt: new Date('2026-11-16T18:00:00Z') });
+      smsSentToday = 999;
+      expect((await limitLeft('whatsapp', whatsapp(true, true)))?.left).toBe(1);
+    });
+
+    it('has no WhatsApp limit when it is off, and the SMS limit ignores the WhatsApp one', async () => {
+      smsSentToday = 5000;
+      expect(await limitLeft('whatsapp', whatsapp(true, false))).toBeUndefined();
+      expect((await limitLeft('sms', whatsapp(true, false)))?.left).toBe(-3000);
     });
   });
 });

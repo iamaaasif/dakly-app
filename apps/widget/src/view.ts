@@ -35,6 +35,8 @@ export type ViewActions = {
   open: () => void;
   close: () => void;
   send: (text: string) => void;
+  // A card button that asks something is sent as the visitor's own words.
+  tapCardButton: (title: string) => void;
   sendPhoto: (file: File) => void;
   savePhone: (phone: string) => void;
   skipPhone: () => void;
@@ -267,10 +269,15 @@ export class View {
     if (model.greeting) nodes.push(this.bubble('shop', model.greeting));
     if (model.hoursMessage) nodes.push(this.note(model.hoursMessage, 'hours'));
     model.messages.forEach((message, index) => {
+      if (message.card) {
+        nodes.push(this.cards(message.card));
+        return;
+      }
       const node = this.bubble(message.from, message.text);
-      if (message.photoUrl) {
+      const photoUrl = message.photoUrl ?? message.imageUrl;
+      if (photoUrl) {
         const image = document.createElement('img');
-        image.src = message.photoUrl;
+        image.src = photoUrl;
         image.alt = this.strings.photo;
         node.prepend(image);
       }
@@ -289,6 +296,54 @@ export class View {
       else if (index === model.lastSeenIndex) nodes.push(this.note(this.strings.seen));
     });
     return nodes;
+  }
+
+  // The card carries the product's facts, so the text saved beside it is not shown twice.
+  private cards(card: NonNullable<ChatMessage['card']>) {
+    const strip = document.createElement('div');
+    strip.className = 'cards';
+    for (const element of card.elements) {
+      const node = document.createElement('div');
+      node.className = 'card';
+      if (element.imageUrl && /^https?:/i.test(element.imageUrl)) {
+        const image = document.createElement('img');
+        image.src = element.imageUrl;
+        image.alt = element.title;
+        node.append(image);
+      }
+      const title = document.createElement('div');
+      title.className = 'card-title';
+      title.textContent = element.title;
+      const subtitle = document.createElement('div');
+      subtitle.className = 'card-subtitle';
+      subtitle.textContent = element.subtitle;
+      node.append(title, subtitle);
+      for (const button of element.buttons) {
+        const control = this.cardButton(button);
+        if (control) node.append(control);
+      }
+      strip.append(node);
+    }
+    return strip;
+  }
+
+  private cardButton(
+    button: NonNullable<ChatMessage['card']>['elements'][number]['buttons'][number],
+  ) {
+    if (button.type === 'postback') {
+      const action = this.button('card-button', button.title, button.title);
+      action.onclick = () => this.actions.tapCardButton(button.title);
+      return action;
+    }
+    // Only web links: a card button must never run script on the shop's page.
+    if (!/^https?:/i.test(button.url)) return undefined;
+    const link = document.createElement('a');
+    link.className = 'card-button';
+    link.href = button.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = button.title;
+    return link;
   }
 
   private bubble(from: ChatMessage['from'], text: string) {

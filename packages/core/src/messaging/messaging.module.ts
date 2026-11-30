@@ -15,6 +15,7 @@ import { ChannelDispatchService } from './channel-dispatch.service';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { ChannelReceiptsService } from './channel-receipts.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
+import { InboundRemovalService } from './inbound-removal.service';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
@@ -38,6 +39,7 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   providers: [
     MessagingService,
+    InboundRemovalService,
     ChannelDispatchService,
     InboundMessagingRepository,
     OutboundMessagingRepository,
@@ -50,6 +52,7 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   exports: [
     MessagingService,
+    InboundRemovalService,
     WebsiteVisitorMessagingService,
     ChannelDispatchService,
     ChannelReceiptsService,

@@ -4,13 +4,13 @@ import { QueryError } from '@dakly/ui/query-error';
 import { useOrderInquiries } from '../api/order-tabs';
 import { ordersSearch } from '../api/orders';
 import type { OrdersNavigationQuery } from '../orders-url';
-import { usePageTrail } from '../use-page-trail';
 import { OrderInquiryRow } from './order-inquiry-row';
 import { OrdersEmpty } from './orders-empty';
 import { OrdersLoading } from './orders-loading';
 import { OrdersPager } from './orders-pager';
 import { Refreshing } from '@/components/refreshing';
 import { useSessionContext } from '@/lib/session-context';
+import { usePageTrail } from '@/lib/use-page-trail';
 import { useUrlRouter } from '@/lib/use-url-query';
 
 type OrderInquiriesProps = { query: OrdersNavigationQuery; total?: number };

@@ -47,7 +47,7 @@ const groups = [
   ],
   ['AI', ['ai', 'khata-scans']],
   ['Content, campaigns and automations', ['social', 'campaigns', 'automations']],
-  ['Billing', ['billing']],
+  ['Billing', ['billing', 'ai-credits']],
   ['Platform and reporting', ['platform', 'data-requests', 'analytics', 'tasks']],
 ];
 

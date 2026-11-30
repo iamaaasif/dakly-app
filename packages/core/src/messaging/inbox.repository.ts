@@ -54,6 +54,7 @@ const messageFields = {
   createdAt: sql<string>`to_char(${messages.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
   sentAt: messages.sentAt,
   errorCode: messages.errorCode,
+  removedAt: messages.removedAt,
 };
 
 type ConversationChange = UpdateConversationInput & {

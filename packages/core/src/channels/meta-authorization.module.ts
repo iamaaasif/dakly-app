@@ -14,6 +14,8 @@ import { MetaAuthorizationService } from './meta-authorization.service';
 import { META_CHANNEL_DRIVER, createMetaChannelDriver } from './meta-channel-driver';
 import { MetaPageSubscriptionsRepository } from './meta-page-subscriptions.repository';
 import { MetaPageSubscriptionsService } from './meta-page-subscriptions.service';
+import { WhatsAppAccountService } from './whatsapp-account.service';
+import { WhatsAppSignupService } from './whatsapp-signup.service';
 
 @Module({
   imports: [CacheModule, ClockModule, CryptoModule, NotificationsModule, OutboxModule, TeamModule],
@@ -21,11 +23,18 @@ import { MetaPageSubscriptionsService } from './meta-page-subscriptions.service'
   providers: [
     { provide: META_CHANNEL_DRIVER, useFactory: createMetaChannelDriver },
     MetaAuthorizationService,
+    WhatsAppSignupService,
+    WhatsAppAccountService,
     ChannelConnectionsService,
     ChannelConnectionsRepository,
     MetaPageSubscriptionsRepository,
     MetaPageSubscriptionsService,
   ],
-  exports: [ChannelConnectionsRepository, ChannelConnectionsService, MetaPageSubscriptionsService],
+  exports: [
+    ChannelConnectionsRepository,
+    ChannelConnectionsService,
+    MetaPageSubscriptionsService,
+    WhatsAppAccountService,
+  ],
 })
 export class MetaAuthorizationModule {}

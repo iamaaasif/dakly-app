@@ -615,15 +615,24 @@ it('omits order tools when takeOrders is false and card tool when showProducts i
 
 it('offers save_customer_details only in a website chat', () => {
   const rules = { showProducts: true, takeOrders: true };
-  const names = (isWebsiteChat: boolean) =>
-    salesAgentToolsFor(rules, false, isWebsiteChat).map((tool) => tool.name);
-  expect(names(false)).not.toContain('save_customer_details');
-  expect(names(true)).toContain('save_customer_details');
+  const names = (channel: string) =>
+    salesAgentToolsFor(rules, false, channel).map((tool) => tool.name);
+  expect(names('messenger')).not.toContain('save_customer_details');
+  expect(names('website')).toContain('save_customer_details');
 });
 
 it('sends the save_customer_details schema with no pattern, which the model API refuses', () => {
-  const tool = salesAgentToolsFor({ showProducts: true, takeOrders: true }, false, true).find(
+  const tool = salesAgentToolsFor({ showProducts: true, takeOrders: true }, false, 'website').find(
     ({ name }) => name === 'save_customer_details',
   )!;
   expect(JSON.stringify(z.toJSONSchema(tool.input, { io: 'input' }))).not.toContain('pattern');
+});
+
+it('gives a WhatsApp chat no product card tool because only the text is sent there', () => {
+  const rules = { showProducts: true, takeOrders: true };
+  const names = (channel: string) =>
+    salesAgentToolsFor(rules, false, channel).map((tool) => tool.name);
+  expect(names('whatsapp')).not.toContain('send_product_card');
+  expect(names('whatsapp')).toContain('draft_order');
+  expect(names('messenger')).toContain('send_product_card');
 });

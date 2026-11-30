@@ -7,8 +7,9 @@ import { useChannelConnections } from '../api/channel-connections';
 import { useSmsSenderIds } from '../api/sms-sender-ids';
 import { ChannelCard } from './channel-card';
 import { IntegrationsLoading } from './integrations-loading';
-import { SmsSenderCard, WhatsAppCard } from './waiting-cards';
+import { SmsSenderCard } from './waiting-cards';
 import { WebsiteChatCard } from './website-chat-card';
+import { WhatsAppCard } from './whatsapp-card';
 import { useSessionContext } from '@/lib/session-context';
 
 export function IntegrationsScreen() {
@@ -36,8 +37,8 @@ export function IntegrationsScreen() {
       <div>
         <h1 className="text-page font-bold tracking-tight">Integrations</h1>
         <p className="mt-1 text-sm text-text-muted">
-          Connect your Facebook Page and Instagram so customer messages come into Dakly on their
-          own.
+          Connect your Facebook Page, Instagram and WhatsApp so customer messages come into Dakly on
+          their own.
         </p>
       </div>
       <div className="flex items-baseline justify-between gap-4">
@@ -58,7 +59,7 @@ export function IntegrationsScreen() {
         />
         <ChannelCard kind="instagram" connections={items} canEdit={canEdit} onNotice={setNotice} />
         <WebsiteChatCard canEdit={canEdit} />
-        <WhatsAppCard />
+        <WhatsAppCard connections={items} canEdit={canEdit} onNotice={setNotice} />
         <SmsSenderCard sender={senders.data.items[0]} />
       </div>
     </main>

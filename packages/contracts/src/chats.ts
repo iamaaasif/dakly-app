@@ -313,6 +313,8 @@ export type ConversationMessageResponse = {
   sourceType: (typeof messageSourceTypes)[number];
   createdAt: string;
   sentAt: string | null;
+  // When the customer unsent the message; its body is then empty.
+  removedAt: string | null;
   // Why a send failed, so staff can see a missing Meta permission; null when sent or unconfirmed.
   failureReason:
     | 'permission_missing'

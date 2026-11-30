@@ -44,6 +44,7 @@ function boot() {
         },
         close: () => controller.close(),
         send: (text) => void controller.send(text),
+        tapCardButton: (title) => void controller.send(title),
         sendPhoto: (file) => void controller.sendPhoto(file),
         savePhone: (phone) => void controller.savePhone(phone),
         skipPhone: () => controller.skipPhone(),

@@ -7,6 +7,9 @@ COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build && CI=true pnpm prune --prod
 
 FROM node:22-slim AS runtime
+# Post pictures draw Bangla text with sharp, which needs a Bengali font on the machine.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fontconfig \
+ && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app
