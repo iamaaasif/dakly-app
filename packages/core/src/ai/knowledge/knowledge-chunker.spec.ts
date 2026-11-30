@@ -12,11 +12,11 @@ describe('splitKnowledgeText', () => {
     const text = String.fromCodePoint(0x10437).repeat(3000);
     const passages = splitKnowledgeText(text);
     expect(passages.length).toBeGreaterThan(1);
-    expect(passages.every((passage) => Buffer.byteLength(passage) <= 2000)).toBe(true);
+    expect(passages.every((passage) => Buffer.byteLength(passage) <= 600)).toBe(true);
     expect(passages.join('')).toBe(text);
   });
 
-  it('packs short sections together, each under its own heading', () => {
+  it('gives each section its own passage under its heading', () => {
     const passages = splitKnowledgeText(
       [
         'Gift wrap',
@@ -26,16 +26,9 @@ describe('splitKnowledgeText', () => {
       ].join('\n'),
     );
     expect(passages).toEqual([
-      'Gift wrap\nGift wrap adds 50 taka to an order.\n\nWatch warranty\nWatches carry a 6 month warranty.',
+      'Gift wrap\nGift wrap adds 50 taka to an order.',
+      'Watch warranty\nWatches carry a 6 month warranty.',
     ]);
-  });
-
-  it('starts a new passage instead of cutting a section that does not fit', () => {
-    const filler = 'আমরা সারা দেশে ডেলিভারি দিই।\n'.repeat(25);
-    const chart = ['M: bust 36, length 42', 'L: bust 38, length 43', 'XL: bust 40, length 44'];
-    const passages = splitKnowledgeText(['Delivery', filler, 'Size chart', ...chart].join('\n'));
-    expect(passages).toHaveLength(2);
-    expect(passages[1]).toBe(['Size chart', ...chart].join('\n'));
   });
 
   it('keeps a size chart whole with its heading and the note under it', () => {
@@ -56,7 +49,7 @@ describe('splitKnowledgeText', () => {
     expect(passages.length).toBeGreaterThan(1);
     for (const passage of passages) {
       expect(passage.startsWith('Price list\n| item | price |')).toBe(true);
-      expect(Buffer.byteLength(passage)).toBeLessThanOrEqual(2000);
+      expect(Buffer.byteLength(passage)).toBeLessThanOrEqual(600);
     }
     expect(passages.join('\n')).toContain('| item 199 | 1990 taka |');
   });
@@ -81,7 +74,8 @@ describe('splitKnowledgeText', () => {
       '# Delivery\n## Dhaka\nDelivery is 60 taka.\n## Outside\nDelivery is 130 taka.',
     );
     expect(passages).toEqual([
-      'Delivery\nDhaka\nDelivery is 60 taka.\n\nDelivery\nOutside\nDelivery is 130 taka.',
+      'Delivery\nDhaka\nDelivery is 60 taka.',
+      'Delivery\nOutside\nDelivery is 130 taka.',
     ]);
   });
 
@@ -96,7 +90,7 @@ describe('splitKnowledgeText', () => {
     expect(passages.length).toBeGreaterThan(1);
     for (const passage of passages) {
       expect(passage.startsWith('ডেলিভারি\n')).toBe(true);
-      expect(Buffer.byteLength(passage)).toBeLessThanOrEqual(2000);
+      expect(Buffer.byteLength(passage)).toBeLessThanOrEqual(600);
       expect(passage.endsWith('দিন।')).toBe(true);
     }
   });

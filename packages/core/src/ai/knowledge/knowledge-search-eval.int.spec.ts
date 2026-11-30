@@ -30,8 +30,7 @@ const dimensions = 512;
 
 // Runs the real indexer and the real hybrid search over the eval shop. In CI the vectors are
 // spelling-based, so the numbers measure chunking and keyword search. With KNOWLEDGE_EVAL_LIVE=1
-// and OPENAI_API_KEY set, the vectors come from the shop's embedding model. Set
-// KNOWLEDGE_PASSAGE_BYTES (300 to 2000) to try another passage size.
+// and OPENAI_API_KEY set, the vectors come from the shop's embedding model.
 describe('knowledge search eval', () => {
   const live = process.env.KNOWLEDGE_EVAL_LIVE === '1';
   const fixture = new OwnerIsolationFixture();

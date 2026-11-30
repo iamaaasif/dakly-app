@@ -1,15 +1,10 @@
-// Splits file and web page text into passages for search. Sections are packed whole, each with
-// its headings, so a table, a question with its answer or a list is never cut when it fits. A
-// section too long for one passage is cut between blocks, then sentences, and every piece
-// repeats the headings.
+// Splits file and web page text into passages for search. Each section is its own passage under
+// its headings, so a table, a question with its answer or a list is never cut when it fits and
+// two topics never share a passage. A section too long for one passage is cut between blocks,
+// then sentences, then words, and every piece repeats the headings.
 //
-// Passages stay near the size limit on purpose: with the CI spelling vectors, smaller passages
-// crowd the shop's answers out of the top results (AI-44 measured 49 of 82 at one section each).
-// KNOWLEDGE_PASSAGE_BYTES exists only so the live eval can sweep the size; leave it unset in use.
-const passageBytes = Math.min(
-  2000,
-  Math.max(300, Number(process.env.KNOWLEDGE_PASSAGE_BYTES) || 2000),
-);
+// 600 bytes was the best size in the live AI-44 sweep of 600 to 2000.
+const passageBytes = 600;
 const words = new Intl.Segmenter('bn', { granularity: 'word' });
 const sentences = new Intl.Segmenter('bn', { granularity: 'sentence' });
 
@@ -24,18 +19,7 @@ const questionLine = /^(?:q|question|প্রশ্ন|প্র)\s*\d*\s*[:.)-
 const rowLine = /^(?:[-*•]\s|\d{1,2}[.)]\s|\|)|\t|\|.*\||^[^\s:]{1,15}\s*:\s*\S/u;
 
 export function splitKnowledgeText(text: string): string[] {
-  const passages: string[] = [];
-  let open = '';
-  for (const unit of readSections(classify(text.trim().split(/\r?\n/))).flatMap(sectionPassages)) {
-    const joined = open ? `${open}\n\n${unit}` : unit;
-    if (Buffer.byteLength(joined) <= passageBytes) open = joined;
-    else {
-      if (open) passages.push(open);
-      open = unit;
-    }
-  }
-  if (open) passages.push(open);
-  return passages;
+  return readSections(classify(text.trim().split(/\r?\n/))).flatMap(sectionPassages);
 }
 
 function classify(lines: string[]): Line[] {
