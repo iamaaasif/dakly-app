@@ -42,6 +42,7 @@ import {
   type JobContext,
 } from './job-reports';
 import { reportLongChats } from './long-chat-report';
+import { readRegressionCases } from './regression-cases-file';
 
 const jobs = [
   'fast',
@@ -85,6 +86,8 @@ const { values } = parseArgs({
     'max-usd': { type: 'string', default: '4' },
     // Skips the cases of tasks that are not built yet, such as "AI-12".
     pending: { type: 'string', default: '' },
+    // Approved cases from GET /ai-regression-cases/export, run with the rest of the golden set.
+    'cases-file': { type: 'string' },
     verbose: { type: 'boolean', default: false },
   },
 });
@@ -112,6 +115,7 @@ function selectedCases() {
     ...greetingGoldenCases,
     ...websiteKnowledgeGoldenCases,
     ...fileKnowledgeGoldenCases,
+    ...(values['cases-file'] ? readRegressionCases(values['cases-file']) : []),
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 
