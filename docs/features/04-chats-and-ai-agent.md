@@ -601,6 +601,21 @@ Search returns passages from active items in the same store and embedding model.
 It skips items whose file was rejected. Full-text search normalizes equivalent
 Unicode spellings before matching.
 
+AI-44 measures this search. `knowledge-search-eval-set.ts` holds one clothing shop's
+knowledge (7 typed answers, a shop guide read as a file, a website notice) and 102
+customer questions in Bangla, Banglish, English and mixed. 82 have an answer, marked by
+a phrase that appears once in the shop's knowledge; 20 have none, such as a product
+price or a branch the shop does not have. `knowledge-search-eval.int.spec.ts` indexes
+the shop with the real indexer, asks every question through
+`KnowledgeSearchService.search` with the tool's limit of 4, and prints how many
+questions get the answering passage, the mean reciprocal rank, the result per language
+and the misses. In `pnpm test:int` the vectors are built from three-letter spelling
+pieces, so the run needs no vendor key and measures chunking and keyword search; it
+fails if the result drops below the floors in the test. `KNOWLEDGE_EVAL_LIVE=1` with
+`OPENAI_API_KEY` uses the configured embedding model instead and prints its numbers.
+The first run, with spelling vectors: 68 of 82 found, mean reciprocal rank 0.63, and
+0 of 20 unanswerable questions return no passage, because search always returns 4.
+
 ### Data
 
 `conversations` (with `version` for the AI write check, and the ad or post the chat came from), `ad_product_links`, `messages`, `social_comments`, `saved_replies`, `ai_agent_settings` (go-live test questions included), `ai_rule_changes` (before and after of every taught rule or settings save, for undo), `knowledge_items`, `knowledge_chunks` (pgvector, 512 dimensions, exact scan per store, with the embedding model), `ai_runs` (partitioned by month, kept 13 months), `assistant_messages`; customer memory is `contact_memories` in Customers. Its progress belongs to each conversation: `memory_built_through_message_id`, its paired `memory_built_through_message_at`, and `memory_version`. `contact_memories.version` guards concurrent changes across conversations and staff edits; `cleared_at` prevents old evidence from repopulating cleared memory. Photo questions compare a vision-tier description of the customer's photo, embedded, against `products.image_embedding`. Usage goes to `usage_events`. Full design: [docs/data](../data/README.md).
