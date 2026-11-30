@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 import { useInvoices } from '../api/invoices';
 import { usePlanOverview } from '../api/plan-overview';
+import { cycleLabels } from '../billing-data';
 import { PaymentMethods } from './payment-methods';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -48,7 +49,7 @@ export function InvoicesScreen() {
 }
 
 function NextPayment({ overview }: { overview: PlanOverview }) {
-  const cycle = overview.billingCycle;
+  const cycle = cycleLabels[overview.billingCycle].toLowerCase();
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4">
