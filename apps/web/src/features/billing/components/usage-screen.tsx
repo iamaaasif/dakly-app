@@ -13,20 +13,30 @@ import { Skeleton } from '@dakly/ui/skeleton';
 import { useAiUsage, usePlanOverview } from '../api/plan-overview';
 import { useWalletBalances } from '../api/wallet-balances';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
+import { CreditPoolSummary } from './credit-pool';
 import { Meter, UsageBar } from './usage-meters';
 import { formatLongDate, formatShortDate } from '@/lib/format-date';
 
-const typeLabels: Record<AiUsageType, string> = {
-  chat_reply: 'AI chat replies',
-  photo: 'Customer photos read',
-  voice: 'Voice notes read',
-  ad_photo: 'Ad photos read',
-  content: 'AI content drafts',
-  answer_polish: 'Answers polished',
+const labels = [
+  'Chat replies',
+  'Social posts',
+  'Campaign messages',
+  'Segments and insights',
+  'Other',
+] as const;
+const categories: Record<AiUsageType | 'campaign' | 'segments', (typeof labels)[number]> = {
+  chat_reply: 'Chat replies',
+  photo: 'Chat replies',
+  voice: 'Chat replies',
+  ad_photo: 'Other',
+  content: 'Social posts',
+  answer_polish: 'Other',
+  campaign: 'Campaign messages',
+  segments: 'Segments and insights',
   other: 'Other',
 };
 
-const capacityKeys = new Set<UsageMeter['key']>(['customers', 'seats']);
+const capacityKeys = new Set<UsageMeter['key']>(['customers', 'seats', 'automations']);
 
 export function UsageScreen() {
   const usage = useAiUsage();
@@ -49,6 +59,11 @@ export function UsageScreen() {
       {!usage.isError && !usage.data && <Skeleton className="h-64 w-full" />}
       {usage.data && (
         <>
+          {usage.data.aiCredits && (
+            <Card className="p-5 shadow-none">
+              <CreditPoolSummary pool={usage.data.aiCredits} />
+            </Card>
+          )}
           <Card className="space-y-2 p-5 shadow-none">
             <h3 className="text-base font-semibold">This billing period</h3>
             <p className="text-sm text-text-muted">
@@ -56,7 +71,7 @@ export function UsageScreen() {
               Credits reset each period
             </p>
             <ul className="divide-y divide-border border-t border-border">
-              {[...usage.data.credits, ...capacity].map((meter) => (
+              {[...(usage.data.aiCredits ? [] : usage.data.credits), ...capacity].map((meter) => (
                 <Meter key={meter.key} meter={meter} />
               ))}
             </ul>
@@ -76,36 +91,48 @@ export function UsageScreen() {
 }
 
 function CreditBreakdown({ usage }: { usage: AiUsage }) {
-  const rows = usage.breakdown.filter(({ type, used }) => used > 0 || type !== 'other');
+  const rows = labels.map((label) => ({
+    label,
+    reported:
+      !['Campaign messages', 'Segments and insights'].includes(label) ||
+      usage.breakdown.some((entry) => categories[entry.type] === label),
+    used: usage.breakdown.reduce(
+      (sum, entry) => ((categories[entry.type] ?? 'Other') === label ? sum + entry.used : sum),
+      0,
+    ),
+  }));
   const total = rows.reduce((sum, { used }) => sum + used, 0);
   return (
     <Card className="space-y-2 p-5 shadow-none">
       <h3 className="text-base font-semibold">Where AI credits went</h3>
-      <p className="text-sm text-text-muted">
-        A photo or voice note uses one chat credit when the AI reads it.
-      </p>
       {total === 0 ? (
         <p className="border-t border-border pt-3 text-sm text-text-muted">
           No credits used yet this period.
         </p>
       ) : (
         <ul className="divide-y divide-border border-t border-border">
-          {rows.map(({ type, used }) => (
+          {rows.map(({ label, used, reported }) => (
             <li
-              key={type}
+              key={label}
               className="grid items-center gap-x-4 gap-y-2 py-3 text-sm sm:grid-cols-[minmax(0,2fr)_minmax(64px,3fr)_minmax(105px,auto)]"
             >
-              <span className="font-medium">{typeLabels[type]}</span>
-              <UsageBar
-                value={used}
-                max={total}
-                label={`${typeLabels[type]} share`}
-                className="bg-action"
-              />
-              <span className="flex gap-1 text-text-muted tabular-nums sm:justify-end">
-                <span>{formatCount(used)}</span>
-                <span>· {Math.round((used / total) * 100)}%</span>
-              </span>
+              <span className="font-medium">{label}</span>
+              {reported && (
+                <UsageBar
+                  value={used}
+                  max={total}
+                  label={`${label} share`}
+                  className="bg-primary"
+                />
+              )}
+              {reported ? (
+                <span className="flex gap-1 text-text-muted tabular-nums sm:justify-end">
+                  <span>{formatCount(used)}</span>
+                  <span>· {Math.round((used / total) * 100)}%</span>
+                </span>
+              ) : (
+                <span className="text-text-muted sm:col-span-2 sm:text-right">Unavailable</span>
+              )}
             </li>
           ))}
         </ul>

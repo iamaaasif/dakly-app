@@ -24,13 +24,7 @@ export function PlansScreen() {
       )}
       {!failed && (!overview.data || !catalogue.data) && <Skeleton className="h-64 w-full" />}
       {overview.data && catalogue.data && (
-        <PlanGrid
-          plans={catalogue.data.plans}
-          currentCode={overview.data.planCode}
-          currentCycle={overview.data.billingCycle}
-          pendingPlanName={overview.data.pendingPlanName}
-          vatPercent={overview.data.vatRateBasisPoints / 100}
-        />
+        <PlanGrid plans={catalogue.data.plans} overview={overview.data} />
       )}
     </BillingLayout>
   );

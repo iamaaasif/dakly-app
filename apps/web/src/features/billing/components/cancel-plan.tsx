@@ -1,13 +1,13 @@
 import { useState } from 'react';
 
-import type { PlanOverview } from '@dakly/contracts/billing';
 import { Button } from '@dakly/ui/button';
-import { Dialog } from '@dakly/ui/dialog';
 
 import { useSubscriptionAction } from '../api/subscription-actions';
+import type { BillingOverview } from '../billing-data';
+import { SessionDialog } from '@/components/session-dialog';
 import { formatLongDate } from '@/lib/format-date';
 
-export function CancelPlan({ overview }: { overview: PlanOverview }) {
+export function CancelPlan({ overview }: { overview: BillingOverview }) {
   const [confirming, setConfirming] = useState(false);
   const cancel = useSubscriptionAction({ path: '/billing/cancel' });
   const resume = useSubscriptionAction({ path: '/billing/resume' });
@@ -34,7 +34,7 @@ export function CancelPlan({ overview }: { overview: PlanOverview }) {
         Cancel plan
       </Button>
       {confirming ? (
-        <Dialog open title="Cancel your plan?" onClose={() => setConfirming(false)}>
+        <SessionDialog open title="Cancel your plan?" onClose={() => setConfirming(false)}>
           <p className="mb-4">
             Your plan stays active until {endDate}. After that your shop becomes read-only. You can
             change your mind before then.
@@ -47,7 +47,7 @@ export function CancelPlan({ overview }: { overview: PlanOverview }) {
           >
             Cancel plan
           </Button>
-        </Dialog>
+        </SessionDialog>
       ) : null}
     </div>
   );

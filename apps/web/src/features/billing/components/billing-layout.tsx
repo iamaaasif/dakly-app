@@ -22,7 +22,7 @@ export function BillingLayout({
       <PageHeader title="Billing" description="Manage your plan, usage and payments." />
       <nav
         aria-label="Billing sections"
-        className="grid grid-cols-3 gap-1 rounded-lg bg-surface-muted p-1"
+        className="grid grid-cols-3 gap-1 rounded-lg bg-neutral-soft p-1"
       >
         {sections.map(({ href, title }) => (
           <Link

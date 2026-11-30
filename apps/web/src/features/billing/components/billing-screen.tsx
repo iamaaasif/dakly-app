@@ -3,7 +3,6 @@
 import { Zap } from 'lucide-react';
 import Link from 'next/link';
 
-import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
 import { buttonVariants } from '@dakly/ui/button';
@@ -13,23 +12,27 @@ import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { usePlanOverview } from '../api/plan-overview';
+import { type BillingOverview, useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
-import { PaymentHistory } from './payment-history';
+import { CreditPoolSummary } from './credit-pool';
 import { UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
-const statuses: Record<PlanOverview['status'], { label: string; variant: BadgeProps['variant'] }> =
-  {
-    trialing: { label: 'Free trial', variant: 'info' },
-    active: { label: 'Active', variant: 'success' },
-    past_due: { label: 'Payment due', variant: 'warning' },
-    read_only: { label: 'Read-only', variant: 'danger' },
-    cancelled: { label: 'Cancelled', variant: 'neutral' },
-  };
+const statuses: Record<
+  BillingOverview['status'],
+  { label: string; variant: BadgeProps['variant'] }
+> = {
+  trialing: { label: 'Free trial', variant: 'info' },
+  active: { label: 'Active', variant: 'success' },
+  past_due: { label: 'Payment due', variant: 'warning' },
+  read_only: { label: 'Read-only', variant: 'danger' },
+  cancelled: { label: 'Cancelled', variant: 'neutral' },
+};
 
 export function BillingScreen() {
   const overview = usePlanOverview();
+  const canEdit = useCanChangeBilling(overview.data?.status);
   return (
     <BillingLayout active="Overview">
       {overview.isError && (
@@ -38,26 +41,31 @@ export function BillingScreen() {
       {!overview.isError && !overview.data && <Skeleton className="h-64 w-full" />}
       {overview.data && (
         <>
-          <PlanSummary overview={overview.data} />
-          <Credits overview={overview.data} />
+          <PlanSummary overview={overview.data} canEdit={canEdit} />
+          <Card className="space-y-4 p-5 shadow-none">
+            {overview.data.aiCredits ? (
+              <CreditPoolSummary pool={overview.data.aiCredits} overview />
+            ) : (
+              <Credits overview={overview.data} />
+            )}
+          </Card>
         </>
       )}
-      <PaymentHistory />
-      {overview.data && <CancelPlan overview={overview.data} />}
+      {overview.data && canEdit && <CancelPlan overview={overview.data} />}
     </BillingLayout>
   );
 }
 
-function PlanSummary({ overview }: { overview: PlanOverview }) {
+function PlanSummary({ overview, canEdit }: { overview: BillingOverview; canEdit: boolean }) {
   const status = statuses[overview.status];
-  const unit = overview.billingCycle === 'monthly' ? 'month' : 'year';
+  const unit = renewalInterval[overview.billingCycle];
   const date = formatLongDate(overview.periodEnd);
   const renewal =
     overview.renewalMethod === 'bkash_agreement' ? 'bKash auto-pay' : 'Payment link by SMS';
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-5 shadow-none">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="bg-action-soft grid size-11 shrink-0 place-items-center rounded-lg text-action">
+        <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-soft text-action">
           <Zap size={19} aria-hidden="true" />
         </span>
         <div className="space-y-1">
@@ -67,31 +75,50 @@ function PlanSummary({ overview }: { overview: PlanOverview }) {
               · {formatMoney(overview.pricePoisha)} / {unit}
             </span>
           </h2>
-          <p className="text-sm text-text-muted">
-            {overview.isCancellationScheduled ? `Plan ends ${date}` : `Renews ${date} · ${renewal}`}
-          </p>
+          <p className="text-sm text-text-muted">{renewalDescription(overview, date, renewal)}</p>
           {overview.status !== 'active' && <Badge variant={status.variant}>{status.label}</Badge>}
-          {!overview.isCancellationScheduled && overview.nextBillPoisha > 0 && (
+          {showNextBill(overview) && (
             <p className="text-xs text-text-muted">
-              Next bill {formatMoney(overview.nextBillPoisha)} including VAT
+              Next bill {formatMoney(overview.nextBillPoisha)}{' '}
+              {overview.vatRateBasisPoints > 0 ? 'including VAT' : ''}
             </p>
           )}
         </div>
       </div>
-      <Link
-        href="/billing/plans"
-        className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
-      >
-        Upgrade plan
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/billing/plans"
+          className={cn(buttonVariants({ size: 'sm' }), billingPrimaryAction)}
+        >
+          {canEdit ? 'Upgrade plan' : 'View plans'}
+        </Link>
+      </div>
     </Card>
   );
 }
 
-function Credits({ overview }: { overview: PlanOverview }) {
+function showNextBill(overview: BillingOverview) {
+  return (
+    overview.nextBillPoisha > 0 &&
+    !overview.isCancellationScheduled &&
+    !overview.pendingPlanName &&
+    !overview.pendingBillingCycle &&
+    overview.status !== 'cancelled'
+  );
+}
+
+const renewalInterval = { monthly: 'month', quarterly: 'quarter', yearly: 'year' };
+
+function renewalDescription(overview: BillingOverview, date: string, method: string) {
+  if (overview.status === 'cancelled') return `Plan ended ${date}`;
+  if (overview.isCancellationScheduled) return `Plan ends ${date}`;
+  return `Renews ${date} · ${method}`;
+}
+
+function Credits({ overview }: { overview: BillingOverview }) {
   const meter = overview.usage.find(({ key }) => key === 'ai_conversation');
   return (
-    <Card className="space-y-3 p-5 shadow-none">
+    <div className="space-y-3">
       <div className="flex justify-between gap-3">
         <h2 className="text-base font-semibold">AI chat credits left</h2>
         <Link
@@ -113,12 +140,12 @@ function Credits({ overview }: { overview: PlanOverview }) {
             value={meter.used}
             max={meter.allowance}
             label="AI chat credits used"
-            className="bg-action"
+            className="bg-primary"
           />
         </>
       ) : (
         <p className="text-sm text-text-muted">Your plan does not include AI chat credits.</p>
       )}
-    </Card>
+    </div>
   );
 }

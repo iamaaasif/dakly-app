@@ -32,7 +32,15 @@ const usage: AiUsage = {
 function show(data: AiUsage) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => Response.json(data, { headers: { 'x-session-context': 'verified' } })),
+    vi.fn(async (path: string) => {
+      const responses = {
+        '/wallets': { smsCredits: 3240, whatsappPoisha: 100000 },
+        '/overview': { usage: [{ key: 'automations', used: 4, allowance: 0, isUnlimited: true }] },
+      };
+      const payload =
+        Object.entries(responses).find(([suffix]) => path.endsWith(suffix))?.[1] ?? data;
+      return Response.json(payload, { headers: { 'x-session-context': 'verified' } });
+    }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
@@ -54,20 +62,15 @@ afterEach(() => {
 });
 
 describe('AI usage', () => {
-  it('shows credits left and what they went on, photos and voice notes apart', async () => {
+  it('shows credits left and what they went on, with chat activities grouped together', async () => {
     show(usage);
     expect(await screen.findByText('90 of 100')).toBeTruthy();
     expect(screen.getByText('Almost at your limit.')).toBeTruthy();
-    const photos = screen.getByText('Customer photos read').closest('li')!;
-    expect(within(photos).getByText('15')).toBeTruthy();
-    const voice = screen.getByText('Voice notes read').closest('li')!;
-    expect(within(voice).getByText('5')).toBeTruthy();
-    const polished = screen.getByText('Answers polished').closest('li')!;
-    expect(within(polished).getByText('2')).toBeTruthy();
-    expect(screen.queryByText('Other')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
-      '/billing',
-    );
+    const chat = screen.getByText('Chat replies').closest('li')!;
+    expect(within(chat).getByText('90')).toBeTruthy();
+    expect(screen.getByText('4 · Unlimited')).toBeTruthy();
+    expect(screen.getByText('3,240 SMS')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/billing');
   });
 
   it('says so when nothing was used', async () => {

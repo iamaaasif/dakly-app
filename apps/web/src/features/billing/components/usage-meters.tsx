@@ -62,11 +62,9 @@ export function Meter({ meter }: { meter: UsageMeter }) {
         className={nearLimit ? 'bg-warning' : undefined}
       />
       <p className="text-sm text-text-muted tabular-nums sm:text-end">
-        {isUnlimited
-          ? `${formatCount(used)} · Unlimited`
-          : allowance
-            ? `${formatCount(used)} of ${formatCount(allowance)}`
-            : `${formatCount(used)} · Not in your plan`}
+        {formatCount(used)}
+        {isUnlimited && ' · Unlimited'}
+        {!isUnlimited && (allowance ? ` of ${formatCount(allowance)}` : ' · Not in your plan')}
       </p>
     </li>
   );

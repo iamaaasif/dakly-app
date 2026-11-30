@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
-test('shows AI credits used and what they went on, photos and voice notes apart', async ({
+test('shows AI credits used and what they went on, grouped by billing category', async ({
   page,
   context,
   baseURL,
@@ -53,23 +53,23 @@ test('shows AI credits used and what they went on, photos and voice notes apart'
     if (evidence) await mkdir(evidence, { recursive: true });
     for (const [width, height] of [
       [1440, 900],
+      [1280, 900],
+      [768, 900],
       [360, 800],
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.goto('/billing/usage');
       await expect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible();
-      const photos = page.getByRole('listitem').filter({ hasText: 'Customer photos read' });
-      await expect(photos).toContainText('2');
-      await expect(
-        page.getByRole('listitem').filter({ hasText: 'Voice notes read' }),
-      ).toContainText('1');
+      await expect(page.getByRole('listitem').filter({ hasText: 'Chat replies' })).toContainText(
+        '6',
+      );
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         .toBe(true);
       if (evidence)
         await page.screenshot({ path: resolve(evidence, `usage-${width}.png`), fullPage: true });
     }
-    await page.getByRole('link', { name: 'Plan and billing' }).click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page).toHaveURL(/\/billing$/);
   } finally {
     await query("delete from usage_events where store_id=$1 and reference like '%e2e-%'", [shop]);
