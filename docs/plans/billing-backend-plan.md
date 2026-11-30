@@ -73,6 +73,7 @@ GET  /billing/ai-credit-purchases/:id
 Quote rule: the quote row stores the pack id or amount, credits, VAT and total at creation. The purchase and the payment intent copy those numbers from the quote row, never from the request.
 
 Balance fields, added to the existing responses (additive, no break):
+
 ```
 GET /billing/overview  -> usage meters unchanged, plus
   aiCredits: { total, fromPlan, purchased, planAllowance, planResetsAt }   // one pool, as designed
@@ -80,21 +81,25 @@ GET /billing/usage     -> same aiCredits block (used = planAllowance - fromPlan)
 ```
 
 ### 3.2 Billing cycles (slice 5)
+
 ```
 GET  /plans             PublicPlan gains quarterlyPricePoisha
 POST /billing/plan-change   body: { planCode, billingCycle?: 'monthly'|'quarterly'|'yearly' }
   200 { pendingPlanCode, pendingBillingCycle, effectiveAt, nextBillPoisha (incl. VAT) }
 GET  /billing/overview  gains pendingBillingCycle
 ```
+
 `billingCycles` becomes `['monthly','quarterly','yearly']`. Omitting `billingCycle` keeps today's behaviour.
 
 ### 3.3 Settlement, pending and late payments
+
 - Pending: stays pending until the server-side status call returns paid. A redirect only requests a check (PAY-R1).
 - Failed or cancelled: purchase becomes `failed` or `cancelled`, no credits, no invoice. The user can start a new purchase from a fresh quote.
 - Expired: the intent expiry job marks the purchase `expired`. If the gateway later reports paid for an expired purchase with the right amount, it goes to `needs_review` and staff see it in the existing reconciliation queue. This is chosen over auto-granting because the quote price may no longer be approved.
 - Amount or currency mismatch: `needs_review` (PAY-R8), no grant.
 
 ### 3.4 Payment history fields (slice 6)
+
 `InvoiceSummary` gains optional `periodStart`, `periodEnd`, `paymentMethod` (`bkash`|`nagad`|`bangla_qr`), `paymentReference` (a masked display string like 01712-•••821; never store or return the full number), `purchaseKind` (`subscription`|`ai_top_up`|`sms_pack`). Older invoices return `null` for each. `UsageMeter` gains `automations` with `{ used, allowance, isUnlimited }` (the design prints "4 · unlimited"). The list also needs paging (design: "Show all 5"), so `GET /billing/invoices` gains `limit` and `cursor`; the first page is 4 rows.
 
 ## 4. Data and migrations
@@ -134,11 +139,13 @@ Slices 1 to 3 form one flow; 5 and 6 are independent and can run in parallel wit
 ## 7. Verification
 
 Unit tests (input to result, no mock-order checks):
+
 - Quote math: each pack, custom min, max, off-step, below min, VAT rounding, quote expiry.
 - Client sends a different amount or credits in the purchase body: rejected by the strict schema, quote numbers used.
 - Cycle: monthly to quarterly adds three months, month-end starts (31 Jan), yearly unchanged, cancel and resume keep the right period end.
 
 Integration tests (Postgres, `pnpm test:int`):
+
 - Settlement: correct payment grants once and issues one invoice; same callback twice; callback and status-poll racing; mismatched amount goes to `needs_review` with no grant; redirect without server confirmation stays pending; paid after expiry goes to review.
 - Concurrency: 20 parallel `consume` calls against a small balance never take it below zero; the same usage reference repeated spends once; plan allowance is used before the purchased balance.
 - Refund: eligible refund reverses the grant; refund after any spend is refused; a spend and a refund started together end with exactly one winner.
