@@ -106,7 +106,6 @@ export class WhatsAppTemplatesRepository {
     });
   }
 
-<<<<<<< HEAD
   async updateAfterEdit(
     storeId: string,
     id: string,
@@ -121,7 +120,8 @@ export class WhatsAppTemplatesRepository {
         .returning(fields),
     );
     return template;
-=======
+  }
+
   private async retireMissing(
     tx: Transaction,
     {
@@ -149,7 +149,6 @@ export class WhatsAppTemplatesRepository {
       .update(whatsappTemplates)
       .set({ status: 'disabled', updatedAt: now })
       .where(and(missing, ne(whatsappTemplates.status, 'disabled')));
->>>>>>> feat/camp-1-whatsapp-templates-api
   }
 
   private async upsert(

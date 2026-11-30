@@ -94,7 +94,6 @@ describe('WhatsApp templates without RLS assistance', () => {
     expect(await repository.list(f.b)).toHaveLength(1);
   });
 
-<<<<<<< HEAD
   it('puts an edited template back in review and clears the reason', async () => {
     const saved = await repository.save(
       f.a,
@@ -113,7 +112,8 @@ describe('WhatsApp templates without RLS assistance', () => {
       rejectionReason: null,
       category: 'marketing',
     });
-=======
+  });
+
   it('keeps a template a campaign uses and disables it when Meta drops it', async () => {
     const used = template({ name: 'used', metaTemplateId: 'meta-used' });
     await repository.replaceFromMeta(f.a, connectionA, [used], now);
@@ -131,6 +131,5 @@ describe('WhatsApp templates without RLS assistance', () => {
     } finally {
       await f.connection.pool.query('delete from campaigns where id = $1', [campaign]);
     }
->>>>>>> feat/camp-1-whatsapp-templates-api
   });
 });
