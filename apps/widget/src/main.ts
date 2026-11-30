@@ -28,7 +28,7 @@ function boot() {
     previewUrl: (file) => URL.createObjectURL(file),
     language,
     pathname: () => location.pathname,
-    solveBotCheck,
+    solveBotCheck: () => solveBotCheck(base),
     onChange: (model) => view?.render(model),
   });
   void controller.init().then((saved) => {

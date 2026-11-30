@@ -65,11 +65,12 @@ describe('website visitor photos', () => {
     ]);
   });
 
-  it('gives no link before the bot check, or past the rate limit', async () => {
+  it('gives an unchecked visitor a few photos, then asks for the bot check; past the rate limit it refuses', async () => {
     const input = { contentType: 'image/png', sizeBytes: 10 } as const;
-    expect(await code(build({ isVerified: false }).service.presign(identity, input))).toBe(
-      'WEBSITE_CHAT_BOT_CHECK_FAILED',
-    );
+    expect(await code(build({ isVerified: false }).service.presign(identity, input))).toBe('ok');
+    expect(
+      await code(build({ isVerified: false, allowed: false }).service.presign(identity, input)),
+    ).toBe('WEBSITE_CHAT_BOT_CHECK_FAILED');
     expect(await code(build({ allowed: false }).service.presign(identity, input))).toBe(
       'WEBSITE_CHAT_RATE_LIMITED',
     );

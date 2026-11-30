@@ -111,6 +111,8 @@ export type WebsiteChatPollResponse = { frames: VisitorServerFrame[] };
 export const websiteChatUploadInputSchema = z.strictObject({
   contentType: z.enum(WEBSITE_CHAT_PHOTO_TYPES),
   sizeBytes: z.number().int().min(1).max(WEBSITE_CHAT_PHOTO_MAX_BYTES),
+  // Sent on the retry after a refusal that asked for the bot check.
+  botCheckToken: z.string().min(1).max(4096).optional(),
 });
 export type WebsiteChatUploadInput = z.infer<typeof websiteChatUploadInputSchema>;
 export type WebsiteChatUpload = { uploadId: string; uploadUrl: string; expiresInSeconds: number };
