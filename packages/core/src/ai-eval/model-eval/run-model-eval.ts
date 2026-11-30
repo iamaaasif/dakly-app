@@ -22,6 +22,7 @@ import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
+import { websiteNameGoldenCases } from '../golden-set.website-name';
 import { whatsappGoldenCases } from '../golden-set.whatsapp';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
@@ -123,6 +124,7 @@ function selectedCases() {
     ...whatsappGoldenCases,
     ...websiteKnowledgeGoldenCases,
     ...fileKnowledgeGoldenCases,
+    ...websiteNameGoldenCases,
     ...(values['cases-file'] ? readRegressionCases(values['cases-file']) : []),
   ].filter(
     (golden) =>

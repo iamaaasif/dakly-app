@@ -22,6 +22,7 @@ type PostWizardProps = {
   accounts: SocialAccount[];
   initial?: Partial<CreatePostInput>;
   initialPhotos?: UploadedPostPhoto[];
+  title?: string;
   backHref: string;
   pending: boolean;
   error?: string;
@@ -39,6 +40,7 @@ export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostW
     <FormProvider {...form}>
       <main className="space-y-6 p-4 md:p-8">
         <WizardHeader
+          title={frame.title ?? 'Create a Facebook post'}
           step={current.id}
           backLabel={'back' in current ? current.back : undefined}
           nextLabel={'next' in current ? current.next : publishLabel}
