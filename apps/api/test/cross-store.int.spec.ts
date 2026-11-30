@@ -3195,6 +3195,20 @@ fixture('GET /campaigns', async () => {
   expect(ids).toEqual([bId]);
   expect((await success(a, 'GET', '/campaigns', 200)).json().items[0].id).toBe(aId);
 });
+fixture('GET /campaigns/status-counts', async () => {
+  const { a, b } = await pair();
+  await campaign(a);
+  await campaign(a);
+  await campaign(b);
+  expect((await success(a, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 2,
+    draft: 2,
+  });
+  expect((await success(b, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 1,
+    draft: 1,
+  });
+});
 fixture('POST /campaigns', async () => {
   const { a, b } = await pair(),
     id = await campaign(a),
