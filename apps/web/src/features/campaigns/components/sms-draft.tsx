@@ -28,7 +28,7 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
   return (
     <FormProvider {...form}>
       <CampaignDraftShell
-        title={campaign.name}
+        title="Choose campaign type"
         channel="sms"
         formId={formId}
         onSubmit={submit}

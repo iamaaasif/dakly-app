@@ -172,7 +172,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
     await expect(saveDraft).toBeDisabled();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Winter Kurti collection' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
     await expect(name).toHaveValue('Winter Kurti collection');
     const goal = page.getByRole('radio', { name: 'Seasonal campaign' });
     await expect(page.getByRole('radio', { name: 'Promote a new collection' })).toBeChecked();
@@ -209,7 +209,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     const longName = 'W'.repeat(100);
     await name.fill(longName);
     await saveDraft.click();
-    await expect(page.getByRole('heading', { name: longName })).toBeVisible();
+    await expect(name).toHaveValue(longName);
     await expect(goal).toBeChecked();
     await page.setViewportSize({ width: 360, height: 800 });
     await expect
@@ -332,7 +332,7 @@ test('campaign routes update permissions after switching shops', async ({
 
     for (const [path, heading] of [
       ['/campaigns/new', 'Choose campaign type'],
-      [`/campaigns/${campaignId}`, 'Owner shop draft'],
+      [`/campaigns/${campaignId}`, 'Choose campaign type'],
     ]) {
       expect((await post('/me/active-store', { storeId: supportStore })).status()).toBe(204);
       await page.goto(path!);
