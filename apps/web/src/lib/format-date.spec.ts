@@ -12,6 +12,7 @@ import {
   formatShortDateTime,
   formatTimeZone,
   formatTime,
+  formatWeekdayAtTime,
   formatWeekdayDate,
   localHour,
 } from './format-date';
@@ -188,5 +189,11 @@ describe('formatWeekdayDate', () => {
   it('names the weekday of a Dhaka calendar day', () => {
     expect(formatWeekdayDate('2026-11-30')).toBe('Mon, Nov 30');
     expect(formatWeekdayDate('2026-12-05')).toBe('Sat, Dec 5');
+  });
+});
+
+describe('formatWeekdayAtTime', () => {
+  it('shows the Dhaka weekday, day and time', () => {
+    expect(formatWeekdayAtTime('2026-11-07T14:30:00Z')).toBe('Sat, Nov 7 at 8:30 pm');
   });
 });
