@@ -30,6 +30,7 @@ import {
   type WebsiteChatUploadInput,
 } from '@dakly/contracts/website-chat';
 
+import { AppError } from '../platform/errors/app-error';
 import { AllowVisitorOrigin, Public } from '../platform/tenancy/access.decorators';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { WebsiteChatService } from './website-chat.service';
@@ -77,11 +78,10 @@ export class WebsiteChatController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.chat.startUpload(
-      bearer(authorization),
-      request.headers.origin,
-      input,
-      request.ip,
+    const result = await allowOriginOnBotCheck(
+      reply,
+      request,
+      this.chat.startUpload(bearer(authorization), request.headers.origin, input, request.ip),
     );
     return answerTo(reply, request, result);
   }
@@ -123,11 +123,10 @@ export class WebsiteChatController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.chat.requestCallback(
-      bearer(authorization),
-      request.headers.origin,
-      input,
-      request.ip,
+    const result = await allowOriginOnBotCheck(
+      reply,
+      request,
+      this.chat.requestCallback(bearer(authorization), request.headers.origin, input, request.ip),
     );
     return answerTo(reply, request, result);
   }
@@ -177,11 +176,10 @@ export class WebsiteChatController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const result = await this.chat.sendMessage(
-      bearer(authorization),
-      request.headers.origin,
-      input,
-      request.ip,
+    const result = await allowOriginOnBotCheck(
+      reply,
+      request,
+      this.chat.sendMessage(bearer(authorization), request.headers.origin, input, request.ip),
     );
     return answerTo(reply, request, result);
   }
@@ -214,6 +212,23 @@ function answerTo<T>(reply: FastifyReply, request: FastifyRequest, body: T): T {
     .header('Vary', 'Origin')
     .header('Cache-Control', 'no-store');
   return body;
+}
+
+// The bot check runs after the visitor token and the page's origin passed, so the origin is
+// already approved when it fails. Without these headers the browser hides the 403, and the widget
+// cannot read the error code that tells it to run the check and send the message again.
+async function allowOriginOnBotCheck<T>(
+  reply: FastifyReply,
+  request: FastifyRequest,
+  call: Promise<T>,
+): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'WEBSITE_CHAT_BOT_CHECK_FAILED')
+      reply.header('Access-Control-Allow-Origin', request.headers.origin).header('Vary', 'Origin');
+    throw error;
+  }
 }
 
 // A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
