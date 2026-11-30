@@ -6,8 +6,8 @@ import { QueryError } from '@dakly/ui/query-error';
 import { useContentPiece } from '../api/get-content-piece';
 import { useSocialAccounts } from '../api/get-social-accounts';
 import { useSavePost } from '../api/save-post';
-import { PostEditor } from './post-editor/post-editor';
-import { scheduleOf } from './post-editor/post-editor-types';
+import { PostWizard } from './post-wizard/post-wizard';
+import { scheduleFor } from './post-wizard/schedule-for';
 import { SocialHubLoading } from './social-hub-loading';
 
 export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
@@ -28,17 +28,19 @@ export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
     );
   if (!accounts.data || (pieceId && !piece.data)) return <SocialHubLoading />;
   return (
-    <PostEditor
-      title="Create post"
-      backHref="/social/posts"
+    <PostWizard
       accounts={accounts.data}
       initial={piece.data && { caption: piece.data.body, isAiWritten: piece.data.isAiWritten }}
+      backHref="/social/posts"
       pending={save.isPending}
       error={save.error?.message}
-      onSubmit={(post, when) =>
+      onSubmit={(post, when, done) =>
         save.mutate(
-          { post, schedule: scheduleOf(when) },
-          { onSuccess: () => router.push('/social/posts') },
+          { post, schedule: scheduleFor(when) },
+          {
+            onSuccess: () =>
+              when.mode === 'draft' ? router.push('/social/posts?tab=draft') : done(),
+          },
         )
       }
     />

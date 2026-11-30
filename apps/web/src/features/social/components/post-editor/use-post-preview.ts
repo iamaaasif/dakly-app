@@ -4,8 +4,9 @@ import { useProductPhotos } from '../../api/get-product-photos';
 import type { SocialAccount } from '../../api/get-social-accounts';
 import type { UploadedPostPhoto } from '../../api/upload-post-photo';
 import { captionFor } from '../../post-caption';
-import type { PreviewNetwork } from './post-preview';
 import { useUploadedPhotos } from './use-uploaded-photos';
+
+export type PreviewNetwork = 'facebook_page' | 'instagram';
 
 // What the preview shows for the accounts selected so far.
 export function usePostPreview(

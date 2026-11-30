@@ -7,17 +7,17 @@ import { QueryError } from '@dakly/ui/query-error';
 import { usePost } from '../api/get-post';
 import { useSocialAccounts } from '../api/get-social-accounts';
 import { useUpdateDraft } from '../api/update-draft';
-import { PostEditor } from './post-editor/post-editor';
-import { scheduleOf } from './post-editor/post-editor-types';
+import { PostWizard } from './post-wizard/post-wizard';
+import { scheduleFor } from './post-wizard/schedule-for';
 import { SocialHubLoading } from './social-hub-loading';
 
 function startingValues(post: PostResponse) {
-  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten } = post;
+  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief } = post;
   const targets = post.targets.map(({ channelConnectionId, captionOverride }) => ({
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, targets };
+  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
 }
 
 export function EditPostScreen({ postId }: { postId: string }) {
@@ -38,20 +38,19 @@ export function EditPostScreen({ postId }: { postId: string }) {
     );
   if (!accounts.data || !post.data) return <SocialHubLoading />;
   return (
-    <PostEditor
-      title="Edit draft"
-      backHref="/social/posts?tab=draft"
+    <PostWizard
       accounts={accounts.data}
       initial={startingValues(post.data)}
       initialPhotos={post.data.photos}
+      backHref="/social/posts?tab=draft"
       pending={update.isPending}
       error={update.error?.message}
-      onSubmit={(values, when) =>
+      onSubmit={(values, when, done) =>
         update.mutate(
-          { postId, post: values, schedule: scheduleOf(when) },
+          { postId, post: values, schedule: scheduleFor(when) },
           {
             onSuccess: () =>
-              router.push(when.mode === 'draft' ? '/social/posts?tab=draft' : '/social/posts'),
+              when.mode === 'draft' ? router.push('/social/posts?tab=draft') : done(),
           },
         )
       }
