@@ -5044,6 +5044,65 @@ fixture('POST /channel-connections/meta/whatsapp', async () => {
   });
 });
 
+const templatePath = '/whatsapp-templates';
+const eidTemplate = {
+  name: 'eid_offer',
+  language: 'bn',
+  category: 'marketing',
+  body: 'ঈদ মোবারক {{1}}! আজ সব পণ্যে ছাড়।',
+  bodyExamples: ['রিনা'],
+  footer: null,
+  buttons: [],
+};
+
+async function denyMarketer(shop: Shop, method: 'GET' | 'POST', url: string, payload?: object) {
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    shop.membership,
+  ]);
+  expect((await f.request(shop.member, method, url, payload)).statusCode).toBe(403);
+}
+
+fixture('GET /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+  await success(a, 'POST', templatePath, 201, eidTemplate);
+  const own = await success(a, 'GET', templatePath, 200);
+  expect(own.json().items).toMatchObject([{ name: 'eid_offer', status: 'pending' }]);
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  expect((await success(a, 'GET', `${templatePath}?status=approved`, 200)).json().items).toEqual(
+    [],
+  );
+  await success(a, 'GET', `${templatePath}?storeId=${b.id}`, 400);
+  await denyMarketer(a, 'GET', templatePath);
+});
+
+fixture('POST /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  await success(b, 'POST', templatePath, 409, eidTemplate);
+  await success(a, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+  const result = await success(a, 'POST', templatePath, 201, eidTemplate);
+  expect(await f.row('whatsapp_templates', result.json().id)).toMatchObject({
+    store_id: a.id,
+    name: 'eid_offer',
+    status: 'pending',
+  });
+  await success(a, 'POST', templatePath, 409, eidTemplate);
+  await success(a, 'POST', templatePath, 400, { ...eidTemplate, storeId: b.id });
+  await success(a, 'POST', templatePath, 400, { ...eidTemplate, bodyExamples: [] });
+  await denyMarketer(a, 'POST', templatePath, eidTemplate);
+});
+
+fixture('POST /whatsapp-templates/sync', async () => {
+  const { a, b } = await pair();
+  await success(b, 'POST', `${templatePath}/sync`, 409);
+  await success(a, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+  await success(a, 'POST', templatePath, 201, eidTemplate);
+  const synced = await success(a, 'POST', `${templatePath}/sync`, 200);
+  expect(synced.json().items).toMatchObject([{ name: 'eid_offer', status: 'approved' }]);
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  await denyMarketer(a, 'POST', `${templatePath}/sync`);
+});
+
 fixture('POST /channel-connections/meta', async () => {
   const { a, b } = await pair();
   const selectionId = await metaSelection(a);
