@@ -10,31 +10,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 import type { SocialAccount } from '../api/get-social-accounts';
 import { publishedTotals, type CalendarEntry } from '../post-calendar';
+import { publishedColumnLabels, type PublishedColumn } from '../published-columns';
 import { networkNames } from '../social-labels';
 import { PlatformPills } from './platform-pills';
 import { postTitle } from './post-chip';
 import { formatDateAtTime } from '@/lib/format-date';
-
-export const publishedColumns = [
-  'platform',
-  'date',
-  'reach',
-  'reactions',
-  'comments',
-  'shares',
-  'linkClicks',
-] as const;
-export type PublishedColumn = (typeof publishedColumns)[number];
-
-export const publishedColumnLabels: Record<PublishedColumn, string> = {
-  platform: 'Platform',
-  date: 'Date',
-  reach: 'Reach',
-  reactions: 'Reactions',
-  comments: 'Comments',
-  shares: 'Shares',
-  linkClicks: 'Link clicks',
-};
 
 type PublishedTableProps = {
   entries: CalendarEntry[];

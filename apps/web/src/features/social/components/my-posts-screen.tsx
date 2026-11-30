@@ -199,17 +199,10 @@ function MyPostsBody({
         onTab={(tab) => url.setParams({ tab: tab === 'calendar' ? null : tab })}
       />
       {url.tab === 'published' && (
-        <PublishedList
+        <PublishedTab
           accounts={accounts}
-          accountId={url.accountId}
-          onAccount={(account) => url.setParams({ account, page: null })}
+          url={url}
           entries={shown.filter(({ status }) => status === 'published')}
-          sort={url.sort}
-          onSort={(sort) => url.setParams({ sort: sort === 'newest' ? null : sort, page: null })}
-          search={url.search}
-          onSearch={(search) => url.setParams({ q: search || null, page: null })}
-          page={url.page}
-          onPage={(page) => url.setParams({ page: page > 1 ? String(page) : null })}
           onOpen={onOpen}
         />
       )}
@@ -240,4 +233,28 @@ function MyPostsBody({
 function tabCounts(entries: CalendarEntry[], drafts: number) {
   const published = entries.filter(({ status }) => status === 'published').length;
   return { calendar: entries.length - published, published, draft: drafts };
+}
+
+type PublishedTabProps = Pick<BodyProps, 'accounts' | 'url' | 'onOpen'> & {
+  entries: CalendarEntry[];
+};
+
+function PublishedTab({ accounts, url, entries, onOpen }: PublishedTabProps) {
+  return (
+    <PublishedList
+      accounts={accounts}
+      entries={entries}
+      onOpen={onOpen}
+      accountId={url.accountId}
+      onAccount={(account) => url.setParams({ account, page: null })}
+      sort={url.sort}
+      onSort={(sort) => url.setParams({ sort: sort === 'newest' ? null : sort, page: null })}
+      search={url.search}
+      columns={url.columns}
+      onColumns={(columns) => url.setParams({ columns })}
+      onSearch={(search) => url.setParams({ q: search || null, page: null })}
+      page={url.page}
+      onPage={(page) => url.setParams({ page: page > 1 ? String(page) : null })}
+    />
+  );
 }

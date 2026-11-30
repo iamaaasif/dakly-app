@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { SocialAccount } from './api/get-social-accounts';
 import type { PublishedSort } from './post-calendar';
+import { parsePublishedColumns } from './published-columns';
 import { dhakaDayKey } from '@/lib/format-date';
 
 export type CalendarView = 'month' | 'week' | 'list';
@@ -41,6 +42,7 @@ export function useMyPostsParams(accounts: SocialAccount[]) {
   return {
     today,
     search: params.get('q') ?? '',
+    columns: parsePublishedColumns(params.get('columns')),
     page: pageNumber(params.get('page')),
     tab: myPostsTab(params.get('tab')),
     view: calendarViews.includes(view) ? (view as CalendarView) : defaultView(),

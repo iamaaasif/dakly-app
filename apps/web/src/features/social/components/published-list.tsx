@@ -15,13 +15,14 @@ import { TableFooter, TableToolbar } from '@dakly/ui/table';
 
 import type { SocialAccount } from '../api/get-social-accounts';
 import { sortPublished, type CalendarEntry, type PublishedSort } from '../post-calendar';
-import { AccountFilter } from './account-filter';
 import {
-  PublishedTable,
   publishedColumnLabels,
   publishedColumns,
+  publishedColumnsParam,
   type PublishedColumn,
-} from './published-table';
+} from '../published-columns';
+import { AccountFilter } from './account-filter';
+import { PublishedTable } from './published-table';
 import { useSearchAsYouType } from '@/lib/use-search-as-you-type';
 
 const pageSize = 12;
@@ -41,6 +42,8 @@ type PublishedListProps = {
   onSort: (sort: PublishedSort) => void;
   search: string;
   onSearch: (search: string) => void;
+  columns: PublishedColumn[];
+  onColumns: (columns: string | null) => void;
   page: number;
   onPage: (page: number) => void;
   onOpen: (entry: CalendarEntry) => void;
@@ -56,11 +59,12 @@ export function PublishedList(props: PublishedListProps) {
     onSort,
     search,
     onSearch,
+    columns,
+    onColumns,
     page,
     onPage,
     onOpen,
   } = props;
-  const [columns, setColumns] = useState<PublishedColumn[]>([...publishedColumns]);
   const needle = search.trim().toLowerCase();
   const matching = entries.filter(
     ({ post }) => !needle || (post.caption ?? '').toLowerCase().includes(needle),
@@ -75,7 +79,10 @@ export function PublishedList(props: PublishedListProps) {
         <AccountFilter accounts={accounts} accountId={accountId} onChange={onAccount} />
         <SortSelect sort={sort} onSort={onSort} />
         <div className="ml-auto">
-          <ColumnsMenu columns={columns} onChange={setColumns} />
+          <ColumnsMenu
+            columns={columns}
+            onChange={(chosen) => onColumns(publishedColumnsParam(chosen))}
+          />
         </div>
       </TableToolbar>
       {shown.length ? (
@@ -112,10 +119,10 @@ function PostSearch({ search, onSearch }: Pick<PublishedListProps, 'search' | 'o
       />
       <Input
         type="search"
-        aria-label="Search posts"
+        aria-label="Search posts by caption"
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
-        placeholder="Search posts by name..."
+        placeholder="Search posts by caption"
         className="pl-9 [&::-webkit-search-cancel-button]:hidden"
       />
     </div>
@@ -158,7 +165,13 @@ function ColumnsMenu({
 
 function SortSelect({ sort, onSort }: Pick<PublishedListProps, 'sort' | 'onSort'>) {
   return (
-    <Select value={sort} onValueChange={(value) => onSort(value as PublishedSort)}>
+    <Select
+      value={sort}
+      onValueChange={(value) => {
+        const chosen = sorts.find((each) => each.value === value);
+        if (chosen) onSort(chosen.value);
+      }}
+    >
       <SelectTrigger aria-label="Sort published posts" className="w-48">
         <SelectValue />
       </SelectTrigger>

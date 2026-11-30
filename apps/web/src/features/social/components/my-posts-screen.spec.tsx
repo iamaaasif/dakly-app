@@ -298,3 +298,13 @@ it('links a published post to where it was published', async () => {
   expect(link.getAttribute('href')).toBe('https://www.facebook.com/1001/posts/55');
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
 });
+
+it('shows only the columns kept in the address', async () => {
+  query = 'tab=published&columns=platform,reach';
+  show([
+    post('c', 'Mustard scarves', { status: 'published', publishedAt: '2026-11-02T14:00:00.000Z' }),
+  ]);
+  const table = await screen.findByRole('table', { name: 'Published posts' });
+  expect(within(table).getByRole('columnheader', { name: 'Reach' })).toBeTruthy();
+  expect(within(table).queryByRole('columnheader', { name: 'Reactions' })).toBeNull();
+});
