@@ -37,7 +37,7 @@ import {
   MESSENGER_CAMPAIGN_WINDOW_MS,
 } from './campaign-audience.service';
 import { CampaignMessageTotalsRepository } from './campaign-message-totals.repository';
-import { toCampaignResponse } from './campaign-response';
+import { toCampaignResponse, toEstimate } from './campaign-response';
 import { CampaignSmsService } from './campaign-sms.service';
 import { campaignError, type CampaignErrorCode } from './campaigns.errors';
 import {
@@ -50,6 +50,7 @@ import {
 
 // Writes take the actor (services.md); nothing records it for drafts yet.
 type Actor = AuditEntry['actor'];
+const userIdOf = (actor: Actor) => (actor.kind === 'user' ? actor.userId : null);
 
 type StatusChange = { from: CampaignStatusGuard; to: CampaignStatus; refused: CampaignErrorCode };
 
@@ -65,6 +66,9 @@ const STATUS_CHANGES = {
     refused: 'CAMPAIGN_NOT_PAUSED',
   },
 } as const satisfies Record<string, StatusChange>;
+type StatusChangeInput = Omit<CampaignStatusChange, 'status' | 'updatedAt' | 'updatedByUserId'> & {
+  actor: Actor;
+};
 // The estimate runs in the request, so it reads this many contacts and then stops.
 const ESTIMATE_CONTACT_LIMIT = 20_000;
 // Cancel and unschedule need an approved campaign; approving is cancelled in a later task.
@@ -148,7 +152,7 @@ export class CampaignsService {
     storeId: string,
     campaignId: string,
     { scheduledFor, ...input }: ChangeCampaignInput,
-    _actor: Actor,
+    actor: Actor,
   ): Promise<CampaignResponse> {
     await this.checkChangeFitsChannel(storeId, campaignId, input);
     await this.segments.assertNotArchived(storeId, input);
@@ -158,6 +162,7 @@ export class CampaignsService {
         scheduledFor: scheduledFor === null ? null : new Date(scheduledFor),
       }),
       updatedAt: this.clock.now(),
+      updatedByUserId: userIdOf(actor),
     });
     if (!campaign) throw await this.refusal(storeId, campaignId, 'CAMPAIGN_NOT_DRAFT');
     return toCampaignResponse(campaign);
@@ -239,6 +244,7 @@ export class CampaignsService {
       const campaign = await this.lockBeforeSend(storeId, campaignId);
       await this.repository.removeRecipients(storeId, campaignId);
       const draft = await this.changeStatus(storeId, campaignId, 'unschedule', {
+        actor,
         approvedByUserId: null,
         approvedAt: null,
         shortLinkBase: null,
@@ -274,6 +280,7 @@ export class CampaignsService {
         { status: campaign.status },
         {
           status: 'cancelled',
+          updatedByUserId: userIdOf(actor),
           pauseReason: null,
           balancePauseRevision: null,
           finishedAt: now,
@@ -298,15 +305,16 @@ export class CampaignsService {
     });
   }
 
-  async pause(storeId: string, campaignId: string, _actor: Actor): Promise<CampaignResponse> {
+  async pause(storeId: string, campaignId: string, actor: Actor): Promise<CampaignResponse> {
     return this.changeStatus(storeId, campaignId, 'pause', {
+      actor,
       pauseReason: 'manual',
       countsAt: null,
     });
   }
 
-  async resume(storeId: string, campaignId: string, _actor: Actor): Promise<CampaignResponse> {
-    return this.changeStatus(storeId, campaignId, 'resume', { pauseReason: null });
+  async resume(storeId: string, campaignId: string, actor: Actor): Promise<CampaignResponse> {
+    return this.changeStatus(storeId, campaignId, 'resume', { actor, pauseReason: null });
   }
 
   private async lockBeforeSend(storeId: string, campaignId: string) {
@@ -354,13 +362,14 @@ export class CampaignsService {
     storeId: string,
     campaignId: string,
     name: keyof typeof STATUS_CHANGES,
-    change: Omit<CampaignStatusChange, 'status' | 'updatedAt'> = {},
+    { actor, ...change }: StatusChangeInput,
   ): Promise<CampaignResponse> {
     const { from, to, refused }: StatusChange = STATUS_CHANGES[name];
     const campaign = await this.repository.changeStatus(storeId, campaignId, from, {
       ...change,
       status: to,
       updatedAt: this.clock.now(),
+      updatedByUserId: userIdOf(actor),
     });
     if (campaign) return toCampaignResponse(campaign);
     // Read only to name the refusal; the guarded update has already decided.
@@ -412,26 +421,6 @@ export class CampaignsService {
 export function approvalKey(campaignId: string, approvedAt: Date, suffix?: 'with-opt-out'): string {
   const key = `campaign-approval:${campaignId}:${approvedAt.toISOString()}`;
   return suffix ? `${key}:${suffix}` : key;
-}
-
-function toEstimate(
-  recipients: FrozenRecipient[],
-  smsParts: number,
-  isComplete: boolean,
-): CampaignEstimateResponse {
-  const skippedByReason: CampaignEstimateResponse['skippedByReason'] = {};
-  for (const { skipReason } of recipients)
-    if (skipReason) skippedByReason[skipReason] = (skippedByReason[skipReason] ?? 0) + 1;
-  const recipientsCount = recipients.filter((recipient) => recipient.status === 'queued').length;
-  return {
-    isComplete,
-    audienceCount: recipients.length,
-    skippedByReason,
-    recipientsCount,
-    smsParts,
-    smsCredits: smsParts * recipientsCount,
-    costPoisha: 0,
-  };
 }
 
 function assertSendTime(

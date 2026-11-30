@@ -12,6 +12,7 @@ import type {
   recipientSkipReasons,
   CampaignContent,
 } from '@dakly/contracts/campaigns';
+import { users } from '@dakly/db/schema/auth';
 import { campaignRecipients, campaigns } from '@dakly/db/schema/campaigns';
 
 import { escapeLike } from '../platform/database/escape-like';
@@ -96,6 +97,7 @@ export type CampaignStatusChange = Pick<Campaign, 'status' | 'updatedAt'> & {
   settlementPendingAt?: Date | null;
   countsAt?: null;
   approvedByUserId?: null;
+  updatedByUserId?: string | null;
   approvedAt?: null;
   shortLinkBase?: string | null;
   estimatedCostPoisha?: null;
@@ -142,11 +144,12 @@ export class CampaignsRepository {
   async list(
     storeId: string,
     query: CampaignListQuery & { timeZone?: string | null },
-  ): Promise<Campaign[]> {
+  ): Promise<(Campaign & { updatedByName: string | null })[]> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
-        .select(campaignColumns)
+        .select({ ...campaignColumns, updatedByName: users.name })
         .from(campaigns)
+        .leftJoin(users, eq(users.id, campaigns.updatedByUserId))
         .where(
           and(
             eq(campaigns.storeId, storeId),
@@ -203,7 +206,7 @@ export class CampaignsRepository {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .insert(campaigns)
-        .values({ storeId, ...draft })
+        .values({ storeId, ...draft, updatedByUserId: draft.createdByUserId })
         .returning(campaignColumns),
     );
     return row!;
@@ -213,7 +216,8 @@ export class CampaignsRepository {
   async changeDraft(
     storeId: string,
     id: string,
-    change: Partial<CampaignDraft> & Pick<Campaign, 'updatedAt'>,
+    change: Partial<CampaignDraft> &
+      Pick<Campaign, 'updatedAt'> & { updatedByUserId: string | null },
   ): Promise<Campaign | undefined> {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
