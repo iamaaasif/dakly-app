@@ -1,36 +1,44 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { aiTopUpPricing } from '@dakly/contracts/pricing';
 import { createDatabase } from '@dakly/db/client';
-import { aiCreditPurchases, aiCreditQuotes } from '@dakly/db/schema/ai-credits';
+import { aiCreditLedger, aiCreditPurchases, aiCreditQuotes } from '@dakly/db/schema/ai-credits';
+import { invoices } from '@dakly/db/schema/billing';
 import { paymentEvents, paymentIntents } from '@dakly/db/schema/payments';
 import { outboxEvents } from '@dakly/db/schema/platform';
 import { stores } from '@dakly/db/schema/stores';
 
-import type { BillingPaymentStartService } from '../payments/billing-payment-start.service';
-import type { PaymentsService } from '../payments/payments.service';
+import { StaffAlertsService } from '../admin/staff-alerts.service';
+import { InvoicesModule } from '../invoices/invoices.module';
+import { BillingPaymentStartService } from '../payments/billing-payment-start.service';
+import { PaymentsService } from '../payments/payments.service';
 import { Clock } from '../platform/clock';
-import { StoreTransaction } from '../platform/database/store-transaction';
+import { DatabaseModule } from '../platform/database/database.module';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import { MINUTE_MS } from '../platform/time';
+import { AiCreditLedgerRepository } from './ai-credit-ledger.repository';
 import { AiCreditsRepository } from './ai-credits.repository';
 import { AiCreditsService } from './ai-credits.service';
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
-const app = createDatabase(process.env.DATABASE_URL!);
-const database = new TenantDatabase(app.db);
 const clock = new Clock();
 let now = new Date('2026-11-30T03:00:00.000Z');
 clock.now = () => now;
-const transaction = new StoreTransaction(database);
 let gatewayCalls = 0;
 let gatewayFails = false;
+const alerts: string[] = [];
+let database: TenantDatabase;
+let credits: AiCreditsService;
+let close: () => Promise<void>;
 
-// Stand-ins for the payments feature, which has its own tests. They write the same intent rows.
+// Stand-ins for the payments feature, which has its own tests. They read and write the same
+// intent rows; invoices and the ledger are the real ones.
 const payments = {
   async create(storeId: string, input: { amountPoisha: number; expiresAt: Date }) {
     const [intent] = await database.forStore(storeId, (tx) =>
@@ -51,11 +59,13 @@ const payments = {
     return intent!;
   },
   async billingIntentStatus(_storeId: string, intentId: string) {
-    const [intent] = await admin.db
-      .select({ status: paymentIntents.status })
-      .from(paymentIntents)
-      .where(eq(paymentIntents.id, intentId));
-    return intent?.status;
+    return (await intentRow(intentId))?.status;
+  },
+  async succeededAiTopUpPayment(_storeId: string, intentId: string) {
+    const intent = await intentRow(intentId);
+    return intent?.status === 'succeeded'
+      ? { amountPoisha: intent.amountPoisha, currency: intent.currency }
+      : undefined;
   },
 };
 const paymentStart = {
@@ -69,18 +79,46 @@ const paymentStart = {
     return 'https://nagad.test/pay';
   },
 };
-const credits = new AiCreditsService(
-  new AiCreditsRepository(database),
-  payments as unknown as PaymentsService,
-  paymentStart as unknown as BillingPaymentStartService,
-  transaction,
-  clock,
-);
+
+async function intentRow(intentId: string) {
+  const [intent] = await admin.db
+    .select()
+    .from(paymentIntents)
+    .where(eq(paymentIntents.id, intentId));
+  return intent;
+}
+
+class TestModule {}
+Module({
+  imports: [DatabaseModule, InvoicesModule],
+  providers: [
+    AiCreditLedgerRepository,
+    AiCreditsRepository,
+    AiCreditsService,
+    { provide: Clock, useValue: clock },
+    { provide: PaymentsService, useValue: payments },
+    { provide: BillingPaymentStartService, useValue: paymentStart },
+    {
+      provide: StaffAlertsService,
+      useValue: {
+        notify: async (_id: string, text: string) => {
+          alerts.push(text);
+          return true;
+        },
+      },
+    },
+  ],
+})(TestModule);
+
 const pack = aiTopUpPricing.packs[0];
 let storeA = '';
 let storeB = '';
 
 beforeAll(async () => {
+  const module = await NestFactory.createApplicationContext(TestModule, { logger: false });
+  credits = module.get(AiCreditsService);
+  database = module.get(TenantDatabase);
+  close = () => module.close();
   const created = await admin.db
     .insert(stores)
     .values([{ name: 'AI credits A' }, { name: 'AI credits B' }])
@@ -91,13 +129,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const ids = [storeA, storeB];
+  await admin.db.delete(aiCreditLedger).where(inArray(aiCreditLedger.storeId, ids));
   await admin.db.delete(aiCreditPurchases).where(inArray(aiCreditPurchases.storeId, ids));
+  await admin.db.delete(invoices).where(inArray(invoices.storeId, ids));
   await admin.db.delete(aiCreditQuotes).where(inArray(aiCreditQuotes.storeId, ids));
   await admin.db.delete(outboxEvents).where(inArray(outboxEvents.storeId, ids));
   await admin.db.delete(paymentEvents).where(inArray(paymentEvents.storeId, ids));
   await admin.db.delete(paymentIntents).where(inArray(paymentIntents.storeId, ids));
   await admin.db.delete(stores).where(inArray(stores.id, ids));
-  await Promise.all([admin.pool.end(), app.pool.end()]);
+  await close();
+  await admin.pool.end();
 });
 
 describe('starting an AI credit purchase', () => {
@@ -225,5 +266,131 @@ describe('starting an AI credit purchase', () => {
       status: 'needs_review',
       redirectUrl: null,
     });
+  });
+});
+
+async function paidPurchase(storeId: string, input: { packId: string } | { amountPoisha: number }) {
+  const quote = await credits.quote(storeId, input);
+  const purchase = await credits.startPurchase(storeId, {
+    quoteId: quote.quoteId,
+    gateway: 'nagad',
+  });
+  const [row] = await admin.db
+    .select({ intentId: aiCreditPurchases.paymentIntentId })
+    .from(aiCreditPurchases)
+    .where(eq(aiCreditPurchases.id, purchase.id));
+  return { purchase, quote, intentId: row!.intentId };
+}
+
+function confirmPayment(intentId: string, amountPoisha?: number) {
+  return admin.db
+    .update(paymentIntents)
+    .set({ status: 'succeeded', ...(amountPoisha ? { amountPoisha } : {}) })
+    .where(eq(paymentIntents.id, intentId));
+}
+
+describe('settling a verified AI credit payment', () => {
+  it('grants the credits once and issues one receipt', async () => {
+    const before = await credits.balance(storeA);
+    const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await confirmPayment(intentId);
+    await credits.settle(storeA, intentId);
+    const paid = await credits.purchase(storeA, purchase.id);
+    expect(paid).toMatchObject({ status: 'paid', redirectUrl: null });
+    expect(paid.invoiceId).not.toBeNull();
+    expect(await credits.balance(storeA)).toBe(before + pack.credits);
+    const [invoice] = await admin.db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, paid.invoiceId!));
+    expect(invoice).toMatchObject({
+      status: 'paid',
+      subtotalPoisha: pack.pricePoisha,
+      vatPoisha: 0,
+      totalPoisha: pack.pricePoisha,
+      storeId: storeA,
+    });
+  });
+
+  it('does nothing when the same payment is settled again or at the same time', async () => {
+    const before = await credits.balance(storeA);
+    const { purchase, intentId } = await paidPurchase(storeA, { amountPoisha: 60_000 });
+    await confirmPayment(intentId);
+    await Promise.all([credits.settle(storeA, intentId), credits.settle(storeA, intentId)]);
+    await credits.settle(storeA, intentId);
+    expect(await credits.balance(storeA)).toBe(before + 1_500);
+    const receipts = await admin.db
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(eq(invoices.id, (await credits.purchase(storeA, purchase.id)).invoiceId!));
+    expect(receipts).toHaveLength(1);
+    const grants = await admin.db
+      .select({ id: aiCreditLedger.id })
+      .from(aiCreditLedger)
+      .where(eq(aiCreditLedger.purchaseId, purchase.id));
+    expect(grants).toHaveLength(1);
+  });
+
+  it('grants nothing while the payment is only redirected, not confirmed', async () => {
+    const before = await credits.balance(storeA);
+    const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await credits.settle(storeA, intentId);
+    expect(await credits.purchase(storeA, purchase.id)).toMatchObject({ status: 'pending' });
+    expect(await credits.balance(storeA)).toBe(before);
+  });
+
+  it('grants nothing when the payment is held for review', async () => {
+    const before = await credits.balance(storeA);
+    const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await admin.db
+      .update(paymentIntents)
+      .set({ status: 'needs_review', reviewReason: 'late_success' })
+      .where(eq(paymentIntents.id, intentId));
+    await credits.settle(storeA, intentId);
+    expect(await credits.purchase(storeA, purchase.id)).toMatchObject({ status: 'needs_review' });
+    expect(await credits.balance(storeA)).toBe(before);
+  });
+
+  it('grants nothing and alerts staff when the paid amount differs from the quote', async () => {
+    const before = await credits.balance(storeA);
+    const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await confirmPayment(intentId, pack.pricePoisha - 1);
+    await credits.settle(storeA, intentId);
+    expect((await credits.purchase(storeA, purchase.id)).status).toBe('pending');
+    expect(await credits.balance(storeA)).toBe(before);
+    expect(alerts.at(-1)).toContain(intentId);
+  });
+
+  it('ignores a payment that is not an AI top-up', async () => {
+    await expect(credits.settle(storeA, randomUUID())).resolves.toBeUndefined();
+  });
+
+  it('keeps each store ledger and receipts to itself', async () => {
+    const beforeB = await credits.balance(storeB);
+    const { intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await confirmPayment(intentId);
+    await credits.settle(storeB, intentId);
+    expect(await credits.balance(storeB)).toBe(beforeB);
+    await credits.settle(storeA, intentId);
+    expect(await credits.balance(storeB)).toBe(beforeB);
+    const rows = await database.forStore(storeB, (tx) => tx.select().from(aiCreditLedger));
+    expect(rows.every((row) => row.storeId === storeB)).toBe(true);
+  });
+
+  it('numbers receipts without gaps after a failed settlement', async () => {
+    const { intentId } = await paidPurchase(storeA, { packId: pack.id });
+    await confirmPayment(intentId);
+    const numberOf = async () => {
+      const rows = await admin.db
+        .select({ number: invoices.number })
+        .from(invoices)
+        .where(eq(invoices.storeId, storeA));
+      return rows.map((row) => Number(row.number.split('-').at(-1))).sort((a, b) => a - b);
+    };
+    const before = await numberOf();
+    await credits.settle(storeA, intentId);
+    const after = await numberOf();
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.at(-1)).toBe(after[0]! + after.length - 1);
   });
 });

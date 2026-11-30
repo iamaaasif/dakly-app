@@ -4,6 +4,7 @@ import {
   type AnyPgColumn,
   type PgTableExtraConfigValue,
   check,
+  bigint,
   index,
   integer,
   pgTable,
@@ -12,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import { aiCreditLedgerKinds } from '@dakly/contracts/ai-credits';
 import { paymentGateways } from '@dakly/contracts/payments';
 
 import { invoices } from './billing';
@@ -85,5 +87,44 @@ export const aiCreditPurchases = pgTable(
     }),
     check('ai_credit_purchases_gateway', isOneOf(table.gateway, paymentGateways)),
     check('ai_credit_purchases_amounts', sql`${table.credits} > 0 and ${table.totalPoisha} > 0`),
+  ],
+);
+
+// Append-only, like wallet_ledger: under an advisory lock on the store, a writer reads the latest
+// revision and adds the next. The balance check makes overspending impossible in the database.
+export const aiCreditLedger = pgTable(
+  'ai_credit_ledger',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id),
+    revision: integer('revision').notNull(),
+    kind: text('kind', { enum: aiCreditLedgerKinds }).notNull(),
+    quantityDelta: bigint('quantity_delta', { mode: 'number' }).notNull(),
+    balanceAfter: bigint('balance_after', { mode: 'number' }).notNull(),
+    purchaseId: uuid('purchase_id'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: createdAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex('ai_credit_ledger_store_id_idempotency_key_key').on(
+      table.storeId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex('ai_credit_ledger_store_id_revision_key').on(table.storeId, table.revision),
+    index('ai_credit_ledger_purchase_id_idx').on(table.purchaseId),
+    foreignKey({
+      name: 'ai_credit_ledger_purchase_id_store_fk',
+      columns: [table.storeId, table.purchaseId],
+      foreignColumns: [aiCreditPurchases.storeId, aiCreditPurchases.id] as [
+        AnyPgColumn,
+        AnyPgColumn,
+      ],
+    }),
+    check('ai_credit_ledger_kind', isOneOf(table.kind, aiCreditLedgerKinds)),
+    check('ai_credit_ledger_quantity', sql`${table.quantityDelta} <> 0`),
+    check('ai_credit_ledger_balance', sql`${table.balanceAfter} >= 0`),
+    check('ai_credit_ledger_revision', sql`${table.revision} > 0`),
   ],
 );
