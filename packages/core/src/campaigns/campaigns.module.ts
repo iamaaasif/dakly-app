@@ -5,6 +5,7 @@ import { AnalyticsReportsModule } from '../analytics/analytics-reports.module';
 import { UsersModule } from '../auth/users.module';
 import { BillingModule } from '../billing/billing.module';
 import { MetaAuthorizationModule } from '../channels/meta-authorization.module';
+import { ContactsModule } from '../contacts/contacts.module';
 import { LinksModule } from '../links/links.module';
 import { MessagingModule } from '../messaging/messaging.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -26,6 +27,7 @@ import { CampaignApprovalRepository } from './campaign-approval.repository';
 import { CampaignApprovalService } from './campaign-approval.service';
 import { CampaignAudienceService } from './campaign-audience.service';
 import { CampaignBatchService } from './campaign-batch.service';
+import { CampaignChannelReachService } from './campaign-channel-reach.service';
 import { CampaignCountsRepository } from './campaign-counts.repository';
 import { CampaignCountsService } from './campaign-counts.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
@@ -52,6 +54,7 @@ import { CampaignsService } from './campaigns.service';
     AnalyticsReportsModule,
     CacheModule,
     ClockModule,
+    ContactsModule,
     LinksModule,
     MessagingModule,
     MetaAuthorizationModule,
@@ -73,6 +76,7 @@ import { CampaignsService } from './campaigns.service';
     CampaignApprovalRepository,
     CampaignApprovalService,
     CampaignAudienceService,
+    CampaignChannelReachService,
     CampaignCountsRepository,
     CampaignCountsService,
     CampaignDuplicateService,

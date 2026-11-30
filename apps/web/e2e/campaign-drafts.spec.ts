@@ -90,11 +90,22 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     );
 
     await page.goto('/campaigns/new');
-    await expect(page.getByRole('heading', { name: 'New campaign' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
     for (const channel of ['WhatsApp', 'SMS', 'Facebook Messenger', 'Instagram DM']) {
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Connect first', { exact: true })).toHaveCount(3);
+    await expect(page.getByText('Connect first', { exact: true })).toHaveCount(1);
+    // Instagram DM waits for release 2 and WhatsApp campaigns are not built yet.
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Create Instagram DM' })).toBeDisabled();
+    // The three seeded customers agreed to SMS, so the SMS card counts at least them.
+    const smsReach = page
+      .getByRole('heading', { name: 'SMS', exact: true })
+      .locator('xpath=..')
+      .getByText(/customers can receive/);
+    await expect
+      .poll(async () => Number.parseInt((await smsReach.textContent())!.replace(/,/g, ''), 10))
+      .toBeGreaterThanOrEqual(3);
     await expect(page.getByLabel('Campaign name')).toBeHidden();
     await capture(page, 'new');
     await page.getByRole('button', { name: 'Create SMS', exact: true }).click();
@@ -207,7 +218,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await name.fill('Winter Kurti collection');
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue to Content' }).click();
     await expect(page).toHaveURL(/step=content$/);
     await page
       .getByLabel('Message', { exact: true })
@@ -320,7 +331,7 @@ test('campaign routes update permissions after switching shops', async ({
     expect(changed.rowCount).toBe(1);
 
     for (const [path, heading] of [
-      ['/campaigns/new', 'New campaign'],
+      ['/campaigns/new', 'Choose campaign type'],
       [`/campaigns/${campaignId}`, 'Owner shop draft'],
     ]) {
       expect((await post('/me/active-store', { storeId: supportStore })).status()).toBe(204);

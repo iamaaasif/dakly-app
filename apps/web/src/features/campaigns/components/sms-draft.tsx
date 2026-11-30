@@ -43,7 +43,7 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
         side={(step) => (
           <>
             {(step === 'content' || step === 'schedule') && <SmsPreview />}
-            {(step === 'audience' || step === 'schedule') && (
+            {step !== 'goal' && (
               <CampaignEstimate
                 channel="sms"
                 campaignId={campaign.id}
