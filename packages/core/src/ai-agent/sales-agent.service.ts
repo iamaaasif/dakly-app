@@ -31,14 +31,14 @@ import { shorten } from './message-shortening';
 import type { OfferQuote } from './offer-lower-price';
 import { customerConfirms } from './order-confirmation';
 import { photoNotOpenedBlock } from './reply-burst';
-import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
+import { checkReplyFacts, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
+import { MAX_REPLY_ROUNDS, rejectedBlock, roundInput } from './reply-rounds';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
 import { type ToolScope, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
 import { refuseToolCall, type ShopRules, shopRulesBlock, toolHandover } from './shop-rules';
 
-const MAX_ROUNDS = 4;
 const REPLY_BUDGET_MS = 20_000;
 const HISTORY_LENGTH = 20;
 // The whole recent chat is read; the conversation window decides how much of it the model sees.
@@ -101,7 +101,8 @@ export class SalesAgentService {
     await this.runs.setOutcome(input.storeId, first.aiRunId, 'failed_check', failed);
     const second = await this.composeOnce(input, { failure: failed, reply: first.text });
     const failedAgain = second.kind === 'reply' && (await this.factCheckFailure(input, second));
-    if (second.kind !== 'reply' || !failedAgain) return second;
+    // A script mix-up alone is not worth a hand-over: the reply is true, only the script is off.
+    if (second.kind !== 'reply' || !failedAgain || failedAgain === 'script') return second;
     await this.runs.setOutcome(input.storeId, second.aiRunId, 'failed_check', failedAgain);
     return { kind: 'handover', reason: 'out_of_scope' };
   }
@@ -143,6 +144,7 @@ export class SalesAgentService {
         linkBaseUrl: loadEnv().SHORT_LINK_BASE_URL,
         earlierCustomerTexts: composed.earlierCustomerTexts,
         offerQuotes: composed.offerQuotes,
+        matchCustomerScript: input.rules.replyLanguage === 'match_customer',
       },
       input.customerTexts,
     );
@@ -184,14 +186,14 @@ export class SalesAgentService {
     const context = await this.context({ input, history, inChat, candidates, ad, deliveryZones });
     const mode = replyMode(input, ready, suggestion);
     let transcript = rejectedBlock(rejected) + mode.opening;
-    for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
       const attempt = await this.ai.run(storeId, {
         tier: 'reply',
         purpose: mode.purpose,
         prompt: mode.prompt,
-        input: context + transcript,
+        input: roundInput(context, transcript, round),
         output: chatReplyOutputSchema,
-        tools: mode.tools,
+        tools: round === MAX_REPLY_ROUNDS ? undefined : mode.tools,
         signal,
         subject: input.chat && { type: 'conversation', id: input.chat.conversationId },
       });
@@ -293,7 +295,7 @@ export class SalesAgentService {
   > {
     const answered: { name: string; result: object }[] = [];
     for (const call of calls) {
-      const refusal = refuseToolCall(input.rules, call);
+      const refusal = refuseToolCall(input.rules, call, results);
       if (refusal?.kind === 'handover') return { handover: refusal.reason };
       const { result, quote } =
         (refusal ? { result: refusal.result } : undefined) ??
@@ -432,9 +434,4 @@ function isUnconfirmed(
       'orderNumber' in result &&
       call.argumentsJson.includes(String(result.orderNumber)),
   );
-}
-
-// The retry's first lines tell the model why its last reply was not sent.
-function rejectedBlock(rejected: { failure: FactCheckFailure; reply: string } | undefined) {
-  return rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
 }

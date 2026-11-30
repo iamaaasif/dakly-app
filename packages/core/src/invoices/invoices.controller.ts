@@ -1,9 +1,15 @@
-import { Controller, Get, Inject, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 
-import type { InvoiceDetail, InvoiceListResponse } from '@dakly/contracts/billing';
+import {
+  invoiceListQuerySchema,
+  type InvoiceDetail,
+  type InvoiceListQuery,
+  type InvoiceListResponse,
+} from '@dakly/contracts/billing';
 
 import { RequirePermission } from '../platform/tenancy/access.decorators';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
+import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { InvoicesService } from './invoices.service';
 
 @Controller('billing/invoices')
@@ -12,8 +18,11 @@ export class InvoicesController {
 
   @Get()
   @RequirePermission('billing.view')
-  list(@CurrentStore() storeId: string): Promise<InvoiceListResponse> {
-    return this.invoices.list(storeId);
+  list(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(invoiceListQuerySchema)) query: InvoiceListQuery,
+  ): Promise<InvoiceListResponse> {
+    return this.invoices.list(storeId, query);
   }
 
   @Get(':invoiceId')

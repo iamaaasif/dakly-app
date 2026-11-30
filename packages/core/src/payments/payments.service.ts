@@ -77,7 +77,7 @@ export class PaymentsService {
       intent.purpose === 'subscription' &&
       intent.status === 'succeeded' &&
       !intent.isSandbox;
-    return isPaid ? { amountPoisha: intent.amountPoisha } : undefined;
+    return isPaid ? { amountPoisha: intent.amountPoisha, gateway: intent.gateway } : undefined;
   }
 
   // The same rule for an AI top-up: only the amount Dakly verified counts, never a request.

@@ -33,7 +33,7 @@ const base: Row = {
   lastPaymentIntentId: null,
 };
 
-function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number }) {
+function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number; gateway: 'bkash' }) {
   const updates: SubscriptionUpdate[] = [];
   const events: DaklyEvent[] = [];
   const alerts: { id: string; text: string }[] = [];

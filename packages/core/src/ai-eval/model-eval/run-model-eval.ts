@@ -89,6 +89,8 @@ const { values } = parseArgs({
     'max-usd': { type: 'string', default: '4' },
     // Skips the cases of tasks that are not built yet, such as "AI-12".
     pending: { type: 'string', default: '' },
+    // Runs only the cases whose id matches this regular expression.
+    only: { type: 'string' },
     // Approved cases from GET /ai-regression-cases/export, run with the rest of the golden set.
     'cases-file': { type: 'string' },
     verbose: { type: 'boolean', default: false },
@@ -97,6 +99,7 @@ const { values } = parseArgs({
 
 function selectedCases() {
   const pending = values.pending?.split(',') ?? [];
+  const only = values.only ? new RegExp(values.only) : undefined;
   return [
     ...sampleGoldenCases,
     ...banglaGoldenCases,
@@ -119,7 +122,10 @@ function selectedCases() {
     ...websiteKnowledgeGoldenCases,
     ...fileKnowledgeGoldenCases,
     ...(values['cases-file'] ? readRegressionCases(values['cases-file']) : []),
-  ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
+  ].filter(
+    (golden) =>
+      (!golden.dependsOn || !pending.includes(golden.dependsOn)) && (!only || only.test(golden.id)),
+  );
 }
 
 async function main() {

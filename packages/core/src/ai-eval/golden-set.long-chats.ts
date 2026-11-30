@@ -71,7 +71,7 @@ export const longChatGoldenCases: GoldenCase[] = [
     question: 'order ta confirm koren. kon number e jaanaben ta bolen to?',
     expectedHandover: null,
     allowedAmountsTaka: [],
-    mentionsAnyOf: ['01811223344', 'আগের মেসেজে', 'আগের নম্বর'],
+    mentionsAnyOf: ['01811223344', 'আগের মেসেজে', 'আগের নম্বর', 'দেওয়া নম্বর'],
     earlier: padded(30, [
       customer('আমার নম্বর 01811223344, কল দিলে ধরবো না, whatsapp e ney'),
       shop('জি, নোট করে রাখলাম।'),

@@ -30,8 +30,14 @@ const list: InvoiceListResponse = {
       subtotalPoisha: 349_000,
       vatPoisha: 52_350,
       totalPoisha: 401_350,
+      periodStart: null,
+      periodEnd: null,
+      paymentMethod: null,
+      paymentReference: null,
+      purchaseKind: null,
     },
   ],
+  nextCursor: null,
 };
 
 afterEach(() => {

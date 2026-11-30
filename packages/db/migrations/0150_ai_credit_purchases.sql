@@ -29,7 +29,7 @@ CREATE TABLE "ai_credit_quotes" (
 	CONSTRAINT "ai_credit_quotes_amounts" CHECK ("ai_credit_quotes"."credits" > 0 and "ai_credit_quotes"."subtotal_poisha" > 0 and "ai_credit_quotes"."vat_poisha" >= 0 and "ai_credit_quotes"."total_poisha" = "ai_credit_quotes"."subtotal_poisha" + "ai_credit_quotes"."vat_poisha")
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX "ai_credit_quotes_store_id_id_key" ON "ai_credit_quotes" USING btree ("store_id","id");--> statement-breakpoint;--> statement-breakpoint
+CREATE UNIQUE INDEX "ai_credit_quotes_store_id_id_key" ON "ai_credit_quotes" USING btree ("store_id","id");--> statement-breakpoint
 ALTER TABLE "ai_credit_purchases" ADD CONSTRAINT "ai_credit_purchases_store_id_stores_id_fk" FOREIGN KEY ("store_id") REFERENCES "public"."stores"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_credit_purchases" ADD CONSTRAINT "ai_credit_purchases_payment_intent_id_payment_intents_id_fk" FOREIGN KEY ("payment_intent_id") REFERENCES "public"."payment_intents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_credit_purchases" ADD CONSTRAINT "ai_credit_purchases_quote_id_store_fk" FOREIGN KEY ("store_id","quote_id") REFERENCES "public"."ai_credit_quotes"("store_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -40,6 +40,7 @@ CREATE UNIQUE INDEX "ai_credit_purchases_payment_intent_id_key" ON "ai_credit_pu
 CREATE UNIQUE INDEX "ai_credit_purchases_quote_id_key" ON "ai_credit_purchases" USING btree ("quote_id");--> statement-breakpoint
 CREATE INDEX "ai_credit_purchases_store_id_created_at_idx" ON "ai_credit_purchases" USING btree ("store_id","created_at");--> statement-breakpoint
 CREATE INDEX "ai_credit_purchases_invoice_id_idx" ON "ai_credit_purchases" USING btree ("invoice_id");
+--> statement-breakpoint
 -- Written by hand below this line (docs/rules/database.md, Migrations step 2).
 ALTER TABLE "ai_credit_quotes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "ai_credit_quotes_isolation" ON "ai_credit_quotes"

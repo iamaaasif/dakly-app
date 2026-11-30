@@ -7,6 +7,7 @@ import {
   type UsageMeter,
 } from '@dakly/contracts/billing';
 
+import { AutomationsService } from '../automations/automations.service';
 import { BillingService } from '../billing/billing.service';
 import { ContactListService } from '../contacts/contact-list.service';
 import { MembersService } from '../team/members.service';
@@ -21,6 +22,7 @@ export class PlanOverviewService {
     @Inject(UsageService) private readonly usage: UsageService,
     @Inject(ContactListService) private readonly contacts: ContactListService,
     @Inject(MembersService) private readonly members: MembersService,
+    @Inject(AutomationsService) private readonly automations: AutomationsService,
   ) {}
 
   async overview(storeId: string): Promise<PlanOverview> {
@@ -35,6 +37,13 @@ export class PlanOverviewService {
         key: 'seats',
         used: await this.members.seatsUsed(storeId),
         allowance: subscription.limits.seats ?? 0,
+      },
+      {
+        key: 'automations',
+        used: await this.automations.countActive(storeId),
+        // No plan caps automations; a plan that sets a limit later is shown as a normal meter.
+        allowance: subscription.limits.automations ?? 0,
+        isUnlimited: subscription.limits.automations === undefined,
       },
     ];
     for (const key of aiMeters) {

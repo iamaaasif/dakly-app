@@ -1048,8 +1048,15 @@
     {
       "idx": 149,
       "version": "7",
-      "when": 1796023428222,
-      "tag": "0149_ai_credit_purchases",
+      "when": 1796023372371,
+      "tag": "0149_invoice_history_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796026311693,
+      "tag": "0150_ai_credit_purchases",
       "breakpoints": true
     }
   ]

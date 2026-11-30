@@ -117,6 +117,11 @@ export class AutomationsService {
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.id : null };
   }
 
+  // The plan page shows how many automations are running, not drafts or paused ones.
+  countActive(storeId: string): Promise<number> {
+    return this.repository.countWithStatus(storeId, ['active']);
+  }
+
   async stepStats(storeId: string, automationId: string): Promise<AutomationStepStats> {
     await this.findVisible(storeId, automationId);
     const { steps, money, splits } = await this.stepResults.stepStats(storeId, automationId);

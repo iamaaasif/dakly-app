@@ -93,6 +93,8 @@ Dakly takes money in two different ways, and they must never be mixed up.
 - **Pay or change payment method:** choose bKash (auto-renew available), Nagad (one-time), or card through City Bank (one-time, or saved card if City Bank tokenisation is enabled).
 - **Balances:** WhatsApp balance (৳), SMS credits, Chats AI credits, each with Top up. Top-up amounts as chips (৳200, ৳500, ৳1,000, ৳2,000, custom). Auto top-up: when balance falls below ৳X, charge ৳Y to the saved bKash agreement (off by default).
 - **Invoices:** list with number, date, item, amount, VAT, status, PDF download. PDF is a VAT invoice (Mushak 6.3 format) once Dakly is VAT-registered.
+- **Invoice history fields:** each invoice also carries the billing period, the payment method (bKash, Nagad or Bangla QR), a masked payment reference and the purchase kind (plan, AI top-up or SMS pack). Invoices issued before these fields existed show them empty. The list pages by invoice id: `limit` (1 to 100, default 100) and `cursor`, newest first, and returns `nextCursor`. No gateway returns the payer number yet, so the masked reference stays empty until one does.
+- **Usage meters:** the plan page also shows active automations, with no allowance until a plan sets one. In the AI usage breakdown, Ask Dakly answers and Khata pages are counted under Other until the product maps them (one table in `usage.service.ts`).
 - **Billing banners:** "Payment failed, we'll retry on 14 Nov", "Your plan ends in 3 days, add a payment method", "Your store is in read-only mode, pay now".
 
 ### How it works
