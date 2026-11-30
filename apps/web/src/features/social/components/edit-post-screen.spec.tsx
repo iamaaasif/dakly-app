@@ -22,6 +22,7 @@ const draft: PostResponse = {
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
