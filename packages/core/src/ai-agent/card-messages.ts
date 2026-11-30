@@ -1,5 +1,12 @@
-import { productCardMaxElements, type ProductCardElement } from '@dakly/contracts/product-card';
+import {
+  buildProductCardElement,
+  productCardElementSchema,
+  productCardMaxElements,
+  type ProductCardElement,
+} from '@dakly/contracts/product-card';
+import { isInStock } from '@dakly/contracts/product-editor-fields';
 
+import type { ChatProduct } from '../products/products.service';
 import type { ProductCard } from './sales-agent.service';
 
 type CardGroup = {
@@ -28,4 +35,25 @@ export function cardMessages(cards: ProductCard[], style: 'buttons' | 'text') {
     image,
     card: elements.length ? { elements } : undefined,
   }));
+}
+
+export function describeProductCard(
+  product: ChatProduct,
+  options: Pick<
+    Parameters<typeof buildProductCardElement>[0],
+    'onlyVariantId' | 'imageObjectKey' | 'buttonSettings'
+  >,
+) {
+  const element = buildProductCardElement({
+    productId: product.id,
+    name: product.name,
+    variants: product.variants.map(({ id, title, pricePoisha, available }) => ({
+      id,
+      title,
+      pricePoisha,
+      inStock: isInStock(product, available),
+    })),
+    ...options,
+  });
+  return productCardElementSchema.safeParse(element).data;
 }

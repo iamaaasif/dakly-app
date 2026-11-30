@@ -3,11 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { getProductTool } from '@dakly/contracts/ai-agent-tools';
 import { chatReplyOutputSchema } from '@dakly/contracts/chat-reply';
 import { photoSearchText, type handoverReasons } from '@dakly/contracts/chats';
-import {
-  buildProductCardElement,
-  productCardElementSchema,
-  type ProductCardElement,
-} from '@dakly/contracts/product-card';
+import type { ProductCardElement } from '@dakly/contracts/product-card';
 
 import { AdLinksService } from '../ad-links/ad-links.service';
 import { AiRunsService } from '../ai/ai-runs.service';
@@ -19,6 +15,7 @@ import { loadEnv } from '../platform/config/env';
 import { ProductsService } from '../products/products.service';
 import { StoresService } from '../stores/stores.service';
 import { AD_PRODUCT_LIMIT, AD_PRODUCTS_TOOL, adProducts, isAdContextFresh } from './ad-context';
+import { describeProductCard } from './card-messages';
 import {
   conversationEntries,
   type ConversationEntry,
@@ -38,7 +35,7 @@ import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, factCheckFailedBlock, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
 import { customerLines, sourcesOf, withShownProducts } from './reply-sources';
-import { type ToolScope, isOutOfStock, SalesAgentToolsService } from './sales-agent-tools.service';
+import { type ToolScope, SalesAgentToolsService } from './sales-agent-tools.service';
 import { type CompactDeliveryZone, shopBlock } from './shop-block';
 import { refuseToolCall, type ShopRules, shopRulesBlock, toolHandover } from './shop-rules';
 
@@ -289,20 +286,11 @@ export class SalesAgentService {
       this.products.getForChat(storeId, productId),
       this.stores.settings(storeId),
     ]);
-    const element = buildProductCardElement({
-      productId,
-      name: product.name,
-      variants: product.variants.map((variant) => ({
-        id: variant.id,
-        title: variant.title,
-        pricePoisha: variant.pricePoisha,
-        inStock: !isOutOfStock(product, variant),
-      })),
+    return describeProductCard(product, {
       onlyVariantId,
       imageObjectKey,
       buttonSettings: settings.productCardButtons,
     });
-    return productCardElementSchema.safeParse(element).data;
   }
 
   private async answerToolCalls(
