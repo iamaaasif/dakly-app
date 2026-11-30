@@ -18,6 +18,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   websiteChatCallbackInputSchema,
   websiteChatHistoryQuerySchema,
+  websiteChatIdentifyInputSchema,
   websiteChatPhoneInputSchema,
   websiteChatPollInputSchema,
   websiteChatSendInputSchema,
@@ -25,6 +26,7 @@ import {
   websiteChatUploadInputSchema,
   type WebsiteChatCallbackInput,
   type WebsiteChatHistoryQuery,
+  type WebsiteChatIdentifyInput,
   type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
   type WebsiteChatSendInput,
@@ -136,6 +138,33 @@ export class WebsiteChatController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     await this.chat.savePhone(bearer(authorization), request.headers.origin, input, request.ip);
+    return answerTo(reply, request, { saved: true });
+  }
+
+  @Options('identify')
+  @HttpCode(204)
+  identifyPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('identify')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async identify(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatIdentifyInputSchema)) input: WebsiteChatIdentifyInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    await this.chat.saveVisitorDetails(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
     return answerTo(reply, request, { saved: true });
   }
 

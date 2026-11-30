@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ownNameSchema } from './contact-name';
 import { bdMobileSchema } from './phone';
 import type { WebsiteChannelSettings } from './website-channel';
 
@@ -135,3 +136,17 @@ export const websiteChatCallbackInputSchema = z.strictObject({
   botCheckToken: z.string().min(1).max(4096).optional(),
 });
 export type WebsiteChatCallbackInput = z.infer<typeof websiteChatCallbackInputSchema>;
+
+// Details the shop's own page passes for a visitor it knows, such as a logged-in customer. They
+// come from the visitor's browser, so they are never treated as verified: each one fills an empty
+// profile field only, and nothing here is matched or merged by email.
+export const websiteChatIdentifyInputSchema = z
+  .strictObject({
+    name: ownNameSchema.optional(),
+    email: z.email().max(254).optional(),
+    phone: bdMobileSchema.optional(),
+  })
+  .refine(({ name, email, phone }) => Boolean(name ?? email ?? phone), {
+    message: 'Give a name, an email or a phone number',
+  });
+export type WebsiteChatIdentifyInput = z.infer<typeof websiteChatIdentifyInputSchema>;

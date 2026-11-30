@@ -4,6 +4,7 @@ import { Controller } from './controller';
 import { Storage } from './storage';
 import { detectLanguage, stringsFor } from './strings';
 import { View } from './view';
+import { installCommands } from './visitor-details';
 
 declare const __API_URL__: string;
 
@@ -31,6 +32,7 @@ function boot() {
     solveBotCheck: () => solveBotCheck(base),
     onChange: (model) => view?.render(model),
   });
+  installCommands(window as { dakly?: unknown[] }, (details) => void controller.identify(details));
   void controller.init().then((saved) => {
     // No saved look and no answer from the server: the page gets no widget rather than a broken one.
     if (!saved) return;
