@@ -90,6 +90,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '**/next-env.d.ts',
+      // Built from apps/widget by its build script and not committed.
+      'apps/web/public/widget.js',
       // Broken on purpose; scripts/lint-rules.spec.mjs lints them with this config.
       'scripts/lint-fixtures/**',
     ],
@@ -194,7 +196,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['scripts/**/*.mjs', 'apps/web/*.spec.mjs'],
+    files: ['scripts/**/*.mjs', 'apps/web/*.spec.mjs', 'apps/widget/build.mjs'],
     languageOptions: { globals: { ...globals.node } },
     rules: { 'no-console': 'off' },
   },

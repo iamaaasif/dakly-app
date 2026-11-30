@@ -9,13 +9,13 @@ import type { ProductCarousel } from '@dakly/contracts/product-card';
 import { AiRunsService } from '../ai/ai-runs.service';
 import { BillingService } from '../billing/billing.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
-import { ConsentService } from '../consents/consent.service';
 import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { ContactsService } from '../contacts/contacts.service';
 import { KillSwitchesService } from '../kill-switches/kill-switches.service';
 import { ConversationIntentService } from '../messaging/conversation-intent.service';
 import { InboxService } from '../messaging/inbox.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { WebsiteVisitorSignalsService } from '../messaging/website-visitor-signals.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -30,10 +30,12 @@ import { CardTapRepliesService } from './card-tap-replies.service';
 import { ChatClassifierService, type Classified } from './chat-classifier.service';
 import { type ConversationEntry, conversationEntries } from './chat-memory';
 import { declineReply, holdingReply } from './decline-reply';
+import { afterDecline, declineWithQuestion } from './decline-with-question';
 import { formatHandoverSummary } from './handover-summary';
 import { screenCustomerTexts } from './manipulation-screen';
 import { ReplyAllowanceService } from './reply-allowance.service';
 import { burstText, isFlood, isSameTurn, replyToolChat } from './reply-burst';
+import { ReplyEligibilityService } from './reply-eligibility.service';
 import { outageRetryDelay, retryAt } from './reply-retry';
 import {
   type ComposedReply,
@@ -55,7 +57,7 @@ type EligibleTurn = {
   turn: Turn;
   target: {
     contactId: string;
-    channel: Exclude<Turn['channel'], 'whatsapp'>;
+    channel: Extract<Turn['channel'], 'messenger' | 'instagram' | 'website'>;
     connectionId: string;
     identityId: string;
   };
@@ -77,11 +79,12 @@ export class AiAgentService {
     @Inject(ConversationIntentService) private readonly intents: ConversationIntentService,
     @Inject(UnreadBurstService) private readonly unread: UnreadBurstService,
     @Inject(MessagingService) private readonly messaging: MessagingService,
+    @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
     @Inject(BillingService) private readonly billing: BillingService,
     @Inject(ChannelConnectionsService) private readonly channels: ChannelConnectionsService,
-    @Inject(ConsentService) private readonly consent: ConsentService,
+    @Inject(ReplyEligibilityService) private readonly eligibility: ReplyEligibilityService,
     @Inject(ReplyAllowanceService) private readonly allowance: ReplyAllowanceService,
     @Inject(CardTapRepliesService) private readonly tapReplies: CardTapRepliesService,
     @Inject(StoresService) private readonly stores: StoresService,
@@ -121,7 +124,9 @@ export class AiAgentService {
     const candidate = await this.eligibleTurn(storeId, conversationId);
     if (!candidate) return;
     const { target, recipientExternalId } = candidate;
-    await this.channels.showMetaTyping(storeId, { ...target, recipientExternalId });
+    const { channel, connectionId } = target;
+    if (channel === 'website') return this.visitors.agentTyping(storeId, conversationId, true);
+    await this.channels.showMetaTyping(storeId, { connectionId, channel, recipientExternalId });
   }
 
   // A person's reply keeps the chat with people until the store's return timer runs out.
@@ -157,14 +162,15 @@ export class AiAgentService {
     // A photo or voice note is read in the background; answering first would ignore what it says.
     if (burst.awaitingMedia) return retryAt(this.clock.now(), MEDIA_WAIT_MS);
     const earlier = await this.earlierMessages(storeId, conversationId, burst.messageIds);
+    const asked = declineWithQuestion(burst, candidate.rules.replyLanguage);
     const compose = {
       storeId,
       contactId: turn.contactId,
-      chat: replyToolChat(conversationId, candidate.target.channel, burst),
-      customerTexts: burst.texts,
+      chat: replyToolChat(conversationId, candidate.target.channel, asked),
+      customerTexts: asked.texts,
       rules: candidate.rules,
     };
-    const { reason, read, prepared } = await this.checkHandOver(compose, earlier, burst);
+    const { reason, read, prepared } = await this.checkHandOver(compose, earlier, asked);
     if (reason === 'busy') return retryAt(this.clock.now());
     if (reason)
       return this.stop(storeId, conversationId, candidate, { reason, texts: burst.texts });
@@ -173,7 +179,8 @@ export class AiAgentService {
     if (composed.kind === 'busy') return retryAt(this.clock.now());
     if (composed.kind === 'handover')
       return this.stop(storeId, conversationId, candidate, { ...composed, texts: burst.texts });
-    return this.send(storeId, conversationId, candidate, composed);
+    const reply = { ...composed, text: afterDecline(asked.decline, composed.text) };
+    return this.send(storeId, conversationId, candidate, reply);
   }
 
   // The reads for the reply run while the hand-over check waits for its model. They only read,
@@ -236,10 +243,11 @@ export class AiAgentService {
     const settings = await this.enabledSettings(storeId);
     if (!settings) return;
     const turn = await this.inbox.aiReplyTurn(storeId, id, lock);
+    // WhatsApp sending is not built.
     if (!turn || turn.channel === 'whatsapp') return;
     const { contactId, channel, connectionId, latest } = turn;
-    if (!(await this.isAnswerable(storeId, turn, settings.testers))) return;
-    if (!(await this.mayContact(storeId, contactId, channel))) return;
+    if (!(await this.eligibility.isAnswerable(storeId, turn, settings.testers))) return;
+    if (!(await this.eligibility.mayContact(storeId, contactId, channel))) return;
     const target = { contactId, channel, connectionId, identityId: latest.senderIdentityId };
     const identity = await this.identities.findOutboundIdentity(storeId, target);
     if (!identity) return;
@@ -252,24 +260,6 @@ export class AiAgentService {
       productCardStyle: settings.productCardStyle,
       rules: settings.rules,
     };
-  }
-
-  private async mayContact(
-    storeId: string,
-    contactId: string,
-    channel: EligibleTurn['target']['channel'],
-  ) {
-    const contact = await this.contacts.findRecipient(storeId, contactId);
-    if (!contact || contact.kind === 'not_customer' || contact.isBlocked) return false;
-    const consent = await this.consent.current(storeId, [contactId], channel);
-    return !consent.some(({ status }) => status === 'withdrawn');
-  }
-
-  // A channel in practice answers only the shop's testers, never other customers.
-  private async isAnswerable(storeId: string, turn: Turn, testers: string[]) {
-    return (
-      testers.includes(turn.contactId) || (await this.channels.isAiLive(storeId, turn.connectionId))
-    );
   }
 
   private async enabledSettings(storeId: string) {

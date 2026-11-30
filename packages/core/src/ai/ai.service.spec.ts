@@ -218,7 +218,7 @@ describe('AiService', () => {
       ...request,
       tier: 'vision',
       purpose: 'describe_image',
-      usageReference: 'media:m:0',
+      usageReference: 'photo:m:0',
     } as const;
 
     await service.run(storeId, photo);
@@ -226,13 +226,13 @@ describe('AiService', () => {
     await service.transcribe(storeId, {
       audio: { contentType: 'audio/ogg', bytes: new Uint8Array([1]) },
       hint: 'Bangla',
-      usageReference: 'media:m:1',
+      usageReference: 'voice:m:1',
     });
 
     expect(charges.map(({ unit, quantity, reference }) => [unit, quantity, reference])).toEqual([
-      ['ai_conversation', 1, 'media:m:0'],
-      ['ai_conversation', 1, 'media:m:0'],
-      ['ai_conversation', 1, 'media:m:1'],
+      ['ai_conversation', 1, 'photo:m:0'],
+      ['ai_conversation', 1, 'photo:m:0'],
+      ['ai_conversation', 1, 'voice:m:1'],
     ]);
   });
 

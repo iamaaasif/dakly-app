@@ -2,6 +2,26 @@
 // Keep the owning integration proof beside each group; a newly registered route is never ignored.
 const groups = [
   {
+    evidence: 'website-chat/website-chat.int.spec.ts',
+    boundary:
+      'public website visitor routes: the store comes from the site key or signed visitor token',
+    routes: [
+      'OPTIONS /public/website-chat/session',
+      'POST /public/website-chat/session',
+      'OPTIONS /public/website-chat/messages',
+      'POST /public/website-chat/messages',
+      'GET /public/website-chat/messages',
+      'OPTIONS /public/website-chat/poll',
+      'POST /public/website-chat/poll',
+      'OPTIONS /public/website-chat/phone',
+      'POST /public/website-chat/phone',
+      'OPTIONS /public/website-chat/callback',
+      'POST /public/website-chat/callback',
+      'OPTIONS /public/website-chat/uploads',
+      'POST /public/website-chat/uploads',
+    ],
+  },
+  {
     evidence: 'channels/meta-webhooks.int.spec.ts',
     boundary: 'public Meta verification and signed intake before store routing',
     routes: ['GET /webhooks/meta', 'POST /webhooks/meta'],
@@ -117,6 +137,7 @@ const groups = [
       'POST /admin/stores/:storeId/refunds/record',
       'GET /admin/stores/:storeId/refunds/pending',
       'POST /admin/stores/:storeId/refunds/:refundId/resolve',
+      'GET /admin/reconciliation/refunds',
     ],
   },
   {
@@ -157,6 +178,18 @@ const groups = [
     evidence: 'ai-rate/ai-rate.int.spec.ts',
     boundary: 'audited staff change of the global AI exchange rate, which holds no shop data',
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
+  },
+  {
+    evidence: 'admin/data-requests.int.spec.ts',
+    boundary:
+      'audited staff handling of data requests across shops through definer functions, and store reopen inside the shop transaction',
+    routes: [
+      'GET /admin/data-requests',
+      'POST /admin/data-requests/:requestId/claim',
+      'POST /admin/data-requests/:requestId/complete',
+      'POST /admin/data-requests/:requestId/reject',
+      'POST /admin/stores/:storeId/reopen',
+    ],
   },
   {
     evidence: 'admin/reconciliation.int.spec.ts',

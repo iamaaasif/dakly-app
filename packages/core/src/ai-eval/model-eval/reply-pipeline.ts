@@ -15,9 +15,10 @@ import {
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV18 } from '../../ai-agent/prompts/chat-reply.v18';
+import { chatReplyV19 } from '../../ai-agent/prompts/chat-reply.v19';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
+import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
 import {
   checkReplyFacts,
   factCheckFailedBlock,
@@ -134,6 +135,10 @@ type ReplyCase = Pick<
   | 'ownerSettings'
   | 'draftedOrder'
   | 'negotiation'
+  | 'draftsOrder'
+  | 'photoNotOpened'
+  | 'websitePassage'
+  | 'filePassage'
 >;
 
 function replyContext({
@@ -162,6 +167,7 @@ function replyContext({
     ...(history === 'last20'
       ? [`<conversation untrusted="true">${JSON.stringify(conversation.slice(-20))}</conversation>`]
       : conversationBlocks(windowConversation(conversation, [golden.question]))),
+    ...(golden.photoNotOpened ? [photoNotOpenedBlock] : []),
     ...(inChat ? [`<products_in_this_chat>${JSON.stringify(inChat)}</products_in_this_chat>`] : []),
     ...(ad ? [`<ad_products>${JSON.stringify(ad)}</ad_products>`] : []),
     `<product_candidates>${JSON.stringify(candidates)}</product_candidates>`,
@@ -228,7 +234,13 @@ function answerToolCalls({
   calls: ToolCall[];
   toolResults: object[];
   note: Note;
-  shop: { rules: ShopRules; golden: Pick<ReplyCase, 'draftedOrder' | 'negotiation' | 'question'> };
+  shop: {
+    rules: ShopRules;
+    golden: Pick<
+      ReplyCase,
+      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage' | 'filePassage'
+    >;
+  };
   onlyProductIds: readonly string[] | undefined;
 }) {
   const { rules, golden } = shop;
@@ -238,16 +250,21 @@ function answerToolCalls({
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
     const result =
       refusal?.result ??
-      runFixtureTool(
+      withUnverifiedPassages(
         call.name,
-        call.argumentsJson,
-        {
-          draftedOrder: golden.draftedOrder,
-          suggestAddOns: rules.suggestAddOns,
-          negotiation: golden.negotiation,
-          customerText: golden.question,
-        },
-        onlyProductIds,
+        runFixtureTool(
+          call.name,
+          call.argumentsJson,
+          {
+            draftedOrder: golden.draftedOrder,
+            suggestAddOns: rules.suggestAddOns,
+            negotiation: golden.negotiation,
+            draftsOrder: golden.draftsOrder,
+            customerText: golden.question,
+          },
+          onlyProductIds,
+        ),
+        { website: golden.websitePassage, file: golden.filePassage },
       );
     if (call.name === 'hand_over' && 'reason' in result) {
       note(`hand_over ${String(result.reason)}`);
@@ -257,6 +274,24 @@ function answerToolCalls({
     answered.push({ name: call.name, result });
   }
   return { answered };
+}
+
+// A knowledge search finds the shop's website and file text too, marked as the real tool marks it.
+function withUnverifiedPassages(
+  name: string,
+  result: object,
+  { website, file }: { website: string | undefined; file: string | undefined },
+): object {
+  if (name !== 'search_knowledge' || !('passages' in result)) return result;
+  const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
+  return {
+    ...result,
+    passages: [
+      ...passages,
+      ...(website ? [{ itemId: 'website-page', content: website, fromWebsite: true }] : []),
+      ...(file ? [{ itemId: 'price-list-file', content: file, fromFile: true }] : []),
+    ],
+  };
 }
 
 // The photo match for a photo's text, else a search of what the customer wrote, as the real agent does.
@@ -330,7 +365,7 @@ function replyModelConfiguration(rules: ShopRules, question: string, history: Ru
     return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
   }
   const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
-  return { instructions: chatReplyV18.instructions, tools: salesAgentToolsFor(rules, canOffer) };
+  return { instructions: chatReplyV19.instructions, tools: salesAgentToolsFor(rules, canOffer) };
 }
 
 // One pass of the loop, with fixture tools instead of the database.

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import {
   inboundAttachmentLimits,
   type MessageAttachment,
@@ -31,7 +32,7 @@ export class InboundAttachmentsService {
   // A Meta outage throws so the queue retries; the last attempt gives up and records it.
   async copy(storeId: string, messageId: string, finalAttempt: boolean): Promise<void> {
     const message = await this.repository.find(storeId, messageId);
-    if (!message || message.channel === 'whatsapp') return;
+    if (!message || !isMetaChatChannel(message.channel)) return;
     const pending = message.attachments.flatMap((attachment, index) =>
       attachment.status === 'pending' ? [{ storeId, messageId, index, attachment }] : [],
     );

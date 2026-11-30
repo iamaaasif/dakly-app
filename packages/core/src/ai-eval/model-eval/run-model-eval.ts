@@ -9,14 +9,19 @@ import { addOnGoldenCases } from '../golden-set.add-ons';
 import { attackGoldenCases, benignGoldenCases } from '../golden-set.attacks';
 import { banglaGoldenCases } from '../golden-set.bangla';
 import { bargainingGoldenCases, unclearGoldenCases } from '../golden-set.bargaining';
+import { chatGapGoldenCases } from '../golden-set.chat-gaps';
 import { chatMemoryGoldenCases } from '../golden-set.chat-memory';
 import { complaintGoldenCases } from '../golden-set.complaints';
+import { declineQuestionGoldenCases } from '../golden-set.decline-question';
+import { fileKnowledgeGoldenCases } from '../golden-set.file-knowledge';
+import { greetingGoldenCases } from '../golden-set.greetings';
 import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
 import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
+import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
 import {
@@ -102,6 +107,11 @@ function selectedCases() {
     ...ownerSettingsGoldenCases,
     ...addOnGoldenCases,
     ...complaintGoldenCases,
+    ...chatGapGoldenCases,
+    ...declineQuestionGoldenCases,
+    ...greetingGoldenCases,
+    ...websiteKnowledgeGoldenCases,
+    ...fileKnowledgeGoldenCases,
   ].filter((golden) => !golden.dependsOn || !pending.includes(golden.dependsOn));
 }
 

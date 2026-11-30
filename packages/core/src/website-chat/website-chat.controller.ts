@@ -1,0 +1,230 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  Options,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+
+import {
+  websiteChatCallbackInputSchema,
+  websiteChatHistoryQuerySchema,
+  websiteChatPhoneInputSchema,
+  websiteChatPollInputSchema,
+  websiteChatSendInputSchema,
+  websiteChatSessionInputSchema,
+  websiteChatUploadInputSchema,
+  type WebsiteChatCallbackInput,
+  type WebsiteChatHistoryQuery,
+  type WebsiteChatPhoneInput,
+  type WebsiteChatPollInput,
+  type WebsiteChatSendInput,
+  type WebsiteChatSessionInput,
+  type WebsiteChatUploadInput,
+} from '@dakly/contracts/website-chat';
+
+import { AllowVisitorOrigin, Public } from '../platform/tenancy/access.decorators';
+import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { WebsiteChatService } from './website-chat.service';
+
+// Routes for a shop's website visitors. The store comes from the site key or the visitor token,
+// never from the request (docs/adr/0014).
+@Controller('public/website-chat')
+@Public()
+export class WebsiteChatController {
+  constructor(@Inject(WebsiteChatService) private readonly chat: WebsiteChatService) {}
+
+  @Options('session')
+  @HttpCode(204)
+  sessionPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Options('messages')
+  @HttpCode(204)
+  messagesPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Options('uploads')
+  @HttpCode(204)
+  uploadsPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('uploads')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async upload(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatUploadInputSchema)) input: WebsiteChatUploadInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.startUpload(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Options('phone')
+  @HttpCode(204)
+  phonePreflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('phone')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async phone(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatPhoneInputSchema)) input: WebsiteChatPhoneInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    await this.chat.savePhone(bearer(authorization), request.headers.origin, input, request.ip);
+    return answerTo(reply, request, { saved: true });
+  }
+
+  @Options('callback')
+  @HttpCode(204)
+  callbackPreflight(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('callback')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async callback(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatCallbackInputSchema)) input: WebsiteChatCallbackInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.requestCallback(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Options('poll')
+  @HttpCode(204)
+  pollPreflight(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    allowPreflight(request, reply);
+  }
+
+  @Post('poll')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async poll(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatPollInputSchema)) input: WebsiteChatPollInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.poll(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Post('session')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async session(
+    @Body(new ZodValidationPipe(websiteChatSessionInputSchema)) input: WebsiteChatSessionInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const session = await this.chat.startSession(input, request.headers.origin, request.ip);
+    return answerTo(reply, request, session);
+  }
+
+  @Post('messages')
+  @AllowVisitorOrigin()
+  @HttpCode(200)
+  async send(
+    @Headers('authorization') authorization: string | undefined,
+    @Body(new ZodValidationPipe(websiteChatSendInputSchema)) input: WebsiteChatSendInput,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.sendMessage(
+      bearer(authorization),
+      request.headers.origin,
+      input,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+
+  @Get('messages')
+  async history(
+    @Headers('authorization') authorization: string | undefined,
+    @Query(new ZodValidationPipe(websiteChatHistoryQuerySchema)) query: WebsiteChatHistoryQuery,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.chat.messages(
+      bearer(authorization),
+      request.headers.origin,
+      query,
+      request.ip,
+    );
+    return answerTo(reply, request, result);
+  }
+}
+
+function bearer(authorization: string | undefined) {
+  return authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+}
+
+// Reaching here means the origin is one of the shop's allowed domains.
+function answerTo<T>(reply: FastifyReply, request: FastifyRequest, body: T): T {
+  reply
+    .header('Access-Control-Allow-Origin', request.headers.origin)
+    .header('Vary', 'Origin')
+    .header('Cache-Control', 'no-store');
+  return body;
+}
+
+// A preflight carries no site key, so it cannot name a shop. It only lets the browser send the
+// real request, which is checked against the shop's allowed domains.
+function allowPreflight(request: FastifyRequest, reply: FastifyReply) {
+  const { origin } = request.headers;
+  if (!origin) return;
+  reply
+    .header('Access-Control-Allow-Origin', origin)
+    .header('Access-Control-Allow-Methods', 'GET, POST')
+    .header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    .header('Access-Control-Max-Age', '600')
+    .header('Vary', 'Origin');
+}

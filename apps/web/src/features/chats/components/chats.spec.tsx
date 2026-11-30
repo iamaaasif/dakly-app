@@ -141,6 +141,7 @@ function show(query = defaults, access: Partial<SessionContext['currentStore']> 
       canEditTeam: false,
       canApproveSupport: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,

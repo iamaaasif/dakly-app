@@ -12,6 +12,7 @@ import { KindPicker } from './kind-picker';
 import { ProductField } from './product-field';
 import { StyleFields } from './style-fields';
 import { NotesField, TopicFields } from './topic-fields';
+import { WeeklyPlanCard } from './weekly-plan-card';
 import { writeResolver } from './write-resolver';
 import { WrittenOptions } from './written-options';
 
@@ -72,7 +73,10 @@ export function CreateTab() {
         </Button>
         <CreditsNote />
       </form>
-      <WrittenOptions result={write.data} asked={asked} form={form} />
+      <div className="space-y-6">
+        <WrittenOptions result={write.data} asked={asked} form={form} />
+        <WeeklyPlanCard form={form} />
+      </div>
     </div>
   );
 }

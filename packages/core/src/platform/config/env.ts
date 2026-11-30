@@ -94,6 +94,11 @@ const envSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9+/]{43}=$/)
     .optional(),
+  // Signs website chat visitor tokens. Unset outside production uses a fixed local key.
+  WEBSITE_VISITOR_SIGNING_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]{43}=$/)
+    .optional(),
   CODE_HASH_KEY: z
     .string()
     .refine((value) => {

@@ -8,6 +8,7 @@ import { useSmsSenderIds } from '../api/sms-sender-ids';
 import { ChannelCard } from './channel-card';
 import { IntegrationsLoading } from './integrations-loading';
 import { SmsSenderCard, WhatsAppCard } from './waiting-cards';
+import { WebsiteChatCard } from './website-chat-card';
 import { useSessionContext } from '@/lib/session-context';
 
 export function IntegrationsScreen() {
@@ -33,7 +34,7 @@ export function IntegrationsScreen() {
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Integrations</h1>
+        <h1 className="text-page font-bold tracking-tight">Integrations</h1>
         <p className="mt-1 text-sm text-text-muted">
           Connect your Facebook Page and Instagram so customer messages come into Dakly on their
           own.
@@ -56,6 +57,7 @@ export function IntegrationsScreen() {
           onNotice={setNotice}
         />
         <ChannelCard kind="instagram" connections={items} canEdit={canEdit} onNotice={setNotice} />
+        <WebsiteChatCard canEdit={canEdit} />
         <WhatsAppCard />
         <SmsSenderCard sender={senders.data.items[0]} />
       </div>

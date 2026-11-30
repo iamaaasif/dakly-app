@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { AiUsage } from '@dakly/contracts/billing';
+import type { SessionContext } from '@dakly/contracts/sessions';
+
+import { UsageScreen } from './usage-screen';
+import { sessionContextKey } from '@/lib/session-context';
+
+const usage: AiUsage = {
+  periodStart: '2026-11-01T00:00:00Z',
+  periodEnd: '2026-12-01T00:00:00Z',
+  credits: [
+    { key: 'ai_conversation', used: 90, allowance: 100 },
+    { key: 'ai_content', used: 4, allowance: 50 },
+    { key: 'ai_ask', used: 0, allowance: 20 },
+    { key: 'ai_scan', used: 0, allowance: 0 },
+  ],
+  breakdown: [
+    { type: 'chat_reply', used: 70 },
+    { type: 'photo', used: 15 },
+    { type: 'voice', used: 5 },
+    { type: 'ad_photo', used: 0 },
+    { type: 'content', used: 4 },
+    { type: 'answer_polish', used: 2 },
+    { type: 'ask', used: 0 },
+    { type: 'khata_scan', used: 0 },
+    { type: 'other', used: 0 },
+  ],
+};
+
+function show(data: AiUsage) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(data, { headers: { 'x-session-context': 'verified' } })),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(sessionContextKey, {
+    user: { id: 'member', name: 'Member' },
+    currentStore: { storeId: 'shop', name: 'Shop', canViewBilling: true },
+    contextTag: 'verified',
+    hasMemberships: true,
+  } as SessionContext);
+  return render(
+    <QueryClientProvider client={client}>
+      <UsageScreen />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('AI usage', () => {
+  it('shows credits left and what they went on, photos and voice notes apart', async () => {
+    show(usage);
+    expect(await screen.findByText('90 of 100')).toBeTruthy();
+    expect(screen.getByText('Almost at your limit.')).toBeTruthy();
+    const photos = screen.getByText('Customer photos read').closest('li')!;
+    expect(within(photos).getByText('15')).toBeTruthy();
+    const voice = screen.getByText('Voice notes read').closest('li')!;
+    expect(within(voice).getByText('5')).toBeTruthy();
+    const polished = screen.getByText('Answers polished').closest('li')!;
+    expect(within(polished).getByText('2')).toBeTruthy();
+    expect(screen.queryByText('Other')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Plan and billing' }).getAttribute('href')).toBe(
+      '/billing',
+    );
+  });
+
+  it('says so when nothing was used', async () => {
+    show({ ...usage, breakdown: usage.breakdown.map(({ type }) => ({ type, used: 0 })) });
+    expect(await screen.findByText('No credits used yet this period.')).toBeTruthy();
+  });
+});

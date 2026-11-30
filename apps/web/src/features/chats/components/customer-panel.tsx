@@ -12,6 +12,7 @@ import { contactDisplayName } from '../contact-name';
 import { CustomerStatus } from './customer-status';
 import { DeliveryHistory } from './delivery-history';
 import { MakeOrderForm } from './make-order-form';
+import { WebsiteVisitorCard } from './website-visitor-card';
 import { formatPhone } from '@/lib/format-phone';
 import { initialsOf } from '@/lib/initials';
 import { useSessionContext } from '@/lib/session-context';
@@ -75,6 +76,9 @@ function CustomerSummary({ conversation }: { conversation: ConversationResponse 
     <div className="space-y-3 p-4">
       {contact.data ? <CustomerStatus kind={contact.data.kind} profileHref={profileHref} /> : null}
       <CustomerIdentity conversation={conversation} phone={contact.data?.phone} />
+      {conversation.channel === 'website' && contact.data ? (
+        <WebsiteVisitorCard identities={contact.data.identities} />
+      ) : null}
       <DeliveryHistory contactId={conversation.contactId} />
     </div>
   );

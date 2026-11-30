@@ -51,6 +51,8 @@ export const channelConnections = pgTable(
     whatsappQualityRating: text('whatsapp_quality_rating'),
     whatsappMessagingTier: text('whatsapp_messaging_tier'),
     settings: jsonb('settings').notNull().default({}),
+    // Website chat only: when a page last loaded the widget. Written at most once an hour.
+    widgetSeenAt: timestamptz('widget_seen_at'),
     connectedByUserId: uuid('connected_by_user_id').references(() => users.id),
     connectedAt: timestamptz('connected_at').notNull().defaultNow(),
     disconnectedAt: timestamptz('disconnected_at'),
@@ -64,6 +66,10 @@ export const channelConnections = pgTable(
     uniqueIndex('channel_connections_account_key')
       .on(table.kind, table.externalAccountId)
       .where(sql`${table.status} <> 'disconnected'`),
+    // A shop has one website chat; its key can be rotated but not duplicated.
+    uniqueIndex('channel_connections_website_store_key')
+      .on(table.storeId)
+      .where(sql`${table.kind} = 'website' and ${table.status} <> 'disconnected'`),
     index('channel_connections_store_id_idx').on(table.storeId, table.kind),
     index('channel_connections_linked_page_idx')
       .on(table.linkedPageExternalId)

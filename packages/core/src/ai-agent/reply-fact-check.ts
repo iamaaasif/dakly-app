@@ -63,10 +63,13 @@ export function factCheckFailedBlock(failure: FactCheckFailure, reply: string) {
 
 export function checkReplyFacts(
   reply: string,
-  toolResults: readonly unknown[],
+  allToolResults: readonly unknown[],
   shop: Shop,
   customerTexts: readonly string[] = [],
 ): { isSafe: true } | { isSafe: false; failure: FactCheckFailure } {
+  // A website or file passage may help the model answer, but it never proves a price, stock or
+  // offer: a PDF price list goes stale, so only the catalogue tools and the owner's own answers do.
+  const toolResults = allToolResults.map(withoutUnverifiedPassages);
   const text = toAsciiDigits(reply);
   if (!text.trim()) return { isSafe: false, failure: 'empty' };
   if ([...text].length > MAX_REPLY_LENGTH) return { isSafe: false, failure: 'too_long' };
@@ -91,6 +94,24 @@ export function checkReplyFacts(
   if (claimedNumbers(text, stockPatterns).some((value) => !known.has(value)))
     return { isSafe: false, failure: 'stock' };
   return { isSafe: true };
+}
+
+function withoutUnverifiedPassages(result: unknown): unknown {
+  if (!result || typeof result !== 'object' || !('passages' in result)) return result;
+  if (!Array.isArray(result.passages)) return result;
+  const passages: unknown[] = result.passages;
+  return {
+    ...result,
+    passages: passages.filter(
+      (passage) =>
+        !(
+          passage &&
+          typeof passage === 'object' &&
+          (('fromWebsite' in passage && passage.fromWebsite === true) ||
+            ('fromFile' in passage && passage.fromFile === true))
+        ),
+    ),
+  };
 }
 
 type NegotiationResult =

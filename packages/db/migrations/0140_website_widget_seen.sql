@@ -1,0 +1,1 @@
+ALTER TABLE "channel_connections" ADD COLUMN "widget_seen_at" timestamp with time zone;

@@ -22,7 +22,7 @@ export function ChatList({ query }: { query: ChatScreenQuery }) {
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3.5 py-3">
         <ChatSearchBar query={query} />
       </div>
-      <AiNotLiveBanner query={query} />
+      <AiNotLiveBanner />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ChatRows query={query} />
       </div>

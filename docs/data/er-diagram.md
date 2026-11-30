@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0134_snapshot.json`: **118 tables, 1510 columns, 457 explicit indexes and 361 foreign keys**.
+Built from `packages/db/migrations/meta/0145_snapshot.json`: **119 tables, 1533 columns, 461 explicit indexes and 363 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -85,6 +85,7 @@ erDiagram
         text status "NOT NULL; text"
         text suspended_reason "NULL; text"
         timestamp_with_time_zone delete_after "NULL; timestamp with time zone"
+        timestamp_with_time_zone purged_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -527,6 +528,7 @@ erDiagram
         text whatsapp_quality_rating "NULL; text"
         text whatsapp_messaging_tier "NULL; text"
         jsonb settings "NOT NULL; jsonb"
+        timestamp_with_time_zone widget_seen_at "NULL; timestamp with time zone"
         uuid connected_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone connected_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone disconnected_at "NULL; timestamp with time zone"
@@ -621,6 +623,7 @@ erDiagram
         text channel "NOT NULL; text"
         text external_id "NOT NULL; text"
         text profile_name "NULL; text"
+        text last_page_url "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     consents {
@@ -1075,7 +1078,9 @@ erDiagram
         text title "NOT NULL; text"
         jsonb option_values "NOT NULL; jsonb"
         text sku "NULL; text"
+        text barcode "NULL; text"
         bigint price_override_poisha "NULL; bigint"
+        bigint sale_price_poisha "NULL; bigint"
         bigint cost_poisha "NULL; bigint"
         integer on_hand "NOT NULL; integer"
         integer reserved "NOT NULL; integer"
@@ -1379,6 +1384,8 @@ erDiagram
     stores ||..o{ ai_runs : "store_id"
     stores ||..o{ assistant_messages : "store_id"
     users ||..o{ assistant_messages : "user_id"
+    stores ||..o{ ai_unanswered_questions : "store_id"
+    knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
     users |o..o{ khata_pages : "created_by_user_id"
     files |o..o{ khata_pages : "store_id, file_id"
@@ -1413,6 +1420,7 @@ erDiagram
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
         text kind "NOT NULL; text"
+        text title "NULL; text"
         text question "NULL; text"
         text answer "NULL; text"
         text__ keywords "NOT NULL; text[]"
@@ -1430,6 +1438,7 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         uuid knowledge_item_id FK "NOT NULL; uuid"
         text content "NOT NULL; text"
+        text search_keys "NULL; text"
         vector_512_ embedding "NOT NULL; vector(512)"
         text embedding_model "NOT NULL; text"
         integer token_count "NOT NULL; integer"
@@ -1478,6 +1487,21 @@ erDiagram
         jsonb data_used "NULL; jsonb"
         uuid ai_run_id "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    ai_unanswered_questions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text question "NOT NULL; text"
+        vector_512_ embedding "NOT NULL; vector(512)"
+        text embedding_model "NOT NULL; text"
+        text cause "NOT NULL; text"
+        text status "NOT NULL; text"
+        integer times_asked "NOT NULL; integer"
+        timestamp_with_time_zone first_asked_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone last_asked_at "NOT NULL; timestamp with time zone"
+        uuid knowledge_item_id FK "NULL; uuid"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     khata_pages {
         uuid id PK "NOT NULL; uuid"
@@ -2136,6 +2160,9 @@ erDiagram
         uuid handled_by_staff_id FK "NULL; uuid"
         uuid file_id FK "NULL; uuid"
         text note "NULL; text"
+        text identity_evidence "NULL; text"
+        text retention_exception "NULL; text"
+        text completion_proof "NULL; text"
         timestamp_with_time_zone completed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
@@ -2220,6 +2247,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_rule_changes_changed_by_user_id_users_id_fk`                     | `ai_rule_changes(changed_by_user_id)`                     | `users(id)`                                 | no action |
 | `ai_rule_changes_undoes_change_id_store_fk`                          | `ai_rule_changes(store_id, undoes_change_id)`             | `ai_rule_changes(store_id, id)`             | no action |
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
 | `assistant_messages_store_id_stores_id_fk`                           | `assistant_messages(store_id)`                            | `stores(id)`                                | no action |
 | `assistant_messages_user_id_users_id_fk`                             | `assistant_messages(user_id)`                             | `users(id)`                                 | cascade   |
 | `knowledge_chunks_store_id_stores_id_fk`                             | `knowledge_chunks(store_id)`                              | `stores(id)`                                | no action |

@@ -16,11 +16,12 @@ import { feedbackReasonLabels } from './feedback-reasons';
 import { FixReplyDialog } from './fix-reply-dialog';
 
 type Filter = AiFeedbackQuery['filter'];
+// The order follows the design.
 const filterLabels: Record<Filter, string> = {
-  needs_fixing: 'Needs fixing',
-  bad: 'Bad answers',
-  good: 'Good answers',
   all: 'All',
+  good: 'Good answers',
+  bad: 'Bad answers',
+  needs_fixing: 'Needs fixing',
 };
 const emptyText: Record<Filter, string> = {
   needs_fixing: 'Every bad answer is fixed.',
@@ -43,8 +44,8 @@ export function FeedbackTab({ filter, canFix, onFilterChange }: FeedbackTabProps
     return <QueryError message={feedback.error.message} onRetry={() => void feedback.refetch()} />;
   const { summary, items } = feedback.data;
   return (
-    <div className="space-y-4">
-      <p className="text-text-muted">
+    <div className="space-y-4 rounded-lg bg-surface p-4 md:p-6">
+      <p className="font-medium">
         Every good or bad rating you give in Chats lands here. Fix a bad answer once and Dakly uses
         the better one from then on.
       </p>

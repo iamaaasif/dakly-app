@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AdLinksModule } from '@dakly/core/ad-links/ad-links.module';
 import { AdminModule } from '@dakly/core/admin/admin.module';
 import { KnowledgeModule } from '@dakly/core/ai/knowledge/knowledge.module';
+import { UnansweredQuestionsModule } from '@dakly/core/ai/unanswered/unanswered-questions.module';
 import { AiAgentSettingsModule } from '@dakly/core/ai-agent/ai-agent-settings.module';
 import { AiPracticeModule } from '@dakly/core/ai-agent/ai-practice.module';
 import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
@@ -22,6 +23,7 @@ import { CustomerInsightsModule } from '@dakly/core/contacts/customer-insights.m
 import { ContentModule } from '@dakly/core/content/content.module';
 import { CustomerProfileModule } from '@dakly/core/customer-profile/customer-profile.module';
 import { DashboardModule } from '@dakly/core/dashboard/dashboard.module';
+import { DataRequestsModule } from '@dakly/core/data-requests/data-requests.module';
 import { DeliveryModule } from '@dakly/core/delivery/delivery.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { ImportsModule } from '@dakly/core/imports/imports.module';
@@ -38,6 +40,7 @@ import { PlanOverviewModule } from '@dakly/core/plan-overview/plan-overview.modu
 import { DatabaseModule } from '@dakly/core/platform/database/database.module';
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
 import { ProductsModule } from '@dakly/core/products/products.module';
+import { RealtimeModule } from '@dakly/core/realtime/realtime.module';
 import { SavedRepliesModule } from '@dakly/core/saved-replies/saved-replies.module';
 import { SegmentsModule } from '@dakly/core/segments/segments.module';
 import { SessionsModule } from '@dakly/core/sessions/sessions.module';
@@ -46,6 +49,8 @@ import { SmsSendersModule } from '@dakly/core/sms-senders/sms-senders.module';
 import { SocialModule } from '@dakly/core/social/social.module';
 import { StoresModule } from '@dakly/core/stores/stores.module';
 import { WalletsModule } from '@dakly/core/wallets/wallets.module';
+import { WebsiteChannelModule } from '@dakly/core/website-channel/website-channel.module';
+import { WebsiteChatModule } from '@dakly/core/website-chat/website-chat.module';
 
 import { HealthController } from './health.controller';
 
@@ -67,6 +72,8 @@ import { HealthController } from './health.controller';
     SetupChecklistModule,
     MetaWebhooksModule,
     MetaAuthorizationModule,
+    WebsiteChannelModule,
+    WebsiteChatModule,
     DeliveryModule,
     ProductsModule,
     SavedRepliesModule,
@@ -83,6 +90,7 @@ import { HealthController } from './health.controller';
     AiPracticeModule,
     ReplyToolsModule,
     KnowledgeModule,
+    UnansweredQuestionsModule,
     LinksModule,
     CommentsModule,
     InboxModule,
@@ -91,8 +99,10 @@ import { HealthController } from './health.controller';
     AutomationsModule,
     CampaignsModule,
     StoresModule,
+    DataRequestsModule,
     SocialModule,
     NotificationsModule,
+    RealtimeModule,
     InvoicesModule,
     PlanOverviewModule,
     WalletsModule,

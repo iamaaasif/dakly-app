@@ -63,6 +63,22 @@ export const getProductTool = {
   },
 } satisfies AiToolDefinition;
 
+export const quoteQuantityTool = {
+  name: 'quote_quantity',
+  description:
+    'Price of several pieces of one variant, without delivery. Use it when the customer asks what 2, 3 or more pieces cost; state the total only as this result gives it. It changes no price: the unit price is the catalogue price.',
+  aliases: ['৩টা নিলে কত', '3 ta nile koto', 'total koto', 'how much for 3'],
+  input: z.strictObject({
+    productId: z.uuid(),
+    variantId: z.uuid(),
+    quantity: z.int().min(1).max(20),
+  }),
+  units: {
+    unitPriceTaka: 'taka, converted from poisha',
+    totalTaka: 'taka for all pieces without delivery, converted from poisha',
+  },
+} satisfies AiToolDefinition;
+
 export const offerLowerPriceTool = {
   name: 'offer_lower_price',
   description:
@@ -94,7 +110,7 @@ export const getDeliveryChargeTool = {
 export const searchKnowledgeTool = {
   name: 'search_knowledge',
   description:
-    'Search the shop’s policies and FAQs: return, exchange, payment methods, delivery time, delivery charge outside the shop’s city, opening hours. If nothing useful comes back, say the shop has not shared it and offer what you know; never guess a policy and do not hand over.',
+    'Search the shop’s policies and FAQs: return, exchange, payment methods, delivery time, delivery charge outside the shop’s city, opening hours. Passages marked fromWebsite or fromFile are general text from the shop’s website or an uploaded file such as a PDF: use them for policies and how the shop works, but a price, stock count, discount or offer in them is never a fact; take those only from the product and delivery tools. If nothing useful comes back, say the shop has not shared it and offer what you know; never guess a policy and do not hand over.',
   aliases: [
     'রিটার্ন পলিসি',
     'পেমেন্ট',
@@ -236,6 +252,7 @@ export const salesAgentTools = [
   searchProductsTool,
   browseProductsTool,
   getProductTool,
+  quoteQuantityTool,
   offerLowerPriceTool,
   getDeliveryChargeTool,
   searchKnowledgeTool,

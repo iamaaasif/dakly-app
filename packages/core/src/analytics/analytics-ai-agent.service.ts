@@ -1,8 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { AnalyticsAiAgentResponse, AnalyticsQuery } from '@dakly/contracts/analytics';
+import type {
+  AnalyticsAiAgentResponse,
+  AnalyticsAiVersionsResponse,
+  AnalyticsQuery,
+} from '@dakly/contracts/analytics';
 
 import { AiChatReportService } from '../messaging/ai-chat-report.service';
+import { AiVersionReportService } from '../messaging/ai-version-report.service';
 import { percent } from './analytics-ratios';
 import { AnalyticsService } from './analytics.service';
 
@@ -21,6 +26,7 @@ export class AnalyticsAiAgentService {
   constructor(
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
     @Inject(AiChatReportService) private readonly chats: AiChatReportService,
+    @Inject(AiVersionReportService) private readonly versionReport: AiVersionReportService,
   ) {}
 
   async aiAgent(storeId: string, { period }: AnalyticsQuery): Promise<AnalyticsAiAgentResponse> {
@@ -63,6 +69,38 @@ export class AnalyticsAiAgentService {
         previousPoisha: ordersBefore.salesPoisha.toString(),
       },
       cost: { currentPoisha: costNow.toString(), previousPoisha: costBefore.toString() },
+    };
+  }
+
+  async versions(
+    storeId: string,
+    { period }: AnalyticsQuery,
+  ): Promise<AnalyticsAiVersionsResponse> {
+    const { asOf, timeZone, current } = await this.reports.periods(storeId, period);
+    const rows = await this.versionReport.versions(storeId, { ...current, timeZone });
+    return {
+      asOf,
+      timeZone,
+      current,
+      versions: rows.map((row) => ({
+        promptVersion: row.promptVersion,
+        model: row.model,
+        chats: row.chats,
+        replies: row.replies,
+        ordersWon: row.ordersWon,
+        handedOver: row.handedOver,
+        thumbsDownReplies: row.thumbsDownReplies,
+        ordersWonPercent: percent(row.ordersWon, row.chats),
+        handoverPercent: percent(row.handedOver, row.chats),
+        thumbsDownPercent: percent(row.thumbsDownReplies, row.replies),
+        averageReplyMs: row.replies === 0 ? null : Math.round(row.latencyMs / row.replies),
+        averageToolRounds:
+          row.replies === 0 ? null : Math.round((row.toolRounds / row.replies) * 10) / 10,
+        costPerChatPoisha: (
+          (row.costPoisha + BigInt(row.chats) / 2n) /
+          BigInt(row.chats)
+        ).toString(),
+      })),
     };
   }
 }

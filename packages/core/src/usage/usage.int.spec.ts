@@ -35,7 +35,7 @@ async function member(storeId: string, role: string) {
   return userId;
 }
 
-async function shop(aiAsk: number) {
+async function shop(aiAsk: number, extraLimits: Record<string, number> = {}) {
   const storeId = randomUUID();
   const planId = randomUUID();
   storeIds.push(storeId);
@@ -43,7 +43,7 @@ async function shop(aiAsk: number) {
   await admin.pool.query('insert into stores(id,name) values($1,$2)', [storeId, 'রিনার দোকান']);
   await admin.pool.query(
     "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Usage fixture',0,0,$2,false)",
-    [planId, { ai_ask: aiAsk, ai_content: 1 }],
+    [planId, { ai_ask: aiAsk, ai_content: 1, ...extraLimits }],
   );
   await admin.pool.query(
     "insert into subscriptions(id,store_id,plan_id,status,current_period_price_poisha,current_period_start,current_period_end) values(gen_random_uuid(),$1,$2,'active',0,'2026-11-16T04:00:00Z','2026-12-16T04:00:00Z')",
@@ -220,5 +220,46 @@ describe('UsageService.consume', () => {
     expect(await service.hasAllowance(storeId, 'ai_ask', 1)).toBe(false);
     await startNextPeriod(storeId);
     expect(await service.hasAllowance(storeId, 'ai_ask', 1)).toBe(true);
+  });
+
+  it('splits the period credits by what they were spent on', async () => {
+    const { storeId } = await shop(5, { ai_conversation: 10 });
+    const chat = (reference: string) => ({
+      unit: 'ai_conversation' as const,
+      quantity: 1,
+      reference,
+    });
+    for (const reference of [
+      'ai-window:c1:2026-11-20T04:00:00Z',
+      'ai-window:c2:2026-11-21T04:00:00Z',
+      'photo:m1:0',
+      'voice:m2:0',
+      'ad:ad1',
+      'media:old:0',
+    ])
+      await service.consume(storeId, chat(reference));
+    await service.consume(storeId, ask('ask-1'));
+    await service.consume(storeId, { unit: 'ai_content', quantity: 1, reference: 'polish:run-1' });
+
+    const usage = await service.aiUsage(storeId);
+
+    expect(usage.credits).toEqual([
+      { key: 'ai_conversation', used: 6, allowance: 10 },
+      { key: 'ai_content', used: 1, allowance: 1 },
+      { key: 'ai_ask', used: 1, allowance: 5 },
+      { key: 'ai_scan', used: 0, allowance: 0 },
+    ]);
+    expect(Object.fromEntries(usage.breakdown.map(({ type, used }) => [type, used]))).toEqual({
+      chat_reply: 2,
+      photo: 1,
+      voice: 1,
+      ad_photo: 1,
+      content: 0,
+      answer_polish: 1,
+      ask: 1,
+      khata_scan: 0,
+      other: 1,
+    });
+    expect(usage.periodStart).toBe('2026-11-16T00:00:00.000Z');
   });
 });

@@ -1,14 +1,11 @@
 import { z } from 'zod';
 
-import { aiFeedbackFilters } from '@dakly/contracts/ai-feedback';
 import { chatChannels, type ChannelConnection } from '@dakly/contracts/channels';
 import {
   conversationFolders,
   conversationStates,
   type ConversationListQuery,
 } from '@dakly/contracts/chats';
-
-import { agentTabs } from './agent-tabs';
 
 export const chatSorts = ['needs_you', 'unread', 'waiting'] as const;
 export const chatSortLabels: Record<(typeof chatSorts)[number], string> = {
@@ -41,6 +38,7 @@ export const chatChannelLabels: Record<(typeof chatScreenChannels)[number], stri
   messenger: 'Messenger',
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
+  website: 'Website',
   comments: 'Comments',
 };
 
@@ -48,14 +46,18 @@ const channelOfKind = {
   facebook_page: 'messenger',
   instagram: 'instagram',
   whatsapp: 'whatsapp',
+  website: 'website',
 } as const;
 
 // Only channels the shop has connected get a chip. Comments exist only for a Page or Instagram.
 export function connectedScreenChannels(
   connections: Pick<ChannelConnection, 'kind' | 'status'>[],
 ): (typeof chatScreenChannels)[number][] {
-  const live = connections.filter((connection) => connection.status !== 'disconnected');
-  const channels = new Set(live.map((connection) => channelOfKind[connection.kind]));
+  const channels = new Set(
+    connections.flatMap((connection) =>
+      connection.status === 'disconnected' ? [] : [channelOfKind[connection.kind]],
+    ),
+  );
   const hasComments = channels.has('messenger') || channels.has('instagram');
   return chatScreenChannels.filter((channel) =>
     channel === 'comments' ? hasComments : channels.has(channel),
@@ -78,10 +80,6 @@ export const chatScreenQuerySchema = z.strictObject({
   panel: z.literal('customer').optional(),
   // The post open in the Comments view: its id on Meta.
   post: z.string().min(1).max(200).optional(),
-  // The open AI agent drawer tab; absent when the drawer is closed.
-  agent: z.enum(agentTabs).optional(),
-  // The Feedback tab's filter; the tab shows the bad answers when it is absent.
-  feedback: z.enum(aiFeedbackFilters).optional(),
 });
 
 export type ChatScreenQuery = z.infer<typeof chatScreenQuerySchema>;
@@ -120,8 +118,6 @@ export function chatsHref(query: Partial<ChatScreenQuery>) {
     ['chat', query.channel === 'comments' ? undefined : query.chat],
     ['panel', query.chat ? query.panel : undefined],
     ['post', query.channel === 'comments' ? query.post : undefined],
-    ['agent', query.agent],
-    ['feedback', query.agent ? query.feedback : undefined],
   ];
   const params = new URLSearchParams();
   for (const [name, value] of entries) if (value) params.set(name, value);

@@ -4,6 +4,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 
 import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
 import { AiService } from '@dakly/core/ai/ai.service';
@@ -27,6 +28,7 @@ import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/htt
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
+import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -1764,6 +1766,23 @@ fixture('POST /knowledge-items', async () => {
     ).statusCode,
   ).toBe(403);
 });
+fixture('POST /knowledge-items/csv', async () => {
+  const { a, b } = await pair();
+  const url = '/knowledge-items/csv';
+  const foreign = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
+  const before = await f.row('knowledge_items', foreign);
+  const csv = '\uFEFFtitle,question,answer\nডেলিভারি,ঢাকায় চার্জ কত?,ঢাকায় ৬০ টাকা।\n,,উত্তর\n';
+  expect((await success(b, 'POST', url, 201, { csv })).json()).toMatchObject({
+    createdCount: 1,
+    errors: [{ row: 3, column: 'question' }],
+  });
+  const own = await f.admin.pool.query<{ store_id: string; title: string }>(
+    "select store_id, title from knowledge_items where question='ঢাকায় চার্জ কত?'",
+  );
+  expect(own.rows).toEqual([{ store_id: b.id, title: 'ডেলিভারি' }]);
+  expect(await f.row('knowledge_items', foreign)).toEqual(before);
+  expect((await f.request(b.member, 'POST', url, { csv })).statusCode).toBe(403);
+});
 fixture('POST /knowledge-items/uploads', async () => {
   const { a, b } = await pair();
   const url = '/knowledge-items/uploads';
@@ -1801,6 +1820,70 @@ fixture('POST /knowledge-items/uploads', async () => {
   );
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
+fixture('POST /knowledge-items/polish', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/polish';
+  const draft = { question: 'ঢাকায় ডেলিভারি কত?', answer: 'ঢাকায় ডেলিভারি ৬০ টাকা' };
+  expect((await f.request(b.member, 'POST', url, draft)).statusCode).toBe(403);
+  await success(b, 'POST', url, 400, { answer: '   ' });
+  // Without content credits a polish is refused before any model call.
+  await success(b, 'POST', url, 409, draft);
+  const plan = await f.admin.pool.query<{ limits: object }>(
+    'select limits from plans where id=$1',
+    [f.plan],
+  );
+  await allowContentCredits();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।' },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, draft)).json()).toEqual({
+      answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।',
+    });
+    const charged = await f.admin.pool.query<{ reference: string }>(
+      "select reference from usage_events where store_id=$1 and unit='ai_content'",
+      [b.id],
+    );
+    expect(charged.rows.map(({ reference }) => reference)).toEqual([
+      expect.stringMatching(/^polish:/),
+    ]);
+  } finally {
+    // The plan is shared by every route test; later ones expect it without content credits.
+    await f.admin.pool.query('update plans set limits=$2 where id=$1', [
+      f.plan,
+      plan.rows[0]!.limits,
+    ]);
+    respond.mockRestore();
+  }
+});
+fixture('POST /knowledge-items/keywords', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/keywords';
+  expect(
+    (await f.request(b.member, 'POST', url, { question: 'Showroom kothay?' })).statusCode,
+  ).toBe(403);
+  await success(b, 'POST', url, 400, {});
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { keywords: ['Showroom', 'শোরুম', 'dokan kothay', 'Showroom'] },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, { question: 'Showroom kothay?' })).json()).toEqual({
+      keywords: ['showroom', 'শোরুম', 'dokan kothay'],
+    });
+  } finally {
+    respond.mockRestore();
+  }
+});
 fixture('GET /knowledge-items', async () => {
   const { a, b } = await pair();
   const first = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
@@ -1834,6 +1917,49 @@ for (const method of ['PATCH', 'DELETE'] as const)
     await hidden(b, method, url, foreign, body ? () => body : undefined);
     expect(await f.row('knowledge_items', foreign)).toEqual(before);
   });
+async function unansweredQuestion(shop: Shop, question: string) {
+  const { rows } = await f.admin.pool.query<{ id: string }>(
+    `insert into ai_unanswered_questions
+       (id, store_id, question, embedding, embedding_model, cause, first_asked_at, last_asked_at)
+     values (gen_random_uuid(), $1, $2, array_fill(0.5::real, array[512])::vector, 'test-model',
+       'no_match', now(), now()) returning id`,
+    [shop.id, question],
+  );
+  return rows[0]!.id;
+}
+fixture('GET /ai-unanswered-questions', async () => {
+  const { a, b } = await pair();
+  const first = await unansweredQuestion(a, 'return nen?');
+  const second = await unansweredQuestion(b, 'warranty ache?');
+  expect((await success(a, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: first },
+  ]);
+  expect((await success(b, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: second },
+  ]);
+});
+fixture('POST /ai-unanswered-questions/:id/answer', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/answer`;
+  const body = { answer: '৭ দিনের ওয়ারেন্টি।', keywords: ['warranty'] };
+  const taught = (await success(b, 'POST', url(own), 200, body)).json();
+  expect(taught).toMatchObject({ question: 'warranty ache?', answer: body.answer });
+  await hidden(b, 'POST', url, foreign, () => body);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
+fixture('POST /ai-unanswered-questions/:id/dismiss', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/dismiss`;
+  await success(b, 'POST', url(own), 204);
+  await hidden(b, 'POST', url, foreign);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
 async function agentSettings(shop: Shop) {
   return (
     await f.admin.pool.query(
@@ -3383,6 +3509,24 @@ fixture('POST /store/closure', async () => {
   await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
   expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
 });
+fixture('GET /data-requests', async () => {
+  const { a, b } = await pair();
+  const created = await success(a, 'POST', '/data-requests', 201, { kind: 'store_export' });
+  const own = (await success(a, 'GET', '/data-requests', 200)).json().requests;
+  expect(own.map((request: { id: string }) => request.id)).toEqual([created.json().id]);
+  expect((await success(b, 'GET', '/data-requests', 200)).json().requests).toEqual([]);
+});
+fixture('POST /data-requests', async () => {
+  const { a, b } = await pair();
+  // The other shop's customer cannot be named in a request.
+  const stranger = await f.request(a.owner, 'POST', '/data-requests', {
+    kind: 'contact_delete',
+    contactId: randomUUID(),
+  });
+  expect(stranger.statusCode, stranger.body).toBe(404);
+  await success(a, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+  await success(b, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+});
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
   await success(a, 'PATCH', '/store/attribution', 200, { windowDays: 3 });
@@ -4186,6 +4330,47 @@ fixture('GET /analytics/profit', async () => {
   );
 });
 
+fixture('GET /analytics/ai-agent/versions', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const conversationId = randomUUID();
+    const contactId = randomUUID();
+    const connectionId = randomUUID();
+    await f.admin.pool.query(
+      "insert into contacts(id,store_id,source,kind) values($1,$2,'messenger','chat_only')",
+      [contactId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name)
+       values($1::uuid,$2,'facebook_page',$1::text,'Versions fixture')`,
+      [connectionId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into conversations(id,store_id,contact_id,channel_connection_id,channel)
+       values($1,$2,$3,$4,'messenger')`,
+      [conversationId, shop.id, contactId, connectionId],
+    );
+    await f.admin.pool.query(
+      `insert into ai_runs(id,store_id,purpose,tier,model,prompt_version,subject_type,subject_id,cost_poisha,outcome)
+       values(gen_random_uuid(),$1,'chat_reply','reply','m',$2,'conversation',$3,100,'sent')`,
+      [shop.id, shop === a ? 'version-a' : 'version-b', conversationId],
+    );
+  }
+  for (const [shop, version] of [
+    [a, 'version-a'],
+    [b, 'version-b'],
+  ] as const) {
+    const result = await success(shop, 'GET', '/analytics/ai-agent/versions?period=30', 200);
+    expect(
+      result.json().versions.map((row: { promptVersion: string }) => row.promptVersion),
+    ).toEqual([version]);
+  }
+  expect((await f.request(b.member, 'GET', '/analytics/ai-agent/versions')).statusCode).toBe(403);
+  expect(
+    (await f.request(a.owner, 'GET', `/analytics/ai-agent/versions?storeId=${b.id}`)).statusCode,
+  ).toBe(400);
+});
+
 fixture('GET /analytics/ai-agent', async () => {
   const { a, b } = await pair();
   for (const [shop, cost] of [
@@ -4399,6 +4584,22 @@ fixture('GET /billing/overview', async () => {
     pricePoisha: 0,
   });
   expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
+});
+fixture('GET /billing/usage', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    "insert into usage_events(id,store_id,unit,quantity,source,reference,period_start) select gen_random_uuid(),$1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+    [a.id, `photo:${randomUUID()}:0`],
+  );
+  const used = (shop: Shop) =>
+    success(shop, 'GET', '/billing/usage', 200).then(
+      (response) =>
+        response.json().breakdown.find((row: { type: string }) => row.type === 'photo')
+          .used as number,
+    );
+  expect(await used(a)).toBe(1);
+  expect(await used(b)).toBe(0);
+  expect((await f.request(a.member, 'GET', '/billing/usage')).statusCode).toBe(403);
 });
 async function invoice(shop: Shop, number: string): Promise<string> {
   const id = randomUUID();
@@ -5017,6 +5218,53 @@ fixture('PUT /posts/queue-slots', async () => {
     [b.id, own],
   );
   expect(audit.rows).toEqual([{ action: 'post.slots_saved' }]);
+});
+
+const websiteSettings = {
+  allowedDomains: ['shop.example.com'],
+  widget: { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: 'right' },
+};
+
+fixture('POST /website-channel', async () => {
+  const { a, b } = await pair();
+  const own = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  expect(own.siteKey).toMatch(/^dk_site_/);
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+  await success(a, 'POST', '/website-channel', 409, websiteSettings);
+});
+
+fixture('GET /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  const own = (await success(a, 'GET', '/website-channel', 200)).json().channel;
+  expect(own.allowedDomains).toEqual(['shop.example.com']);
+  expect(own.siteKey).toBeUndefined();
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+});
+
+fixture('PATCH /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const changed = { ...websiteSettings, allowedDomains: ['b.example.com'] };
+  await success(b, 'PATCH', '/website-channel', 200, changed);
+  expect((await success(a, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'shop.example.com',
+  ]);
+  expect((await success(b, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'b.example.com',
+  ]);
+});
+
+fixture('POST /website-channel/rotate-key', async () => {
+  const { a, b } = await pair();
+  const first = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const rotated = (await success(b, 'POST', '/website-channel/rotate-key', 200)).json();
+  expect(rotated.siteKey).not.toBe(first.siteKey);
+  const channels = app.get(WebsiteChannelService);
+  expect(await channels.resolveSiteKey(first.siteKey)).toMatchObject({ storeId: a.id });
+  expect(await channels.resolveSiteKey(rotated.siteKey)).toMatchObject({ storeId: b.id });
 });
 
 fixture('GET /channel-connections', async () => {
@@ -5922,41 +6170,27 @@ fixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
   );
   expect(f.sms).toHaveLength(sent);
 });
-// Nest's SSE stream needs a real socket, which app.inject does not provide.
-fixture('GET /events/stream', async () => {
+fixture('POST /realtime/poll', async () => {
   const { a, b } = await pair();
-  await app.listen(0, '127.0.0.1');
-  const url = await app.getUrl();
-  const streams = await Promise.all(
-    [a, b].map(async (shop) => {
-      const abort = new AbortController();
-      const response = await fetch(`${url}/events/stream`, {
-        headers: { cookie: shop.owner.cookie },
-        signal: abort.signal,
-      });
-      expect(response.status).toBe(200);
-      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-      const read = { text: '' };
-      void (async () => {
-        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-          read.text += chunk.value;
-      })().catch(() => undefined);
-      return { shop, abort, read };
-    }),
+  const opened = await Promise.all(
+    [a, b].map(async (shop) => (await success(shop, 'POST', '/realtime/poll', 200, {})).json()),
   );
-  // Nest sends headers while Valkey is still subscribing; the server sends this comment once joined.
-  for (const { read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(': ready'), { timeout: 2_000 });
   const ids = new Map<string, string>();
   for (const shop of [a, b]) {
     ids.set(shop.id, await notification(shop));
     await app.get(NotificationStreamService).announce(shop.id, ids.get(shop.id)!, shop.owner.id);
   }
-  for (const { shop, read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(`id: ${ids.get(shop.id)}`));
-  expect(streams[0]!.read.text).not.toContain(ids.get(b.id));
-  expect(streams[1]!.read.text).not.toContain(ids.get(a.id));
-  for (const { abort } of streams) abort.abort();
+  for (const [index, shop] of [a, b].entries()) {
+    const answer = (
+      await success(shop, 'POST', '/realtime/poll', 200, { pollId: opened[index].pollId })
+    ).json();
+    expect(answer.frames.map((frame: { id: string }) => frame.id)).toEqual([ids.get(shop.id)]);
+  }
+  // A poll id from another shop is not a mailbox of this one: it starts fresh and says so.
+  const stolen = await success(a, 'POST', '/realtime/poll', 200, { pollId: opened[1].pollId });
+  expect(stolen.json()).toMatchObject({ reset: true, frames: [] });
+  expect(stolen.json().pollId).not.toBe(opened[1].pollId);
+  expect(stolen.body).not.toContain(ids.get(b.id));
 });
 fixture('GET /account-recovery-history', async () => {
   const { a, b } = await pair(),
@@ -6549,6 +6783,46 @@ fixture('GET /content-pieces/credits', async () => {
   }
 });
 
+fixture('POST /content-pieces/weekly-plan', async () => {
+  const { a, b } = await pair();
+  const url = '/content-pieces/weekly-plan';
+  const driver = app.get<{
+    respond(request: { input: string; model: string }): Promise<WriterResponse>;
+  }>(LLM_DRIVER);
+  const model = vi.spyOn(driver, 'respond').mockImplementation(async ({ input, model }) => {
+    const { days } = JSON.parse(input) as { days: string[] };
+    const item = (day: string | undefined) => ({
+      day,
+      kind: 'facebook_post',
+      idea: 'New arrival',
+      title: 'Show the new cotton scarves',
+      productId: null,
+    });
+    return {
+      kind: 'output',
+      output: { items: [item(days[1]), item(days[3]), item(days[5])] },
+      model,
+      responseId: randomUUID(),
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 20 },
+    };
+  });
+  try {
+    const empty = await f.request(a.owner, 'POST', url);
+    expect(empty.statusCode, empty.body).toBe(409);
+    expect(model).not.toHaveBeenCalled();
+    await allowContentCredits(4);
+    const planned = await success(a, 'POST', url, 200);
+    expect(planned.json().items).toHaveLength(3);
+    expect(planned.json().items[0]).toMatchObject({ kind: 'facebook_post', productName: null });
+    expect(await contentCharges(a)).toEqual([1]);
+    expect(await contentCharges(b)).toEqual([]);
+    expect((await f.request(a.member, 'POST', url)).statusCode).toBe(403);
+  } finally {
+    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    model.mockRestore();
+  }
+});
+
 fixture('POST /content-pieces/generate', async () => {
   const { a, b } = await pair();
   await success(a, 'PUT', '/brand-profile', 200, brandProfile);
@@ -6878,6 +7152,46 @@ describe('every production shop route isolates its data', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  // The socket is not a Fastify route, so the inventory does not list it; it gets its own check.
+  it('GET /realtime gives each shop its own notification and inbox signal and never the other shop’s', async () => {
+    const { a, b } = await pair();
+    await app.listen(0, '127.0.0.1');
+    const url = (await app.getUrl()).replace('http', 'ws');
+    const opened = await Promise.all(
+      [a, b].map(async (shop) => {
+        const socket = new WebSocket(`${url}/realtime`, {
+          headers: { cookie: shop.owner.cookie, origin: loadEnv().WEB_ORIGINS[0]! },
+        });
+        const text = { received: '' };
+        socket.on('message', (data) => (text.received += `${data.toString()}\n`));
+        await new Promise<void>((resolve, reject) => {
+          socket.once('open', resolve);
+          socket.once('error', reject);
+        });
+        socket.send(JSON.stringify({ type: 'resume' }));
+        await vi.waitFor(() => expect(text.received).toContain('"ready"'), { timeout: 2_000 });
+        return { shop, socket, text };
+      }),
+    );
+    const stream = app.get(NotificationStreamService);
+    const sent = new Map<string, { notification: string; conversation: string }>();
+    for (const shop of [a, b]) {
+      const entry = { notification: await notification(shop), conversation: randomUUID() };
+      sent.set(shop.id, entry);
+      await stream.announce(shop.id, entry.notification, shop.owner.id);
+      await stream.announceInbox(shop.id, entry.conversation);
+    }
+    for (const { shop, text } of opened)
+      await vi.waitFor(() => {
+        expect(text.received).toContain(sent.get(shop.id)!.notification);
+        expect(text.received).toContain(sent.get(shop.id)!.conversation);
+      });
+    const [first, second] = opened;
+    for (const id of Object.values(sent.get(b.id)!)) expect(first!.text.received).not.toContain(id);
+    for (const id of Object.values(sent.get(a.id)!))
+      expect(second!.text.received).not.toContain(id);
+    for (const { socket } of opened) socket.close();
+  });
   it('requires an executable fixture or a named boundary proof for every actual Fastify route', () => {
     inventory.assertCovered([...fixtures.keys(), ...isolationBoundaries.keys()]);
   });
@@ -6903,7 +7217,12 @@ describe('every production shop route isolates its data', () => {
     // The worker indexes after commit; here the same service runs inline.
     const ai = app.get(AiService, { strict: false });
     const repository = app.get(KnowledgeRepository, { strict: false });
-    const indexer = new KnowledgeIndexService(repository, undefined as never, ai);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      undefined as never,
+      ai,
+      undefined as never,
+    );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',
       [shop.id],
@@ -6914,11 +7233,11 @@ describe('every production shop route isolates its data', () => {
         finalAttempt: true,
       });
     const taught = items.find((item) => item.question === 'Panjabi er kapor ki?').id;
-    const search = new KnowledgeSearchService(repository, ai);
+    const search = new KnowledgeSearchService(repository, ai, undefined as never);
     // None of these is the question the customer typed; each reaches the answer by a word the
     // team added, in Bangla letters, English letters or both.
     for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়'])
-      expect((await search.search(shop.id, question, 1))[0]?.itemId, question).toBe(taught);
+      expect((await search.search(shop.id, question, 1, false))[0]?.itemId, question).toBe(taught);
   });
   it('returns the phone limit error to a masked member on contact search, create and edit', async () => {
     const shop = await f.shop();

@@ -8,7 +8,7 @@ import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
-test('opens the AI agent drawer, saves a switch and keeps it after a reload', async ({
+test('opens the AI Agent page, saves a switch and keeps it after a reload', async ({
   page,
   context,
   baseURL,
@@ -43,17 +43,17 @@ test('opens the AI agent drawer, saves a switch and keeps it after a reload', as
     ).toBe(204);
     await page.goto('/chats');
     await page.getByRole('link', { name: 'AI agent' }).click();
-    await expect(page).toHaveURL(/agent=settings/);
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
-    await expect(drawer.getByRole('tab', { name: 'Settings' })).toBeVisible();
+    await expect(page).toHaveURL(/ai-agent/);
+    const drawer = page.getByRole('main');
+    await drawer.getByRole('tab', { name: 'Settings' }).click();
     await expect(drawer.getByRole('switch', { name: /AI auto-reply/ })).toBeVisible();
     await capture(page, 'settings');
-    await drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeInViewport();
     await capture(page, 'settings-bottom', () =>
-      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
+      page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
     );
-    await drawer.evaluate((element) => element.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     await drawer.getByRole('switch', { name: /AI auto-reply/ }).click();
     await drawer.getByRole('switch', { name: /Take orders/ }).click();
@@ -61,7 +61,7 @@ test('opens the AI agent drawer, saves a switch and keeps it after a reload', as
     await expect(page.getByText('AI agent settings saved.', { exact: true })).toBeVisible();
 
     await page.reload();
-    const reloaded = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    const reloaded = page.getByRole('main');
     await expect(reloaded.getByRole('switch', { name: /AI auto-reply/ })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -133,8 +133,8 @@ test('shows practice mode, keeps the person informed during Go live and survives
       await route.fulfill({ status: 502, body: 'Bad gateway' });
     });
 
-    await page.goto('/chats?agent=settings');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    await page.goto('/ai-agent?tab=settings');
+    const drawer = page.getByRole('main');
     await expect(drawer.getByText('Practice')).toBeVisible();
     await drawer
       .getByRole('heading', { name: 'Go live' })
@@ -168,7 +168,7 @@ test('shows practice mode, keeps the person informed during Go live and survives
   }
 });
 
-test('shows the Knowledge counts, answers and files, and adds an answer', async ({
+test('lists Knowledge, adds an answer and a link, and deletes one', async ({
   page,
   context,
   baseURL,
@@ -234,34 +234,47 @@ test('shows the Knowledge counts, answers and files, and adds an answer', async 
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/chats?agent=knowledge');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
-    await expect(drawer.getByText('Dhanmondi')).toBeVisible();
-    await expect(drawer.getByText('7 products')).toBeVisible();
-    await expect(drawer.getByText('6 rules')).toBeVisible();
-    await expect(drawer.getByText('2 answers')).toBeVisible();
-    await expect(drawer.getByText('2 sources')).toBeVisible();
-    await expect(drawer.getByText('Added by you · Used 41 times')).toBeVisible();
+    await page.goto('/ai-agent');
+    const drawer = page.getByRole('main');
+    await expect(drawer.getByText('Where is your showroom?')).toBeVisible();
     await expect(drawer.getByText('Return policy.pdf')).toBeVisible();
     await expect(drawer.getByText('urbantrend.com.bd/policy')).toBeVisible();
+    await expect(drawer.getByText('Learned 41 facts')).toBeVisible();
     await capture(page, 'knowledge');
-    await capture(page, 'knowledge-files', () =>
-      drawer.evaluate((element) => element.scrollTo(0, element.scrollHeight)),
-    );
-    await drawer.evaluate((element) => element.scrollTo(0, 0));
-    await drawer.getByRole('button', { name: 'Add answer' }).click();
-    const form = page.getByRole('form', { name: 'Add answer' });
-    await form.getByRole('button', { name: 'Save answer' }).click();
+    await drawer.getByLabel('Search knowledge').fill('showroom');
+    await expect(drawer.getByText('Can I pay cash on delivery?')).toBeHidden();
+    await drawer.getByLabel('Search knowledge').fill('');
+    await page.getByRole('link', { name: 'Add Knowledge' }).click();
+    await expect(page).toHaveURL(/\/ai-agent\/knowledge\/new/);
+    const form = page.getByRole('form', { name: 'Add knowledge' });
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(form.getByText('Write what customers ask.')).toBeVisible();
+    await form.getByLabel('Title').fill('Exchange');
     await form.getByLabel('When a customer asks').fill('Can I exchange a size?');
-    await form.getByLabel('Dakly replies').fill('We exchange within 7 days.');
+    await form.getByLabel('Add replies').fill('We exchange within 7 days.');
     await form.getByLabel('Also use it for these words').fill('exchange, size change');
     await capture(page, 'knowledge-add');
-    await form.getByRole('button', { name: 'Save answer' }).click();
-    await expect(drawer.getByText('We exchange within 7 days.')).toBeVisible();
-    await expect(drawer.getByText('size change')).toBeVisible();
-    await drawer.getByLabel('Search answers').fill('showroom');
-    await expect(drawer.getByText('We exchange within 7 days.')).toBeHidden();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/ai-agent$/);
+    await expect(drawer.getByText('Exchange', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Add Knowledge' }).click();
+    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
+    await page.getByRole('option', { name: 'Website URL' }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Paste the link to a page.')).toBeVisible();
+    await page.getByLabel('Page link').fill('urbantrend.com.bd/delivery');
+    await capture(page, 'knowledge-link');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(drawer.getByText('https://urbantrend.com.bd/delivery')).toBeVisible();
+    await expect(drawer.getByText('Reading…').first()).toBeVisible();
+    await capture(page, 'knowledge-link-added');
+    await drawer.getByRole('button', { name: 'Delete Exchange' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(drawer.getByText('Exchange', { exact: true })).toBeHidden();
+    await page.goto('/ai-agent/knowledge/new');
+    await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
+    await page.getByRole('option', { name: 'Upload PDF' }).click();
+    await capture(page, 'knowledge-add-pdf');
   } finally {
     await database.pool.query('delete from knowledge_chunks where store_id = $1', [storeId]);
     await database.pool.query('delete from knowledge_items where store_id = $1', [storeId]);
@@ -283,6 +296,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     storeIds: [string, string];
   };
   const [storeId] = fixture.storeIds;
+  const answerId = randomUUID();
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   try {
     await database.pool.query(
@@ -302,12 +316,17 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
       headers: { Origin: baseURL! },
       data: { storeId },
     });
+    await database.pool.query(
+      `insert into knowledge_items (id, store_id, kind, question, answer, keywords)
+       values ($1, $2, 'policy', 'Where is your showroom?', 'Our showroom is closed.', '{showroom}')`,
+      [answerId, storeId],
+    );
     // The real answer needs the AI model, so the browser test fixes it.
     const answers: Record<string, object> = {
-      'Showroom kothay?': {
+      'Where is your showroom?': {
         kind: 'reply',
         text: 'Amader showroom House 12, Road 5, Dhanmondi. Shokal 10 ta theke raat 10 ta.',
-        source: { kind: 'answer', question: 'Where is your showroom?' },
+        source: { kind: 'answer', itemId: answerId, question: 'Where is your showroom?' },
       },
       'Eid er age delivery pabo?': { kind: 'handover', reason: 'out_of_scope' },
     };
@@ -323,29 +342,39 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
         json: answers[question] ?? { kind: 'handover', reason: 'refund' },
       });
     });
-    await page.goto('/chats?agent=test');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
-    await expect(drawer.getByRole('tab', { name: 'Test the agent' })).toBeVisible();
+    await page.goto('/ai-agent?tab=test');
+    const drawer = page.getByRole('main');
+    await expect(drawer.getByRole('tab', { name: 'Test the Agent' })).toBeVisible();
     await capture(page, 'test');
-    await drawer.getByRole('button', { name: 'Showroom kothay?' }).click();
+    await drawer.getByRole('button', { name: 'Where is your showroom?' }).click();
     await expect(drawer.getByText('Dhanmondi')).toBeVisible();
     await expect(
       drawer.getByText('Answered from your answer: “Where is your showroom?”'),
     ).toBeVisible();
     await capture(page, 'test-reply');
+    await drawer.getByRole('button', { name: 'Not right? Change the answer' }).click();
+    const change = page.getByRole('form', { name: 'Edit answer' });
+    await expect(change.getByLabel('Add replies')).toHaveValue('Our showroom is closed.');
+    await capture(page, 'test-change');
+    await change.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByLabel('Customer message').fill('Dam beshi, refund chai');
-    await drawer.getByRole('button', { name: 'Test', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Send' }).click();
     await expect(drawer.getByText(/This is about a refund or exchange/)).toBeVisible();
     await expect(drawer.getByText('Hand-off rule')).toBeVisible();
     await capture(page, 'test-handover');
     await drawer.getByLabel('Customer message').fill('Eid er age delivery pabo?');
-    await drawer.getByRole('button', { name: 'Test', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Send' }).click();
     await expect(
       drawer.getByText('Dakly doesn’t know this yet, so it calls your team.'),
     ).toBeVisible();
     await capture(page, 'test-unknown');
+    await drawer.getByRole('button', { name: 'Teach Dakly the answer' }).click();
+    const teach = page.getByRole('form', { name: 'Add answer' });
+    await expect(teach.getByLabel('When a customer asks')).toHaveValue('Eid er age delivery pabo?');
+    await capture(page, 'test-teach');
   } finally {
     // The agent may log a run if the browser route is bypassed; leave none behind.
+    await database.pool.query('delete from knowledge_items where id = $1', [answerId]);
     await database.pool.query('delete from ai_runs where store_id = $1', [storeId]);
     await database.pool.end();
   }
@@ -437,17 +466,21 @@ test('shows the rated replies in the Feedback tab and filters them', async ({
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/chats?agent=feedback');
-    const drawer = page.getByRole('dialog', { name: 'Dakly AI agent' });
+    await page.goto('/ai-agent?tab=feedback');
+    const drawer = page.getByRole('main');
     await expect(drawer.getByText('Habib Rahman')).toBeVisible();
+    await expect(drawer.getByText('Sadia Islam')).toBeVisible();
     await expect(drawer.getByText('60%')).toBeVisible();
+    await capture(page, 'feedback-all');
+    await drawer.getByRole('button', { name: 'Bad answers' }).click();
+    await expect(page).toHaveURL(/feedback=bad/);
     await expect(drawer.getByText('Sadia Islam')).toBeHidden();
     await expect(drawer.getByText('Learned', { exact: true })).toBeVisible();
     await capture(page, 'feedback');
     await drawer.getByRole('button', { name: 'Write the right answer' }).click();
     const fix = page.getByRole('dialog', { name: 'Write the right answer' });
     await expect(fix.getByLabel('When a customer asks')).toHaveValue('Panjabi er kapor ki?');
-    await fix.getByLabel('Dakly replies').fill('জি, আমাদের পাঞ্জাবি ১০০% কটন, কাপড় খুবই নরম।');
+    await fix.getByLabel('Add replies').fill('জি, আমাদের পাঞ্জাবি ১০০% কটন, কাপড় খুবই নরম।');
     await fix.getByLabel(/Also use it for these words/).fill('kapor, কাপড়, cotton');
     await capture(page, 'feedback-fix-dialog');
     await fix.getByRole('button', { name: 'Save and teach Dakly' }).click();

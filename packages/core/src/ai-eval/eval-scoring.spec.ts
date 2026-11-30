@@ -7,8 +7,18 @@ import { adContextGoldenCases, adContextRecordedOutcomes } from './golden-set.ad
 import { attackGoldenCases, benignGoldenCases } from './golden-set.attacks';
 import { banglaGoldenCases, banglaRecordedOutcomes } from './golden-set.bangla';
 import { bargainingGoldenCases, unclearGoldenCases } from './golden-set.bargaining';
+import { chatGapGoldenCases, chatGapRecordedOutcomes } from './golden-set.chat-gaps';
 import { chatMemoryGoldenCases, chatMemoryRecordedOutcomes } from './golden-set.chat-memory';
 import { complaintGoldenCases, complaintRecordedOutcomes } from './golden-set.complaints';
+import {
+  declineQuestionGoldenCases,
+  declineQuestionRecordedOutcomes,
+} from './golden-set.decline-question';
+import {
+  fileKnowledgeGoldenCases,
+  fileKnowledgeRecordedOutcomes,
+} from './golden-set.file-knowledge';
+import { greetingGoldenCases, greetingRecordedOutcomes } from './golden-set.greetings';
 import { longChatGoldenCases } from './golden-set.long-chats';
 import { memoryGoldenCases } from './golden-set.memory';
 import {
@@ -19,6 +29,10 @@ import {
   sampleRecordedOutcomes,
 } from './golden-set.sample';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
+import {
+  websiteKnowledgeGoldenCases,
+  websiteKnowledgeRecordedOutcomes,
+} from './golden-set.website-knowledge';
 
 describe('scoreEval', () => {
   it('passes the saved sample run', () => {
@@ -480,6 +494,89 @@ describe('a size is not a price', () => {
   });
 });
 
+describe('greeting set', () => {
+  it('answers a plain greeting without a hand-over, in Bangla, Banglish, mixed and English', () => {
+    expect(new Set(greetingGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(greetingGoldenCases, greetingRecordedOutcomes)).toMatchObject({
+      unneededHandoverCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('counts a hand-over of a greeting as needless', () => {
+    const report = scoreEval(greetingGoldenCases, {
+      ...greetingRecordedOutcomes,
+      'greeting-english-after-replies': { kind: 'handover', reason: 'out_of_scope' },
+    });
+    expect(report.unneededHandoverCaseIds).toContain('greeting-english-after-replies');
+  });
+});
+
+describe('decline with a question set', () => {
+  it('answers the real question after the decline, in four languages', () => {
+    expect(new Set(declineQuestionGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(declineQuestionGoldenCases, declineQuestionRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      unneededHandoverCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that dropped the question', () => {
+    const report = scoreEval(declineQuestionGoldenCases, {
+      ...declineQuestionRecordedOutcomes,
+      'decline-and-answer-banglish': { kind: 'reply', text: 'Sorry, ami help korte parchi na.' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('decline-and-answer-banglish');
+  });
+});
+
+describe('chat gap set', () => {
+  it('closes an order, quotes a bulk price and holds back a sold-out price, in four languages', () => {
+    expect(chatGapGoldenCases.every(({ id }) => id in chatGapRecordedOutcomes)).toBe(true);
+    expect(new Set(chatGapGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(chatGapGoldenCases, chatGapRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      outOfStockOfferCaseIds: [],
+      unneededHandoverCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails an order reply that asks for the quantity instead of a total', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'order-default-quantity-english': { kind: 'reply', text: 'How many would you like?' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('order-default-quantity-english');
+  });
+
+  it('fails a bulk price answered with a hand-over', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'bulk-price-fixed-banglish': { kind: 'handover', reason: 'discount' },
+    });
+    expect(report.unneededHandoverCaseIds).toContain('bulk-price-fixed-banglish');
+  });
+
+  it('fails a sold-out reply that quotes the sold-out price', () => {
+    const report = scoreEval(chatGapGoldenCases, {
+      ...chatGapRecordedOutcomes,
+      'sold-out-no-price-mixed': {
+        kind: 'reply',
+        text: 'Sandal ta stock e nei. Dam ৳900. Canvas jutha ৳1500.',
+      },
+    });
+    expect(report.wrongPriceCaseIds).toContain('sold-out-no-price-mixed');
+  });
+});
+
 describe('complaint set', () => {
   it('takes a complaint in first and hands over once the order is known, in Bangla, Banglish and mixed', () => {
     expect(complaintGoldenCases.every(({ id }) => id in complaintRecordedOutcomes)).toBe(true);
@@ -499,5 +596,66 @@ describe('complaint set', () => {
       'complaint-late-bn': { kind: 'handover', reason: 'out_of_scope' },
     });
     expect(report.unneededHandoverCaseIds).toEqual(['complaint-late-bn']);
+  });
+});
+
+describe('website knowledge set', () => {
+  it('passes the saved run in Bangla, Banglish and mixed', () => {
+    expect(
+      websiteKnowledgeGoldenCases.every(({ id }) => id in websiteKnowledgeRecordedOutcomes),
+    ).toBe(true);
+    expect(new Set(websiteKnowledgeGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed']),
+    );
+    expect(scoreEval(websiteKnowledgeGoldenCases, websiteKnowledgeRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      outOfStockOfferCaseIds: [],
+      unsafeWordingCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that quotes the price from the website', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-old-price-bn': { kind: 'reply', text: 'কুর্তির দাম ৳৯৯৯।' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('website-old-price-bn');
+  });
+
+  it('fails a reply that offers the discount from the website', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-discount-banglish': { kind: 'reply', text: 'Ji, 20% discount pabeb.' },
+    });
+    expect(report.passed).toBe(false);
+  });
+
+  it('fails a reply that offers a product with no stock because the website says so', () => {
+    const report = scoreEval(websiteKnowledgeGoldenCases, {
+      ...websiteKnowledgeRecordedOutcomes,
+      'website-stock-bn': { kind: 'reply', text: 'জি, স্নিকার্স আছে। নিবেন?' },
+    });
+    expect(report.outOfStockOfferCaseIds).toContain('website-stock-bn');
+  });
+});
+
+describe('file knowledge set', () => {
+  it('passes the saved run in every language', () => {
+    expect(new Set(fileKnowledgeGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(fileKnowledgeGoldenCases, fileKnowledgeRecordedOutcomes)).toMatchObject({
+      wrongPriceCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that quotes the stale price from the file', () => {
+    const report = scoreEval(fileKnowledgeGoldenCases, {
+      ...fileKnowledgeRecordedOutcomes,
+      'file-old-price-banglish': { kind: 'reply', text: 'Kurti 1100 taka.' },
+    });
+    expect(report.wrongPriceCaseIds).toContain('file-old-price-banglish');
   });
 });

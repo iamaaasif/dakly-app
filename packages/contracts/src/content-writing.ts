@@ -48,8 +48,39 @@ export const contentWriteRequestSchema = z
       });
   });
 
+export const contentIdeas = [
+  'New arrival',
+  'Sale or offer',
+  'Festival greeting',
+  'Back in stock',
+  'Thank you',
+  'Behind the scenes',
+] as const;
+export const weeklyPlanKinds = ['facebook_post', 'instagram_caption', 'whatsapp'] as const;
+
+// A plan is ideas, not finished text: the shop writes each one with Write 3 options, which
+// keeps the price, stock and discount checks on every word that goes out.
+export const weeklyPlanOutputSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        day: z.iso.date(),
+        kind: z.enum(weeklyPlanKinds),
+        idea: z.enum(contentIdeas),
+        title: searchText.max(100),
+        productId: z.uuid().nullable(),
+      }),
+    )
+    .min(3)
+    .max(7),
+});
+
 export const contentWriteOutputSchema = z.strictObject({ options: z.array(z.string()) });
 
+export type WeeklyPlanItem = z.infer<typeof weeklyPlanOutputSchema>['items'][number] & {
+  productName: string | null;
+};
+export type WeeklyPlan = { aiRunId: string; items: WeeklyPlanItem[] };
 export type ContentWriteInput = z.infer<typeof contentWriteRequestSchema>;
 export type ProductDescriptionInput = z.infer<typeof productDescriptionRequestSchema>;
 export type ContentWriteResult = z.infer<typeof contentWriteOutputSchema> & {

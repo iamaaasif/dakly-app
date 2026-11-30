@@ -8,7 +8,6 @@ import { loadEnv } from '../platform/config/env';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { TeamModule } from '../team/team.module';
-import { EventStreamController } from './event-stream.controller';
 import { NotificationPreferencesController } from './notification-preferences.controller';
 import { NotificationStreamService } from './notification-stream.service';
 import { NotificationsController } from './notifications.controller';
@@ -27,7 +26,6 @@ import {
   controllers: [
     NotificationPreferencesController,
     NotificationsController,
-    EventStreamController,
     PushSubscriptionsController,
   ],
   providers: [

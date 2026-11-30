@@ -1,6 +1,6 @@
 {
-  "id": "d19b0034-d098-473f-b79d-3a4211204942",
-  "prevId": "7f9e2d80-6aa1-46f7-9302-8bb600271a43",
+  "id": "613abb53-d8c9-4238-ac6a-3474a57b9bb9",
+  "prevId": "00541072-4663-4678-9543-0a1c2020a9a2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9894,6 +9894,22 @@
           "method": "btree",
           "with": {}
         },
+        "channel_connections_website_store_key": {
+          "name": "channel_connections_website_store_key",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"channel_connections\".\"kind\" = 'website' and \"channel_connections\".\"status\" <> 'disconnected'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "channel_connections_store_id_idx": {
           "name": "channel_connections_store_id_idx",
           "columns": [
@@ -9997,7 +10013,7 @@
       "checkConstraints": {
         "channel_connections_kind": {
           "name": "channel_connections_kind",
-          "value": "\"channel_connections\".\"kind\" in ('facebook_page', 'instagram', 'whatsapp')"
+          "value": "\"channel_connections\".\"kind\" in ('facebook_page', 'instagram', 'whatsapp', 'website')"
         },
         "channel_connections_status": {
           "name": "channel_connections_status",
@@ -22879,6 +22895,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "short_description": {
+          "name": "short_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "barcode": {
           "name": "barcode",
           "type": "text",
@@ -22969,6 +22991,20 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'in_stock'"
+        },
+        "is_visible_in_chats": {
+          "name": "is_visible_in_chats",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "is_visible_in_order_link": {
+          "name": "is_visible_in_order_link",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "status": {
           "name": "status",
@@ -23247,6 +23283,10 @@
         "products_stock_status": {
           "name": "products_stock_status",
           "value": "\"products\".\"stock_status\" in ('in_stock', 'out_of_stock')"
+        },
+        "products_short_description_length": {
+          "name": "products_short_description_length",
+          "value": "\"products\".\"short_description\" is null or char_length(\"products\".\"short_description\") <= 300"
         },
         "products_barcode_length": {
           "name": "products_barcode_length",

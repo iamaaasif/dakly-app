@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { messageAttachmentsSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
@@ -19,6 +20,7 @@ import { StoresService } from '../stores/stores.service';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ChannelMessage = {
   id: string;
@@ -26,8 +28,11 @@ type ChannelMessage = {
   contactId: string;
   channel: OutgoingChannelMessage['channel'];
 };
-type DispatchRow = Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>> &
-  Pick<ChannelMessage, 'channel'>;
+type VisitorDelivery = { isWebsite: boolean; visitorId?: string };
+type MetaChannel = Extract<ChannelMessage['channel'], 'messenger' | 'instagram'>;
+type DispatchRow = Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>> & {
+  channel: MetaChannel;
+};
 export type CampaignMessageContent = {
   imageUrl?: string;
   buttons?: { title: string; payload: string }[];
@@ -39,7 +44,8 @@ export type CampaignSendResult =
   | { status: 'failed'; errorCode: string }
   | { status: 'unconfirmed' };
 
-type PendingDispatch = ChannelMessage & {
+type PendingDispatch = Omit<ChannelMessage, 'channel'> & {
+  channel: MetaChannel;
   body: string;
   externalId: string;
   humanAgent: boolean;
@@ -75,6 +81,7 @@ export class ChannelDispatchService {
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
   ) {}
 
   async messengerSendTarget(
@@ -105,12 +112,55 @@ export class ChannelDispatchService {
 
   async sendQueuedMessage(storeId: string, messageId: string): Promise<void> {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
+    if (await this.deliverToVisitor(storeId, messageId)) return;
     const pending = await this.prepareChannelDispatch(storeId, messageId);
     if (pending)
       await this.submit(storeId, pending, {
         imageUrl: this.imageUrl(pending),
         card: this.outboundCard(pending),
       });
+  }
+
+  // A website visitor has no vendor to send through: a saved reply is a delivered reply, and the
+  // visitor's open widget is told to read it. Returns true when the message was a website one.
+  private async deliverToVisitor(storeId: string, messageId: string): Promise<boolean> {
+    const result = await this.transaction.runLocked(storeId, async (): Promise<VisitorDelivery> => {
+      const row = await this.outbound.findForDispatch(storeId, messageId);
+      if (row?.channel !== 'website') return { isWebsite: false };
+      const { identityId, category, body, channel } = row;
+      const message = { ...row, channel };
+      const refuse = async (errorCode: string) => {
+        await this.recordChannelOutcome(storeId, message, errorCode);
+        return { isWebsite: true };
+      };
+      if (!identityId || !category || body === null) return refuse('send_intent_missing');
+      const refusal = await this.visitorRefusal(storeId, category);
+      if (refusal) return refuse(refusal);
+      const identity = await this.identities.findOutboundIdentity(storeId, {
+        ...message,
+        identityId,
+      });
+      if (!identity) return refuse('no_address');
+      if (!(await this.outbound.markAttempt(storeId, messageId))) return { isWebsite: true };
+      const outcome = { externalMessageId: messageId, sentAt: this.clock.now() };
+      await this.recordChannelOutcome(
+        storeId,
+        message,
+        { ...outcome, preview: body.slice(0, 160) },
+        'attempted',
+      );
+      return { isWebsite: true, visitorId: identity.externalId };
+    });
+    if (result.isWebsite && result.visitorId)
+      await this.visitors.replyDelivered(storeId, result.visitorId, messageId);
+    return result.isWebsite;
+  }
+
+  private async visitorRefusal(storeId: string, category: OutgoingChannelMessage['category']) {
+    if (category === 'marketing') return 'send_category_unsupported';
+    const { extensions } = await this.stores.settings(storeId);
+    if (category === 'staff_reply' && !extensions.includes('chats')) return 'chats_disabled';
+    return undefined;
   }
 
   // The Meta servers fetch the photo, so the link outlives the send but not by long.
@@ -201,7 +251,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };
@@ -226,7 +276,7 @@ export class ChannelDispatchService {
   private prepareChannelDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || !isMetaChatChannel(row.channel)) return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
       if (!identityId || !category || body === null)

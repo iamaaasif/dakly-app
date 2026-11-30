@@ -227,7 +227,10 @@ export const productResult = ({
     description: seen,
     tags,
   })),
-  variants,
+  // Mirrors the real tool: a sold-out size carries no price or count.
+  variants: variants.map(({ variantId, title, priceTaka, stock }) =>
+    stock <= 0 ? { variantId, title, soldOut: true } : { variantId, title, priceTaka, stock },
+  ),
 });
 
 export const evalPhotoKey = (photoId: unknown) =>

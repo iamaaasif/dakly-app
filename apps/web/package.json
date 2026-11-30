@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@dakly/db": "workspace:*",
+    "@dakly/widget": "workspace:*",
     "@playwright/test": "1.58.2",
     "@tailwindcss/postcss": "4.1.18",
     "@testing-library/react": "16.3.0",
