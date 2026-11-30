@@ -14,6 +14,7 @@ import {
   type KnowledgeItemResponse,
 } from '@dakly/contracts/knowledge';
 import { Button, buttonVariants } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { QueryError } from '@dakly/ui/query-error';
@@ -102,7 +103,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         <Link
           href={agentHref({ tab: 'knowledge' })}
           aria-label="Back to Knowledge"
-          className="flex size-9 items-center justify-center rounded-md bg-surface-muted hover:bg-border"
+          className="flex size-9 items-center justify-center rounded-md bg-border hover:bg-border-strong"
         >
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         </Link>
@@ -111,7 +112,10 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         </h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
-          className={buttonVariants({ variant: 'secondary' })}
+          className={cn(
+            buttonVariants({ variant: 'secondary' }),
+            'border-transparent bg-border hover:bg-border-strong',
+          )}
         >
           Cancel
         </Link>
@@ -136,7 +140,7 @@ function LiveTest() {
       <h2 id="live-test" className="mb-3 text-sm font-semibold">
         Live test
       </h2>
-      <AgentChatWidget chat={chat} className="border border-border shadow-none" />
+      <AgentChatWidget chat={chat} />
     </section>
   );
 }
