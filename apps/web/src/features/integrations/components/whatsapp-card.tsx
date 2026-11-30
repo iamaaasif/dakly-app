@@ -29,9 +29,17 @@ type WhatsAppCardProps = {
   connections: ChannelConnection[];
   canEdit: boolean;
   onNotice: (message: string) => void;
+  // Settings is the design's home for the number; Integrations keeps a summary card.
+  variant?: 'integration' | 'settings';
 };
 
-export function WhatsAppCard({ connections, canEdit, onNotice }: WhatsAppCardProps) {
+export function WhatsAppCard({
+  connections,
+  canEdit,
+  onNotice,
+  variant = 'integration',
+}: WhatsAppCardProps) {
+  const inSettings = variant === 'settings';
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<ChannelConnection | null>(null);
   const mine = connections.filter(
@@ -39,35 +47,25 @@ export function WhatsAppCard({ connections, canEdit, onNotice }: WhatsAppCardPro
   );
   return (
     <section
-      aria-label="WhatsApp"
+      aria-label={inSettings ? 'WhatsApp Business number' : 'WhatsApp'}
       className="rounded-lg border border-border bg-surface p-4 md:p-6"
     >
-      <div className="flex flex-wrap items-center gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-md bg-primary-soft text-action">
-          <MessageSquare aria-hidden="true" size={24} strokeWidth={1.75} />
-        </span>
-        <div className="min-w-48 flex-1">
-          <h3 className="text-lg font-semibold">WhatsApp</h3>
-          <p className="text-sm text-text-muted">
-            The number customers get your WhatsApp messages from.
-          </p>
-        </div>
-        {canEdit ? (
-          <Button
-            variant={mine.length ? 'secondary' : 'primary'}
-            onClick={() => setConnecting(true)}
-          >
-            {mine.length ? 'Add WhatsApp number' : 'Connect WhatsApp'}
-          </Button>
-        ) : null}
-      </div>
+      <CardHeader
+        inSettings={inSettings}
+        hasNumber={mine.length > 0}
+        canEdit={canEdit}
+        onConnect={() => setConnecting(true)}
+      />
       {mine.length ? (
-        <ul className="mt-4 space-y-3 border-t border-border pt-4">
+        <ul
+          className={inSettings ? 'mt-4 space-y-3' : 'mt-4 space-y-3 border-t border-border pt-4'}
+        >
           {mine.map((connection) => (
             <WhatsAppNumber
               key={connection.id}
               connection={connection}
               canEdit={canEdit}
+              showQuality={!inSettings}
               onReconnect={() => setConnecting(true)}
               onDisconnect={() => setDisconnecting(connection)}
             />
@@ -86,19 +84,23 @@ export function WhatsAppCard({ connections, canEdit, onNotice }: WhatsAppCardPro
 }
 
 type WhatsAppNumberProps = {
+  showQuality: boolean;
   connection: ChannelConnection;
   canEdit: boolean;
   onReconnect: () => void;
   onDisconnect: () => void;
 };
 
-function WhatsAppNumber({ connection, canEdit, onReconnect, onDisconnect }: WhatsAppNumberProps) {
+function WhatsAppNumber(props: WhatsAppNumberProps) {
+  const { connection, canEdit, showQuality, onReconnect, onDisconnect } = props;
   const needsReconnect = connection.status === 'needs_reconnect';
-  const rating = connection.whatsapp?.qualityRating;
-  const quality = rating ? qualities[rating] : undefined;
+  const quality = showQuality ? qualityOf(connection) : undefined;
   return (
     <li className="rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+          <MessageSquare aria-hidden="true" size={18} strokeWidth={1.75} />
+        </span>
         <div className="min-w-48 flex-1">
           <p className="flex flex-wrap items-center gap-2 font-semibold">
             <span className="wrap-anywhere">{connection.displayName}</span>
@@ -176,4 +178,41 @@ function DailyLimit({ tier }: { tier: string | null | undefined }) {
       <p className="text-xs text-text-muted">Grows as more customers reply</p>
     </div>
   );
+}
+
+type CardHeaderProps = {
+  inSettings: boolean;
+  hasNumber: boolean;
+  canEdit: boolean;
+  onConnect: () => void;
+};
+
+function CardHeader({ inSettings, hasNumber, canEdit, onConnect }: CardHeaderProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      {inSettings ? null : (
+        <span className="grid size-12 shrink-0 place-items-center rounded-md bg-primary-soft text-action">
+          <MessageSquare aria-hidden="true" size={24} strokeWidth={1.75} />
+        </span>
+      )}
+      <div className="min-w-48 flex-1">
+        <h3 className="text-lg font-semibold">
+          {inSettings ? 'WhatsApp Business number' : 'WhatsApp'}
+        </h3>
+        <p className="text-sm text-text-muted">
+          The number customers get your WhatsApp messages from.
+        </p>
+      </div>
+      {canEdit && !(inSettings && hasNumber) ? (
+        <Button variant={hasNumber ? 'secondary' : 'primary'} onClick={onConnect}>
+          {hasNumber ? 'Add WhatsApp number' : 'Connect WhatsApp'}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function qualityOf(connection: ChannelConnection) {
+  const rating = connection.whatsapp?.qualityRating;
+  return rating ? qualities[rating] : undefined;
 }
