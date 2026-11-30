@@ -257,6 +257,7 @@ export class IsolationFixture {
       'product_categories',
       'product_brands',
       'imports',
+      'ai_unanswered_questions',
       'knowledge_items',
       'ai_agent_settings',
       'ai_rule_changes',

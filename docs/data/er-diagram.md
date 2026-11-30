@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0142_snapshot.json`: **119 tables, 1533 columns, 463 explicit indexes and 365 foreign keys**.
+Built from `packages/db/migrations/meta/0145_snapshot.json`: **120 tables, 1547 columns, 466 explicit indexes and 367 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1389,6 +1389,8 @@ erDiagram
     users |o..o{ answer_suggestions : "decided_by_user_id"
     conversations ||..o{ answer_suggestions : "store_id, conversation_id"
     knowledge_items |o..o{ answer_suggestions : "store_id, knowledge_item_id"
+    stores ||..o{ ai_unanswered_questions : "store_id"
+    knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
     users |o..o{ khata_pages : "created_by_user_id"
     files |o..o{ khata_pages : "store_id, file_id"
@@ -1441,6 +1443,7 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         uuid knowledge_item_id FK "NOT NULL; uuid"
         text content "NOT NULL; text"
+        text search_keys "NULL; text"
         vector_512_ embedding "NOT NULL; vector(512)"
         text embedding_model "NOT NULL; text"
         integer token_count "NOT NULL; integer"
@@ -1502,6 +1505,21 @@ erDiagram
         uuid knowledge_item_id FK "NULL; uuid"
         uuid decided_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    ai_unanswered_questions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text question "NOT NULL; text"
+        vector_512_ embedding "NOT NULL; vector(512)"
+        text embedding_model "NOT NULL; text"
+        text cause "NOT NULL; text"
+        text status "NOT NULL; text"
+        integer times_asked "NOT NULL; integer"
+        timestamp_with_time_zone first_asked_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone last_asked_at "NOT NULL; timestamp with time zone"
+        uuid knowledge_item_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -2249,6 +2267,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_rule_changes_changed_by_user_id_users_id_fk`                     | `ai_rule_changes(changed_by_user_id)`                     | `users(id)`                                 | no action |
 | `ai_rule_changes_undoes_change_id_store_fk`                          | `ai_rule_changes(store_id, undoes_change_id)`             | `ai_rule_changes(store_id, id)`             | no action |
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
 | `answer_suggestions_store_id_stores_id_fk`                           | `answer_suggestions(store_id)`                            | `stores(id)`                                | no action |
 | `answer_suggestions_decided_by_user_id_users_id_fk`                  | `answer_suggestions(decided_by_user_id)`                  | `users(id)`                                 | no action |
 | `answer_suggestions_conversation_id_store_fk`                        | `answer_suggestions(store_id, conversation_id)`           | `conversations(store_id, id)`               | no action |

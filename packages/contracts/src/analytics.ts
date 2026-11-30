@@ -218,6 +218,33 @@ export type AnalyticsAiAgentResponse = {
   cost: Money;
 };
 
+// How each prompt version and model did in real chats during the period, so a change is kept only when
+// these numbers improve. A chat counts under the version and model of its last reply in the period.
+// Percentages are null when there is nothing to divide by. Practice chats are not included.
+export type AnalyticsAiVersionRow = {
+  promptVersion: string;
+  model: string;
+  chats: number;
+  replies: number;
+  // Chats with an order the AI drafted and the customer confirmed, not cancelled since.
+  ordersWon: number;
+  handedOver: number;
+  thumbsDownReplies: number;
+  ordersWonPercent: number | null;
+  handoverPercent: number | null;
+  thumbsDownPercent: number | null;
+  // Time the model took per reply, all tool rounds included; tool work between rounds is not.
+  averageReplyMs: number | null;
+  averageToolRounds: number | null;
+  costPerChatPoisha: string;
+};
+export type AnalyticsAiVersionsResponse = {
+  asOf: string;
+  timeZone: string;
+  current: DayRange;
+  versions: AnalyticsAiVersionRow[];
+};
+
 // Money from marketing minus what the goods, delivery and messages cost. Orders with an unknown cost price
 // are left out of every figure and counted in excludedOrders. Profit can be negative.
 export type AnalyticsProfitResponse = {
