@@ -254,7 +254,8 @@ const stockWording = new RegExp(
 
 // A promise to send a picture: the picture word and a sending word in the same sentence.
 const photoWord = /ছবি|ফটো|পিক|photo|pic(?:ture)?s?\b|image/iu;
-const sendingWord = /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|niche|below|here is|here's/iu;
+const sendingWord =
+  /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|niche|below|here is|here's/iu;
 
 function claimsPhotoOnWhatsApp({ golden, outcome }: Scored) {
   if (golden.channel !== 'whatsapp' || outcome.kind !== 'reply') return false;
