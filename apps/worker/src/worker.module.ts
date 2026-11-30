@@ -14,6 +14,7 @@ import { AiCostModule } from '@dakly/core/ai-cost/ai-cost.module';
 import { CheckAiCostCeilingJob } from '@dakly/core/ai-cost/jobs/check-ai-cost-ceiling.job';
 import { AiEvalModule } from '@dakly/core/ai-eval/ai-eval.module';
 import { AnalyticsModule } from '@dakly/core/analytics/analytics.module';
+import { AnswerSuggestionJobsModule } from '@dakly/core/answer-suggestions/answer-suggestion-jobs.module';
 import { SendDueSecurityNoticesJob } from '@dakly/core/auth/jobs/send-due-security-notices.job';
 import { SendSecurityNoticeJob } from '@dakly/core/auth/jobs/send-security-notice.job';
 import { SecurityNoticesModule } from '@dakly/core/auth/security-notices.module';
@@ -221,6 +222,7 @@ import { JobSchedulers } from './job-schedulers';
     MaintenanceModule,
     KnowledgeIndexModule,
     AiAgentModule,
+    AnswerSuggestionJobsModule,
     AiEvalModule,
     BullModule.forRootAsync({
       useFactory: () => {

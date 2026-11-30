@@ -29,10 +29,12 @@ import {
   aiRuleChangeSources,
   aiRuleTargets,
 } from '@dakly/contracts/ai';
+import { answerSuggestionStatuses } from '@dakly/contracts/ai-answer-suggestions';
 import { unansweredCauses, unansweredStatuses } from '@dakly/contracts/ai-unanswered-questions';
 
 import { uuidv7 } from '../uuid-v7';
 import { users } from './auth';
+import { conversations } from './chats';
 import { createdAt, id, isOneOf, poisha, timestamptz, updatedAt } from './columns';
 import { files } from './platform';
 import { stores } from './stores';
@@ -255,6 +257,56 @@ export const assistantMessages = pgTable(
     index('assistant_messages_user_id_idx').on(table.userId),
     index('assistant_messages_created_at_idx').on(table.createdAt),
     check('assistant_messages_role', isOneOf(table.role, assistantRoles)),
+  ],
+);
+
+// What the AI could learn from a person's reply after it handed a chat over. The row opens at
+// the hand-over (waiting) and holds a suggested taught answer once a person has replied. Only the
+// suggestion is kept, never the customer's own words; those stay in the chat. The owner approves,
+// edits or dismisses it, and nothing reaches the AI before that.
+export const answerSuggestions = pgTable(
+  'answer_suggestions',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id),
+    conversationId: uuid('conversation_id').notNull(),
+    status: text('status', { enum: answerSuggestionStatuses }).notNull().default('waiting'),
+    // The reply the suggestion was drafted from; a repeat of the same job finds it and stops.
+    staffMessageId: uuid('staff_message_id'),
+    question: text('question'),
+    answer: text('answer'),
+    keywords: text('keywords')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    knowledgeItemId: uuid('knowledge_item_id'),
+    decidedByUserId: uuid('decided_by_user_id').references(() => users.id),
+    decidedAt: timestamptz('decided_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: 'answer_suggestions_conversation_id_store_fk',
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversations.storeId, conversations.id] as [AnyPgColumn, AnyPgColumn],
+    }),
+    foreignKey({
+      name: 'answer_suggestions_knowledge_item_id_store_fk',
+      columns: [table.storeId, table.knowledgeItemId],
+      foreignColumns: [knowledgeItems.storeId, knowledgeItems.id] as [AnyPgColumn, AnyPgColumn],
+    }),
+    // One open hand-over per chat; a later hand-over opens a new row once this one is answered.
+    uniqueIndex('answer_suggestions_waiting_key')
+      .on(table.storeId, table.conversationId)
+      .where(sql`${table.status} = 'waiting'`),
+    uniqueIndex('answer_suggestions_staff_message_id_key').on(table.staffMessageId),
+    index('answer_suggestions_store_id_status_idx').on(table.storeId, table.status),
+    index('answer_suggestions_conversation_id_idx').on(table.storeId, table.conversationId),
+    index('answer_suggestions_decided_by_user_id_idx').on(table.decidedByUserId),
+    check('answer_suggestions_status', isOneOf(table.status, answerSuggestionStatuses)),
   ],
 );
 

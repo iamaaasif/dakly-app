@@ -1,5 +1,5 @@
 {
-  "id": "b6da838e-b64f-43cc-a055-8f2055de0e7d",
+  "id": "6b6e1dec-15db-4a50-9737-92610931031d",
   "prevId": "10c68ed6-b004-4903-87a1-8adac12d3188",
   "version": "7",
   "dialect": "postgresql",
@@ -3822,6 +3822,258 @@
         "ai_unanswered_questions_status": {
           "name": "ai_unanswered_questions_status",
           "value": "\"ai_unanswered_questions\".\"status\" in ('open', 'answered', 'dismissed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.answer_suggestions": {
+      "name": "answer_suggestions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "staff_message_id": {
+          "name": "staff_message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "question": {
+          "name": "question",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answer": {
+          "name": "answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "keywords": {
+          "name": "keywords",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "knowledge_item_id": {
+          "name": "knowledge_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by_user_id": {
+          "name": "decided_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "answer_suggestions_waiting_key": {
+          "name": "answer_suggestions_waiting_key",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"answer_suggestions\".\"status\" = 'waiting'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answer_suggestions_staff_message_id_key": {
+          "name": "answer_suggestions_staff_message_id_key",
+          "columns": [
+            {
+              "expression": "staff_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answer_suggestions_store_id_status_idx": {
+          "name": "answer_suggestions_store_id_status_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answer_suggestions_conversation_id_idx": {
+          "name": "answer_suggestions_conversation_id_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answer_suggestions_decided_by_user_id_idx": {
+          "name": "answer_suggestions_decided_by_user_id_idx",
+          "columns": [
+            {
+              "expression": "decided_by_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "answer_suggestions_store_id_stores_id_fk": {
+          "name": "answer_suggestions_store_id_stores_id_fk",
+          "tableFrom": "answer_suggestions",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "answer_suggestions_decided_by_user_id_users_id_fk": {
+          "name": "answer_suggestions_decided_by_user_id_users_id_fk",
+          "tableFrom": "answer_suggestions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "answer_suggestions_conversation_id_store_fk": {
+          "name": "answer_suggestions_conversation_id_store_fk",
+          "tableFrom": "answer_suggestions",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "store_id",
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "answer_suggestions_knowledge_item_id_store_fk": {
+          "name": "answer_suggestions_knowledge_item_id_store_fk",
+          "tableFrom": "answer_suggestions",
+          "tableTo": "knowledge_items",
+          "columnsFrom": [
+            "store_id",
+            "knowledge_item_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "answer_suggestions_status": {
+          "name": "answer_suggestions_status",
+          "value": "\"answer_suggestions\".\"status\" in ('waiting', 'pending', 'approved', 'dismissed', 'skipped')"
         }
       },
       "isRLSEnabled": false
@@ -22824,20 +23076,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "barcode": {
-          "name": "barcode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "price_override_poisha": {
           "name": "price_override_poisha",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sale_price_poisha": {
-          "name": "sale_price_poisha",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
@@ -23116,10 +23356,6 @@
         "product_variants_money": {
           "name": "product_variants_money",
           "value": "coalesce(\"product_variants\".\"price_override_poisha\", 1) > 0 and coalesce(\"product_variants\".\"cost_poisha\", 0) >= 0"
-        },
-        "product_variants_sale_price": {
-          "name": "product_variants_sale_price",
-          "value": "\"product_variants\".\"sale_price_poisha\" is null or (\"product_variants\".\"price_override_poisha\" is not null and \"product_variants\".\"sale_price_poisha\" > 0 and \"product_variants\".\"sale_price_poisha\" < \"product_variants\".\"price_override_poisha\")"
         }
       },
       "isRLSEnabled": false
@@ -23148,6 +23384,12 @@
         },
         "description": {
           "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "short_description": {
+          "name": "short_description",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -23242,6 +23484,20 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'in_stock'"
+        },
+        "is_visible_in_chats": {
+          "name": "is_visible_in_chats",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "is_visible_in_order_link": {
+          "name": "is_visible_in_order_link",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "status": {
           "name": "status",
@@ -23520,6 +23776,10 @@
         "products_stock_status": {
           "name": "products_stock_status",
           "value": "\"products\".\"stock_status\" in ('in_stock', 'out_of_stock')"
+        },
+        "products_short_description_length": {
+          "name": "products_short_description_length",
+          "value": "\"products\".\"short_description\" is null or char_length(\"products\".\"short_description\") <= 300"
         },
         "products_barcode_length": {
           "name": "products_barcode_length",

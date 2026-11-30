@@ -225,6 +225,7 @@ export class IsolationFixture {
       'payment_intents',
       'payment_gateway_credentials',
       'orders',
+      'answer_suggestions',
       'messages',
       'social_comments',
       'conversations',
