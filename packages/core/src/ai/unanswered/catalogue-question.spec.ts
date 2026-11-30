@@ -13,10 +13,13 @@ describe('isCatalogueQuestion', () => {
     expect(isCatalogueQuestion(question)).toBe(true);
   });
 
-  it.each(['আপনারা কি রিটার্ন নেন?', 'return policy ki?', 'Do you deliver outside Dhaka?'])(
-    'leaves %s for the owner to answer',
-    (question) => {
-      expect(isCatalogueQuestion(question)).toBe(false);
-    },
-  );
+  it.each([
+    'আপনারা কি রিটার্ন নেন?',
+    'return policy ki?',
+    'Do you deliver outside Dhaka?',
+    'delivery charge koto?',
+    'advance koto taka?',
+  ])('leaves %s for the owner to answer', (question) => {
+    expect(isCatalogueQuestion(question)).toBe(false);
+  });
 });

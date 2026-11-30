@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
+import { KnowledgeRepository } from '../knowledge/knowledge.repository';
 import { TenantDatabase } from '../../platform/database/tenant-database';
 import { UnansweredQuestionsRepository } from './unanswered-questions.repository';
 
@@ -68,5 +69,32 @@ describe('UnansweredQuestionsRepository', () => {
     const rows = await repository.listOpen(fixture.a);
     expect(rows.find((row) => row.id === first!.id)).toBeUndefined();
     expect(rows.map((row) => row.timesAsked).sort()).toEqual([1, 1]);
+  });
+
+  it('lets the owner delete an answer that was written for a question', async () => {
+    const database = new TenantDatabase(app.db);
+    const knowledge = new KnowledgeRepository(database);
+    const item = await knowledge.create(
+      fixture.a,
+      fixture.userA,
+      { kind: 'policy', question: 'return nen?', answer: '৭ দিনের মধ্যে।' },
+      now,
+    );
+    await repository.record(fixture.a, miss('refund koto din?', 2));
+    const row = (await repository.listOpen(fixture.a)).find(
+      (q) => q.question === 'refund koto din?',
+    );
+    await repository.close(fixture.a, row!.id, {
+      status: 'answered',
+      knowledgeItemId: item.id,
+      now,
+    });
+
+    await expect(knowledge.remove(fixture.a, item.id)).resolves.toBe(true);
+    const { rows } = await fixture.connection.pool.query(
+      'select knowledge_item_id from ai_unanswered_questions where id = $1',
+      [row!.id],
+    );
+    expect(rows).toEqual([{ knowledge_item_id: null }]);
   });
 });

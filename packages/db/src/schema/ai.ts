@@ -274,17 +274,16 @@ export const aiUnansweredQuestions = pgTable(
     timesAsked: integer('times_asked').notNull().default(1),
     firstAskedAt: timestamptz('first_asked_at').notNull(),
     lastAskedAt: timestamptz('last_asked_at').notNull(),
-    knowledgeItemId: uuid('knowledge_item_id'),
+    // Deleting the taught answer only clears this link; a composite store FK cannot do that.
+    knowledgeItemId: uuid('knowledge_item_id').references(() => knowledgeItems.id, {
+      onDelete: 'set null',
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table): PgTableExtraConfigValue[] => [
     uniqueIndex('ai_unanswered_questions_store_id_id_key').on(table.storeId, table.id),
-    foreignKey({
-      name: 'ai_unanswered_questions_knowledge_item_id_store_fk',
-      columns: [table.storeId, table.knowledgeItemId],
-      foreignColumns: [knowledgeItems.storeId, knowledgeItems.id] as [AnyPgColumn, AnyPgColumn],
-    }),
+    index('ai_unanswered_questions_knowledge_item_id_idx').on(table.knowledgeItemId),
     index('ai_unanswered_questions_store_id_status_idx').on(
       table.storeId,
       table.status,

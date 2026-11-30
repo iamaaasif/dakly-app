@@ -1,5 +1,5 @@
 {
-  "id": "3f6adef1-873b-4d2c-a8ff-8a9a3a824dd9",
+  "id": "e92aeeb5-b2d1-462b-8a6c-7a57fb5af864",
   "prevId": "310830e9-0c97-4071-ba4c-3f3945edcfee",
   "version": "7",
   "dialect": "postgresql",
@@ -3740,6 +3740,21 @@
           "method": "btree",
           "with": {}
         },
+        "ai_unanswered_questions_knowledge_item_id_idx": {
+          "name": "ai_unanswered_questions_knowledge_item_id_idx",
+          "columns": [
+            {
+              "expression": "knowledge_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "ai_unanswered_questions_store_id_status_idx": {
           "name": "ai_unanswered_questions_store_id_status_idx",
           "columns": [
@@ -3782,19 +3797,17 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "ai_unanswered_questions_knowledge_item_id_store_fk": {
-          "name": "ai_unanswered_questions_knowledge_item_id_store_fk",
+        "ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk": {
+          "name": "ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk",
           "tableFrom": "ai_unanswered_questions",
           "tableTo": "knowledge_items",
           "columnsFrom": [
-            "store_id",
             "knowledge_item_id"
           ],
           "columnsTo": [
-            "store_id",
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
