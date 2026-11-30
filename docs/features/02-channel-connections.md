@@ -247,6 +247,19 @@ History and the socket carry the shop's photo (`imageUrl`, a link good for one h
 - Given a connected Page, when a customer sends a message, then it shows in Chats within 5 seconds.
 - Given an expired Page token, when a send fails, then the Integrations card and the Chats header show Reconnect.
 
+## Meta App Review shop
+
+Meta reviewers get no role on the Dakly app, so they sign in to one ordinary shop with an owner email and password. Sign-up codes, invites and phone steps do not apply because the shop is created by a script, not the sign-up flow.
+
+Run `pnpm --filter @dakly/db build && pnpm --filter @dakly/db db:seed:review` with `DATABASE_ADMIN_URL`, `REVIEW_SHOP_EMAIL` and `REVIEW_SHOP_PASSWORD` set (the password follows the normal rules). It creates or updates the "Dakly Review Shop" owner, a paid year of the Growth plan, one product and, for each customer listed in `REVIEW_CHAT_CUSTOMERS` (for example `messenger:<page scoped id>,whatsapp:8801700000000`), a chat whose last customer message is three days old. That is past the 24 hour window and inside the seven day Human Agent window, so the composer shows the days left and a hand-written reply goes out with the Human Agent tag.
+
+Rules for the script:
+
+- Connect the shop's Page, Instagram account or WhatsApp number first. A channel with no active connection is skipped and reported; run the script again after connecting.
+- The customer id must be a real Page-scoped id or WhatsApp number of a test account, or the reply cannot be delivered.
+- Run it again before each recording. It moves the chat back to three days old and keeps one chat per customer.
+- It never runs in the sign-up path and holds no secrets; the password comes only from the environment.
+
 ## Open questions
 
 Q2 (WhatsApp BSP).
