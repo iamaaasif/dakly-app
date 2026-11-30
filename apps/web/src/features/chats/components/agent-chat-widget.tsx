@@ -1,9 +1,17 @@
-import { Send, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronLeft, EllipsisVertical, Paperclip, Send, Smile, UserRound } from 'lucide-react';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
 
 import type { TestAnswerResponse } from '@dakly/contracts/ai-practice';
 import { cn } from '@dakly/ui/cn';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dakly/ui/dropdown-menu';
 
+import { agentHref } from '../agent-tabs';
 import { useAskTestQuestion } from '../api/test-agent';
 import { handoverExplanations } from '../handover-reasons';
 import { formatTime } from '@/lib/format-date';
@@ -51,12 +59,7 @@ export function AgentChatWidget({ chat, className }: { chat: AgentChat; classNam
       aria-label="Practice chat"
       className={cn('rounded-xl flex min-h-96 flex-col bg-surface p-4 shadow-card', className)}
     >
-      <header className="flex items-center gap-2">
-        <span className="flex size-6 items-center justify-center rounded-full bg-surface-muted text-text-muted">
-          <UserRound aria-hidden="true" size={14} strokeWidth={1.75} />
-        </span>
-        <h3 className="font-medium">Hi there</h3>
-      </header>
+      <ChatHeader onReset={chat.reset} />
       <ul aria-live="polite" className="mt-4 flex flex-1 flex-col gap-3">
         <Bubble from="agent">Hello, how can I help you?</Bubble>
         {messages.map((message, index) => (
@@ -71,10 +74,63 @@ export function AgentChatWidget({ chat, className }: { chat: AgentChat; classNam
         ) : null}
       </ul>
       <ChatInput pending={pending} onSend={send} />
-      <p className="mt-2 text-right text-xs text-text-muted uppercase">
-        Powered by <span className="text-base normal-case">Dakly</span>
-      </p>
+      <div className="mt-2 flex items-center justify-between text-text-muted">
+        <span className="flex items-center gap-2">
+          <ComposerTool label="Attach a file">
+            <Paperclip aria-hidden="true" size={18} strokeWidth={1.75} />
+          </ComposerTool>
+          <ComposerTool label="Add an emoji">
+            <Smile aria-hidden="true" size={18} strokeWidth={1.75} />
+          </ComposerTool>
+        </span>
+        <p className="text-xs uppercase">
+          Powered by <span className="text-base normal-case">Dakly</span>
+        </p>
+      </div>
     </section>
+  );
+}
+
+function ChatHeader({ onReset }: { onReset: () => void }) {
+  return (
+    <header className="flex items-center gap-3">
+      <Link
+        href={agentHref({ tab: 'knowledge' })}
+        aria-label="Close the practice chat"
+        className="flex size-8 items-center justify-center text-text-muted hover:text-text"
+      >
+        <ChevronLeft aria-hidden="true" size={20} strokeWidth={1.75} />
+      </Link>
+      <span className="flex size-8 items-center justify-center rounded-full bg-surface-muted text-text-muted">
+        <UserRound aria-hidden="true" size={16} strokeWidth={1.75} />
+      </span>
+      <h3 className="flex-1 font-medium">Hi there</h3>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="Chat options"
+          className="flex size-8 items-center justify-center text-text-muted hover:text-text"
+        >
+          <EllipsisVertical aria-hidden="true" size={18} strokeWidth={1.75} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={onReset}>Reset chat</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}
+
+// The practice chat has no files or emoji yet, so the design's two tools are shown inactive.
+function ComposerTool({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      disabled
+      aria-label={label}
+      className="flex size-8 items-center justify-center"
+    >
+      {children}
+    </button>
   );
 }
 
