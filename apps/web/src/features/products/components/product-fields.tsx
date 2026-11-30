@@ -110,11 +110,16 @@ function SellAboveRegular() {
 
 type WeightUnit = 'g' | 'kg';
 
+// The design shows weight in kg first; the saved value stays in grams.
+function kilograms(grams: unknown) {
+  return typeof grams === 'string' && /^\d+$/.test(grams) ? String(Number(grams) / 1000) : '';
+}
+
 export function ProductDeliveryFields() {
   const { control, setError, clearErrors } = useFormContext<ProductFormValues>();
   const { field, fieldState } = useController({ control, name: 'weightGrams' });
-  const [unit, setUnit] = useState<WeightUnit>('g');
-  const [amount, setAmount] = useState(field.value ?? '');
+  const [unit, setUnit] = useState<WeightUnit>('kg');
+  const [amount, setAmount] = useState(kilograms(field.value));
   const changeAmount = (value: string) => {
     setAmount(value);
     if (unit === 'kg' && value !== '' && !/^\d+(?:\.\d{1,3})?$/.test(value)) {

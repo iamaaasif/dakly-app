@@ -386,8 +386,6 @@ describe('Product form on a full page', () => {
     });
     const { onSaved } = show({ ...product, weightGrams: 500 }, page);
     Element.prototype.scrollIntoView = () => undefined;
-    screen.getByRole('combobox', { name: 'Weight unit' }).focus();
-    await userEvent.keyboard('{Enter}{ArrowDown}{Enter}');
     const weight = screen.getByLabelText<HTMLInputElement>('Product weight');
     expect(weight.value).toBe('0.5');
     fireEvent.change(weight, { target: { value: '1.2345' } });
