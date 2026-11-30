@@ -109,7 +109,7 @@ function RecommendedChoice({
       mode="recommended"
       label="Recommended time"
       tag="Suggested"
-      hint={`${formatWeekdayDateTime(scheduledFor)} — ${reason}`}
+      hint={`${formatWeekdayDateTime(scheduledFor)}, ${reason}`}
       pick={{
         mode: 'recommended',
         date: dhakaDayKey(scheduledFor),
@@ -139,13 +139,13 @@ function Choice({
   const current = useWatch({ control, name: 'schedule' });
   const chosen = current.mode === mode;
   return (
-    <label
+    <div
       className={cn(
-        'block min-h-14 cursor-pointer rounded-lg border bg-surface p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
+        'min-h-14 rounded-lg border bg-surface p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
         chosen ? 'border-primary bg-primary-soft' : 'border-border',
       )}
     >
-      <span className="flex items-start gap-3">
+      <label className="flex cursor-pointer items-start gap-3">
         <input
           type="radio"
           name="schedule-mode"
@@ -165,8 +165,8 @@ function Choice({
           </span>
           <span className="block text-sm text-text-muted">{hint}</span>
         </span>
-      </span>
+      </label>
       {children}
-    </label>
+    </div>
   );
 }
