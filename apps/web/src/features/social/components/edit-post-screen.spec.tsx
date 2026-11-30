@@ -95,6 +95,7 @@ afterEach(() => {
 it('opens the saved draft, saves the changed caption to the same draft and returns to Draft', async () => {
   const user = userEvent.setup();
   show();
+  await user.click(await screen.findByRole('button', { name: 'Write my Post' }));
   const caption = (await screen.findByDisplayValue('Navy or maroon?')) as HTMLTextAreaElement;
   await user.clear(caption);
   await user.type(caption, 'Navy, maroon or olive?');
