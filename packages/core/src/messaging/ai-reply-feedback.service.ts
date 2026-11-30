@@ -10,6 +10,7 @@ import {
 import type { AuditEntry } from '@dakly/contracts/audit';
 
 import { TaughtAnswersService } from '../ai/taught-answers.service';
+import { AiRegressionCasesService } from '../ai-regression/ai-regression-cases.service';
 import { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -28,6 +29,7 @@ export class AiReplyFeedbackService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(TaughtAnswersService) private readonly taughtAnswers: TaughtAnswersService,
+    @Inject(AiRegressionCasesService) private readonly regressionCases: AiRegressionCasesService,
   ) {}
 
   rate(storeId: string, actor: Actor, messageId: string, input: RateAiReplyInput) {
@@ -39,6 +41,7 @@ export class AiReplyFeedbackService {
         now: this.clock.now(),
       });
       if (!rated) throw messagingError('AI_REPLY_NOT_FOUND');
+      await this.updateRegressionCase(storeId, messageId, input);
       await this.audit.record(storeId, {
         actor,
         action: 'ai_reply.rated',
@@ -111,6 +114,19 @@ export class AiReplyFeedbackService {
           : [],
       ),
     };
+  }
+
+  // A bad rating becomes a test case for the owner to review; a later good rating takes it back.
+  private async updateRegressionCase(storeId: string, messageId: string, input: RateAiReplyInput) {
+    if (input.rating === 'good') return this.regressionCases.withdrawPending(storeId, messageId);
+    const found = await this.repository.findQuestion(storeId, messageId);
+    if (!found?.customerQuestion) return;
+    await this.regressionCases.proposeFromBadRating(storeId, {
+      messageId,
+      question: found.customerQuestion,
+      customerName: found.customerName,
+      ratingReason: input.reason,
+    });
   }
 
   private async requireChats(storeId: string) {

@@ -18,6 +18,7 @@ import { classifyQuestion, composeReply, evalShopRules, handoverFor } from './re
 import { replyRunBetween, seconds, summarizeReplyRuns, type ReplyRun } from './reply-stats';
 import { runSegmentRulesEval } from './segment-rules-eval';
 import { runSuggestEval } from './suggest-eval';
+import { runTaughtAnswerEval } from './taught-answer-eval';
 
 export type JobContext = {
   driver: LlmDriver;
@@ -294,6 +295,16 @@ export function reportMemory({ driver, meter }: JobContext, models: string[]) {
     label: 'memory',
     models,
     run: (model) => runMemoryEval(driver, meter, model),
+  });
+}
+
+export function reportTaughtAnswers({ driver, meter, verbose }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Taught answer job (what the AI learns from staff replies, Bangla, Banglish and mixed)',
+    unit: 'chats',
+    label: 'taught',
+    models,
+    run: (model) => runTaughtAnswerEval(driver, meter, model, verbose),
   });
 }
 
