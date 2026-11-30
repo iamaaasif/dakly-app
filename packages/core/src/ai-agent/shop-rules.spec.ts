@@ -58,8 +58,26 @@ describe('refuseToolCall', () => {
         discounts: false,
       },
     };
-    for (const reason of ['discount', 'angry', 'asked_for_person', 'other', 'out_of_scope'])
+    for (const reason of ['angry', 'asked_for_person', 'other', 'out_of_scope'])
       expect(refuseToolCall(allOff, call('hand_over', { reason })), reason).toBeUndefined();
+  });
+
+  it('asks the model to check once before it hands over a first discount ask or a ready_to_buy while orders are on, then lets it through', () => {
+    const first = refuseToolCall(defaultShopRules, call('hand_over', { reason: 'discount' }));
+    expect(first?.kind).toBe('error');
+    const again = refuseToolCall(defaultShopRules, call('hand_over', { reason: 'discount' }), [
+      first && 'result' in first ? first.result : undefined,
+    ]);
+    expect(again).toBeUndefined();
+    expect(
+      refuseToolCall(defaultShopRules, call('hand_over', { reason: 'ready_to_buy' }))?.kind,
+    ).toBe('error');
+    expect(
+      refuseToolCall(
+        { ...defaultShopRules, takeOrders: false },
+        call('hand_over', { reason: 'ready_to_buy' }),
+      ),
+    ).toBeUndefined();
   });
 
   it('refuses a refund or complaint hand-over only while its switch is off', () => {

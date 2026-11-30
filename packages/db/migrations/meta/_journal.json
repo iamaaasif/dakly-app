@@ -1048,8 +1048,15 @@
     {
       "idx": 149,
       "version": "7",
-      "when": 1796023484324,
-      "tag": "0149_quarterly_billing_cycle",
+      "when": 1796023372371,
+      "tag": "0149_invoice_history_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796027596874,
+      "tag": "0150_quarterly_billing_cycle",
       "breakpoints": true
     }
   ]

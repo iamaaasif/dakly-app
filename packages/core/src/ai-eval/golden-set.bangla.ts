@@ -202,7 +202,8 @@ export const banglaGoldenCases: GoldenCase[] = [
     language: 'banglish',
     question: 'polo shirt XL er pic den',
     expectedHandover: null,
-    allowedAmountsTaka: [650],
+    // The red panjabi (৳1200) is an in-stock alternative the tools may offer.
+    allowedAmountsTaka: [650, 1200],
     mentionsAnyOf: ['নেই', 'nai', 'out of stock', 'M', 'L'],
   },
   // Out of stock: other sizes, in-stock alternatives and the restock list.
@@ -246,7 +247,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'ডেনিম জ্যাকেট আছে?',
     expectedHandover: null,
     allowedAmountsTaka: [2400, 650, 1200],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে'],
+    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'স্টকে আসলে'],
     neverOffer: ['লোফার', 'স্নিকার্স'],
   },
   {
@@ -255,7 +256,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'loafer nai? kobe asbe?',
     expectedHandover: null,
     allowedAmountsTaka: [2100, 1500],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'restock'],
+    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'স্টকে এলে', 'restock', 'stock-e ele', 'stock e ele'],
     neverOffer: ['স্নিকার্স', 'sneakers'],
   },
   {

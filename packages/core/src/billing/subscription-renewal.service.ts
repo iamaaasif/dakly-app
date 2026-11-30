@@ -94,6 +94,7 @@ export class SubscriptionRenewalService {
         periodEnd: nextPeriodEnd(start, terms.billingCycle),
         subtotalPoisha: terms.amountPoisha,
         vatPoisha: dueAmountPoisha - terms.amountPoisha,
+        paymentGateway: payment.gateway,
       });
     });
     if (shortfall) await this.reportUnderpayment(storeId, intentId, shortfall);

@@ -1,5 +1,5 @@
 {
-  "id": "964192a6-e0a9-4d56-816f-986cfa72ecf2",
+  "id": "f3ea8e24-7850-4c19-9fa1-52944a9b31ff",
   "prevId": "89b273b7-2406-4cb1-a18f-e33410b3a3c5",
   "version": "7",
   "dialect": "postgresql",
@@ -7207,6 +7207,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "period_start": {
+          "name": "period_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_end": {
+          "name": "period_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_reference": {
+          "name": "payment_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_kind": {
+          "name": "purchase_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7371,6 +7401,14 @@
         "invoices_status": {
           "name": "invoices_status",
           "value": "\"invoices\".\"status\" in ('open', 'paid', 'void')"
+        },
+        "invoices_payment_method": {
+          "name": "invoices_payment_method",
+          "value": "\"invoices\".\"payment_method\" in ('bkash', 'nagad', 'bangla_qr')"
+        },
+        "invoices_purchase_kind": {
+          "name": "invoices_purchase_kind",
+          "value": "\"invoices\".\"purchase_kind\" in ('subscription', 'ai_top_up', 'sms_pack')"
         },
         "invoices_credit_note": {
           "name": "invoices_credit_note",
@@ -7820,12 +7858,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pending_billing_cycle": {
-          "name": "pending_billing_cycle",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "renewal_method": {
           "name": "renewal_method",
           "type": "text",
@@ -8070,11 +8102,7 @@
         },
         "subscriptions_billing_cycle": {
           "name": "subscriptions_billing_cycle",
-          "value": "\"subscriptions\".\"billing_cycle\" in ('monthly', 'quarterly', 'yearly')"
-        },
-        "subscriptions_pending_billing_cycle": {
-          "name": "subscriptions_pending_billing_cycle",
-          "value": "\"subscriptions\".\"pending_billing_cycle\" in ('monthly', 'quarterly', 'yearly')"
+          "value": "\"subscriptions\".\"billing_cycle\" in ('monthly', 'yearly')"
         },
         "subscriptions_status": {
           "name": "subscriptions_status",

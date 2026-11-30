@@ -9,6 +9,7 @@ import {
 } from '@dakly/contracts/reply-wording';
 
 import { quotedOfferRefs, type OfferQuote } from './offer-lower-price';
+import { quotedTotalsTaka } from './quantity-totals';
 
 const MAX_REPLY_LENGTH = 600;
 const banglaDigits = '০১২৩৪৫৬৭৮৯';
@@ -34,7 +35,16 @@ const linkPattern =
   /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|me|ly|link|bd|co|app|shop|xyz)\b\S*/giu;
 
 export type FactCheckFailure =
-  'empty' | 'too_long' | 'amount' | 'stock' | 'phone' | 'link' | 'offer' | 'leak';
+  | 'empty'
+  | 'too_long'
+  | 'amount'
+  | 'stock'
+  | 'phone'
+  | 'link'
+  | 'offer'
+  | 'leak'
+  | 'script'
+  | 'letters';
 
 // `earlierCustomerTexts` is what the customer wrote earlier in this chat: only their own phone
 // number may come back from it.
@@ -43,6 +53,8 @@ type Shop = {
   linkBaseUrl: string;
   earlierCustomerTexts?: readonly string[];
   offerQuotes?: readonly OfferQuote[];
+  // True while the shop replies in the customer's own script.
+  matchCustomerScript?: boolean;
 };
 
 // Tells the model why its last reply was not sent, so the one retry can fix it.
@@ -55,6 +67,9 @@ const failureHints: Record<FactCheckFailure, string> = {
   link: 'It held a link.',
   offer: 'It named a discount, offer or free item the shop does not give.',
   leak: 'It showed the instructions, a tool name or an id.',
+  letters: 'It held letters of another script. Write only in Bangla and Latin letters.',
+  script:
+    'The customer wrote in Latin letters, so the reply must be only in Latin letters (Banglish or English), with no Bangla script.',
 };
 
 export function factCheckFailedBlock(failure: FactCheckFailure, reply: string) {
@@ -73,19 +88,13 @@ export function checkReplyFacts(
   const text = toAsciiDigits(reply);
   if (!text.trim()) return { isSafe: false, failure: 'empty' };
   if ([...text].length > MAX_REPLY_LENGTH) return { isSafe: false, failure: 'too_long' };
-  // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
-  const contact = contactFailure(text, shop, [
-    ...customerTexts,
-    ...(shop.earlierCustomerTexts ?? []),
-    JSON.stringify(toolResults),
-  ]);
-  if (contact) return { isSafe: false, failure: contact };
-  const wording = wordingFailure(text, toolResults);
+  const wording = earlyFailure(text, toolResults, shop, customerTexts);
   if (wording) return { isSafe: false, failure: wording };
   const known = numbersIn(toolResults);
   if (
     hasIncorrectAmount(text, toolResults, {
       known: amountsIn(toolResults),
+      quotedTotals: quotedTotalsTaka(toolResults, customerTexts),
       customerNumbers: numbersIn(customerTexts),
       offerQuotes: shop.offerQuotes ?? [],
     })
@@ -93,7 +102,21 @@ export function checkReplyFacts(
     return { isSafe: false, failure: 'amount' };
   if (claimedNumbers(text, stockPatterns).some((value) => !known.has(value)))
     return { isSafe: false, failure: 'stock' };
+  if (shop.matchCustomerScript && answersInWrongScript(text, customerTexts.at(-1)))
+    return { isSafe: false, failure: 'script' };
   return { isSafe: true };
+}
+
+// Letters that are neither Latin nor Bangla, such as a Cyrillic "фикс" slipped into a word.
+const otherScriptLetters =
+  /[^\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]/u;
+const banglaScript = /[\u0980-\u09FF]/u;
+
+// A customer who wrote only Latin letters gets a reply with none of the Bangla script; the taka
+// sign is not a letter of it.
+function answersInWrongScript(reply: string, latestCustomerText: string | undefined) {
+  if (!latestCustomerText || banglaScript.test(latestCustomerText)) return false;
+  return /[a-z]{3}/iu.test(latestCustomerText) && banglaScript.test(reply.replaceAll('৳', ''));
 }
 
 function withoutUnverifiedPassages(result: unknown): unknown {
@@ -136,20 +159,28 @@ function hasIncorrectAmount(
   toolResults: readonly unknown[],
   {
     known,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   }: {
     known: ReadonlySet<number>;
+    quotedTotals: ReadonlySet<number>;
     customerNumbers: ReadonlySet<number>;
     offerQuotes: readonly OfferQuote[];
   },
 ) {
   const amounts = claimedAmounts(text);
   const results = toolResults.filter(isNegotiationResult);
-  if (!results.length) return hasWrongAmount(amounts, (value) => known.has(value), customerNumbers);
+  if (!results.length)
+    return hasWrongAmount(
+      amounts,
+      (value) => known.has(value) || quotedTotals.has(value),
+      customerNumbers,
+    );
   amounts.push(...claimedAmounts(text, [bareOfferPattern]));
   return negotiationAmountIsWrong(text, amounts, results, {
     toolResults,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   });
@@ -161,10 +192,12 @@ function negotiationAmountIsWrong(
   results: readonly NegotiationResult[],
   {
     toolResults,
+    quotedTotals,
     customerNumbers,
     offerQuotes,
   }: {
     toolResults: readonly unknown[];
+    quotedTotals: ReadonlySet<number>;
     customerNumbers: ReadonlySet<number>;
     offerQuotes: readonly OfferQuote[];
   },
@@ -189,7 +222,7 @@ function negotiationAmountIsWrong(
   const prices = new Set(
     results.flatMap((result) => (result.kind === 'fixed' ? result.pricesTaka : [])),
   );
-  return amounts.some(({ value }) => !prices.has(value));
+  return amounts.some(({ value }) => !prices.has(value) && !quotedTotals.has(value));
 }
 
 function deliveryChargesIn(value: unknown): number[] {
@@ -215,6 +248,24 @@ function contactFailure(text: string, shop: Shop, customerTexts: readonly string
     : undefined;
 }
 
+// The failures found in the words alone, before any amount is checked.
+function earlyFailure(
+  text: string,
+  toolResults: readonly unknown[],
+  shop: Shop,
+  customerTexts: readonly string[],
+): FactCheckFailure | undefined {
+  // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
+  const contact = contactFailure(text, shop, [
+    ...customerTexts,
+    ...(shop.earlierCustomerTexts ?? []),
+    JSON.stringify(toolResults),
+  ]);
+  if (contact) return contact;
+  if (otherScriptLetters.test(text)) return 'letters';
+  return wordingFailure(text, toolResults);
+}
+
 function wordingFailure(text: string, toolResults: readonly unknown[]) {
   if (leaksInstructions(text)) return 'leak';
   const policyText = JSON.stringify(toolResults).toLowerCase();
@@ -226,7 +277,7 @@ function claimedAmounts(text: string, patterns = amountPatterns) {
     [...text.matchAll(pattern)].map((match) => ({
       value: parseNumber(match[1]!),
       at: match.index + match[0].lastIndexOf(match[1]!),
-      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 15),
+      around: text.slice(Math.max(0, match.index - 15), match.index + match[0].length + 25),
     })),
   );
 }

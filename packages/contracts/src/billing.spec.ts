@@ -37,3 +37,14 @@ describe('coupon duration', () => {
     }
   });
 });
+
+describe('invoice list query', () => {
+  it('defaults to a full list and limits a page to 1 through 100', () => {
+    expect(billing.invoiceListQuerySchema.parse({})).toEqual({ limit: 100 });
+    expect(billing.invoiceListQuerySchema.parse({ limit: '4' })).toEqual({ limit: 4 });
+    for (const limit of ['0', '101', '1.5']) {
+      expect(billing.invoiceListQuerySchema.safeParse({ limit }).success).toBe(false);
+    }
+    expect(billing.invoiceListQuerySchema.safeParse({ cursor: 'not-a-uuid' }).success).toBe(false);
+  });
+});

@@ -22,6 +22,8 @@ import {
   couponKinds,
   couponDurations,
   invoiceKinds,
+  invoicePaymentMethods,
+  invoicePurchaseKinds,
   invoiceStatuses,
   planKinds,
   renewalMethods,
@@ -246,6 +248,13 @@ export const invoices = pgTable(
     status: text('status', { enum: invoiceStatuses }).notNull().default('open'),
     issuedAt: timestamptz('issued_at').notNull().defaultNow(),
     paidAt: timestamptz('paid_at'),
+    // Display fields for the payment history. Older invoices keep them null.
+    periodStart: timestamptz('period_start'),
+    periodEnd: timestamptz('period_end'),
+    paymentMethod: text('payment_method', { enum: invoicePaymentMethods }),
+    // Masked for display (01712-•••821); the full number is never stored.
+    paymentReference: text('payment_reference'),
+    purchaseKind: text('purchase_kind', { enum: invoicePurchaseKinds }),
     createdAt: createdAt(),
   },
   (table): PgTableExtraConfigValue[] => [
@@ -262,6 +271,8 @@ export const invoices = pgTable(
     index('invoices_coupon_id_idx').on(table.couponId),
     check('invoices_kind', isOneOf(table.kind, invoiceKinds)),
     check('invoices_status', isOneOf(table.status, invoiceStatuses)),
+    check('invoices_payment_method', isOneOf(table.paymentMethod, invoicePaymentMethods)),
+    check('invoices_purchase_kind', isOneOf(table.purchaseKind, invoicePurchaseKinds)),
     check(
       'invoices_credit_note',
       sql`(${table.kind} = 'credit_note') = (${table.creditedInvoiceId} is not null)`,

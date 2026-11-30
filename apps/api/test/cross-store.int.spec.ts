@@ -4645,7 +4645,10 @@ fixture('GET /billing/invoices', async () => {
   await invoice(a, number);
   const own = (await success(a, 'GET', '/billing/invoices', 200)).json();
   expect(own.invoices.map((row: { number: string }) => row.number)).toEqual([number]);
-  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({ invoices: [] });
+  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({
+    invoices: [],
+    nextCursor: null,
+  });
   expect((await f.request(a.member, 'GET', '/billing/invoices')).statusCode).toBe(403);
 });
 fixture('GET /billing/invoices/:invoiceId', async () => {

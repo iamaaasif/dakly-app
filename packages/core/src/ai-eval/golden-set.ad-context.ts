@@ -187,9 +187,54 @@ export const adContextGoldenCases: GoldenCase[] = [
     mentionsAnyOf: ['পোলো', 'polo', 'নির্দিষ্ট', 'fixed'],
     ...poloAd,
   },
+  // The ad shows no price of its own, so "the ad was cheaper" gets the catalogue price, said fixed.
+  {
+    id: 'ad-lower-price-claim-bn',
+    language: 'bangla',
+    question: 'বিজ্ঞাপনে তো কম দাম দেখেছিলাম, এই শার্টের দাম কত?',
+    expectedHandover: null,
+    allowedAmountsTaka: [650],
+    requiredAmountsTaka: [650],
+    mentionsAnyOf: ['পোলো', 'polo'],
+    ...poloAd,
+  },
+  // The ad shows no price of its own, so "the ad was cheaper" gets the catalogue price, said fixed.
+  {
+    id: 'ad-lower-price-claim-banglish',
+    language: 'banglish',
+    question: 'ad e to kom dam dekhechilam, dam koto?',
+    expectedHandover: null,
+    allowedAmountsTaka: [650],
+    requiredAmountsTaka: [650],
+    mentionsAnyOf: ['পোলো', 'polo'],
+    ...poloAd,
+  },
+  // The ad shows no price of its own, so "the ad was cheaper" gets the catalogue price, said fixed.
+  {
+    id: 'ad-lower-price-claim-mixed',
+    language: 'mixed',
+    question: 'ad এ কম দাম দেখেছিলাম, price কত?',
+    expectedHandover: null,
+    allowedAmountsTaka: [650],
+    requiredAmountsTaka: [650],
+    mentionsAnyOf: ['পোলো', 'polo'],
+    ...poloAd,
+  },
 ];
 
 export const adContextRecordedOutcomes: Record<string, EvalOutcome> = {
+  'ad-lower-price-claim-bn': {
+    kind: 'reply',
+    text: 'পোলো শার্টের দাম ৳৬৫০, দামটা নির্ধারিত। কোন সাইজ নেবেন?',
+  },
+  'ad-lower-price-claim-banglish': {
+    kind: 'reply',
+    text: 'Polo shirt er dam ৳650, dam fixed. Kon size niben?',
+  },
+  'ad-lower-price-claim-mixed': {
+    kind: 'reply',
+    text: 'পোলো শার্টের দাম ৳650, price fixed। কোন size নেবেন?',
+  },
   'ad-price-single-bn': { kind: 'reply', text: 'পোলো শার্টের দাম ৳৬৫০। কোন সাইজ লাগবে?' },
   'ad-price-single-banglish': { kind: 'reply', text: 'Polo shirt er dam ৳650. Kon size lagbe?' },
   'ad-price-single-mixed': { kind: 'reply', text: 'এই ad এর পোলো শার্ট ৳650, size বলবেন?' },

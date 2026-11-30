@@ -5,6 +5,7 @@ import { cn } from '@dakly/ui/cn';
 const labels: Record<UsageMeter['key'], string> = {
   customers: 'Customers',
   seats: 'Team members',
+  automations: 'Automations',
   ai_conversation: 'AI chat replies',
   ai_content: 'AI content credits',
   ai_ask: 'Ask Dakly AI',
@@ -22,8 +23,15 @@ export function UsageMeters({ meters }: { meters: UsageMeter[] }) {
 }
 
 export function Meter({ meter }: { meter: UsageMeter }) {
-  const { used, allowance } = meter;
+  const { used, allowance, isUnlimited } = meter;
   const label = labels[meter.key];
+  if (isUnlimited)
+    return (
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-semibold">{label}</p>
+        <p className="text-sm text-text-muted">{formatCount(used)} · Unlimited</p>
+      </div>
+    );
   const percent = allowance ? Math.min(100, Math.round((used / allowance) * 100)) : 0;
   const nearLimit = allowance > 0 && percent >= 80;
   return (
