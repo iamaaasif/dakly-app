@@ -27,12 +27,14 @@ const headClass =
   'px-2 text-xs font-semibold tracking-wide whitespace-nowrap text-text-muted uppercase';
 
 export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProps) {
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  // Ids left over from an earlier page, tab or filter are not in view, so they do not count.
+  const selected = new Set(campaigns.filter(({ id }) => chosen.has(id)).map(({ id }) => id));
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
     if (on) next.add(id);
     else next.delete(id);
-    setSelected(next);
+    setChosen(next);
   };
   return (
     <>
@@ -47,7 +49,7 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
             columns={columns}
             selectAll={selectAllState(campaigns, selected)}
             onSelectAll={(on) =>
-              setSelected(on ? new Set(campaigns.map(({ id }) => id)) : new Set())
+              setChosen(on ? new Set(campaigns.map(({ id }) => id)) : new Set())
             }
           />
           <TableBody>
@@ -69,6 +71,7 @@ export function CampaignTable({ campaigns, columns, canEdit }: CampaignTableProp
 }
 
 function selectAllState(campaigns: CampaignResponse[], selected: ReadonlySet<string>) {
+  if (!campaigns.length) return false;
   if (campaigns.every(({ id }) => selected.has(id))) return true;
   return selected.size ? 'indeterminate' : false;
 }
