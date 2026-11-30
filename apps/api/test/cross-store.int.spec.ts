@@ -4979,6 +4979,71 @@ async function rejectMetaConflict(shop: Shop, accounts: (typeof pageSelection)[]
   }
 }
 
+const whatsappSignup = {
+  code: 'dakly-local-whatsapp-code',
+  wabaId: '2001001',
+  phoneNumberId: '2002001',
+  coexistence: false,
+};
+
+fixture('GET /channel-connections/meta/whatsapp/configuration', async () => {
+  const { a } = await pair();
+  expect(
+    (await success(a, 'GET', '/channel-connections/meta/whatsapp/configuration', 200)).json(),
+  ).toEqual({ appId: 'fake-app', configId: 'fake-whatsapp-config' });
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  const denied = await f.request(
+    a.member,
+    'GET',
+    '/channel-connections/meta/whatsapp/configuration',
+  );
+  expect(denied.statusCode).toBe(403);
+});
+
+fixture('POST /channel-connections/meta/whatsapp', async () => {
+  const { a, b } = await pair();
+  const path = '/channel-connections/meta/whatsapp';
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'POST', path, whatsappSignup)).statusCode).toBe(403);
+  const wrongNumber = await f.request(a.owner, 'POST', path, {
+    ...whatsappSignup,
+    phoneNumberId: '999',
+  });
+  expect(wrongNumber.statusCode).toBe(400);
+  expect(wrongNumber.json().error.code).toBe('WHATSAPP_NUMBER_UNAVAILABLE');
+
+  const { id } = (await success(a, 'POST', path, 201, whatsappSignup)).json();
+  const saved = await f.admin.pool.query(
+    'select store_id, kind, external_account_id, status, access_token_ciphertext from channel_connections where id=$1',
+    [id],
+  );
+  expect(saved.rows).toEqual([
+    {
+      store_id: a.id,
+      kind: 'whatsapp',
+      external_account_id: '2002001',
+      status: 'active',
+      access_token_ciphertext: expect.any(Buffer),
+    },
+  ]);
+  expect(saved.rows[0].access_token_ciphertext.toString()).not.toContain(
+    'fake-whatsapp-business-credential',
+  );
+
+  // The same number cannot be held by a second store.
+  const foreign = await f.request(b.owner, 'POST', path, whatsappSignup);
+  expect(foreign.statusCode).toBe(409);
+  expect(foreign.json().error.code).toBe('META_ACCOUNT_ALREADY_CONNECTED');
+  expect((await success(b, 'GET', '/channel-connections', 200)).json()).toEqual({
+    items: [],
+    nextCursor: null,
+  });
+});
+
 fixture('POST /channel-connections/meta', async () => {
   const { a, b } = await pair();
   const selectionId = await metaSelection(a);
