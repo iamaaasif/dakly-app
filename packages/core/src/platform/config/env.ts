@@ -31,6 +31,7 @@ const envSchema = z.object({
   META_APP_ID: z.string().min(1).optional(),
   META_APP_SECRET: z.string().min(1).optional(),
   META_LOGIN_CONFIG_ID: z.string().min(1).optional(),
+  META_WHATSAPP_CONFIG_ID: z.string().min(1).optional(),
   META_OAUTH_REDIRECT_URI: z.url().optional(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
   // Continue with Facebook reuses the Meta app id and secret; only the return address differs.
@@ -43,6 +44,7 @@ const envSchema = z.object({
   AI_VISION_MODEL: z.string().min(1).default('gpt-6-luna'),
   AI_HANDWRITING_MODEL: z.string().min(1).default('gpt-6.1-terra'),
   AI_WRITER_MODEL: z.string().min(1).default('gpt-6.1-terra'),
+  AI_IMAGE_MODEL: z.string().min(1).default('gpt-image-1.5'),
   AI_TRANSCRIBE_MODEL: z.string().min(1).default('gpt-4o-transcribe'),
   AI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-large'),
   AI_MODEL_PRICES: z.string().default('{}'),
@@ -124,6 +126,7 @@ type MetaChannelConfiguration =
       appSecret: string;
       loginConfigId: string;
       redirectUri: string;
+      whatsappConfigId: string | undefined;
     };
 
 export type Env = z.infer<typeof envSchema> & {
@@ -193,7 +196,14 @@ function parseMetaChannel(env: z.infer<typeof envSchema>): MetaChannelConfigurat
     throw new Error('Meta app id, secret, login configuration and redirect URI are required');
   if (new URL(redirectUri).protocol !== 'https:')
     throw new Error('Meta Graph requires an HTTPS redirect URI');
-  return { driver, appId, appSecret, loginConfigId, redirectUri };
+  return {
+    driver,
+    appId,
+    appSecret,
+    loginConfigId,
+    redirectUri,
+    whatsappConfigId: env.META_WHATSAPP_CONFIG_ID,
+  };
 }
 
 function assertIdentityEnv(env: z.infer<typeof envSchema>): void {

@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0152_snapshot.json`: **124 tables, 1596 columns, 478 explicit indexes and 376 foreign keys**.
+Built from `packages/db/migrations/meta/0158_snapshot.json`: **124 tables, 1603 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -811,6 +811,7 @@ erDiagram
         timestamp_with_time_zone sent_at "NULL; timestamp with time zone"
         timestamp_with_time_zone delivered_at "NULL; timestamp with time zone"
         timestamp_with_time_zone read_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone removed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     social_comments {
@@ -1615,6 +1616,7 @@ erDiagram
     whatsapp_templates |o..o{ campaigns : "whatsapp_template_id"
     users |o..o{ campaigns : "approved_by_user_id"
     users |o..o{ campaigns : "created_by_user_id"
+    users |o..o{ campaigns : "updated_by_user_id"
     channel_connections |o..o{ campaigns : "store_id, channel_connection_id"
     whatsapp_templates |o..o{ campaigns : "store_id, whatsapp_template_id"
     campaigns |o..o{ campaigns : "store_id, source_campaign_id"
@@ -1691,6 +1693,7 @@ erDiagram
         uuid__ media_file_ids "NOT NULL; uuid[]"
         text link_url "NULL; text"
         text first_comment "NULL; text"
+        jsonb brief "NULL; jsonb"
         boolean is_ai_written "NOT NULL; boolean"
         uuid ai_run_id "NULL; uuid"
         uuid created_by_user_id FK "NULL; uuid"
@@ -1759,8 +1762,10 @@ erDiagram
         text category "NOT NULL; text"
         uuid whatsapp_template_id FK "NULL; uuid"
         jsonb content "NOT NULL; jsonb"
+        boolean audience_all "NOT NULL; boolean"
         uuid__ include_segment_ids "NOT NULL; uuid[]"
         uuid__ exclude_segment_ids "NOT NULL; uuid[]"
+        integer skip_recent_buyer_days "NULL; integer"
         uuid source_campaign_id FK "NULL; uuid"
         text source_outcome "NULL; text"
         text status "NOT NULL; text"
@@ -1793,6 +1798,7 @@ erDiagram
         integer failed_count "NOT NULL; integer"
         timestamp_with_time_zone counts_at "NULL; timestamp with time zone"
         uuid created_by_user_id FK "NULL; uuid"
+        uuid updated_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -1954,6 +1960,7 @@ erDiagram
     stores ||..o{ ai_credit_quotes : "store_id"
     stores ||..o{ ai_credit_purchases : "store_id"
     payment_intents ||..o| ai_credit_purchases : "payment_intent_id"
+    invoices |o..o{ ai_credit_purchases : "store_id, credit_note_id"
     ai_credit_quotes ||..o| ai_credit_purchases : "store_id, quote_id"
     invoices |o..o{ ai_credit_purchases : "store_id, invoice_id"
     stores ||..o{ ai_credit_ledger : "store_id"
@@ -2110,6 +2117,8 @@ erDiagram
         text redirect_url "NULL; text"
         uuid invoice_id FK "NULL; uuid"
         timestamp_with_time_zone granted_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone refunded_at "NULL; timestamp with time zone"
+        uuid credit_note_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -2330,6 +2339,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_credit_ledger_purchase_id_store_fk`                              | `ai_credit_ledger(store_id, purchase_id)`                 | `ai_credit_purchases(store_id, id)`         | no action |
 | `ai_credit_purchases_store_id_stores_id_fk`                          | `ai_credit_purchases(store_id)`                           | `stores(id)`                                | no action |
 | `ai_credit_purchases_payment_intent_id_payment_intents_id_fk`        | `ai_credit_purchases(payment_intent_id)`                  | `payment_intents(id)`                       | no action |
+| `ai_credit_purchases_credit_note_id_store_fk`                        | `ai_credit_purchases(store_id, credit_note_id)`           | `invoices(store_id, id)`                    | no action |
 | `ai_credit_purchases_quote_id_store_fk`                              | `ai_credit_purchases(store_id, quote_id)`                 | `ai_credit_quotes(store_id, id)`            | no action |
 | `ai_credit_purchases_invoice_id_store_fk`                            | `ai_credit_purchases(store_id, invoice_id)`               | `invoices(store_id, id)`                    | no action |
 | `ai_credit_quotes_store_id_stores_id_fk`                             | `ai_credit_quotes(store_id)`                              | `stores(id)`                                | no action |
@@ -2413,6 +2423,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `campaigns_whatsapp_template_id_whatsapp_templates_id_fk`            | `campaigns(whatsapp_template_id)`                         | `whatsapp_templates(id)`                    | no action |
 | `campaigns_approved_by_user_id_users_id_fk`                          | `campaigns(approved_by_user_id)`                          | `users(id)`                                 | no action |
 | `campaigns_created_by_user_id_users_id_fk`                           | `campaigns(created_by_user_id)`                           | `users(id)`                                 | no action |
+| `campaigns_updated_by_user_id_users_id_fk`                           | `campaigns(updated_by_user_id)`                           | `users(id)`                                 | no action |
 | `campaigns_channel_connection_id_store_fk`                           | `campaigns(store_id, channel_connection_id)`              | `channel_connections(store_id, id)`         | no action |
 | `campaigns_whatsapp_template_id_store_fk`                            | `campaigns(store_id, whatsapp_template_id)`               | `whatsapp_templates(store_id, id)`          | no action |
 | `campaigns_source_campaign_id_store_fk`                              | `campaigns(store_id, source_campaign_id)`                 | `campaigns(store_id, id)`                   | no action |

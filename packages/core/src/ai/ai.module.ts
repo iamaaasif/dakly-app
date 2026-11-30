@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 
+import { FakeImageDriver } from '@dakly/providers/image/fake-image-driver';
+import type { ImageDriver } from '@dakly/providers/image/image-driver';
+import { OpenAiImageDriver } from '@dakly/providers/image/openai/openai-image-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import type { LlmDriver } from '@dakly/providers/llm/llm-driver';
 import { OpenAiLlmDriver } from '@dakly/providers/llm/openai/openai-llm-driver';
@@ -12,7 +15,7 @@ import { UsageModule } from '../usage/usage.module';
 import { AiGate } from './ai-gate';
 import { AiRunsRepository } from './ai-runs.repository';
 import { AiRunsService } from './ai-runs.service';
-import { AI_CONFIG, LLM_DRIVER, loadAiConfig } from './ai.config';
+import { AI_CONFIG, IMAGE_DRIVER, LLM_DRIVER, loadAiConfig } from './ai.config';
 import { aiError } from './ai.errors';
 import { AiService } from './ai.service';
 
@@ -24,6 +27,16 @@ import { AiService } from './ai.service';
     AiRunsService,
     AiService,
     { provide: AI_CONFIG, useFactory: loadAiConfig },
+    {
+      provide: IMAGE_DRIVER,
+      useFactory: (): ImageDriver => {
+        const env = loadEnv();
+        if (env.LLM_DRIVER === 'openai' && env.OPENAI_API_KEY)
+          return new OpenAiImageDriver(env.OPENAI_API_KEY);
+        if (env.NODE_ENV === 'production') throw aiError('AI_DRIVER_REQUIRED');
+        return new FakeImageDriver();
+      },
+    },
     {
       provide: LLM_DRIVER,
       useFactory: (): LlmDriver => {

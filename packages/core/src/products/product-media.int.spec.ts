@@ -85,6 +85,7 @@ describe('product media uploaded before the product exists', () => {
           frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
           onlyOwnersAndAdminsApprove: true,
           sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+          whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
         },
         stock: { lowStockThreshold: 3 },
       }),

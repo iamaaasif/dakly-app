@@ -37,6 +37,19 @@ export type MetaAuthorizationAccounts = {
   }[];
 };
 
+export type WhatsAppSignupConfiguration = { appId: string; configId: string };
+
+// The ids come from Meta's pop-up in the browser; the server checks them against the code's token.
+export const whatsappSignupInputSchema = z.strictObject({
+  code: z.string().min(1).max(4096),
+  wabaId: z.string().regex(/^\d{1,32}$/),
+  phoneNumberId: z.string().regex(/^\d{1,32}$/),
+  // The number stays on the WhatsApp Business app on the shop's phone, so Meta needs no registration.
+  coexistence: z.boolean(),
+});
+
+export type WhatsAppSignupInput = z.infer<typeof whatsappSignupInputSchema>;
+
 export const channelConnectionListQuerySchema = z.strictObject({
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -57,6 +70,13 @@ export type ChannelConnection = {
   tokenExpiresAt: string | null;
   connectedAt: string;
   disconnectedAt: string | null;
+  // Only for a WhatsApp number: what the shop sees on the card.
+  whatsapp?: {
+    displayPhoneNumber: string | null;
+    // Meta's raw rating (GREEN, YELLOW, RED) and tier (TIER_1K, ...); null until Meta reports one.
+    qualityRating: string | null;
+    messagingTier: string | null;
+  } | null;
 };
 
 export const metaSelectionInputSchema = z.strictObject({

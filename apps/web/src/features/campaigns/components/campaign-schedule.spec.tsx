@@ -27,6 +27,8 @@ const draft: CampaignResponse = {
   channelConnectionId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   scheduledFor: null,
   source: null,
   status: 'draft',

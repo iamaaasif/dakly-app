@@ -13,4 +13,7 @@ export const aiTopUpPricing = {
   quoteValidMinutes: 30,
   // Only Nagad is live for top-ups. Add a gateway here once its driver is ready.
   enabledGateways: ['nagad'],
+  // Staff can refund a top-up only while it is fully unused. The window and the switch are
+  // placeholders like the prices above.
+  refund: { isEnabled: true, windowDays: 7 },
 } as const;

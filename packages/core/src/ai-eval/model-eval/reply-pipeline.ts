@@ -124,6 +124,7 @@ type ToolCall = { name: string; argumentsJson: string };
 type ReplyCase = Pick<
   GoldenCase,
   | 'question'
+  | 'channel'
   | 'memory'
   | 'earlier'
   | 'shownProducts'
@@ -358,20 +359,14 @@ function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: ob
   return { context, onlyProductIds };
 }
 
-function replyModelConfiguration(
-  rules: ShopRules,
-  golden: Pick<ReplyCase, 'question' | 'nameCapture'>,
-  history: Run['history'],
-) {
-  const { question, nameCapture } = golden;
-  if (history === 'last20') {
-    return { instructions: chatReplyV9.instructions, tools: salesAgentToolsFor(rules) };
-  }
-  const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
-  return {
-    instructions: chatReplyV22.instructions,
-    tools: salesAgentToolsFor(rules, canOffer, nameCapture !== undefined),
-  };
+function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: Run['history']) {
+  const last20 = history === 'last20';
+  const canOffer =
+    !last20 && !rules.handover.discounts && !!productDiscountRequest(golden.question);
+  const instructions = last20 ? chatReplyV9.instructions : chatReplyV22.instructions;
+  // The name cases run as a website chat, where the AI may save the visitor's name.
+  const channel = golden.channel ?? (golden.nameCapture === undefined ? undefined : 'website');
+  return { instructions, tools: salesAgentToolsFor(rules, canOffer, channel) };
 }
 
 // One pass of the loop, with fixture tools instead of the database.

@@ -14,6 +14,7 @@ import { Button } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 
+import { useChannelReach } from '../api/campaign-channel-reach';
 import { useMessengerPages } from '../api/campaign-pages';
 import { useStartingText } from '../api/get-starting-text';
 import { useSaveCampaign } from '../api/save-campaign';
@@ -78,7 +79,7 @@ function DraftEditor({ campaign }: { campaign: CampaignResponse }) {
   return <MessengerDraft pages={pages.data} campaign={campaign} />;
 }
 
-const newCampaignSubtitle = 'Nothing is sent until you approve.';
+const newCampaignSubtitle = 'AI campaign builder · nothing is sent until you approve';
 
 function NewCampaignBuilder({
   startingSegmentId,
@@ -89,6 +90,7 @@ function NewCampaignBuilder({
 }) {
   const [step, setStep] = useState<'start' | 'details' | 'messenger' | 'channels'>('start');
   const pages = useMessengerPages().data ?? [];
+  const reach = useChannelReach();
   const startingText = useStartingText(startingPieceId);
   if (startingPieceId && startingText.isPending) return <p role="status">Loading…</p>;
   return (
@@ -110,9 +112,10 @@ function NewCampaignBuilder({
       )}
       {step !== 'details' && step !== 'messenger' && (
         <>
-          <CampaignPageHeader title="New campaign" subtitle={newCampaignSubtitle} />
+          <CampaignPageHeader title="Choose campaign type" subtitle={newCampaignSubtitle} />
           {startingPieceId && <StartingTextNote failed={startingText.isError} />}
           <CampaignChannelCards
+            reach={reach.data}
             focusSms={step === 'channels'}
             hasMessengerPage={pages.length > 0}
             onChooseSms={() => setStep('details')}

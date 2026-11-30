@@ -7,6 +7,7 @@ const driver = new MetaGraphChannelDriver({
   appSecret: 'test-app-secret',
   loginConfigId: '789012',
   redirectUri: 'https://shop.example.test/integrations/meta',
+  whatsappConfigId: '345678',
 });
 
 const pageCredentials = { accountExternalId: '123', accessToken: 'test-page-credential' };
@@ -522,6 +523,123 @@ describe('MetaGraphChannelDriver', () => {
     await expect(driver.exchangeAuthorizationCode('old-code')).rejects.toMatchObject({
       code: 'auth_error',
       message: 'Meta request failed',
+    });
+  });
+
+  describe('WhatsApp sending', () => {
+    const credentials = { accountExternalId: '2002001', accessToken: 'business-credential' };
+    const reply = {
+      channel: 'whatsapp',
+      externalConversationId: '8801711111111',
+      text: 'জি, আছে।',
+      operationKey: 'message-operation-2',
+    } as const;
+
+    it('sends a text reply from the phone number id and returns the message id', async () => {
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        const request = new Request(url, init);
+        expect(url.pathname).toMatch(/\/2002001\/messages$/);
+        expect(request.headers.get('authorization')).toBe('Bearer business-credential');
+        expect(await request.json()).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'text',
+          text: { body: 'জি, আছে।', preview_url: false },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT1' }] });
+      });
+      await expect(driver.send(credentials, reply)).resolves.toEqual({
+        externalMessageId: 'wamid.OUT1',
+      });
+    });
+
+    it.each([
+      [131047, 'window_closed'],
+      [131026, 'recipient_unreachable'],
+    ])('reads Meta refusal %i as %s', async (code, reason) => {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ error: { code, message: 'private details' } }, { status: 400 }),
+      );
+      await expect(driver.send(credentials, reply)).rejects.toMatchObject({
+        code: 'rejected',
+        reason,
+      });
+    });
+  });
+
+  describe('WhatsApp Embedded Signup', () => {
+    it('gives the browser the app and configuration ids, or nothing without a configuration', () => {
+      expect(driver.signupConfiguration()).toEqual({ appId: '123456', configId: '345678' });
+      const without = new MetaGraphChannelDriver({
+        appId: '123456',
+        appSecret: 'test-app-secret',
+        loginConfigId: '789012',
+        redirectUri: 'https://shop.example.test/integrations/meta',
+      });
+      expect(without.signupConfiguration()).toBeNull();
+    });
+
+    it('exchanges the pop-up code without a redirect address', async () => {
+      vi.stubGlobal('fetch', async (url: URL) => {
+        expect(url.pathname).toMatch(/\/oauth\/access_token$/);
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          client_id: '123456',
+          client_secret: 'test-app-secret',
+          code: 'popup-code',
+        });
+        return Response.json({ access_token: 'business-credential' });
+      });
+      await expect(driver.exchangeSignupCode('popup-code')).resolves.toBe('business-credential');
+    });
+
+    it('lists the numbers on a business account with their quality and tier', async () => {
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        expect(url.pathname).toMatch(/\/555\/phone_numbers$/);
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer business-credential');
+        return Response.json({
+          data: [
+            {
+              id: '777',
+              display_phone_number: '+880 1700-000000',
+              verified_name: 'রিনার দোকান',
+              quality_rating: 'GREEN',
+              messaging_limit_tier: 'TIER_1K',
+            },
+            { id: '778', display_phone_number: '+880 1800-000000', verified_name: 'Second' },
+          ],
+        });
+      });
+      await expect(driver.listNumbers('business-credential', '555')).resolves.toEqual([
+        {
+          id: '777',
+          displayPhoneNumber: '+880 1700-000000',
+          verifiedName: 'রিনার দোকান',
+          qualityRating: 'GREEN',
+          messagingTier: 'TIER_1K',
+        },
+        {
+          id: '778',
+          displayPhoneNumber: '+880 1800-000000',
+          verifiedName: 'Second',
+          qualityRating: null,
+          messagingTier: null,
+        },
+      ]);
+    });
+
+    it('subscribes the app to the business account and registers the number with a PIN', async () => {
+      const requests: Request[] = [];
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        requests.push(new Request(url, init));
+        return Response.json({ success: true });
+      });
+      await driver.subscribeBusinessAccount('business-credential', '555');
+      await driver.registerNumber('business-credential', '777', '123456');
+      expect(new URL(requests[0]!.url).pathname).toMatch(/\/555\/subscribed_apps$/);
+      expect(requests[0]!.method).toBe('POST');
+      expect(new URL(requests[1]!.url).pathname).toMatch(/\/777\/register$/);
+      expect(await requests[1]!.json()).toEqual({ messaging_product: 'whatsapp', pin: '123456' });
     });
   });
 

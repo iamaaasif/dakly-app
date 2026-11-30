@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { ToastProvider } from '@dakly/ui/toast';
 
-import { SmsSendingRules } from './sms-sending-rules';
+import { SendingRules } from './sending-rules';
 import { sessionContextKey } from '@/lib/session-context';
 
 const headers = { 'x-session-context': 'verified' };
@@ -18,10 +18,11 @@ const storeSettings = (sms: object = {}) => ({
     frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
     onlyOwnersAndAdminsApprove: true,
     sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 }, ...sms },
+    whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
   },
 });
 
-function show(canEdit = true, sms: object = {}) {
+function show(canEdit = true, sms: object = {}, channel: 'sms' | 'whatsapp' = 'sms') {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
     requests.push({ method: init.method ?? 'GET', url, body });
@@ -36,7 +37,7 @@ function show(canEdit = true, sms: object = {}) {
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <SmsSendingRules />
+        <SendingRules channel={channel} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -67,6 +68,7 @@ it('saves the night pause switch right away and keeps the other rules', async ()
       frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
       onlyOwnersAndAdminsApprove: true,
       sms: { quietHoursOn: false, dailyLimit: { on: true, perDay: 2000 } },
+      whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
     },
   });
   expect(await screen.findByText('Sending rules saved.')).toBeTruthy();
@@ -115,4 +117,28 @@ it('shows the limit off text and no limit field, and disables the rules without 
   expect(screen.getByRole('switch', { name: 'Daily sending limit' }).hasAttribute('disabled')).toBe(
     true,
   );
+});
+
+it('shows the WhatsApp rules and saves them without touching the SMS rules', async () => {
+  const user = userEvent.setup();
+  show(true, {}, 'whatsapp');
+  expect(
+    await screen.findByText(/Protect your customers and your WhatsApp quality rating/),
+  ).toBeTruthy();
+  const limit = (await screen.findByLabelText('Most messages per day')) as HTMLInputElement;
+  expect(limit.value).toBe('1000');
+
+  await user.clear(limit);
+  await user.type(limit, '500');
+  await user.tab();
+
+  await waitFor(() => expect(requests.some((entry) => entry.method === 'PATCH')).toBe(true));
+  const body = requests.find((entry) => entry.method === 'PATCH')!.body as {
+    sending: { sms: unknown; whatsapp: unknown };
+  };
+  expect(body.sending.whatsapp).toEqual({
+    quietHoursOn: true,
+    dailyLimit: { on: true, perDay: 500 },
+  });
+  expect(body.sending.sms).toEqual({ quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } });
 });

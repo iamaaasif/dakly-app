@@ -69,7 +69,7 @@ function SavedDraft({
   const scheduleBlocked = isScheduleBlocked(schedule, 'messenger');
   return (
     <CampaignDraftShell
-      title={campaign.name}
+      title="Choose campaign type"
       channel="messenger"
       formId={useId()}
       onSubmit={submit}
@@ -81,7 +81,12 @@ function SavedDraft({
       error={save.error?.message}
       message={save.isSuccess && !isDirty ? 'Draft saved.' : undefined}
       fields={(step) => (
-        <Fields step={step} pages={pages} failureCode={campaign.approvalFailureCode} />
+        <Fields
+          step={step}
+          campaignId={campaign.id}
+          pages={pages}
+          failureCode={campaign.approvalFailureCode}
+        />
       )}
       side={(step) => {
         if (step === 'content' || step === 'schedule')
@@ -102,16 +107,19 @@ function SavedDraft({
 
 function Fields({
   step,
+  campaignId,
   pages,
   failureCode,
 }: {
   step: CampaignStepId;
+  campaignId: string;
   pages: ChannelConnection[];
   failureCode: CampaignResponse['approvalFailureCode'];
 }) {
   if (step === 'goal') return <MessengerDetailsFields pages={pages} focusName={false} />;
   if (step === 'content') return <MessengerContentFields />;
-  if (step === 'audience') return <CampaignAudienceFields />;
+  if (step === 'audience')
+    return <CampaignAudienceFields campaignId={campaignId} channel="messenger" />;
   return <CampaignScheduleFields channel="messenger" failureCode={failureCode} />;
 }
 

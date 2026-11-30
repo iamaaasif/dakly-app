@@ -693,7 +693,7 @@ A visitor can send photos, such as a payment screenshot. `POST /public/website-c
 
 The message route takes `uploadIds` (up to 3) beside the text; either may be empty but not both. Before the message is stored, each id must have been issued to this visitor within the hour, the stored object must have the declared type and size, and its first bytes must match the type (a page renamed `.png` is deleted and refused). The message then holds a stored image attachment, and the same job that reads Messenger photos describes it, so the AI and staff see "payment screenshot" text on the message. Reading costs one AI conversation unit per photo, as for Meta photos. A photo-only message shows "Photo" in the chat list. The visitor's own history route does not return photo-only messages yet; the widget keeps its own copy until WSC-5.
 
-### Website chat: the AI asks for the visitor's name (WSC-11)
+### Website chat: the AI asks for the visitor's name (WSC-12)
 
 A website visitor starts with no name, so the customer shows as "Website customer". In a website chat the AI has one more tool, `save_customer_details` (`name` and `phone`, either may be null). It is left out of the tool list in every other channel and refuses if called outside a website chat. The contact comes from the verified chat, never from an argument.
 

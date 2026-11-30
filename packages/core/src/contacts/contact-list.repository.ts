@@ -120,6 +120,35 @@ export class ContactListRepository {
     return row!.count;
   }
 
+  // Only people whose latest answer on the channel is "granted" count; blocked and deleted
+  // contacts never do.
+  async consentedCounts(storeId: string): Promise<Record<ConsentChannel, number>> {
+    const rows = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ channel: contactConsentCurrent.channel, total: count() })
+        .from(contactConsentCurrent)
+        .innerJoin(
+          contacts,
+          and(
+            eq(contacts.storeId, contactConsentCurrent.storeId),
+            eq(contacts.id, contactConsentCurrent.contactId),
+          ),
+        )
+        .where(
+          and(
+            eq(contactConsentCurrent.storeId, storeId),
+            eq(contactConsentCurrent.status, 'granted'),
+            isNull(contacts.deletedAt),
+            eq(contacts.isBlocked, false),
+          ),
+        )
+        .groupBy(contactConsentCurrent.channel),
+    );
+    const totals = { whatsapp: 0, sms: 0, messenger: 0, instagram: 0, email: 0 };
+    for (const { channel, total } of rows) totals[channel] = total;
+    return totals;
+  }
+
   async counts(storeId: string, hasOrdered = false): Promise<ContactCountsRow> {
     const inStage = (stage: LifecycleStage) =>
       sql<number>`(count(*) filter (where ${contactStats.lifecycleStage} = ${stage}))::int`;

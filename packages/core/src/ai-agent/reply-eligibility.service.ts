@@ -15,11 +15,7 @@ export class ReplyEligibilityService {
     @Inject(ChannelConnectionsService) private readonly channels: ChannelConnectionsService,
   ) {}
 
-  async mayContact(
-    storeId: string,
-    contactId: string,
-    channel: Exclude<(typeof chatChannels)[number], 'whatsapp'>,
-  ) {
+  async mayContact(storeId: string, contactId: string, channel: (typeof chatChannels)[number]) {
     const contact = await this.contacts.findRecipient(storeId, contactId);
     if (!contact || contact.kind === 'not_customer' || contact.isBlocked) return false;
     // A visitor who writes first on the shop's own site has no consent record to withdraw.

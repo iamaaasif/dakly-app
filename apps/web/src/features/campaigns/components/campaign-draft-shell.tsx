@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { FormEventHandler, ReactNode } from 'react';
 
@@ -45,23 +46,29 @@ export function CampaignDraftShell({
   fields,
   side,
 }: ShellProps) {
-  const { step, previous, next, hrefFor } = useCampaignStep();
+  const { step, previous, nextLabel, hrefFor } = useCampaignStep();
   const sideColumn = side(step);
   return (
     <div className="space-y-6">
       <CampaignPageHeader
         title={title}
-        subtitle={`${campaignChannelLabels[channel]} campaign · nothing is sent until you approve`}
+        subtitle="AI campaign builder · nothing is sent until you approve"
         action={
-          <Button variant="secondary" loading={saving} disabled={!canSave} onClick={onSaveDraft}>
-            Save draft
-          </Button>
+          <StepActions
+            formId={formId}
+            previous={previous && hrefFor(previous)}
+            nextLabel={nextLabel}
+            finishBlocked={finishBlocked}
+            saving={saving}
+            canSave={canSave}
+            onSaveDraft={onSaveDraft}
+          />
         }
       />
       <CampaignStepper current={step} hrefFor={hrefFor} />
       <div
         className={
-          sideColumn ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined
+          sideColumn ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]' : undefined
         }
       >
         <form
@@ -73,12 +80,6 @@ export function CampaignDraftShell({
             {fields(step)}
           </fieldset>
           <FormStatus error={error} message={message} />
-          <StepButtons
-            previous={previous && hrefFor(previous)}
-            hasNext={Boolean(next)}
-            finishBlocked={finishBlocked}
-            saving={saving}
-          />
         </form>
         {sideColumn && (
           <SideColumn step={step} channel={channel}>
@@ -90,31 +91,42 @@ export function CampaignDraftShell({
   );
 }
 
-function StepButtons({
+// Back, Save draft and Continue sit in the page header, as in the design. Continue is a submit
+// button for the form below, so it saves the step before it moves on.
+function StepActions({
+  formId,
   previous,
-  hasNext,
+  nextLabel,
   finishBlocked,
   saving,
+  canSave,
+  onSaveDraft,
 }: {
+  formId: string;
   previous?: string;
-  hasNext: boolean;
+  nextLabel?: string;
   finishBlocked: boolean;
   saving: boolean;
+  canSave: boolean;
+  onSaveDraft: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-      {previous ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {previous && (
         <Link
           href={previous}
-          className="inline-flex min-h-10 items-center rounded-md border border-border-strong px-4 font-medium hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="inline-flex min-h-10 items-center gap-2 rounded-md border border-border-strong px-4 font-medium hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
+          <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
           Back
         </Link>
-      ) : (
-        <span />
       )}
-      <Button type="submit" loading={saving} disabled={!hasNext && finishBlocked}>
-        {hasNext ? 'Continue' : 'Approve and launch'}
+      <Button variant="secondary" loading={saving} disabled={!canSave} onClick={onSaveDraft}>
+        Save draft
+      </Button>
+      <Button type="submit" form={formId} loading={saving} disabled={!nextLabel && finishBlocked}>
+        {nextLabel ? `Continue to ${nextLabel}` : 'Approve and launch'}
+        {nextLabel && <ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} />}
       </Button>
     </div>
   );

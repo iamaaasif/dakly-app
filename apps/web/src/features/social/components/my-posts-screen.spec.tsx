@@ -51,6 +51,7 @@ const post = (id: string, caption: string, target: Partial<Target>): PostRespons
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,

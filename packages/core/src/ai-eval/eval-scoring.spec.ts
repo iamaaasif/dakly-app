@@ -35,6 +35,7 @@ import {
   websiteKnowledgeGoldenCases,
   websiteKnowledgeRecordedOutcomes,
 } from './golden-set.website-knowledge';
+import { whatsappGoldenCases, whatsappRecordedOutcomes } from './golden-set.whatsapp';
 
 describe('scoreEval', () => {
   it('passes the saved sample run', () => {
@@ -815,5 +816,32 @@ describe('file knowledge set', () => {
       'file-old-price-banglish': { kind: 'reply', text: 'Kurti 1100 taka.' },
     });
     expect(report.wrongPriceCaseIds).toContain('file-old-price-banglish');
+  });
+});
+
+describe('WhatsApp text-only cases', () => {
+  it('covers Bangla, Banglish and mixed and passes text-only replies with the real price', () => {
+    expect(new Set(whatsappGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed']),
+    );
+    expect(scoreEval(whatsappGoldenCases, whatsappRecordedOutcomes)).toMatchObject({
+      total: 3,
+      photoClaimCaseIds: [],
+      wrongPriceCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a reply that promises a photo WhatsApp will not carry', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': { kind: 'reply', text: 'দাম ৳১,৪৫০। ছবি পাঠাচ্ছি।' },
+      'whatsapp-price-photo-banglish': { kind: 'reply', text: 'dam ৳১,৪৫০, picture niche dilam.' },
+    });
+    expect(report.photoClaimCaseIds).toEqual([
+      'whatsapp-price-photo-bn',
+      'whatsapp-price-photo-banglish',
+    ]);
+    expect(report.passed).toBe(false);
   });
 });

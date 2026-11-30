@@ -58,6 +58,6 @@ import { SocialService } from './social.service';
     SocialRescheduleRepository,
     SocialRepository,
   ],
-  exports: [PublishedPostsService, SocialAnalyticsService, SocialService],
+  exports: [PostMediaService, PublishedPostsService, SocialAnalyticsService, SocialService],
 })
 export class SocialModule {}

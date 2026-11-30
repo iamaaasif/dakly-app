@@ -66,6 +66,9 @@ export const aiCreditPurchases = pgTable(
     redirectUrl: text('redirect_url'),
     invoiceId: uuid('invoice_id'),
     grantedAt: timestamptz('granted_at'),
+    // Set when staff take the credits back; the credit note is added once the refund goes through.
+    refundedAt: timestamptz('refunded_at'),
+    creditNoteId: uuid('credit_note_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -75,6 +78,12 @@ export const aiCreditPurchases = pgTable(
     uniqueIndex('ai_credit_purchases_quote_id_key').on(table.quoteId),
     index('ai_credit_purchases_store_id_created_at_idx').on(table.storeId, table.createdAt),
     index('ai_credit_purchases_invoice_id_idx').on(table.invoiceId),
+    index('ai_credit_purchases_credit_note_id_idx').on(table.creditNoteId),
+    foreignKey({
+      name: 'ai_credit_purchases_credit_note_id_store_fk',
+      columns: [table.storeId, table.creditNoteId],
+      foreignColumns: [invoices.storeId, invoices.id] as [AnyPgColumn, AnyPgColumn],
+    }),
     foreignKey({
       name: 'ai_credit_purchases_quote_id_store_fk',
       columns: [table.storeId, table.quoteId],

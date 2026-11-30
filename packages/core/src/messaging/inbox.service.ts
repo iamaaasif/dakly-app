@@ -429,7 +429,12 @@ function messageResponse({ errorCode, ...row }: MessageRow): ConversationMessage
     row.status === 'failed' && errorCode && errorCode in failureReasons
       ? failureReasons[errorCode as keyof typeof failureReasons]
       : null;
-  return { ...row, sentAt: row.sentAt?.toISOString() ?? null, failureReason };
+  return {
+    ...row,
+    sentAt: row.sentAt?.toISOString() ?? null,
+    removedAt: row.removedAt?.toISOString() ?? null,
+    failureReason,
+  };
 }
 
 function conversationResponse({

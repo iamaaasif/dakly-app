@@ -19,6 +19,9 @@ type MetaConnection = Pick<
   | 'accessTokenCiphertext'
   | 'keyVersion'
   | 'connectedByUserId'
+  | 'settings'
+  | 'whatsappQualityRating'
+  | 'whatsappMessagingTier'
 >;
 
 const connectionFields = {
@@ -32,6 +35,9 @@ const connectionFields = {
   tokenExpiresAt: channelConnections.tokenExpiresAt,
   connectedAt: channelConnections.connectedAt,
   disconnectedAt: channelConnections.disconnectedAt,
+  displayPhoneNumber: sql<string | null>`${channelConnections.settings}->>'displayPhoneNumber'`,
+  whatsappQualityRating: channelConnections.whatsappQualityRating,
+  whatsappMessagingTier: channelConnections.whatsappMessagingTier,
 };
 
 const postingKinds = ['facebook_page', 'instagram'] as const;
@@ -305,6 +311,29 @@ export class ChannelConnectionsRepository {
     );
   }
 
+  async activeWhatsAppAccount(storeId: string) {
+    const [account] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: channelConnections.id,
+          ciphertext: channelConnections.accessTokenCiphertext,
+          keyVersion: channelConnections.keyVersion,
+          wabaId: sql<string | null>`${channelConnections.settings}->>'whatsappBusinessAccountId'`,
+        })
+        .from(channelConnections)
+        .where(
+          and(
+            eq(channelConnections.storeId, storeId),
+            eq(channelConnections.kind, 'whatsapp'),
+            eq(channelConnections.status, 'active'),
+          ),
+        )
+        .orderBy(channelConnections.connectedAt)
+        .limit(1),
+    );
+    return account;
+  }
+
   async activeMetaToken(storeId: string, id: string) {
     const [token] = await this.database.forStore(storeId, (tx) =>
       tx
@@ -321,7 +350,7 @@ export class ChannelConnectionsRepository {
             eq(channelConnections.storeId, storeId),
             eq(channelConnections.id, id),
             eq(channelConnections.status, 'active'),
-            inArray(channelConnections.kind, ['facebook_page', 'instagram']),
+            inArray(channelConnections.kind, ['facebook_page', 'instagram', 'whatsapp']),
           ),
         ),
     );

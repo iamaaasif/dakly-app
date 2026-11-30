@@ -25,6 +25,8 @@ type NewInvoice = Pick<
   | 'paymentMethod'
   | 'paymentReference'
   | 'purchaseKind'
+  | 'kind'
+  | 'creditedInvoiceId'
 >;
 
 @Injectable()

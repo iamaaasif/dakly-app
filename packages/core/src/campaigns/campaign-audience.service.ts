@@ -1,8 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { ChangeCampaignInput } from '@dakly/contracts/campaigns';
+
 import { AnalyticsService } from '../analytics/analytics.service';
+import { ContactsService } from '../contacts/contacts.service';
 import { MessagingService } from '../messaging/messaging.service';
-import { HOUR_MS } from '../platform/time';
+import { DAY_MS, HOUR_MS } from '../platform/time';
 import { SegmentsService } from '../segments/segments.service';
 import {
   AUDIENCE_PAGE_SIZE,
@@ -25,12 +28,22 @@ export function audienceDecisionTime(
   return campaign.channel === 'messenger' ? approvedAt : (campaign.scheduledFor ?? approvedAt);
 }
 
+// A resend or follow-up draft keeps the audience of the campaign it came from.
+export function changesAudience(change: ChangeCampaignInput): boolean {
+  return [
+    change.audienceAll,
+    change.includeSegmentIds,
+    change.excludeSegmentIds,
+    change.skipRecentBuyerDays,
+  ].some((value) => value !== undefined);
+}
+
 // The audience is read in parts: one per include segment, or the single list of people from the
 // campaign a resend or follow-up draft is made from.
 export function audiencePartCount(
-  campaign: Pick<Campaign, 'sourceCampaignId' | 'includeSegmentIds'>,
+  campaign: Pick<Campaign, 'sourceCampaignId' | 'audienceAll' | 'includeSegmentIds'>,
 ): number {
-  return campaign.sourceCampaignId ? 1 : campaign.includeSegmentIds.length;
+  return campaign.sourceCampaignId || campaign.audienceAll ? 1 : campaign.includeSegmentIds.length;
 }
 
 export type AudiencePage = {
@@ -52,6 +65,7 @@ export class CampaignAudienceService {
     @Inject(CampaignSourceAudienceRepository)
     private readonly sourceAudience: CampaignSourceAudienceRepository,
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
+    @Inject(ContactsService) private readonly contacts: ContactsService,
   ) {}
 
   // A missing segment id fails here with SEGMENT_NOT_FOUND.
@@ -61,8 +75,10 @@ export class CampaignAudienceService {
       Campaign,
       | 'channel'
       | 'channelConnectionId'
+      | 'audienceAll'
       | 'includeSegmentIds'
       | 'excludeSegmentIds'
+      | 'skipRecentBuyerDays'
       | 'sourceCampaignId'
       | 'sourceOutcome'
     >,
@@ -71,15 +87,7 @@ export class CampaignAudienceService {
   ): Promise<AudiencePage> {
     const read = await this.readPart(storeId, campaign, cursor);
     const contactIds = read.contactIds;
-    const excluded = new Set<string>();
-    if (contactIds.length)
-      for (const segmentId of campaign.excludeSegmentIds)
-        for (const contactId of await this.segments.matchingContactIds(
-          storeId,
-          segmentId,
-          contactIds,
-        ))
-          excluded.add(contactId);
+    const excluded = await this.leftOut(storeId, campaign, contactIds, at);
     const audience = contactIds.filter((contactId) => !excluded.has(contactId));
     // A campaign with a Page goes to Page-scoped identities, and only while their window is open.
     const page =
@@ -121,7 +129,11 @@ export class CampaignAudienceService {
     storeId: string,
     campaign: Pick<
       Campaign,
-      'includeSegmentIds' | 'excludeSegmentIds' | 'sourceCampaignId' | 'sourceOutcome'
+      | 'audienceAll'
+      | 'includeSegmentIds'
+      | 'excludeSegmentIds'
+      | 'sourceCampaignId'
+      | 'sourceOutcome'
     >,
   ): Promise<number> {
     if (campaign.sourceCampaignId && campaign.sourceOutcome)
@@ -129,27 +141,52 @@ export class CampaignAudienceService {
         campaignId: campaign.sourceCampaignId,
         outcome: campaign.sourceOutcome,
       });
-    let total = 0;
-    for (const segmentId of campaign.includeSegmentIds)
+    let total = campaign.audienceAll ? await this.segments.allCustomerCount(storeId) : 0;
+    for (const segmentId of campaign.audienceAll ? [] : campaign.includeSegmentIds)
       total += await this.segments.contactCount(storeId, segmentId);
     for (const segmentId of campaign.excludeSegmentIds)
       await this.segments.assertExists(storeId, segmentId);
     return total;
   }
 
+  // People in an exclude segment, and recent buyers when asked, are left out rather than skipped.
+  private async leftOut(
+    storeId: string,
+    campaign: Pick<Campaign, 'excludeSegmentIds' | 'skipRecentBuyerDays'>,
+    contactIds: string[],
+    at: Date,
+  ): Promise<Set<string>> {
+    const excluded = new Set<string>();
+    if (!contactIds.length) return excluded;
+    for (const segmentId of campaign.excludeSegmentIds)
+      for (const id of await this.segments.matchingContactIds(storeId, segmentId, contactIds))
+        excluded.add(id);
+    if (campaign.skipRecentBuyerDays) {
+      const since = new Date(at.getTime() - campaign.skipRecentBuyerDays * DAY_MS);
+      for (const id of await this.contacts.listIdsOrderedSince(storeId, contactIds, since))
+        excluded.add(id);
+    }
+    return excluded;
+  }
+
   // A follow-up drops people who ordered after the campaign; a resend keeps everyone unread.
   private async readPart(
     storeId: string,
-    campaign: Pick<Campaign, 'includeSegmentIds' | 'sourceCampaignId' | 'sourceOutcome'>,
+    campaign: Pick<
+      Campaign,
+      'audienceAll' | 'includeSegmentIds' | 'sourceCampaignId' | 'sourceOutcome'
+    >,
     cursor: ApprovalCursor,
   ) {
     const page = { cursor: cursor.contactId ?? undefined, limit: AUDIENCE_PAGE_SIZE };
     if (!campaign.sourceCampaignId || !campaign.sourceOutcome) {
-      const contactIds = await this.segments.contactIds(
-        storeId,
-        campaign.includeSegmentIds[cursor.segmentIndex]!,
-        page,
-      );
+      const contactIds = campaign.audienceAll
+        ? await this.segments.allCustomerIds(storeId, page)
+        : await this.segments.contactIds(
+            storeId,
+            campaign.includeSegmentIds[cursor.segmentIndex]!,
+            page,
+          );
       return {
         contactIds,
         checked: contactIds.length,
