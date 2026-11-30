@@ -57,6 +57,10 @@ export type KnowledgeHit = {
 // Cosine distance past which a passage no longer answers the question; tuned with the eval set.
 // Only the distance counts: one shared common word in the keyword match proves nothing.
 export const RELATED_DISTANCE = 0.65;
+// A passage farther than that still counts when it sits within this margin of the closest passage
+// and under the ceiling, so a question whose best match is only fairly close keeps that match.
+export const RELATED_MARGIN = 0.05;
+export const RELATED_CEILING = 0.8;
 
 @Injectable()
 export class KnowledgeRepository {
@@ -328,7 +332,9 @@ export class KnowledgeRepository {
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
           eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
-          eligible.distance <= ${RELATED_DISTANCE} AS related
+          (eligible.distance <= ${RELATED_DISTANCE}
+            OR (eligible.distance <= ${RELATED_CEILING}
+              AND eligible.distance <= min(eligible.distance) OVER () + ${RELATED_MARGIN})) AS related
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}
