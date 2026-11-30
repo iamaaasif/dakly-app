@@ -122,6 +122,15 @@ describe('PostPicturesService', () => {
     expect(saveGenerated).not.toHaveBeenCalled();
   });
 
+  it('charges nothing when the picture cannot be saved', async () => {
+    const { service, consume, saveGenerated } = await fixture();
+    saveGenerated.mockRejectedValueOnce(new Error('storage down'));
+    await expect(service.generate(storeId, 'user-1', access, input)).rejects.toThrow(
+      'storage down',
+    );
+    expect(consume).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a product with no photo', { photo: false }, 'POST_PICTURE_NO_PHOTO'],
     ['not enough credits', { hasAllowance: false }, 'POST_PICTURE_CREDITS_UNAVAILABLE'],

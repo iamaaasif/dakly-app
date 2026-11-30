@@ -18,7 +18,7 @@ import { drawOverlay, overlayText } from './post-picture-overlay';
 import { postPictureCheck, postPicturePrompt, postPictureVersion } from './post-picture.prompt';
 import { postPictureError, postPictureFailure } from './post-pictures.errors';
 
-// Placeholder weight, five times a caption draft, until docs/plans/ai-credit-pricing.md prices pictures.
+// Placeholder weight until docs/plans/ai-credit-pricing.md prices pictures.
 export const POST_PICTURE_CONTENT_UNITS = 4;
 const PRODUCT_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 // One more try when the first picture carries writing of its own or changes the product.
@@ -68,8 +68,11 @@ export class PostPicturesService {
         discountPercent: input.discountPercent,
       }),
     );
+    // Saved before it is charged: a failed save then costs the shop nothing, and a failed charge
+    // leaves only an unused file.
+    const saved = await this.media.saveGenerated(storeId, userId, picture);
     await this.charge(storeId, drawn.aiRunId);
-    return this.media.saveGenerated(storeId, userId, picture);
+    return saved;
   }
 
   private async readSource(objectKey: string) {
@@ -98,7 +101,7 @@ export class PostPicturesService {
     throw postPictureError('POST_PICTURE_REJECTED');
   }
 
-  // Billed once the picture is accepted, so a picture that was thrown away costs nothing.
+  // Billed only for a picture that is accepted and saved.
   private async charge(storeId: string, aiRunId: string) {
     try {
       await this.usage.consume(storeId, {
