@@ -20,7 +20,7 @@ const channels: {
     icon: (
       <span
         aria-hidden="true"
-        className="text-white inline-flex size-5 items-center justify-center rounded-full bg-success text-[0.625rem] font-bold"
+        className="inline-flex size-6 items-center justify-center rounded-full bg-success text-xs font-bold text-on-primary"
       >
         WA
       </span>
