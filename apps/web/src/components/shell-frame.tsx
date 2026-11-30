@@ -40,7 +40,7 @@ export function ShellFrame({
   const needsStore = !data.currentStore && pathname !== '/security';
   return (
     // The inbox scrolls its own panes, so its frame is exactly the viewport and the page never scrolls.
-    <div className={cn('flex flex-col', isInbox ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
+    <div className={cn('flex flex-col', isInbox ? 'relative h-dvh overflow-hidden' : 'min-h-dvh')}>
       <a
         href="#page-content"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-4"
