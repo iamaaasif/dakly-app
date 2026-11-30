@@ -122,6 +122,8 @@ export const knowledgeChunks = pgTable(
       .notNull()
       .references(() => knowledgeItems.id, { onDelete: 'cascade' }),
     content: text('content').notNull(),
+    // Spelling-free keys for keyword search, kept by the database so search does not recompute them.
+    searchKeys: text('search_keys').generatedAlwaysAs(sql`knowledge_search_keys(content)`),
     embedding: vector('embedding', { dimensions: 512 }).notNull(),
     // Search compares only chunks built by the configured model; a model change re-embeds.
     embeddingModel: text('embedding_model').notNull(),
