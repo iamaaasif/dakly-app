@@ -69,6 +69,8 @@ function show() {
       return Response.json({ items: [account], nextCursor: null }, { headers });
     if (url.includes('/queue-slots'))
       return Response.json({ items: [], nextCursor: null }, { headers });
+    if (url.includes('/content-pieces/generate'))
+      return Response.json({ options: ['Winter kurtis, 15% off'], aiRunId: 'run' }, { headers });
     return Response.json(draft, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
