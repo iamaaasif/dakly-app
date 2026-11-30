@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import type {
+  FixWhatsAppTemplateInput,
   SubmitWhatsAppTemplateInput,
   WhatsAppTemplate,
 } from '@dakly/contracts/whatsapp-templates';
@@ -26,6 +27,8 @@ import {
 type Actor = Extract<AuditEntry['actor'], { kind: 'user' }>;
 type TemplateStatus = (typeof templateStatuses)[number];
 
+// Meta lets an approved, paused or rejected template be edited and reviewed again.
+const editableStatuses: TemplateStatus[] = ['approved', 'paused', 'rejected'];
 // Graph error 100 with this subcode means the name and language are already used.
 const duplicateNameSubcode = 2388024;
 
@@ -99,6 +102,42 @@ export class WhatsAppTemplatesService {
         after: { state: 'pending' },
       });
       return saved;
+    });
+    return toTemplate(template);
+  }
+
+  async fix(storeId: string, actor: Actor, id: string, input: FixWhatsAppTemplateInput) {
+    const current = await this.repository.find(storeId, id);
+    if (!current) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+    const components = templateComponentsSchema.parse(current.components);
+    // Sending the edit without the header would remove it.
+    if (
+      !current.metaTemplateId ||
+      !editableStatuses.includes(current.status) ||
+      components.headerText ||
+      components.hasMediaHeader
+    )
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_EDITABLE');
+    const { metaTemplateId } = current;
+    await this.callMeta(storeId, 'whatsapp_template_edit', (driver, token) =>
+      driver.editTemplate(token, metaTemplateId, input),
+    );
+    const template = await this.transaction.run(storeId, async () => {
+      const updated = await this.repository.updateAfterEdit(
+        storeId,
+        id,
+        { category: input.category, components: componentsOf({ ...components, ...input }) },
+        this.clock.now(),
+      );
+      if (!updated) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+      await this.audit.record(storeId, {
+        actor,
+        action: 'whatsapp_template.edited',
+        entityType: 'whatsapp_template',
+        entityId: id,
+        after: { state: 'pending', changedFields: Object.keys(input) },
+      });
+      return updated;
     });
     return toTemplate(template);
   }

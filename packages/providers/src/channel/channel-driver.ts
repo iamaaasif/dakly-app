@@ -240,6 +240,15 @@ export type WhatsAppTemplateDriver = {
     wabaId: string,
     template: WhatsAppTemplateContent & { name: string },
   ): Promise<{ externalId: string; status: WhatsAppTemplate['status'] }>;
+  // Meta re-reviews an edited template; the name and language cannot change.
+  editTemplate(
+    accessToken: string,
+    externalId: string,
+    template: Pick<
+      WhatsAppTemplateContent,
+      'category' | 'body' | 'bodyExamples' | 'footer' | 'buttons'
+    >,
+  ): Promise<void>;
 };
 
 export type MetaTokenHealthDriver = {
