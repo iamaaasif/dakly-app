@@ -378,6 +378,8 @@ The AI Agent page opens from AI agent in the main navigation (`/ai-agent`; the t
 
 The Knowledge tab (the default tab) lists answers, files and links from `GET /knowledge-items` in one table, as in the design: search by title, answer or keyword, a Type filter (All, Questions & Answer, Upload PDF, Website URL), a sort (newest, oldest, title), a checkbox on each row with Delete selected, ten rows a page, and edit and delete per row. The title is the item's `title`, else its question, link or file name. Delete always asks first. Add Knowledge (`/ai-agent/knowledge/new`) is a page with Cancel, Save and a Live test chat on the right that calls `POST /ai-agent/test`. Knowledge Type is Website URL, Add Manually (Questions & Answer), Upload PDF or Upload CSV; the CSV type posts the file text to `POST /knowledge-items/csv` and lists any rows that could not be added. An answer is edited at `/ai-agent/knowledge/<id>`. The new design has no Products and Store rules cards on the tab, so there are none; the data stays at `GET /ai-agent/knowledge-summary`. The table loads every item by following `nextCursor` (100 a request, up to the shop's 500), so search, filter, sort and paging cover them all.
 
+Unanswered questions (AI-42). Every `search_knowledge` call in a real chat counts as a miss when none of its passages is close to the question: a passage is close when its cosine distance is at most 0.65 (`CLOSE_DISTANCE`). This only decides what is listed. Search returns the same passages as before, so no answer is lost; a fixed distance cut-off dropped real answers in the live AI-44 eval and could not tell the unanswerable questions apart, so "no answer" detection that removes passages (AI-46) waits for a different method, such as a model relevance check or a rerank score. A miss is saved in `ai_unanswered_questions` with its embedding and a cause, `no_match` when nothing came back and `weak_match` when only passages that are not close did. A few wrong entries in the list are harmless: the owner can dismiss them. A new question within cosine distance 0.25 of an open one is counted under it (`times_asked`), so the same question worded a little differently becomes one row. A practice question is never saved. A question about price, stock, size or discount is never saved (`catalogue-question.ts`): those answers come from the catalogue, not from a written answer. The Knowledge tab shows the open questions above the table, most asked first, with Write answer and Dismiss (`GET /ai-unanswered-questions`, `POST /ai-unanswered-questions/:id/answer`, `POST /ai-unanswered-questions/:id/dismiss`, all under store settings). Write answer saves a taught answer under the customers' question through the Knowledge feature and closes the row in one transaction; a row that is no longer open answers 404. There is no design frame for this list, so it follows the Knowledge tab's cards and dialogs. Hand-overs are not collected here.
+
 The question and keywords are indexed with the reply, so a customer's wording finds the answer. Times used counts each Knowledge lookup the agent makes in a real chat, once for every item the lookup returned; a practice question or a test does not count. The file name is saved on the file row at upload time and returned as `fileName`.
 
 Differences from the design image, because the API has nothing behind them: the Questions Dakly couldn't answer list (that comes with the Feedback part of AI-8). Store rules counts what the shop has saved in Dakly; exchange days, payment number and opening hours are not separate settings yet, so the card says "Delivery charges and your extra rules" where the design says "Delivery, exchange, payment, hours".
@@ -400,7 +402,7 @@ The Test the Agent tab (`?tab=test`) is one white card: a practice chat on the l
 
 The Feedback tab (`?tab=feedback`, filter in `&feedback=all|good|bad|needs_fixing`, All by default) reads `GET /ai-replies/feedback`. It shows the helpful percent with the good and bad counts, the most common problems as chips, a filter, and one card per rated reply: the customer's name, what the customer last wrote, Dakly's reply and the reason. The "Fixed and learned" count, the Needs fixing filter and the Learned badge show what the team already fixed. "Write the right answer" opens a form with the customer's words and Dakly's reply filled in; saving teaches the answer, and the answer appears in the Knowledge tab. People who cannot edit Chats do not see the button. The thumbs buttons that create ratings belong to the conversation screen (CHAT-5), so until it lands the tab only shows ratings made through the API.
 
-Learning from staff replies (AI-45). When the AI hands a chat over for `out_of_scope`, `asked_for_person` or `other`, the `conversation.handed_over` job opens a waiting row in `answer_suggestions`. When a person then replies in that chat, the `message.send_requested` job reads the customer's messages since the last person's reply and the reply, and asks the writer tier (prompt `draft-taught-answer.v1`) for a question and an answer in the customer's language, or for nothing when the reply only suits one customer. The prompt removes prices, delivery charges, discounts, stock, names, phone numbers, addresses, order numbers and links, and `suggestion-safety.ts` checks the output again and drops the whole suggestion if one is left. Complaints, refunds, discount asks and angry customers never open a row. At most 30 suggestions wait at a time. `GET /ai-agent/suggested-answers` (`storeSettings.view`) lists them; `POST /ai-agent/suggested-answers/:id/approve` (`storeSettings.edit`) takes the question, answer and keywords as the owner left them and saves a taught answer; `POST .../:id/dismiss` drops it. Nothing reaches the AI before approval. Only the suggestion is stored, never the customer's own words.
+Learning from staff replies (AI-56). When the AI hands a chat over for `out_of_scope`, `asked_for_person` or `other`, the `conversation.handed_over` job opens a waiting row in `answer_suggestions`. When a person then replies in that chat, the `message.send_requested` job reads the customer's messages since the last person's reply and the reply, and asks the writer tier (prompt `draft-taught-answer.v1`) for a question and an answer in the customer's language, or for nothing when the reply only suits one customer. The prompt removes prices, delivery charges, discounts, stock, names, phone numbers, addresses, order numbers and links, and `suggestion-safety.ts` checks the output again and drops the whole suggestion if one is left. Complaints, refunds, discount asks and angry customers never open a row. At most 30 suggestions wait at a time. `GET /ai-agent/suggested-answers` (`storeSettings.view`) lists them; `POST /ai-agent/suggested-answers/:id/approve` (`storeSettings.edit`) takes the question, answer and keywords as the owner left them and saves a taught answer; `POST .../:id/dismiss` drops it. Nothing reaches the AI before approval. Only the suggestion is stored, never the customer's own words.
 
 The Feedback tab opens with the Suggested answers card, which reads `GET /ai-agent/suggested-answers`: one row per suggestion with the question, the answer and up to four keywords, and Approve, Edit and Dismiss for people who can edit the AI agent. Edit opens the same fields as Write the right answer, filled with the draft. No design frame covers this card, so it follows the Feedback tab's cards and spacing.
 
@@ -574,6 +576,17 @@ chunks. The worker saves the SHA-256 of the bytes it read. Typed and extracted
 text is untrusted data. The worker extracts only PDF text and disables PDF.js
 font faces and evaluation.
 
+A PDF with almost no text layer (under 10 letters a page) is a scan, and the
+worker sends the whole file once to the `vision` tier as purpose
+`read_scanned_pdf`, which copies the Bangla and English text. A file with a text
+layer never calls the model. A scan draws nothing from the chat allowance; the
+run and its cost are recorded like product photo tagging. Scans over 20 pages
+are rejected so the cost stays bounded, unless the file also has some text. A
+rejected file shows a plain reason on its row: `knowledge_file_scan_page_limit`
+(too long), `knowledge_file_scan_unreadable` (no text found) or
+`knowledge_file_scan_unavailable` (the model was down on the last try; a busy
+model is retried first). The text still never decides a price or stock.
+
 Indexing uses 512-dimension embeddings in groups of up to 64 chunks.
 `AI_EMBEDDING_MODEL` defaults to `text-embedding-3-large`, at the same 512
 dimensions as the table column. Search only reads chunks made by the configured
@@ -582,6 +595,14 @@ queued again. An OpenAI model
 override needs a matching entry in `AI_MODEL_PRICES`. The worker needs the same
 AI settings as other AI callers. The local fake driver uses a fixed vector by
 default so local indexing needs no vendor key.
+
+Search merges two ranks: meaning (embeddings) and words. The word rank matches the
+passage text and the keys from the SQL function `knowledge_search_keys`, which keeps
+consonants only and folds Bangla and Latin spellings together, so "ডেলিভারি",
+"delivery" and "delivary" are one word, and one matching word is enough to rank a
+passage. The keys are a generated column on `knowledge_chunks` (`search_keys`), so
+existing passages need no re-index. Filler words such as "ki", "ache" and "koto" are
+dropped from the question before the word rank, not the meaning rank.
 A change marks the item processing and queues a new index. The job only
 replaces chunks for the revision that requested the job. Indexing
 retries with an initial 60-second delay. If AI still fails on the last attempt,
@@ -593,6 +614,21 @@ rank with reciprocal rank fusion.
 Search returns passages from active items in the same store and embedding model.
 It skips items whose file was rejected. Full-text search normalizes equivalent
 Unicode spellings before matching.
+
+AI-44 measures this search. `knowledge-search-eval-set.ts` holds one clothing shop's
+knowledge (7 typed answers, a shop guide read as a file, a website notice) and 102
+customer questions in Bangla, Banglish, English and mixed. 82 have an answer, marked by
+a phrase that appears once in the shop's knowledge; 20 have none, such as a product
+price or a branch the shop does not have. `knowledge-search-eval.int.spec.ts` indexes
+the shop with the real indexer, asks every question through
+`KnowledgeSearchService.search` with the tool's limit of 4, and prints how many
+questions get the answering passage, the mean reciprocal rank, the result per language
+and the misses. In `pnpm test:int` the vectors are built from three-letter spelling
+pieces, so the run needs no vendor key and measures chunking and keyword search; it
+fails if the result drops below the floors in the test. `KNOWLEDGE_EVAL_LIVE=1` with
+`OPENAI_API_KEY` uses the configured embedding model instead and prints its numbers.
+The first run, with spelling vectors: 68 of 82 found, mean reciprocal rank 0.63, and
+0 of 20 unanswerable questions return no passage, because search always returns 4.
 
 ### Data
 

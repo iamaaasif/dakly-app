@@ -5,6 +5,7 @@ import {
   analyticsExportQuerySchema,
   analyticsQuerySchema,
   type AnalyticsAiAgentResponse,
+  type AnalyticsAiVersionsResponse,
   type AnalyticsAutomationsResponse,
   type AnalyticsCampaignsResponse,
   type AnalyticsChannelsResponse,
@@ -56,6 +57,15 @@ export class AnalyticsController {
     @Query(new ZodValidationPipe(analyticsQuerySchema)) query: AnalyticsQuery,
   ): Promise<AnalyticsAiAgentResponse> {
     return this.aiAgentReport.aiAgent(storeId, query);
+  }
+
+  @Get('ai-agent/versions')
+  @RequirePermission('analytics.view')
+  aiAgentVersions(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(analyticsQuerySchema)) query: AnalyticsQuery,
+  ): Promise<AnalyticsAiVersionsResponse> {
+    return this.aiAgentReport.versions(storeId, query);
   }
 
   @Get('profit')

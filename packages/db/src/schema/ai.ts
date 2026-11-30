@@ -30,6 +30,7 @@ import {
   aiRuleTargets,
 } from '@dakly/contracts/ai';
 import { answerSuggestionStatuses } from '@dakly/contracts/ai-answer-suggestions';
+import { unansweredCauses, unansweredStatuses } from '@dakly/contracts/ai-unanswered-questions';
 
 import { uuidv7 } from '../uuid-v7';
 import { users } from './auth';
@@ -124,6 +125,8 @@ export const knowledgeChunks = pgTable(
       .notNull()
       .references(() => knowledgeItems.id, { onDelete: 'cascade' }),
     content: text('content').notNull(),
+    // Spelling-free keys for keyword search, kept by the database so search does not recompute them.
+    searchKeys: text('search_keys').generatedAlwaysAs(sql`knowledge_search_keys(content)`),
     embedding: vector('embedding', { dimensions: 512 }).notNull(),
     // Search compares only chunks built by the configured model; a model change re-embeds.
     embeddingModel: text('embedding_model').notNull(),
@@ -304,5 +307,43 @@ export const answerSuggestions = pgTable(
     index('answer_suggestions_conversation_id_idx').on(table.storeId, table.conversationId),
     index('answer_suggestions_decided_by_user_id_idx').on(table.decidedByUserId),
     check('answer_suggestions_status', isOneOf(table.status, answerSuggestionStatuses)),
+  ],
+);
+
+// Questions the AI could not answer from Knowledge. Similar questions share one row, found by
+// the distance between their embeddings, so the owner writes one answer for a whole group.
+export const aiUnansweredQuestions = pgTable(
+  'ai_unanswered_questions',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id),
+    question: text('question').notNull(),
+    embedding: vector('embedding', { dimensions: 512 }).notNull(),
+    // Grouping compares only questions embedded by the same model.
+    embeddingModel: text('embedding_model').notNull(),
+    cause: text('cause', { enum: unansweredCauses }).notNull(),
+    status: text('status', { enum: unansweredStatuses }).notNull().default('open'),
+    timesAsked: integer('times_asked').notNull().default(1),
+    firstAskedAt: timestamptz('first_asked_at').notNull(),
+    lastAskedAt: timestamptz('last_asked_at').notNull(),
+    // Deleting the taught answer only clears this link; a composite store FK cannot do that.
+    knowledgeItemId: uuid('knowledge_item_id').references(() => knowledgeItems.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex('ai_unanswered_questions_store_id_id_key').on(table.storeId, table.id),
+    index('ai_unanswered_questions_knowledge_item_id_idx').on(table.knowledgeItemId),
+    index('ai_unanswered_questions_store_id_status_idx').on(
+      table.storeId,
+      table.status,
+      table.lastAskedAt,
+    ),
+    check('ai_unanswered_questions_cause', isOneOf(table.cause, unansweredCauses)),
+    check('ai_unanswered_questions_status', isOneOf(table.status, unansweredStatuses)),
   ],
 );

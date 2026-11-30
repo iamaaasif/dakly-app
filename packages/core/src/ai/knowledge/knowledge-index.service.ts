@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 import { getResolvedPDFJS } from 'unpdf';
+import { z } from 'zod';
 
 import { knowledgeFileBytes } from '@dakly/contracts/knowledge';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
@@ -15,11 +16,18 @@ import {
   type KnowledgeChunk,
   type KnowledgeItem,
 } from './knowledge.repository';
+import { readScannedPdfV1 } from './prompts/read-scanned-pdf.v1';
 import { WebPageFetcher } from './web-page/web-page-fetcher';
 
 const textLimit = 200_000;
+// Reading a picture costs far more than reading text, so only short scans are read.
+const scannedPageLimit = 20;
+// A page with fewer letters than this has no text layer worth keeping.
+const minimumLettersPerPage = 10;
+const scannedTextSchema = z.strictObject({ text: z.string() });
 
 type FileText = ({ text: string } | { rejection: string }) & { sha256?: Buffer };
+type PdfText = { text: string; pageCount: number } | { rejection: string };
 
 @Injectable()
 export class KnowledgeIndexService {
@@ -90,7 +98,7 @@ export class KnowledgeIndexService {
     item: KnowledgeItem,
     finalAttempt: boolean,
   ): Promise<FileText> {
-    if (item.fileId) return this.fileText(storeId, item.fileId);
+    if (item.fileId) return this.fileText(storeId, item.fileId, finalAttempt);
     if (item.sourceUrl) return this.pageText(item.sourceUrl, finalAttempt);
     return { text: policyText(item) };
   }
@@ -107,7 +115,11 @@ export class KnowledgeIndexService {
     return { text: text.slice(0, textLimit) };
   }
 
-  private async fileText(storeId: string, fileId: string): Promise<FileText> {
+  private async fileText(
+    storeId: string,
+    fileId: string,
+    finalAttempt: boolean,
+  ): Promise<FileText> {
     const file = await this.repository.findFile(storeId, fileId);
     if (!file) return { rejection: 'knowledge_file_missing' };
     if (file.sizeBytes > knowledgeFileBytes) return { rejection: 'knowledge_file_size_limit' };
@@ -117,9 +129,9 @@ export class KnowledgeIndexService {
     const sha256 = createHash('sha256').update(stored.bytes).digest();
     if (stored.bytes.length !== file.sizeBytes)
       return { rejection: 'knowledge_file_invalid', sha256 };
+    if (file.contentType === 'application/pdf')
+      return { ...(await this.pdfText(storeId, stored.bytes, finalAttempt)), sha256 };
     try {
-      if (file.contentType === 'application/pdf')
-        return { ...(await readPdf(stored.bytes)), sha256 };
       const text = new TextDecoder('utf-8', { fatal: true }).decode(stored.bytes);
       return text.length > textLimit
         ? { rejection: 'knowledge_file_text_limit', sha256 }
@@ -128,6 +140,60 @@ export class KnowledgeIndexService {
       return { rejection: 'knowledge_file_invalid', sha256 };
     }
   }
+
+  private async pdfText(
+    storeId: string,
+    bytes: Uint8Array,
+    finalAttempt: boolean,
+  ): Promise<FileText> {
+    const layer = await readPdf(bytes).catch(() => ({ rejection: 'knowledge_file_invalid' }));
+    if ('rejection' in layer || !isScanned(layer)) return layer;
+    return this.readScan(storeId, bytes, layer, finalAttempt);
+  }
+
+  // A scan has pictures and no text layer, so the model reads it. It runs outside any
+  // transaction, and outside the chat allowance, like reading a product photo.
+  private async readScan(
+    storeId: string,
+    bytes: Uint8Array,
+    layer: { text: string; pageCount: number },
+    finalAttempt: boolean,
+  ): Promise<FileText> {
+    // A long file with some text keeps that text rather than paying to read every page.
+    if (layer.pageCount > scannedPageLimit)
+      return layer.text.trim() ? layer : { rejection: 'knowledge_file_scan_page_limit' };
+    const result = await this.ai.run(storeId, {
+      tier: 'vision',
+      purpose: 'read_scanned_pdf',
+      prompt: readScannedPdfV1,
+      input: JSON.stringify({ pages: layer.pageCount }),
+      images: [{ contentType: 'application/pdf', bytes }],
+      output: scannedTextSchema,
+    });
+    if (result.kind === 'output') {
+      const text = result.output.text.slice(0, textLimit);
+      return text.trim() ? { text } : { rejection: 'knowledge_file_scan_unreadable' };
+    }
+    // A model that is down for a moment is tried again; a scan it cannot read will not change.
+    const code = result.kind === 'failure' ? result.code : undefined;
+    if (!finalAttempt && code && retryableScanFailures.has(code))
+      throw new Error(`The scan could not be read: ${code}`);
+    return { rejection: 'knowledge_file_scan_unavailable' };
+  }
+}
+
+const retryableScanFailures = new Set([
+  'AI_PAUSED',
+  'AI_STORE_BUSY',
+  'LLM_TIMEOUT',
+  'LLM_RATE_LIMITED',
+  'LLM_UNAVAILABLE',
+  'LLM_REQUEST_FAILED',
+  'LLM_INVALID_RESPONSE',
+]);
+
+function isScanned({ text, pageCount }: { text: string; pageCount: number }): boolean {
+  return text.replace(/\s/g, '').length < pageCount * minimumLettersPerPage;
 }
 
 // The question and keywords are searched with the answer, so a customer's wording finds it.
@@ -150,7 +216,7 @@ function isIndexAiFailure(error: unknown): boolean {
   );
 }
 
-async function readPdf(bytes: Uint8Array): Promise<FileText> {
+async function readPdf(bytes: Uint8Array): Promise<PdfText> {
   const { getDocument } = await getResolvedPDFJS();
   const options = {
     data: new Uint8Array(bytes),
@@ -175,7 +241,7 @@ async function readPdf(bytes: Uint8Array): Promise<FileText> {
       text += pageText;
       page.cleanup();
     }
-    return { text };
+    return { text, pageCount: pdf.numPages };
   } finally {
     await loading.destroy();
   }
