@@ -48,7 +48,7 @@ Shop owners know they should post every few days and write good Bangla captions,
 
 **Writing**
 
-The language model receives: the format and its limits, the topic, product facts (name, price, sizes, description) from Products, the brand profile, the language and tone, and rules (no emoji unless the brand allows, a clear call to action, 2–3 hashtags at the end, no invented prices or discounts). It returns exactly 3 options. Banglish means natural mixed Bangla script and English words as Bangladeshi shoppers write on Facebook. Each generation uses 3 AI credits; editing tools (shorten, friendlier, translate, hashtags) use 1.
+The language model receives: the format and its limits, the topic, product facts (name, price, sizes, description) from Products, the brand profile, the language and tone, and rules (no emoji unless the brand allows, a clear call to action, 2–3 hashtags at the end, no invented prices or discounts). It returns exactly 3 options. Banglish means natural mixed Bangla script and English words as Bangladeshi shoppers write on Facebook. Each generation uses 3 AI credits; editing tools (shorten, friendlier, translate, hashtags) use 1. Revise takes the current text and a short instruction in any language (for example "make it shorter" or "add the price") and returns the whole post, for 1 credit. With a saved product attached, a price must equal the product price (or that price less the owner's chosen discount percent) and stock claims are refused; a discount is allowed only at the percent the owner chose. With no product, the result may use only numbers the owner wrote in the text or the instruction.
 
 **Scheduling and publishing**
 

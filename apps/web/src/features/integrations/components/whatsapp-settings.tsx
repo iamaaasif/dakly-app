@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
@@ -9,7 +9,7 @@ import { WhatsAppCard } from './whatsapp-card';
 import { useSessionContext } from '@/lib/session-context';
 
 // Store settings › WhatsApp: the number customers get your WhatsApp messages from.
-export function WhatsAppSettings() {
+export function WhatsAppSettings({ rules }: { rules: ReactNode }) {
   const { data: session } = useSessionContext();
   const connections = useChannelConnections();
   const [notice, setNotice] = useState<string | null>(null);
@@ -35,6 +35,7 @@ export function WhatsAppSettings() {
         canEdit={Boolean(session?.currentStore?.canEditStoreSettings)}
         onNotice={setNotice}
       />
+      {rules}
     </div>
   );
 }

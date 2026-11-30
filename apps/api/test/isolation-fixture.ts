@@ -220,6 +220,7 @@ export class IsolationFixture {
       'staff_recovery_history',
       'ownership_transfers',
       'campaigns',
+      'whatsapp_templates',
       'segments',
       'payment_events',
       'ai_credit_ledger',
