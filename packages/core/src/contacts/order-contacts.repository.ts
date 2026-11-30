@@ -10,7 +10,11 @@ import { TenantDatabase } from '../platform/database/tenant-database';
 export class OrderContactsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
-  async saveOrderPhone(storeId: string, contactId: string, phone: string, now: Date) {
+  async saveOrderPhone(
+    storeId: string,
+    contactId: string,
+    { phone, now, verified }: { phone: string; now: Date; verified: boolean },
+  ) {
     return this.database.forStore(storeId, async (tx) => {
       try {
         // A phone race can roll back this update without rolling back the order.
@@ -19,7 +23,7 @@ export class OrderContactsRepository {
             .update(contacts)
             .set({
               phone,
-              phoneVerifiedAt: null,
+              phoneVerifiedAt: verified ? now : null,
               // Giving an own phone makes a phone-less chat contact a lead (glossary).
               kind: sql`case when ${contacts.kind} = 'chat_only' then 'lead' else ${contacts.kind} end`,
               updatedAt: now,
