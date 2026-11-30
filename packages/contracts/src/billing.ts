@@ -11,6 +11,8 @@ export const subscriptionStatuses = [
 export const renewalMethods = ['bkash_agreement', 'pay_link'] as const;
 export const invoiceKinds = ['invoice', 'credit_note'] as const;
 export const invoiceStatuses = ['open', 'paid', 'void'] as const;
+export const invoicePaymentMethods = ['bkash', 'nagad', 'bangla_qr'] as const;
+export const invoicePurchaseKinds = ['subscription', 'ai_top_up', 'sms_pack'] as const;
 export const couponKinds = ['percent', 'amount'] as const;
 export const couponDurations = ['once', 'months', 'forever'] as const;
 export const planTrialDaysSchema = z.number().int().min(0).max(90);
@@ -66,10 +68,13 @@ export type PlansResponse = {
 export const subscriptionVatBasisPoints = 1500;
 
 export type UsageMeter = {
-  key: 'customers' | 'seats' | 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
+  key:
+    'customers' | 'seats' | 'automations' | 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
   used: number;
-  // 0 means the plan does not include the item.
+  // 0 means the plan does not include the item, unless isUnlimited is set.
   allowance: number;
+  // Only the automations meter can be unlimited: no plan caps it today.
+  isUnlimited?: boolean;
 };
 
 export const aiUsageTypes = [
@@ -79,8 +84,6 @@ export const aiUsageTypes = [
   'ad_photo',
   'content',
   'answer_polish',
-  'ask',
-  'khata_scan',
   'other',
 ] as const;
 export type AiUsageType = (typeof aiUsageTypes)[number];
@@ -137,8 +140,21 @@ export type InvoiceSummary = {
   subtotalPoisha: number;
   vatPoisha: number;
   totalPoisha: number;
+  // Null on invoices issued before these fields existed, and where the gateway gave no value.
+  periodStart: string | null;
+  periodEnd: string | null;
+  paymentMethod: (typeof invoicePaymentMethods)[number] | null;
+  // A masked display string such as 01712-•••821. The full number is never stored.
+  paymentReference: string | null;
+  purchaseKind: (typeof invoicePurchaseKinds)[number] | null;
 };
-export type InvoiceListResponse = { invoices: InvoiceSummary[] };
+export const invoiceListQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+  cursor: z.uuid().optional(),
+});
+export type InvoicePaymentMethod = (typeof invoicePaymentMethods)[number];
+export type InvoiceListQuery = z.infer<typeof invoiceListQuerySchema>;
+export type InvoiceListResponse = { invoices: InvoiceSummary[]; nextCursor: string | null };
 export type InvoiceDetail = InvoiceSummary & {
   lines: InvoiceLine[];
   billTo: InvoiceBillTo;

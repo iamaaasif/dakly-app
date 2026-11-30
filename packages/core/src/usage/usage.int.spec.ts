@@ -256,9 +256,8 @@ describe('UsageService.consume', () => {
       ad_photo: 1,
       content: 0,
       answer_polish: 1,
-      ask: 1,
-      khata_scan: 0,
-      other: 1,
+      // The unmatched chat reference and the Ask Dakly answer both fall under Other.
+      other: 2,
     });
     expect(usage.periodStart).toBe('2026-11-16T00:00:00.000Z');
   });
