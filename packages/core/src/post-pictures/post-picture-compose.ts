@@ -8,7 +8,7 @@ const SIZE = 1024;
 const STAGE = { left: 300, top: 150, width: 668, height: 724 };
 const MIN_COVERAGE = 0.03;
 const MAX_COVERAGE = 0.9;
-const SHADOW_OPACITY = 0.28;
+const SHADOW_OPACITY = 0.18;
 
 // The edge of the model's mask is soft; this firms it up without moving it much.
 const firm = (alpha: number) => {
