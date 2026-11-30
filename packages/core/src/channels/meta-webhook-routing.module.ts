@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import {
   parseMetaComments,
   parseMetaPostbacks,
+  parseMetaRemovals,
   parseMetaReceipts,
   parseMetaWebhook,
 } from '@dakly/providers/channel/meta/meta-webhook';
@@ -24,6 +25,7 @@ import { MetaWebhooksRepository } from './meta-webhooks.repository';
         parseReceipts: parseMetaReceipts,
         parsePostbacks: parseMetaPostbacks,
         parseComments: parseMetaComments,
+        parseRemovals: parseMetaRemovals,
       },
     },
     ProcessWebhookEventJob,

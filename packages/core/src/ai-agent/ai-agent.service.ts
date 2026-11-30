@@ -53,7 +53,7 @@ type EligibleTurn = {
   turn: Turn;
   target: {
     contactId: string;
-    channel: Extract<Turn['channel'], 'messenger' | 'instagram' | 'website'>;
+    channel: Turn['channel'];
     connectionId: string;
     identityId: string;
   };
@@ -239,8 +239,7 @@ export class AiAgentService {
     const settings = await this.enabledSettings(storeId);
     if (!settings) return;
     const turn = await this.inbox.aiReplyTurn(storeId, id, lock);
-    // WhatsApp sending is not built.
-    if (!turn || turn.channel === 'whatsapp') return;
+    if (!turn) return;
     const { contactId, channel, connectionId, latest } = turn;
     if (!(await this.eligibility.isAnswerable(storeId, turn, settings.testers))) return;
     if (!(await this.eligibility.mayContact(storeId, contactId, channel))) return;

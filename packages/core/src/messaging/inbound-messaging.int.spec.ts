@@ -15,6 +15,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
+import { InboundRemovalService } from './inbound-removal.service';
 import { InboxModule } from './inbox.module';
 import { InboxService } from './inbox.service';
 import { MessagingModule } from './messaging.module';
@@ -750,3 +751,28 @@ async function conversationId(storeId: string) {
   ]);
   return rows.rows[0].id as string;
 }
+
+it('clears an Instagram message the customer unsent and ignores a repeat or an unknown one', async () => {
+  const storeId = await store();
+  const account = await connection(storeId, 'instagram');
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, {
+    ...inbound(account, 'mid.unsent', 'গোপন কথা'),
+    kind: 'instagram',
+  });
+  const unsend = (externalMessageId: string) =>
+    app.get(InboundRemovalService).removeInstagramMessage(storeId, {
+      externalAccountId: account,
+      externalSenderId: 'sender-test',
+      externalMessageId,
+      removedAt: sentAt,
+    });
+  expect(await unsend('mid.unsent')).toBe('stored');
+  expect(await unsend('mid.unsent')).toBe('unknown_message');
+  expect(await unsend('mid.never-seen')).toBe('unknown_message');
+  const { rows } = await admin.pool.query(
+    'select body, removed_at from messages where store_id = $1',
+    [storeId],
+  );
+  expect(rows).toEqual([{ body: null, removed_at: sentAt }]);
+});
