@@ -5117,9 +5117,12 @@ fixture('PUT /whatsapp-templates/:templateId', async () => {
     footer: null,
     buttons: [],
   };
-  await success(a, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+  await connectWhatsApp(a);
   const { id } = (
-    await success(a, 'POST', templatePath, 201, { ...eidTemplate, name: 'reject_eid' })
+    await success(a, 'POST', templatePath, 201, {
+      ...eidTemplate,
+      name: `reject_${eidTemplate.name}`,
+    })
   ).json();
   await success(a, 'PUT', `${templatePath}/${id}`, 409, fix);
   await success(a, 'POST', `${templatePath}/sync`, 200);
@@ -5141,6 +5144,7 @@ fixture('PUT /whatsapp-templates/:templateId', async () => {
     a.membership,
   ]);
   expect((await f.request(a.member, 'PUT', `${templatePath}/${id}`, fix)).statusCode).toBe(403);
+  await releaseWhatsApp();
 });
 
 fixture('POST /whatsapp-templates/sync', async () => {
