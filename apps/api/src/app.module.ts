@@ -7,6 +7,7 @@ import { UnansweredQuestionsModule } from '@dakly/core/ai/unanswered/unanswered-
 import { AiAgentSettingsModule } from '@dakly/core/ai-agent/ai-agent-settings.module';
 import { AiPracticeModule } from '@dakly/core/ai-agent/ai-practice.module';
 import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
+import { AiRegressionCasesModule } from '@dakly/core/ai-regression/ai-regression-cases.module';
 import { AnalyticsOverviewModule } from '@dakly/core/analytics/analytics-overview.module';
 import { AnswerSuggestionsModule } from '@dakly/core/answer-suggestions/answer-suggestions.module';
 import { AssistantModule } from '@dakly/core/assistant/assistant.module';
@@ -81,6 +82,7 @@ import { HealthController } from './health.controller';
     AdLinksModule,
     AiReplyFeedbackModule,
     AnswerSuggestionsModule,
+    AiRegressionCasesModule,
     OrdersModule,
     PaymentsModule,
     ConsentsModule,
