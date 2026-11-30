@@ -10,6 +10,7 @@ import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
 import { AiService } from '@dakly/core/ai/ai.service';
 import { KnowledgeIndexService } from '@dakly/core/ai/knowledge/knowledge-index.service';
 import { KnowledgeRepository } from '@dakly/core/ai/knowledge/knowledge.repository';
+import { KnowledgeSearchService } from '@dakly/core/ai/knowledge-search.service';
 import { AnalyticsService } from '@dakly/core/analytics/analytics.service';
 import { CampaignApprovalService } from '@dakly/core/campaigns/campaign-approval.service';
 import { META_CHANNEL_DRIVER } from '@dakly/core/channels/meta-channel-driver';
@@ -7191,22 +7192,11 @@ describe('every production shop route isolates its data', () => {
         finalAttempt: true,
       });
     const taught = items.find((item) => item.question === 'Panjabi er kapor ki?').id;
+    const search = new KnowledgeSearchService(repository, ai, undefined as never);
     // None of these is the question the customer typed; each reaches the answer by a word the
-    // team added, in Bangla letters, English letters or both. The test vectors are not
-    // meaningful for distance, so this reads the ranking before the relevance cut-off.
-    for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়']) {
-      const {
-        embeddings: [embedding],
-        model,
-      } = await ai.embed(shop.id, [question]);
-      const [hit] = await repository.search(shop.id, {
-        query: question,
-        embedding: embedding!,
-        model,
-        limit: 1,
-      });
-      expect(hit?.itemId, question).toBe(taught);
-    }
+    // team added, in Bangla letters, English letters or both.
+    for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়'])
+      expect((await search.search(shop.id, question, 1, false))[0]?.itemId, question).toBe(taught);
   });
   it('returns the phone limit error to a masked member on contact search, create and edit', async () => {
     const shop = await f.shop();

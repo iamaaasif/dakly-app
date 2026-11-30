@@ -8,12 +8,12 @@ import type { UnansweredQuestionsService } from './unanswered/unanswered-questio
 const storeId = 'dffb765b-69e5-46fc-8adc-886147a476ec';
 const itemId = '8aa450d6-bf5b-4aef-945b-2777caff81e9';
 const embedding = Array.from({ length: 512 }, () => 0.5);
-const hit = (related: boolean): KnowledgeHit => ({
+const hit = (close: boolean): KnowledgeHit => ({
   itemId,
   content: 'ঢাকায় ডেলিভারি ৬০ টাকা।',
   fromWebsite: false,
   fromFile: false,
-  related,
+  close,
 });
 
 function build(hits: KnowledgeHit[]) {
@@ -43,15 +43,17 @@ function build(hits: KnowledgeHit[]) {
 describe('KnowledgeSearchService', () => {
   it('returns the hits of the store for the same query', async () => {
     const { service, misses } = build([hit(true)]);
-    const { related, ...passage } = hit(true);
-    expect(related).toBe(true);
+    const { close, ...passage } = hit(true);
+    expect(close).toBe(true);
     await expect(service.search(storeId, 'ঢাকা', 1, true)).resolves.toEqual([passage]);
     expect(misses).toEqual([]);
   });
 
-  it('gives the model no passage that is far from the question', async () => {
+  it('still gives the model a passage that is not close, so no answer is lost', async () => {
     const { service } = build([hit(false)]);
-    await expect(service.search(storeId, 'ওয়ারেন্টি', 4, true)).resolves.toEqual([]);
+    const { close, ...passage } = hit(false);
+    expect(close).toBe(false);
+    await expect(service.search(storeId, 'ওয়ারেন্টি', 4, true)).resolves.toEqual([passage]);
   });
 
   it('keeps a chat question that found nothing', async () => {
@@ -65,7 +67,7 @@ describe('KnowledgeSearchService', () => {
     ]);
   });
 
-  it('keeps a chat question whose passages are all unrelated, as a weak match', async () => {
+  it('keeps a chat question whose passages are all far away, as a weak match', async () => {
     const { service, misses } = build([hit(false)]);
     await service.search(storeId, 'ওয়ারেন্টি আছে?', 4, true);
     expect(misses[0]?.[1].cause).toBe('weak_match');

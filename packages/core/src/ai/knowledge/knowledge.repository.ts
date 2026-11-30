@@ -50,17 +50,14 @@ export type KnowledgeHit = {
   content: string;
   fromWebsite: boolean;
   fromFile: boolean;
-  // False when the passage is too far from the question to be trusted as an answer.
-  related: boolean;
+  // Used only to decide whether to list the question as unanswered; no passage is dropped by it.
+  close: boolean;
 };
 
-// Cosine distance past which a passage no longer answers the question; tuned with the eval set.
-// Only the distance counts: one shared common word in the keyword match proves nothing.
-export const RELATED_DISTANCE = 0.65;
-// A passage farther than that still counts when it sits within this margin of the closest passage
-// and under the ceiling, so a question whose best match is only fairly close keeps that match.
-export const RELATED_MARGIN = 0.05;
-export const RELATED_CEILING = 0.8;
+// Cosine distance under which a passage counts as close to the question. It only decides what is
+// listed as unanswered: a fixed distance cannot tell an answer from a near miss, so it never
+// removes a passage from the search result.
+export const CLOSE_DISTANCE = 0.65;
 
 @Injectable()
 export class KnowledgeRepository {
@@ -334,9 +331,7 @@ export class KnowledgeRepository {
         )
         SELECT eligible.knowledge_item_id AS "itemId", eligible.content,
           eligible.from_website AS "fromWebsite", eligible.from_file AS "fromFile",
-          (eligible.distance <= ${RELATED_DISTANCE}
-            OR (eligible.distance <= ${RELATED_CEILING}
-              AND eligible.distance <= min(eligible.distance) OVER () + ${RELATED_MARGIN})) AS related
+          eligible.distance <= ${CLOSE_DISTANCE} AS close
         FROM scores JOIN eligible USING (id)
         ORDER BY scores.score DESC, eligible.id
         LIMIT ${limit}

@@ -5,7 +5,7 @@ import { withoutFillerWords } from './knowledge/knowledge-search-terms';
 import { KnowledgeRepository, type KnowledgeHit } from './knowledge/knowledge.repository';
 import { UnansweredQuestionsService } from './unanswered/unanswered-questions.service';
 
-type RelatedHit = Omit<KnowledgeHit, 'related'>;
+type SearchHit = Omit<KnowledgeHit, 'close'>;
 
 @Injectable()
 export class KnowledgeSearchService {
@@ -35,14 +35,14 @@ export class KnowledgeSearchService {
     );
   }
 
-  // A real chat's question that finds nothing related is kept for the owner to answer. A practice
+  // A real chat's question with no close passage is kept for the owner to answer. A practice
   // question is not, so a test does not fill the list.
   async search(
     storeId: string,
     query: string,
     limit: number,
     isRealChat: boolean,
-  ): Promise<RelatedHit[]> {
+  ): Promise<SearchHit[]> {
     const {
       embeddings: [embedding],
       model,
@@ -54,14 +54,18 @@ export class KnowledgeSearchService {
       model,
       limit,
     });
-    if (isRealChat && !hits.some((hit) => hit.related))
+    if (isRealChat && !hits.some((hit) => hit.close))
       await this.unanswered.record(storeId, {
         question: query,
         embedding,
         model,
         cause: hits.length === 0 ? 'no_match' : 'weak_match',
       });
-    // A passage far from the question is left out: reading it risks answering with the wrong text.
-    return hits.flatMap(({ related, ...hit }) => (related ? [hit] : []));
+    return hits.map(({ itemId, content, fromWebsite, fromFile }) => ({
+      itemId,
+      content,
+      fromWebsite,
+      fromFile,
+    }));
   }
 }
