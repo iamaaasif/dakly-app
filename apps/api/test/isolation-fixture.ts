@@ -222,7 +222,6 @@ export class IsolationFixture {
       'campaigns',
       'segments',
       'payment_events',
-      'ai_credit_ledger',
       'ai_credit_purchases',
       'ai_credit_quotes',
       'payment_intents',
