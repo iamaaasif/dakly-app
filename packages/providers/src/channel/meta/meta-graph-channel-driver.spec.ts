@@ -526,6 +526,48 @@ describe('MetaGraphChannelDriver', () => {
     });
   });
 
+  describe('WhatsApp sending', () => {
+    const credentials = { accountExternalId: '2002001', accessToken: 'business-credential' };
+    const reply = {
+      channel: 'whatsapp',
+      externalConversationId: '8801711111111',
+      text: 'জি, আছে।',
+      operationKey: 'message-operation-2',
+    } as const;
+
+    it('sends a text reply from the phone number id and returns the message id', async () => {
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        const request = new Request(url, init);
+        expect(url.pathname).toMatch(/\/2002001\/messages$/);
+        expect(request.headers.get('authorization')).toBe('Bearer business-credential');
+        expect(await request.json()).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'text',
+          text: { body: 'জি, আছে।', preview_url: false },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT1' }] });
+      });
+      await expect(driver.send(credentials, reply)).resolves.toEqual({
+        externalMessageId: 'wamid.OUT1',
+      });
+    });
+
+    it.each([
+      [131047, 'window_closed'],
+      [131026, 'recipient_unreachable'],
+    ])('reads Meta refusal %i as %s', async (code, reason) => {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ error: { code, message: 'private details' } }, { status: 400 }),
+      );
+      await expect(driver.send(credentials, reply)).rejects.toMatchObject({
+        code: 'rejected',
+        reason,
+      });
+    });
+  });
+
   describe('WhatsApp Embedded Signup', () => {
     it('gives the browser the app and configuration ids, or nothing without a configuration', () => {
       expect(driver.signupConfiguration()).toEqual({ appId: '123456', configId: '345678' });

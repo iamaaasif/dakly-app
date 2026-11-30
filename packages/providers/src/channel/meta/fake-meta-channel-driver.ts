@@ -112,10 +112,13 @@ export class FakeMetaChannelDriver
   }
 
   async send({ accountExternalId, accessToken }: ChannelCredentials, message: OutboundMessage) {
-    const connected = pages.some((page) => {
-      const account = message.channel === 'messenger' ? page.id : page.instagram?.id;
-      return account === accountExternalId && page.accessToken === accessToken;
-    });
+    const connected =
+      message.channel === 'whatsapp'
+        ? accountExternalId === fakeWhatsAppNumber.id && accessToken === businessToken
+        : pages.some((page) => {
+            const account = message.channel === 'messenger' ? page.id : page.instagram?.id;
+            return account === accountExternalId && page.accessToken === accessToken;
+          });
     if (!connected) throw new MetaRequestError('auth_error');
     const reference = JSON.stringify([message.channel, accountExternalId, message.operationKey]);
     const externalMessageId = `fake-${createHash('sha256').update(reference).digest('hex')}`;

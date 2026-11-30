@@ -10,7 +10,7 @@ import type {
   InboundPostback,
   InboundReferral,
 } from '../channel-driver';
-import { parseWhatsAppMessages } from '../whatsapp/whatsapp-webhook';
+import { parseWhatsAppMessages, parseWhatsAppReceipts } from '../whatsapp/whatsapp-webhook';
 
 const deliverySchema = z.looseObject({
   object: z.string().min(1),
@@ -134,7 +134,9 @@ const commentEntry = z.object({
 
 type MetaMessagingChannel = 'messenger' | 'instagram';
 type MetaReceipt = z.infer<typeof receiptEvent>;
-type ReceiptAddress = Pick<ChannelReceipt, 'channel' | 'accountExternalId' | 'recipientExternalId'>;
+type ReceiptAddress = Pick<ChannelReceipt, 'accountExternalId' | 'recipientExternalId'> & {
+  channel: MetaMessagingChannel;
+};
 
 function inboundReferral(...candidates: unknown[]): InboundReferral | null {
   return candidates.map((candidate) => referral.safeParse(candidate).data).find(Boolean) ?? null;
@@ -257,7 +259,7 @@ export function parseMetaPostbacks(payload: unknown): InboundPostback[] {
 }
 
 export function parseMetaReceipts(payload: unknown): ChannelReceipt[] {
-  return parseDelivery(payload, receipt);
+  return [...parseDelivery(payload, receipt), ...parseWhatsAppReceipts(payload)];
 }
 
 export function verifyMetaWebhookSignature(

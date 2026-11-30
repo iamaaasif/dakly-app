@@ -28,15 +28,20 @@ function sendResponseError(
     (code === 100 && subcode === 2534013)
   )
     return new MetaRequestError('auth_error', graphError);
-  if (permissionDenied(code) || [100, 551, 10903, 10904].includes(code))
+  if (permissionDenied(code) || [100, 551, 10903, 10904, ...whatsappRefusals].includes(code))
     return new MetaRequestError('rejected', graphError, rejectionReason(code, subcode));
   return new MetaRequestError('unavailable', graphError);
 }
 
+// WhatsApp Cloud API refusals that retrying cannot fix: 131047 is outside the 24-hour window and
+// 131026 is a number that cannot receive WhatsApp. The rest are bad parameters or unsupported content.
+const whatsappRefusals = [131008, 131009, 131026, 131030, 131047, 131049, 131051, 131052, 131053];
+
 // 2018278: outside the 24 hour window. 2018001 and 551: no such person, or one who cannot be reached.
 function rejectionReason(code: number, subcode?: number) {
-  if (code === 10 && subcode === 2018278) return 'window_closed';
-  if ((code === 100 && subcode === 2018001) || code === 551) return 'recipient_unreachable';
+  if ((code === 10 && subcode === 2018278) || code === 131047) return 'window_closed';
+  if ((code === 100 && subcode === 2018001) || code === 551 || code === 131026)
+    return 'recipient_unreachable';
   return undefined;
 }
 

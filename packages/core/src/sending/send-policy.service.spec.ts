@@ -138,7 +138,7 @@ describe('SendPolicyService', () => {
     });
   });
 
-  it.each(['messenger', 'instagram'] as const)(
+  it.each(['messenger', 'instagram', 'whatsapp'] as const)(
     'uses the current %s reply window at dispatch',
     async (channel) => {
       const windowClosesAt = new Date(NOON_DHAKA.getTime() + HOUR);
@@ -204,7 +204,12 @@ describe('SendPolicyService', () => {
       () => {},
       { channel: 'messenger' },
     ],
-    ['window_closed', 'WhatsApp before templates exist', () => {}, { channel: 'whatsapp' }],
+    [
+      'window_closed',
+      'a WhatsApp marketing message before templates exist',
+      () => {},
+      { channel: 'whatsapp', category: 'marketing' },
+    ],
     ['frequency_cap', 'a second SMS within 24 hours', () => sends.push(sentBefore(23)), {}],
     [
       'frequency_cap',
