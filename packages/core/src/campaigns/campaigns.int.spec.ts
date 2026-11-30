@@ -12,6 +12,7 @@ import { createDatabase } from '@dakly/db/client';
 import { DatabaseModule } from '../platform/database/database.module';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
 import { CampaignResultsService } from './campaign-results.service';
+import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignsModule } from './campaigns.module';
 import { CampaignsService } from './campaigns.service';
 
@@ -26,6 +27,7 @@ let app: INestApplicationContext;
 let service: CampaignsService;
 let results: CampaignResultsService;
 let copies: CampaignDuplicateService;
+let statuses: CampaignStatusCountsService;
 
 function draft(name: string) {
   return service.create(storeId, createCampaignSchema.parse({ name, channel: 'sms' }), actor);
@@ -45,6 +47,7 @@ describe('CampaignsService drafts (Postgres)', () => {
     service = app.get(CampaignsService);
     results = app.get(CampaignResultsService);
     copies = app.get(CampaignDuplicateService);
+    statuses = app.get(CampaignStatusCountsService);
   });
 
   afterAll(async () => {
@@ -131,6 +134,23 @@ describe('CampaignsService drafts (Postgres)', () => {
     expect(result.items.map(({ id }) => id)).toEqual([matching.id]);
     expect(result.nextCursor).toBeNull();
     expect((await service.list(storeId, { ...query, channel: 'whatsapp' })).items).toEqual([]);
+  });
+
+  it('names the member who last changed a campaign, and counts campaigns by status', async () => {
+    const mine = await draft('Tally one');
+    const sent = await draft('Tally two');
+    await admin.pool.query("update campaigns set status='sent' where id=$1", [sent.id]);
+    await service.changeDraft(storeId, mine.id, { name: 'Tally one, renamed' }, actor);
+
+    const { items } = await service.list(storeId, { limit: 100, search: 'Tally one' });
+    expect(items.map(({ updatedByName }) => updatedByName)).toEqual(['রিনা']);
+
+    const counts = await statuses.counts(storeId, { search: 'Tally' });
+    expect(counts).toMatchObject({ all: 2, draft: 1, sent: 1, paused: 0, cancelled: 0 });
+    // The status filter is not part of the counts, but the channel is.
+    expect(await statuses.counts(storeId, { search: 'Tally', channel: 'whatsapp' })).toMatchObject({
+      all: 0,
+    });
   });
 
   it('changes only the fields sent', async () => {

@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0157_snapshot.json`: **124 tables, 1600 columns, 479 explicit indexes and 377 foreign keys**.
+Built from `packages/db/migrations/meta/0156_snapshot.json`: **124 tables, 1601 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1616,6 +1616,7 @@ erDiagram
     whatsapp_templates |o..o{ campaigns : "whatsapp_template_id"
     users |o..o{ campaigns : "approved_by_user_id"
     users |o..o{ campaigns : "created_by_user_id"
+    users |o..o{ campaigns : "updated_by_user_id"
     channel_connections |o..o{ campaigns : "store_id, channel_connection_id"
     whatsapp_templates |o..o{ campaigns : "store_id, whatsapp_template_id"
     campaigns |o..o{ campaigns : "store_id, source_campaign_id"
@@ -1795,6 +1796,7 @@ erDiagram
         integer failed_count "NOT NULL; integer"
         timestamp_with_time_zone counts_at "NULL; timestamp with time zone"
         uuid created_by_user_id FK "NULL; uuid"
+        uuid updated_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -2419,6 +2421,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `campaigns_whatsapp_template_id_whatsapp_templates_id_fk`            | `campaigns(whatsapp_template_id)`                         | `whatsapp_templates(id)`                    | no action |
 | `campaigns_approved_by_user_id_users_id_fk`                          | `campaigns(approved_by_user_id)`                          | `users(id)`                                 | no action |
 | `campaigns_created_by_user_id_users_id_fk`                           | `campaigns(created_by_user_id)`                           | `users(id)`                                 | no action |
+| `campaigns_updated_by_user_id_users_id_fk`                           | `campaigns(updated_by_user_id)`                           | `users(id)`                                 | no action |
 | `campaigns_channel_connection_id_store_fk`                           | `campaigns(store_id, channel_connection_id)`              | `channel_connections(store_id, id)`         | no action |
 | `campaigns_whatsapp_template_id_store_fk`                            | `campaigns(store_id, whatsapp_template_id)`               | `whatsapp_templates(store_id, id)`          | no action |
 | `campaigns_source_campaign_id_store_fk`                              | `campaigns(store_id, source_campaign_id)`                 | `campaigns(store_id, id)`                   | no action |

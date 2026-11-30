@@ -172,6 +172,8 @@ export const campaigns = pgTable(
     failedCount: integer('failed_count').notNull().default(0),
     countsAt: timestamptz('counts_at'),
     createdByUserId: uuid('created_by_user_id').references(() => users.id),
+    // The last member who changed the campaign; system changes leave it as it was.
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -211,6 +213,7 @@ export const campaigns = pgTable(
     index('campaigns_whatsapp_template_id_idx').on(table.whatsappTemplateId),
     index('campaigns_approved_by_user_id_idx').on(table.approvedByUserId),
     index('campaigns_created_by_user_id_idx').on(table.createdByUserId),
+    index('campaigns_updated_by_user_id_idx').on(table.updatedByUserId),
     check(
       'campaigns_connection',
       sql`case when ${table.channel} = 'sms' then ${table.channelConnectionId} is null else ${table.status} = 'draft' or ${table.channelConnectionId} is not null end`,
