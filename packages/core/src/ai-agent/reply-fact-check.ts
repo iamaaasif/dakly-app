@@ -102,6 +102,8 @@ export function checkReplyFacts(
     return { isSafe: false, failure: 'amount' };
   if (claimedNumbers(text, stockPatterns).some((value) => !known.has(value)))
     return { isSafe: false, failure: 'stock' };
+  if (shop.matchCustomerScript && answersInWrongScript(text, customerTexts.at(-1)))
+    return { isSafe: false, failure: 'script' };
   return { isSafe: true };
 }
 
@@ -261,7 +263,6 @@ function earlyFailure(
   ]);
   if (contact) return contact;
   if (otherScriptLetters.test(text)) return 'letters';
-  if (shop.matchCustomerScript && answersInWrongScript(text, customerTexts.at(-1))) return 'script';
   return wordingFailure(text, toolResults);
 }
 
