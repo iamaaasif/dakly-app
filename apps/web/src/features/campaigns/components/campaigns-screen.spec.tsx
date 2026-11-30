@@ -30,6 +30,8 @@ const sent: CampaignResponse = {
   channelConnectionId: null,
   includeSegmentIds: ['a', 'b'],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   source: null,
   scheduledFor: null,
   status: 'sent',
