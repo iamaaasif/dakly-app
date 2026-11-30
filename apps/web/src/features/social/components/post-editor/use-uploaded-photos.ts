@@ -8,4 +8,3 @@ export function useUploadedPhotos(saved: UploadedPostPhoto[] = []) {
   const [photos, setPhotos] = useState<UploadedPostPhoto[]>(saved);
   return { photos, add: (photo: UploadedPostPhoto) => setPhotos((list) => [...list, photo]) };
 }
-
