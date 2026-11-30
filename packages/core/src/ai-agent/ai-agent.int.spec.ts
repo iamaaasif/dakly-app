@@ -739,7 +739,7 @@ it('answers price and delivery from tool results, saves the run and sources, and
   const replies = await sent(active);
   expect(replies).toEqual([
     {
-      body: 'পাঞ্জাবির দাম ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.',
+      body: 'Panjabir dam ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.',
       author_type: 'ai',
       ai_run_id: expect.any(String),
       ai_sources: [{ tool: 'search_products', refs: [active.productId] }],
@@ -853,7 +853,7 @@ it('remembers the carded product, so a later "L size ache?" reads it again', asy
   expect((await sent(active)).map((row) => row.body)).toEqual([
     'কটন পাঞ্জাবি\nDefault: ৳1,200',
     'Eta dekhun, ৳1,200.',
-    'জি, ৳1,200, 8 pcs ache.',
+    'Ji, ৳1,200, 8 pcs ache.',
   ]);
 });
 
