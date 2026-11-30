@@ -5092,6 +5092,41 @@ fixture('POST /whatsapp-templates', async () => {
   await denyMarketer(a, 'POST', templatePath, eidTemplate);
 });
 
+fixture('PUT /whatsapp-templates/:templateId', async () => {
+  const { a, b } = await pair();
+  const fix = {
+    category: 'marketing',
+    body: 'ঈদ মোবারক {{1}}! আজকের অফার দেখুন।',
+    bodyExamples: ['রিনা'],
+    footer: null,
+    buttons: [],
+  };
+  await success(a, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+  const { id } = (
+    await success(a, 'POST', templatePath, 201, { ...eidTemplate, name: 'reject_eid' })
+  ).json();
+  await success(a, 'PUT', `${templatePath}/${id}`, 409, fix);
+  await success(a, 'POST', `${templatePath}/sync`, 200);
+  await hidden(
+    b,
+    'PUT',
+    (templateId) => `${templatePath}/${templateId}`,
+    id,
+    () => fix,
+  );
+  await success(a, 'PUT', `${templatePath}/${id}`, 400, { ...fix, storeId: b.id });
+  const fixed = await success(a, 'PUT', `${templatePath}/${id}`, 200, fix);
+  expect(fixed.json()).toMatchObject({ status: 'pending', rejectionReason: null });
+  expect(await f.row('whatsapp_templates', id)).toMatchObject({
+    store_id: a.id,
+    status: 'pending',
+  });
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'PUT', `${templatePath}/${id}`, fix)).statusCode).toBe(403);
+});
+
 fixture('POST /whatsapp-templates/sync', async () => {
   const { a, b } = await pair();
   await success(b, 'POST', `${templatePath}/sync`, 409);
