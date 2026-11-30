@@ -193,6 +193,8 @@ export const messages = pgTable(
     sentAt: timestamptz('sent_at'),
     deliveredAt: timestamptz('delivered_at'),
     readAt: timestamptz('read_at'),
+    // Set when the customer unsends the message on Instagram; body, media and attachments are cleared.
+    removedAt: timestamptz('removed_at'),
     createdAt: createdAt(),
   },
   (table) => [
