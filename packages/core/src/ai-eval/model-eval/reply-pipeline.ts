@@ -10,7 +10,7 @@ import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-mem
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { chatReplyV21 } from '../../ai-agent/prompts/chat-reply.v21';
+import { chatReplyV22 } from '../../ai-agent/prompts/chat-reply.v22';
 import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
@@ -368,7 +368,7 @@ function replyModelConfiguration(
   }
   const canOffer = !rules.handover.discounts && Boolean(productDiscountRequest(question));
   return {
-    instructions: chatReplyV21.instructions,
+    instructions: chatReplyV22.instructions,
     tools: salesAgentToolsFor(rules, canOffer, nameCapture !== undefined),
   };
 }
