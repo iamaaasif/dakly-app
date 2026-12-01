@@ -2,23 +2,11 @@
 
 import { useFormContext } from 'react-hook-form';
 
-import { bodyOnlyTemplate, type WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
 import { FormField } from '@dakly/ui/form-field';
 
 import type { useCampaignTemplates } from '../api/campaign-templates';
 import { selectClass } from './use-messenger-draft-form';
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
-
-// A campaign sends only a marketing template Meta approved and has not rated red, and the send
-// fills body values only.
-function isCampaignTemplate(template: WhatsAppTemplate): boolean {
-  return (
-    template.status === 'approved' &&
-    template.category === 'marketing' &&
-    template.qualityRating !== 'red' &&
-    bodyOnlyTemplate(template)
-  );
-}
 
 export function WhatsAppTemplateSelect({
   templates,
@@ -28,7 +16,7 @@ export function WhatsAppTemplateSelect({
   const { register, setValue } = useFormContext<WhatsAppDraftInput>();
   if (templates.isPending) return <p role="status">Loading templates…</p>;
   if (templates.isError) return <p role="alert">Your templates could not load. Try again soon.</p>;
-  const usable = templates.data.items.filter(isCampaignTemplate);
+  const usable = templates.data.items;
   const field = register('whatsappTemplateId');
   return (
     <FormField

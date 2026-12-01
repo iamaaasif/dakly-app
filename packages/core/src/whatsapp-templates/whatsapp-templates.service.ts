@@ -155,6 +155,19 @@ export class WhatsAppTemplatesService {
     };
   }
 
+  // What a campaign editor may pick; they need no access to the template screen.
+  async listForCampaigns(storeId: string) {
+    const { items } = await this.list(storeId, 'approved');
+    return {
+      items: items.filter(
+        (template) =>
+          template.category === 'marketing' &&
+          template.qualityRating !== 'red' &&
+          bodyOnlyTemplate(template),
+      ),
+    };
+  }
+
   // A template that restarts a chat must be approved and utility: marketing templates need consent
   // and a campaign. The words Meta will show are returned so the chat keeps the same text.
   async forReopen(

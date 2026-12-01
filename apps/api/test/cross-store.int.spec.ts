@@ -3318,6 +3318,12 @@ fixture('GET /campaigns/channel-reach', async () => {
       instagram: 0,
     });
 });
+fixture('GET /campaigns/whatsapp-templates', async () => {
+  const { b } = await pair();
+  expect((await success(b, 'GET', '/campaigns/whatsapp-templates', 200)).json()).toEqual({
+    items: [],
+  });
+});
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
