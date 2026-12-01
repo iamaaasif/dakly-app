@@ -22,6 +22,7 @@ import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repos
 import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
 import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
+import { WhatsAppChatService } from './whatsapp-chat.service';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   providers: [
     MessagingService,
+    WhatsAppChatService,
     InboundRemovalService,
     ChannelDispatchService,
     InboundMessagingRepository,
@@ -52,6 +54,7 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   exports: [
     MessagingService,
+    WhatsAppChatService,
     InboundRemovalService,
     WebsiteVisitorMessagingService,
     ChannelDispatchService,

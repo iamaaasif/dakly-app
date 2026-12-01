@@ -33,7 +33,7 @@ export type AudienceRequest = Omit<SendRequest, 'contactId'> & {
   contactIds: string[];
   windowClosesAtOf?: ReadonlyMap<string, Date>;
 };
-// The phone is frozen as the SMS destination of a campaign recipient.
+// The phone, or the WhatsApp number, is frozen as the destination of a campaign recipient.
 export type AudienceDecision = { contactId: string; phone: string | null; decision: SendDecision };
 type CapReadOptions = {
   dispatch?: boolean;
@@ -203,7 +203,7 @@ export class SendPolicyService {
     const contacts = new Map(
       (await this.contacts.findRecipients(storeId, contactIds)).map((row) => [
         row.id,
-        { ...row, hasPhone: row.phone !== null },
+        { ...row, hasPhone: row.phone !== null, hasWhatsappPhone: row.whatsappPhone !== null },
       ]),
     );
     const isMarketing = category === 'marketing';
@@ -224,7 +224,8 @@ export class SendPolicyService {
       };
       const reason = recipientSkip(contact, consentOf.get(contactId), request);
       const decision = reason ? skip(reason) : (limits?.(contactId) ?? SEND);
-      return { contactId, phone: contact?.phone ?? null, decision };
+      const destination = channel === 'whatsapp' ? contact?.whatsappPhone : contact?.phone;
+      return { contactId, phone: destination ?? null, decision };
     });
   }
 
@@ -299,7 +300,13 @@ export class SendPolicyService {
 // Checks 1 to 4 in feature 09, in order: what the contact, its consent and the channel decide.
 function recipientSkip(
   contact:
-    | { kind: ContactKind; isBlocked: boolean; isOverPlanLimit: boolean; hasPhone: boolean }
+    | {
+        kind: ContactKind;
+        isBlocked: boolean;
+        isOverPlanLimit: boolean;
+        hasPhone: boolean;
+        hasWhatsappPhone: boolean;
+      }
     | undefined,
   consent: ConsentStatus | undefined,
   {
@@ -316,13 +323,24 @@ function recipientSkip(
     if (contact.isOverPlanLimit) return 'over_plan_limit';
     if (consent !== 'granted') return 'no_consent';
   }
-  if (channel === 'sms' && !contact.hasPhone) return 'no_address';
+  if (!hasAddress(contact, channel, category)) return 'no_address';
   if (!windowAllowsSend(channel, category, at, windowClosesAt)) return 'window_closed';
   return undefined;
 }
 
-// A WhatsApp marketing message needs an approved template (CAMP-1), so only replies inside the
-// 24-hour window go out on WhatsApp for now.
+// A template goes to the number the contact gave for WhatsApp; a reply inside the window goes
+// to the chat's own address.
+function hasAddress(
+  contact: { hasPhone: boolean; hasWhatsappPhone: boolean },
+  channel: SendChannel,
+  category: SendRequest['category'],
+): boolean {
+  if (channel === 'sms') return contact.hasPhone;
+  return channel !== 'whatsapp' || category !== 'marketing' || contact.hasWhatsappPhone;
+}
+
+// A WhatsApp marketing message is an approved template, which reaches a person at any time. A
+// reply of any other kind needs an open 24-hour window.
 function windowAllowsSend(
   channel: SendChannel,
   category: SendRequest['category'],
@@ -330,7 +348,7 @@ function windowAllowsSend(
   closesAt?: Date | null,
 ): boolean {
   if (channel === 'sms') return true;
-  if (channel === 'whatsapp' && category === 'marketing') return false;
+  if (channel === 'whatsapp' && category === 'marketing') return true;
   return !!closesAt && at < closesAt;
 }
 
@@ -346,8 +364,6 @@ function capReached(
   return onChannelToday >= perChannelPerDay || sends.length >= perSevenDays;
 }
 
-// Exported for the WhatsApp rule tests: WhatsApp marketing is held at the template check
-// (CAMP-1) before it reaches quiet hours, so no send exercises this yet.
 export function quietEnd(
   channel: SendChannel,
   at: Date,

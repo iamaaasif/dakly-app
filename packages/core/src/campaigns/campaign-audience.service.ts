@@ -89,9 +89,10 @@ export class CampaignAudienceService {
     const contactIds = read.contactIds;
     const excluded = await this.leftOut(storeId, campaign, contactIds, at);
     const audience = contactIds.filter((contactId) => !excluded.has(contactId));
-    // A campaign with a Page goes to Page-scoped identities, and only while their window is open.
+    // A Messenger campaign goes to Page-scoped identities, and only while their window is open. A
+    // WhatsApp template goes to the number the shop holds, at any time.
     const page =
-      campaign.channelConnectionId && audience.length
+      campaign.channel === 'messenger' && campaign.channelConnectionId && audience.length
         ? await this.messaging.pageAudience(storeId, campaign.channelConnectionId, audience)
         : undefined;
     const windowClosesAtOf = new Map(

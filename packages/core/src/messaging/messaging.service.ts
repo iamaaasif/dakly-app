@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { channelConnectionKinds, chatChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
+import type { WhatsAppTemplateSend } from '@dakly/providers/channel/channel-driver';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { ConsentService } from '../consents/consent.service';
@@ -343,15 +344,16 @@ export class MessagingService {
       category?: OutgoingChannelMessage['category'];
       imageUrl?: string;
       buttons?: { title: string; payload: string }[];
+      template?: WhatsAppTemplateSend;
     },
   ) {
-    const { imageUrl, buttons, category = 'marketing', ...message } = input;
+    const { imageUrl, buttons, template, category = 'marketing', ...message } = input;
     const { messageId } = await this.queueMessage(
       storeId,
       { ...message, category, actor: { kind: 'system' } },
       false,
     );
-    const content: CampaignMessageContent = { imageUrl, buttons };
+    const content: CampaignMessageContent = { imageUrl, buttons, template };
     return this.dispatch.sendCampaignMessage(storeId, messageId, content);
   }
 
