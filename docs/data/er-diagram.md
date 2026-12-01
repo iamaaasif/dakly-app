@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0159_snapshot.json`: **124 tables, 1603 columns, 480 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0160_snapshot.json`: **124 tables, 1604 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1691,6 +1691,7 @@ erDiagram
         text kind "NOT NULL; text"
         text caption "NULL; text"
         uuid__ media_file_ids "NOT NULL; uuid[]"
+        jsonb instagram_photo_positions "NULL; jsonb"
         text link_url "NULL; text"
         text first_comment "NULL; text"
         jsonb brief "NULL; jsonb"

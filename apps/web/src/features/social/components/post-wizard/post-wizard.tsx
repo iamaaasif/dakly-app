@@ -32,8 +32,10 @@ type PostWizardProps = {
 export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostWizardProps) {
   const wizard = usePostWizard({ accounts, initial, onSubmit: frame.onSubmit });
   const { form, step, setStep, publishTime } = wizard;
-  const preview = usePostPreview(form.watch(), accounts, initialPhotos);
+  const post = form.watch();
+  const preview = usePostPreview(post, accounts, initialPhotos);
   const current = wizardSteps[step] ?? wizardSteps[0];
+  const photoCheck = current.id === 'publish' ? preview.photoCheck : 'loaded';
   const publishLabel = publishTime.mode === 'time' ? 'Schedule Post' : 'Post Now';
   if (wizard.result) return <ResultStep result={wizard.result} onCreateAnother={wizard.restart} />;
   return (
@@ -46,6 +48,7 @@ export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostW
           nextLabel={'next' in current ? current.next : publishLabel}
           scheduling={publishTime.mode === 'time'}
           pending={frame.pending}
+          nextDisabled={photoCheck === 'checking'}
           backHref={frame.backHref}
           onBack={() => setStep(step - 1)}
           onSaveDraft={() => wizard.submit({ mode: 'draft' })}
@@ -66,8 +69,13 @@ export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostW
             publishTime={publishTime}
             needPage={wizard.needPage}
             needPicture={wizard.needPicture}
+            photoCheck={photoCheck}
           />
-          <WizardPreview preview={preview} firstComment={form.watch('firstComment')} />
+          <WizardPreview
+            preview={preview}
+            firstComment={form.watch('firstComment')}
+            kind={post.kind}
+          />
         </div>
       </main>
     </FormProvider>
@@ -79,15 +87,25 @@ type StepBodyProps = WizardStepProps & {
   publishTime: PublishTime;
   needPage: boolean;
   needPicture: boolean;
+  photoCheck: ReturnType<typeof usePostPreview>['photoCheck'];
 };
 
-function StepBody({ id, accounts, preview, publishTime, needPage, needPicture }: StepBodyProps) {
+function StepBody({
+  id,
+  accounts,
+  preview,
+  publishTime,
+  needPage,
+  needPicture,
+  photoCheck,
+}: StepBodyProps) {
   return (
     <div className="space-y-3">
       {id === 'type' && <TypeStep />}
       {id === 'content' && <ContentStep />}
       {id === 'picture' && <PictureStep accounts={accounts} preview={preview} />}
       {id === 'publish' && <PublishStep accounts={accounts} publishTime={publishTime} />}
+      <PhotoCheckStatus status={photoCheck} />
       {id === 'publish' && needPage && (
         <p role="alert" className="text-sm text-danger">
           Pick at least one account to post to.
@@ -100,4 +118,21 @@ function StepBody({ id, accounts, preview, publishTime, needPage, needPicture }:
       )}
     </div>
   );
+}
+
+function PhotoCheckStatus({ status }: { status: StepBodyProps['photoCheck'] }) {
+  if (status === 'checking')
+    return (
+      <p role="status" className="text-sm text-text-muted">
+        Checking the Instagram photo preview.
+      </p>
+    );
+  if (status === 'failed')
+    return (
+      <p role="status" className="text-sm text-warning">
+        The Instagram photo preview couldn’t load. Dakly will check and crop the photo when it
+        publishes.
+      </p>
+    );
+  return null;
 }

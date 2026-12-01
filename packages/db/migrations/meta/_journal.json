@@ -1121,6 +1121,13 @@
       "when": 1796096225758,
       "tag": "0159_ai_credits_plan_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1796103647636,
+      "tag": "0160_instagram_photo_positions",
+      "breakpoints": true
     }
   ]
 }

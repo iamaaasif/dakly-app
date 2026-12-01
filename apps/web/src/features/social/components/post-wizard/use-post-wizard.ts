@@ -56,7 +56,7 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
           ? { kind: 'scheduled', when: formatWeekdayAtTime(when.scheduledFor) }
           : { kind: 'now', pageNames },
       );
-    void form.handleSubmit((values) => onSubmit(values, when, done))();
+    void form.handleSubmit((values) => onSubmit(withSelectedPhotoPositions(values), when, done))();
   };
   const publish = () => {
     const none = form.getValues('targets').length === 0;
@@ -88,4 +88,12 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
     publish,
     restart,
   };
+}
+
+function withSelectedPhotoPositions(values: CreatePostInput): CreatePostInput {
+  if (!values.instagramPhotoPositions) return values;
+  const selected = Object.entries(values.instagramPhotoPositions).filter(([id]) =>
+    values.mediaFileIds.includes(id),
+  );
+  return { ...values, instagramPhotoPositions: Object.fromEntries(selected) };
 }

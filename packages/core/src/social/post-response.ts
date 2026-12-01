@@ -10,6 +10,7 @@ type Photo = PostResponse['photos'][number];
 export function response(post: Post, targets: Target[], photos: Photo[]): PostResponse {
   return {
     ...post,
+    instagramPhotoPositions: post.instagramPhotoPositions ?? undefined,
     photos,
     createdAt: post.createdAt.toISOString(),
     updatedAt: post.updatedAt.toISOString(),
@@ -36,5 +37,15 @@ export function copyOf(source: PostResponse): CreatePostInput {
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
+  return {
+    kind,
+    caption,
+    mediaFileIds,
+    linkUrl,
+    firstComment,
+    isAiWritten,
+    brief,
+    targets,
+    instagramPhotoPositions: source.instagramPhotoPositions,
+  };
 }

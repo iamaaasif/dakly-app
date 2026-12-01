@@ -12,6 +12,7 @@ type WizardHeaderProps = {
   nextLabel: string;
   scheduling: boolean;
   pending: boolean;
+  nextDisabled: boolean;
   backHref: string;
   onBack: () => void;
   onSaveDraft: () => void;
@@ -25,6 +26,7 @@ export function WizardHeader({
   nextLabel,
   scheduling,
   pending,
+  nextDisabled,
   backHref,
   onBack,
   onSaveDraft,
@@ -54,7 +56,7 @@ export function WizardHeader({
         <Button variant="secondary" disabled={pending} onClick={onSaveDraft}>
           Save draft
         </Button>
-        <Button loading={pending} onClick={onNext}>
+        <Button loading={pending} disabled={nextDisabled} onClick={onNext}>
           {step === 'type' && <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />}
           {step === 'publish' &&
             (scheduling ? (
