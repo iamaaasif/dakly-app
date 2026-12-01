@@ -136,6 +136,8 @@ export const campaigns = pgTable(
     category: text('category', { enum: messageCategories }).notNull().default('marketing'),
     whatsappTemplateId: uuid('whatsapp_template_id').references(() => whatsappTemplates.id),
     content: jsonb('content').$type<CampaignContent>().notNull(),
+    // Every customer, instead of the include segments.
+    audienceAll: boolean('audience_all').notNull().default(false),
     includeSegmentIds: uuid('include_segment_ids')
       .array()
       .notNull()
@@ -144,6 +146,8 @@ export const campaigns = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    // Leaves out customers whose last order is within this many days.
+    skipRecentBuyerDays: integer('skip_recent_buyer_days'),
     // A resend or follow-up draft reads its audience from this campaign's recipients, not segments.
     sourceCampaignId: uuid('source_campaign_id'),
     sourceOutcome: text('source_outcome', { enum: campaignSourceOutcomes }),
@@ -172,6 +176,8 @@ export const campaigns = pgTable(
     failedCount: integer('failed_count').notNull().default(0),
     countsAt: timestamptz('counts_at'),
     createdByUserId: uuid('created_by_user_id').references(() => users.id),
+    // The last member who changed the campaign; system changes leave it as it was.
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -211,6 +217,7 @@ export const campaigns = pgTable(
     index('campaigns_whatsapp_template_id_idx').on(table.whatsappTemplateId),
     index('campaigns_approved_by_user_id_idx').on(table.approvedByUserId),
     index('campaigns_created_by_user_id_idx').on(table.createdByUserId),
+    index('campaigns_updated_by_user_id_idx').on(table.updatedByUserId),
     check(
       'campaigns_connection',
       sql`case when ${table.channel} = 'sms' then ${table.channelConnectionId} is null else ${table.status} = 'draft' or ${table.channelConnectionId} is not null end`,

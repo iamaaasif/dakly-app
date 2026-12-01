@@ -106,6 +106,17 @@ export function formatShortDateTime(value: string, timeZone = 'Asia/Dhaka'): str
   return `${formatShortDate(value, timeZone)}, ${formatTime(value, timeZone)}`;
 }
 
+// "Friday, Nov 6 at 7:30 pm" on the shop's clock.
+export function formatWeekdayDateTime(value: string, timeZone = 'Asia/Dhaka'): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  }).format(parseInstant(value));
+  return `${day} at ${formatTime(value, timeZone)}`;
+}
+
 export function formatTimeZone(timeZone: string): string {
   const offset = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' })
     .formatToParts(new Date())
@@ -195,6 +206,17 @@ export function formatDateAtTime(value: string, timeZone = 'Asia/Dhaka'): string
   const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone }).format(instant);
   const time = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone }).format(instant);
   return `${date} at ${time}`;
+}
+
+// "Sat, Nov 7 at 8:30 pm", for a post that goes out at a set time.
+export function formatWeekdayAtTime(value: string, timeZone = 'Asia/Dhaka'): string {
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(parseInstant(value));
+  return `${day} at ${formatTime(value, timeZone)}`;
 }
 
 export function formatLongDate(value: string, timeZone = 'Asia/Dhaka'): string {

@@ -10,9 +10,11 @@ import type {
 } from '@dakly/contracts/admin-refunds';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 
+import { AiCreditsService } from '../ai-credits/ai-credits.service';
 import { RefundsService, toResponse } from '../payments/refunds.service';
 import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
+import { AppError } from '../platform/errors/app-error';
 import { SupportAuditService } from './support-audit.service';
 import { SupportService } from './support.service';
 
@@ -27,12 +29,23 @@ export class AdminRefundService {
     @Inject(SupportAuditService) private readonly audit: SupportAuditService,
     @Inject(RefundsService) private readonly refunds: RefundsService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(AiCreditsService) private readonly aiCredits: AiCreditsService,
   ) {}
 
   payments(staff: Staff, storeId: string): Promise<RefundablePaymentsResponse> {
     return this.transaction.run(storeId, async () => {
       await this.support.authorizeRefund(storeId, staff);
-      return { payments: await this.refunds.billingPayments(storeId) };
+      const payments = await this.refunds.billingPayments(storeId);
+      const topUps = await this.aiCredits.refundStatusByIntent(
+        storeId,
+        payments.map((payment) => payment.id),
+      );
+      return {
+        payments: payments.map((payment) => ({
+          ...payment,
+          aiTopUp: topUps.get(payment.id) ?? null,
+        })),
+      };
     });
   }
 
@@ -55,6 +68,12 @@ export class AdminRefundService {
         details: { paymentIntentId: input.paymentIntentId, amountPoisha: input.amountPoisha },
         entityType: 'refund',
       });
+      // Taking the credits back and reserving the money commit together, or neither does.
+      await this.aiCredits.takeBackForRefund(storeId, {
+        paymentIntentId: input.paymentIntentId,
+        amountPoisha: input.amountPoisha,
+        refundKey: input.idempotencyKey,
+      });
       const refund = await this.refunds.reserve(storeId, {
         paymentIntentId: input.paymentIntentId,
         amountPoisha: input.amountPoisha,
@@ -65,9 +84,33 @@ export class AdminRefundService {
       return { refund, isNew: true };
     });
     // A retry returns what the first call saved; only the first call talks to the gateway.
-    return reserved.isNew
-      ? this.refunds.execute(storeId, reserved.refund)
-      : toResponse(reserved.refund);
+    if (!reserved.isNew) {
+      await this.finishTopUpRefund(storeId, reserved.refund);
+      return toResponse(reserved.refund);
+    }
+    try {
+      const result = await this.refunds.execute(storeId, reserved.refund);
+      await this.finishTopUpRefund(storeId, { ...reserved.refund, status: result.status });
+      return result;
+    } catch (error) {
+      // The gateway refused, so the money stays with the shop and so do the credits.
+      if (error instanceof AppError)
+        await this.aiCredits.releaseRefund(
+          storeId,
+          reserved.refund.paymentIntentId,
+          reserved.refund.idempotencyKey,
+        );
+      throw error;
+    }
+  }
+
+  // A refund the gateway has paid out gets its credit note. A still-pending one waits.
+  private async finishTopUpRefund(
+    storeId: string,
+    refund: { status: RefundResponse['status']; paymentIntentId: string },
+  ): Promise<void> {
+    if (refund.status === 'succeeded' || refund.status === 'recorded_manually')
+      await this.aiCredits.completeRefund(storeId, refund.paymentIntentId);
   }
 
   pending(staff: Staff, storeId: string): Promise<PendingRefundsResponse> {
@@ -101,7 +144,14 @@ export class AdminRefundService {
         },
         entityType: 'refund',
       });
-      return toResponse(await this.refunds.record(storeId, { ...input, staffUserId: staff.id }));
+      await this.aiCredits.takeBackForRefund(storeId, {
+        paymentIntentId: input.paymentIntentId,
+        amountPoisha: input.amountPoisha,
+        refundKey: input.idempotencyKey,
+      });
+      const refund = await this.refunds.record(storeId, { ...input, staffUserId: staff.id });
+      await this.aiCredits.completeRefund(storeId, refund.paymentIntentId);
+      return toResponse(refund);
     });
   }
 
@@ -125,7 +175,12 @@ export class AdminRefundService {
         details: { refundId, amountPoisha: refund.amountPoisha },
         entityType: 'refund',
       });
-      return this.refunds.resolve(storeId, refund, input);
+      const settled = await this.refunds.resolve(storeId, refund, input);
+      if (input.outcome === 'refunded')
+        await this.aiCredits.completeRefund(storeId, refund.paymentIntentId);
+      else
+        await this.aiCredits.releaseRefund(storeId, refund.paymentIntentId, refund.idempotencyKey);
+      return settled;
     });
   }
 }

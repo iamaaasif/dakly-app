@@ -11,6 +11,11 @@ import {
   type MetaTokenHealthDriver,
   type OutboundMessage,
   type ProfileDriver,
+  type WhatsAppNumber,
+  type WhatsAppSignupDriver,
+  type WhatsAppTemplate,
+  type WhatsAppTemplateContent,
+  type WhatsAppTemplateDriver,
 } from '../channel-driver';
 
 const authorizationCode = 'dakly-local-meta-code';
@@ -30,6 +35,24 @@ const pages: MetaPage[] = [
   },
 ];
 
+export const fakeWhatsAppSignupCode = 'dakly-local-whatsapp-code';
+const businessToken = 'fake-whatsapp-business-credential';
+export const fakeWhatsAppAccountId = '2001001';
+export const fakeWhatsAppNumber: WhatsAppNumber = {
+  id: '2002001',
+  displayPhoneNumber: '+880 1700-000000',
+  verifiedName: 'রিনার দোকান',
+  qualityRating: 'GREEN',
+  messagingTier: 'TIER_1K',
+};
+
+function reviewPending(template: WhatsAppTemplate): WhatsAppTemplate {
+  if (template.status !== 'pending') return template;
+  if (template.name.startsWith('reject_'))
+    return { ...template, status: 'rejected', rejectionReason: 'INVALID_FORMAT' };
+  return { ...template, status: 'approved' };
+}
+
 function fingerprint(...parts: string[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
 }
@@ -38,11 +61,96 @@ export class FakeMetaChannelDriver
   implements
     MetaAuthorizationDriver,
     MetaTokenHealthDriver,
+    WhatsAppSignupDriver,
+    WhatsAppTemplateDriver,
     Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'>,
     ProfileDriver,
     Omit<CommentDriver, 'parseComments'>
 {
   constructor(private readonly redirectUri: string) {}
+
+  private readonly templates = new Map<string, WhatsAppTemplate[]>();
+
+  // A template Meta has not reviewed yet is approved on the next read, so local runs show both
+  // states. A name that starts with reject_ shows the rejected state with a reason.
+  async listTemplates(accessToken: string, wabaId: string): Promise<WhatsAppTemplate[]> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    const templates = this.templates.get(wabaId) ?? [];
+    const reviewed = templates.map((template) => reviewPending(template));
+    this.templates.set(wabaId, reviewed);
+    return structuredClone(reviewed);
+  }
+
+  async submitTemplate(
+    accessToken: string,
+    wabaId: string,
+    template: WhatsAppTemplateContent & { name: string },
+  ) {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    const existing = this.templates.get(wabaId) ?? [];
+    if (
+      existing.some(
+        ({ name, language }) => name === template.name && language === template.language,
+      )
+    )
+      throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
+    const externalId = `fake-template-${existing.length + 1}`;
+    this.templates.set(wabaId, [
+      ...existing,
+      {
+        ...template,
+        externalId,
+        status: 'pending',
+        rejectionReason: null,
+        qualityRating: 'unknown',
+        headerText: null,
+        hasMediaHeader: false,
+      },
+    ]);
+    return { externalId, status: 'pending' as const };
+  }
+
+  async editTemplate(
+    accessToken: string,
+    externalId: string,
+    template: Pick<
+      WhatsAppTemplateContent,
+      'category' | 'body' | 'bodyExamples' | 'footer' | 'buttons'
+    >,
+  ): Promise<void> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    for (const [wabaId, templates] of this.templates)
+      this.templates.set(
+        wabaId,
+        templates.map((existing) =>
+          existing.externalId === externalId
+            ? { ...existing, ...template, status: 'pending', rejectionReason: null }
+            : existing,
+        ),
+      );
+  }
+
+  signupConfiguration() {
+    return { appId: 'fake-app', configId: 'fake-whatsapp-config' };
+  }
+
+  async exchangeSignupCode(code: string): Promise<string> {
+    if (code !== fakeWhatsAppSignupCode) throw new MetaRequestError('auth_error');
+    return businessToken;
+  }
+
+  async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    return wabaId === fakeWhatsAppAccountId ? [fakeWhatsAppNumber] : [];
+  }
+
+  async subscribeBusinessAccount(accessToken: string): Promise<void> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+  }
+
+  async registerNumber(accessToken: string): Promise<void> {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+  }
 
   authorizationUrl(state: string): string {
     const url = new URL(this.redirectUri);
@@ -76,10 +184,13 @@ export class FakeMetaChannelDriver
   }
 
   async send({ accountExternalId, accessToken }: ChannelCredentials, message: OutboundMessage) {
-    const connected = pages.some((page) => {
-      const account = message.channel === 'messenger' ? page.id : page.instagram?.id;
-      return account === accountExternalId && page.accessToken === accessToken;
-    });
+    const connected =
+      message.channel === 'whatsapp'
+        ? accountExternalId === fakeWhatsAppNumber.id && accessToken === businessToken
+        : pages.some((page) => {
+            const account = message.channel === 'messenger' ? page.id : page.instagram?.id;
+            return account === accountExternalId && page.accessToken === accessToken;
+          });
     if (!connected) throw new MetaRequestError('auth_error');
     const reference = JSON.stringify([message.channel, accountExternalId, message.operationKey]);
     const externalMessageId = `fake-${createHash('sha256').update(reference).digest('hex')}`;
@@ -140,7 +251,7 @@ export class FakeMetaChannelDriver
 
   // Development has no Meta CDN: a link containing "expired" behaves like an old one.
   async downloadMedia(accessToken: string, url: string, maxBytes: number): Promise<MediaDownload> {
-    if (!pages.some((page) => page.accessToken === accessToken))
+    if (accessToken !== businessToken && !pages.some((page) => page.accessToken === accessToken))
       throw new MetaRequestError('auth_error');
     if (url.includes('expired')) return { kind: 'expired' };
     const bytes = new TextEncoder().encode('fake media');

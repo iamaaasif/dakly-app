@@ -1,6 +1,7 @@
 'use client';
 import type { RefundablePayment } from '@dakly/contracts/admin-refunds';
-import { formatMoney } from '@dakly/contracts/money';
+import { aiTopUpRefundBlockMessages } from '@dakly/contracts/ai-credits';
+import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
 import { Skeleton } from '@dakly/ui/skeleton';
 
@@ -8,6 +9,22 @@ import { useRefundablePayments } from '../api/refunds';
 import { PendingRefunds } from './pending-refunds';
 import { RefundForm } from './refund-form';
 import { formatDate } from '@/lib/format-date';
+
+function TopUpNote({ payment }: { payment: RefundablePayment }) {
+  if (!payment.aiTopUp) return null;
+  const { blockedReason, credits } = payment.aiTopUp;
+  return (
+    <>
+      <p>
+        AI credit top-up of {formatCount(credits)} credits. A refund takes the credits back and
+        issues a credit note. It must be the full amount.
+      </p>
+      {payment.refundablePoisha > 0 && blockedReason ? (
+        <p role="status">Cannot be refunded: {aiTopUpRefundBlockMessages[blockedReason]}.</p>
+      ) : null}
+    </>
+  );
+}
 
 function PaymentCard({ storeId, payment }: { storeId: string; payment: RefundablePayment }) {
   return (
@@ -21,11 +38,11 @@ function PaymentCard({ storeId, payment }: { storeId: string; payment: Refundabl
         {formatMoney(payment.refundedPoisha)}, left to refund{' '}
         {formatMoney(payment.refundablePoisha)}.
       </p>
-      {payment.refundablePoisha > 0 ? (
+      <TopUpNote payment={payment} />
+      {payment.refundablePoisha <= 0 ? <p>Fully refunded.</p> : null}
+      {payment.refundablePoisha > 0 && !payment.aiTopUp?.blockedReason ? (
         <RefundForm storeId={storeId} payment={payment} />
-      ) : (
-        <p>Fully refunded.</p>
-      )}
+      ) : null}
     </Card>
   );
 }

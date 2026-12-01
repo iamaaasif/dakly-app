@@ -80,7 +80,10 @@ export class ConversationReplyService {
     const route = await this.repository.replyRoute(storeId, conversationId);
     if (!route) throw messagingError('CONVERSATION_NOT_FOUND');
     const { channel, contactId, connectionId } = route;
-    if (!connectionId || !(isMetaChatChannel(channel) || channel === 'website'))
+    if (
+      !connectionId ||
+      !(isMetaChatChannel(channel) || channel === 'whatsapp' || channel === 'website')
+    )
       throw messagingError('CONVERSATION_REPLY_UNSUPPORTED');
     const [identity] = await this.identities.findOnConnection(storeId, connectionId, [contactId]);
     if (!identity) throw messagingError('CONVERSATION_NOT_FOUND');
@@ -101,13 +104,15 @@ export class ConversationReplyService {
   private async requireMetaWindow(
     storeId: string,
     route: { contactId: string; windowExpiresAt: Date | null },
-    channel: 'messenger' | 'instagram',
+    channel: 'messenger' | 'instagram' | 'whatsapp',
   ) {
     const { contactId } = route;
     // The window is 24 hours from the customer's last message; Meta's Human Agent tag gives staff
-    // seven days, which the send job applies too.
+    // seven days, which the send job applies too. WhatsApp has no such tag.
     const deadline =
-      route.windowExpiresAt && new Date(route.windowExpiresAt.getTime() + 6 * DAY_MS);
+      channel === 'whatsapp'
+        ? route.windowExpiresAt
+        : route.windowExpiresAt && new Date(route.windowExpiresAt.getTime() + 6 * DAY_MS);
     const [checked] = await this.sendPolicy.checkAudience(storeId, {
       contactIds: [contactId],
       channel,

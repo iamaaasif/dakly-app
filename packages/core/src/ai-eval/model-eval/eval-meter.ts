@@ -15,7 +15,10 @@ export class EvalMeter {
   private spentMicroUsd = 0;
   private readonly byLabel = new Map<string, MeterTotals>();
 
-  constructor(private readonly limitMicroUsd: number) {}
+  constructor(
+    private readonly limitMicroUsd: number,
+    private readonly onSpend?: (microUsd: number) => void,
+  ) {}
 
   record(label: string, model: string, usage: Usage) {
     this.add(label, costMicroUsd(model, usage), usage);
@@ -38,6 +41,7 @@ export class EvalMeter {
 
   private add(label: string, microUsd: number, usage: Usage) {
     this.spentMicroUsd += microUsd;
+    this.onSpend?.(microUsd);
     const totals = this.byLabel.get(label) ?? {
       calls: 0,
       inputTokens: 0,

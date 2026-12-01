@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 
 import { aiCreditLedger } from '@dakly/db/schema/ai-credits';
 
@@ -36,6 +36,40 @@ export class AiCreditLedgerRepository {
         .limit(1),
     );
     return row;
+  }
+
+  async grantRevision(storeId: string, purchaseId: string): Promise<number | undefined> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ revision: aiCreditLedger.revision })
+        .from(aiCreditLedger)
+        .where(
+          and(
+            eq(aiCreditLedger.storeId, storeId),
+            eq(aiCreditLedger.purchaseId, purchaseId),
+            eq(aiCreditLedger.kind, 'grant'),
+          ),
+        )
+        .limit(1),
+    );
+    return row?.revision;
+  }
+
+  async hasSpendAfter(storeId: string, revision: number): Promise<boolean> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: aiCreditLedger.id })
+        .from(aiCreditLedger)
+        .where(
+          and(
+            eq(aiCreditLedger.storeId, storeId),
+            eq(aiCreditLedger.kind, 'spend'),
+            gt(aiCreditLedger.revision, revision),
+          ),
+        )
+        .limit(1),
+    );
+    return row !== undefined;
   }
 
   async insert(storeId: string, entry: NewEntry): Promise<void> {

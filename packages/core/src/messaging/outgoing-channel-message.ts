@@ -3,7 +3,7 @@ import type { ProductCarousel } from '@dakly/contracts/product-card';
 import type { SendCategory } from '../sending/send-policy.service';
 
 export type OutgoingChannelMessage = {
-  channel: 'messenger' | 'instagram' | 'website';
+  channel: 'messenger' | 'instagram' | 'whatsapp' | 'website';
   contactId: string;
   connectionId: string;
   identityId: string;

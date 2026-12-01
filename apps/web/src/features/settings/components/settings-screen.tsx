@@ -16,10 +16,12 @@ type SettingsLink = { href: string; label: string; current?: boolean };
 export function SettingsScreen({
   tab: initialTab,
   sms,
+  whatsapp,
   notifications,
 }: {
   tab: SettingsTab;
   sms?: ReactNode;
+  whatsapp?: ReactNode;
   notifications?: ReactNode;
 }) {
   const tab = useUrlQuery(initialTab, (raw) => toSettingsTab(raw.tab));
@@ -45,10 +47,12 @@ export function SettingsScreen({
   const store: SettingsLink[] = [
     { href: '/settings?tab=store', label: 'Store information', current: tab === 'store' },
     { href: '/settings?tab=sms', label: 'SMS settings', current: tab === 'sms' },
+    { href: '/settings?tab=whatsapp', label: 'WhatsApp settings', current: tab === 'whatsapp' },
   ];
   const subtitle = {
     store: 'Your store details, shown on messages and invoices.',
     sms: 'Your store details and how Dakly sends SMS, WhatsApp and email for you.',
+    whatsapp: 'Your store details and how Dakly sends SMS, WhatsApp and email for you.',
     notifications: 'When and where Dakly tells you what needs attention.',
   }[tab];
 
@@ -64,15 +68,20 @@ export function SettingsScreen({
           {access?.canViewStoreSettings ? <SettingsGroup heading="Store" links={store} /> : null}
         </nav>
         <div className="max-w-4xl">
-          <SettingsBody tab={tab} sms={sms} notifications={notifications} />
+          <SettingsBody tab={tab} sms={sms} whatsapp={whatsapp} notifications={notifications} />
         </div>
       </div>
     </main>
   );
 }
 
-function SettingsBody(props: { tab: SettingsTab; sms: ReactNode; notifications: ReactNode }) {
-  const { tab, sms, notifications } = props;
+function SettingsBody(props: {
+  tab: SettingsTab;
+  sms: ReactNode;
+  whatsapp: ReactNode;
+  notifications: ReactNode;
+}) {
+  const { tab, sms, whatsapp, notifications } = props;
   const { data } = useSessionContext();
   // Every member has notification choices, so this tab needs no store settings access.
   if (tab === 'notifications') return notifications;
@@ -80,6 +89,7 @@ function SettingsBody(props: { tab: SettingsTab; sms: ReactNode; notifications: 
   if (!access?.canViewStoreSettings)
     return <p role="status">Store details need Store settings access.</p>;
   if (tab === 'sms') return sms;
+  if (tab === 'whatsapp') return whatsapp;
   return <SettingsContent />;
 }
 

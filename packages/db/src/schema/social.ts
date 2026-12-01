@@ -6,6 +6,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -14,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import {
+  type PostBrief,
   contentKinds,
   contentLanguages,
   postKinds,
@@ -114,6 +116,7 @@ export const posts = pgTable(
       .default(sql`'{}'::uuid[]`),
     linkUrl: text('link_url'),
     firstComment: text('first_comment'),
+    brief: jsonb('brief').$type<PostBrief>(),
     // D7: AI-written captions need a person's approval before they can be scheduled.
     isAiWritten: boolean('is_ai_written').notNull().default(false),
     // Plain reference: ai_runs is partitioned by month and expires (docs/data/growth.md).

@@ -20,7 +20,10 @@ export function DraftsCard({ drafts, accounts, canEdit, bare, onNotice }: Drafts
   const [deleting, setDeleting] = useState<PostResponse | null>(null);
   const duplicate = useDuplicateDraft();
   return (
-    <section aria-labelledby="drafts" className="rounded-lg border border-border bg-surface">
+    <section
+      aria-labelledby="drafts"
+      className={bare ? undefined : 'rounded-lg border border-border bg-surface'}
+    >
       <header className="p-4 md:px-6">
         <h2 id="drafts" className={bare ? 'sr-only' : 'text-lg font-semibold'}>
           Drafts

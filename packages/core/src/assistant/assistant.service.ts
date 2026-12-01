@@ -14,8 +14,9 @@ import { UsageService } from '../usage/usage.service';
 import { numbersAreFromTools } from './assistant-answer-check';
 import type { ProductProposal } from './assistant-product-tools.service';
 import { AssistantToolsService } from './assistant-tools.service';
+import { refuseWriteAfterData } from './assistant-write-gate';
 import { assistantError } from './assistant.errors';
-import { askDaklyV2 } from './prompts/ask-dakly.v2';
+import { askDaklyV3 } from './prompts/ask-dakly.v3';
 
 const MAX_ROUNDS = 4;
 const ASK_BUDGET_MS = 20_000;
@@ -72,7 +73,7 @@ export class AssistantService {
         purpose: 'ask',
         usageReference,
         tier: 'reply',
-        prompt: askDaklyV2,
+        prompt: askDaklyV3,
         input: context + transcript,
         output: askDaklyOutputSchema,
         tools: llmTools,
@@ -83,7 +84,8 @@ export class AssistantService {
         return this.answer(storeId, attempt.output.reply, results, proposals.at(-1));
       const answered: ToolResult[] = [];
       for (const call of attempt.toolCalls) {
-        const result = await this.tools.run(storeId, access, call, proposals);
+        const refused = refuseWriteAfterData(call, [...results, ...answered]);
+        const result = refused ?? (await this.tools.run(storeId, access, call, proposals));
         answered.push({ tool: call.name, result });
       }
       results.push(...answered);

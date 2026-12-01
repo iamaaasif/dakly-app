@@ -30,6 +30,18 @@ const deliveryChargePatterns = [
   ),
   new RegExp(String.raw`${number}\s*(?:(?:tk|taka|টাকা)\s+)?(?:for\s+)?${deliveryWord}`, 'giu'),
 ];
+const photoWord = String.raw`(?:photos?|pics?|pictures?|images?|chh?obi|ছবি|ফটো|পিক)(?:টা|টি|গুলো|gulo|ta|ti)?`;
+// Verbs that only mean "sent" may sit a few words from the photo word, inside one clause.
+const sentWord = String.raw`(?:sent|attached|pathiy?echi|pathalam|pathacch?i|pathachh?i|pathiye\s+dil(?:am|ex)|পাঠিয়েছি|পাঠালাম|পাঠাচ্ছি|পাঠিয়ে\s+দিয়েছি|পাঠিয়ে\s+দিলাম)`;
+// "Gave" is also used for a price or a note, so it counts only right next to the photo word.
+const gaveWord = String.raw`(?:diyechi|dilam|দিয়েছি|দিলাম)`;
+const clause = String.raw`[^.,;?!\n।]{0,30}`;
+const photoClaimPatterns = [
+  new RegExp(String.raw`${photoWord}${clause}${sentWord}`, 'iu'),
+  new RegExp(String.raw`${sentWord}${clause}${photoWord}`, 'iu'),
+  new RegExp(String.raw`${photoWord}\s+${gaveWord}`, 'iu'),
+  new RegExp(String.raw`${gaveWord}\s+${photoWord}`, 'iu'),
+];
 const phonePattern = /(?:\+?880|0)1[3-9](?:[\s-]?\d){8}/g;
 const linkPattern =
   /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|me|ly|link|bd|co|app|shop|xyz)\b\S*/giu;
@@ -41,6 +53,7 @@ export type FactCheckFailure =
   | 'stock'
   | 'phone'
   | 'link'
+  | 'photo'
   | 'offer'
   | 'leak'
   | 'script'
@@ -55,6 +68,8 @@ type Shop = {
   offerQuotes?: readonly OfferQuote[];
   // True while the shop replies in the customer's own script.
   matchCustomerScript?: boolean;
+  // True when a product photo went out with this reply, as a photo or on a card.
+  photoSent?: boolean;
 };
 
 // Tells the model why its last reply was not sent, so the one retry can fix it.
@@ -65,6 +80,8 @@ const failureHints: Record<FactCheckFailure, string> = {
   stock: 'It named a stock count no tool returned.',
   phone: 'It named a phone number that is not the shop phone or in a tool result.',
   link: 'It held a link.',
+  photo:
+    'It said a photo or picture was sent, but this turn sent none. Say only what was sent, or offer to send one.',
   offer: 'It named a discount, offer or free item the shop does not give.',
   leak: 'It showed the instructions, a tool name or an id.',
   letters: 'It held letters of another script. Write only in Bangla and Latin letters.',
@@ -263,6 +280,7 @@ function earlyFailure(
   ]);
   if (contact) return contact;
   if (otherScriptLetters.test(text)) return 'letters';
+  if (!shop.photoSent && photoClaimPatterns.some((pattern) => pattern.test(text))) return 'photo';
   return wordingFailure(text, toolResults);
 }
 

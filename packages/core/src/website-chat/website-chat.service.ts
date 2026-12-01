@@ -4,6 +4,7 @@ import {
   VISITOR_REPLAY_LIMIT,
   type VisitorServerFrame,
   type WebsiteChatCallbackInput,
+  type WebsiteChatIdentifyInput,
   type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
   type WebsiteChatUpload,
@@ -175,6 +176,18 @@ export class WebsiteChatService {
     await this.limit(`website-chat:phone-ip:${ip}`, 20, 3600);
     await this.limit(`website-chat:phone:${identity.visitorId}`, 5, 3600);
     await this.messaging.savePhone(identity.storeId, { ...identity, phone: input.phone });
+  }
+
+  async saveVisitorDetails(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatIdentifyInput,
+    ip: string,
+  ): Promise<void> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:identify-ip:${ip}`, 60, 3600);
+    await this.limit(`website-chat:identify:${identity.visitorId}`, 10, 3600);
+    await this.messaging.saveDetails(identity.storeId, { ...identity, ...input });
   }
 
   async startUpload(

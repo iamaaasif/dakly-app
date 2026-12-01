@@ -25,6 +25,14 @@ export class ContactIdentitiesService {
     return this.identities.recordProfileName(storeId, profile, this.clock.now());
   }
 
+  recordOwnName(storeId: string, contactId: string, name: string) {
+    return this.identities.recordOwnName(storeId, contactId, name, this.clock.now());
+  }
+
+  recordOwnEmail(storeId: string, contactId: string, email: string) {
+    return this.identities.recordOwnEmail(storeId, contactId, email, this.clock.now());
+  }
+
   recordVisitorPage(storeId: string, identity: InboundIdentity, pageUrl: string) {
     return this.identities.recordVisitorPage(storeId, identity, pageUrl);
   }

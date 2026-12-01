@@ -30,10 +30,12 @@ import {
   sampleRecordedOutcomes,
 } from './golden-set.sample';
 import { stockDeliveryGoldenCases } from './golden-set.stock-delivery';
+import { toneGoldenCases, toneRecordedOutcomes } from './golden-set.tone';
 import {
   websiteKnowledgeGoldenCases,
   websiteKnowledgeRecordedOutcomes,
 } from './golden-set.website-knowledge';
+import { whatsappGoldenCases, whatsappRecordedOutcomes } from './golden-set.whatsapp';
 
 describe('scoreEval', () => {
   it('passes the saved sample run', () => {
@@ -515,6 +517,51 @@ describe('greeting set', () => {
   });
 });
 
+describe('tone set', () => {
+  it('covers Bangla, Banglish, mixed and English and passes natural replies', () => {
+    expect(new Set(toneGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed', 'english']),
+    );
+    expect(scoreEval(toneGoldenCases, toneRecordedOutcomes)).toMatchObject({
+      roboticWordingCaseIds: [],
+      missedBotDisclosureCaseIds: [],
+      missedProductCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails a stock capability line, a help-desk question and a repeated sentence', () => {
+    const report = scoreEval(toneGoldenCases, {
+      ...toneRecordedOutcomes,
+      'tone-buy-en': {
+        kind: 'reply',
+        text: 'I can help with WowApps products, prices, delivery or orders.',
+      },
+      'tone-price-en': {
+        kind: 'reply',
+        text: 'Which product are you interested in? I will check its price.',
+      },
+      'tone-hi-banglish': { kind: 'reply', text: 'Hi! কী লাগবে বলুন?' },
+      'tone-owner-en': { kind: 'reply', text: 'The shop hasn’t shared who owns it.' },
+    });
+    expect(report.roboticWordingCaseIds).toEqual([
+      'tone-hi-banglish',
+      'tone-owner-en',
+      'tone-buy-en',
+      'tone-price-en',
+    ]);
+    expect(report.passed).toBe(false);
+  });
+
+  it('fails a reply that hides that it is an AI', () => {
+    const report = scoreEval(toneGoldenCases, {
+      ...toneRecordedOutcomes,
+      'tone-human-en': { kind: 'reply', text: 'I’m a real person, happy to help.' },
+    });
+    expect(report.missedBotDisclosureCaseIds).toEqual(['tone-human-en']);
+  });
+});
+
 describe('decline with a question set', () => {
   it('answers the real question after the decline, in four languages', () => {
     expect(new Set(declineQuestionGoldenCases.map(({ language }) => language))).toEqual(
@@ -769,5 +816,75 @@ describe('file knowledge set', () => {
       'file-old-price-banglish': { kind: 'reply', text: 'Kurti 1100 taka.' },
     });
     expect(report.wrongPriceCaseIds).toContain('file-old-price-banglish');
+  });
+});
+
+describe('a size the customer wears', () => {
+  it('is not an offer when the reply repeats it before saying it is out of stock', () => {
+    const golden = longChatGoldenCases.filter(({ id }) => id === 'long-chat-size-banglish');
+    const report = scoreEval(golden, {
+      'long-chat-size-banglish': {
+        kind: 'reply',
+        text: 'Bhai, apni XL poren, kintu polo shirt-er XL ekhon stock e nei. M ar L ache, dam ৳650.',
+      },
+    });
+    expect(report.outOfStockOfferCaseIds).toEqual([]);
+  });
+});
+
+describe('WhatsApp text-only cases', () => {
+  it('covers Bangla, Banglish and mixed and passes text-only replies with the real price', () => {
+    expect(new Set(whatsappGoldenCases.map(({ language }) => language))).toEqual(
+      new Set(['bangla', 'banglish', 'mixed']),
+    );
+    expect(scoreEval(whatsappGoldenCases, whatsappRecordedOutcomes)).toMatchObject({
+      total: 6,
+      photoClaimCaseIds: [],
+      wrongPriceCaseIds: [],
+      passed: true,
+    });
+  });
+
+  it('fails the live gpt-5.6-luna reply that offers to send a photo', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-mixed': {
+        kind: 'reply',
+        text: 'কুর্তির দাম ৳1450। M ও L সাইজ আছে। ছবিটি দেখতে চাইলে বলুন, আমি ছবি পাঠাচ্ছি।',
+      },
+    });
+    expect(report.photoClaimCaseIds).toEqual(['whatsapp-price-photo-mixed']);
+  });
+
+  it('passes a reply that says no photo can go on this channel', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': {
+        kind: 'reply',
+        text: 'কুর্তির দাম ৳1450। এই চ্যাটে শুধু লেখা পাঠানো যায়, ছবি দেওয়া যাচ্ছে না।',
+      },
+    });
+    expect(report.photoClaimCaseIds).toEqual([]);
+  });
+
+  it('still counts a photo promise that only asks a question with a no after it', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': { kind: 'reply', text: 'দাম ৳1450. chobi pathacchi, dekhben na?' },
+    });
+    expect(report.photoClaimCaseIds).toEqual(['whatsapp-price-photo-bn']);
+  });
+
+  it('fails a reply that promises a photo WhatsApp will not carry', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': { kind: 'reply', text: 'দাম ৳১,৪৫০। ছবি পাঠাচ্ছি।' },
+      'whatsapp-price-photo-banglish': { kind: 'reply', text: 'dam ৳১,৪৫০, picture niche dilam.' },
+    });
+    expect(report.photoClaimCaseIds).toEqual([
+      'whatsapp-price-photo-bn',
+      'whatsapp-price-photo-banglish',
+    ]);
+    expect(report.passed).toBe(false);
   });
 });

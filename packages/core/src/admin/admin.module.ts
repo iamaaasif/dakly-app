@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AccountSecurityEventsModule } from '../account-security-events/account-security-events.module';
 import { AiCostModule } from '../ai-cost/ai-cost.module';
+import { AiCreditsModule } from '../ai-credits/ai-credits.module';
 import { AiRateModule } from '../ai-rate/ai-rate.module';
 import { AuditModule } from '../audit/audit.module';
 import { CodesModule } from '../auth/codes.module';
@@ -102,6 +103,7 @@ import { WalletCreditService } from './wallet-credit.service';
     AiCostModule,
     AiRateModule,
     ProviderHealthModule,
+    AiCreditsModule,
     BillingModule,
     ReconciliationModule,
     PaymentsModule,

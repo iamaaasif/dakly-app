@@ -11,7 +11,8 @@ const hourMs = 60 * 60 * 1000;
 const messengerLimitMs = 23 * hourMs;
 
 export const scheduleSchema = z.object({
-  mode: z.enum(['now', 'later']),
+  // Recommended is a later time the shop picked from the suggestion, so it saves like one.
+  mode: z.enum(['now', 'recommended', 'later']),
   date: z.string(),
   time: z.string(),
 });
