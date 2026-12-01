@@ -38,6 +38,7 @@ import {
 } from '@dakly/contracts/campaigns';
 import type { StoreAccess } from '@dakly/contracts/team';
 
+import { CampaignTemplateService } from './campaign-template.service';
 import { RequirePermission } from '../platform/tenancy/access.decorators';
 import { CurrentAccess } from '../platform/tenancy/current-access.decorator';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
@@ -65,6 +66,7 @@ export class CampaignsController {
     private readonly recommendedTimes: CampaignRecommendedTimeService,
     @Inject(CampaignTestSendService) private readonly testSends: CampaignTestSendService,
     @Inject(CampaignChannelReachService) private readonly channelReach: CampaignChannelReachService,
+    @Inject(CampaignTemplateService) private readonly templates: CampaignTemplateService,
   ) {}
 
   @Get()
@@ -91,6 +93,13 @@ export class CampaignsController {
   @RequirePermission('campaigns.view')
   reach(@CurrentStore() storeId: string): Promise<CampaignChannelReachResponse> {
     return this.channelReach.reach(storeId);
+  }
+
+  // The approved marketing templates a campaign can send; the campaigns permission is enough.
+  @Get('whatsapp-templates')
+  @RequirePermission('campaigns.view')
+  whatsappTemplates(@CurrentStore() storeId: string) {
+    return this.templates.listSendable(storeId);
   }
 
   // Declared before `:campaignId`, which would otherwise take "recommended-time" for an id.

@@ -1,0 +1,94 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+
+import {
+  campaignAudienceSchema,
+  campaignDetailsSchema,
+  type CampaignResponse,
+  type WhatsappCampaignVariable,
+} from '@dakly/contracts/campaigns';
+
+import { useSaveCampaign } from '../api/save-campaign';
+import { scheduledForOf, scheduleSchema, scheduleValuesOf } from './campaign-schedule';
+import { audienceValuesOf, changedAudience } from './changed-audience';
+
+// The form keeps one value for either kind: the owner's word for a missing name, or the text.
+const variableSchema = z.object({
+  kind: z.enum(['first_name', 'text']),
+  value: z.string().trim().min(1, 'Fill this in.').max(200),
+});
+const draftSchema = campaignDetailsSchema.extend(campaignAudienceSchema.shape).extend({
+  whatsappTemplateId: z.string(),
+  variables: z.array(variableSchema).max(20),
+  schedule: scheduleSchema,
+});
+export type WhatsAppDraftInput = z.input<typeof draftSchema>;
+type WhatsAppDraft = z.output<typeof draftSchema>;
+
+function variablesOf(campaign: CampaignResponse): WhatsAppDraftInput['variables'] {
+  if (!('variables' in campaign.content)) return [];
+  return campaign.content.variables.map((variable) =>
+    variable.kind === 'first_name'
+      ? { kind: 'first_name', value: variable.fallback }
+      : { kind: 'text', value: variable.text },
+  );
+}
+
+function valuesOf(campaign: CampaignResponse): WhatsAppDraftInput {
+  return {
+    name: campaign.name,
+    goal: campaign.goal,
+    ...audienceValuesOf(campaign),
+    whatsappTemplateId: campaign.whatsappTemplateId ?? '',
+    variables: variablesOf(campaign),
+    schedule: scheduleValuesOf(campaign.scheduledFor),
+  };
+}
+
+function variablesToSave(variables: WhatsAppDraft['variables']): WhatsappCampaignVariable[] {
+  return variables.map(({ kind, value }) =>
+    kind === 'first_name' ? { kind, fallback: value } : { kind, text: value },
+  );
+}
+
+export function useWhatsAppDraftForm(campaign: CampaignResponse, onSaved?: () => void) {
+  const save = useSaveCampaign();
+  const form = useForm<WhatsAppDraftInput, unknown, WhatsAppDraft>({
+    resolver: zodResolver(draftSchema, {
+      error: (issue) =>
+        issue.path?.[0] === 'name' && issue.code === 'too_small'
+          ? 'Enter a campaign name.'
+          : undefined,
+    }),
+    defaultValues: valuesOf(campaign),
+  });
+  const { dirtyFields, isDirty } = form.formState;
+  // Continue saves what changed, then moves on; Save draft saves and stays.
+  const saveThen = (afterSave?: () => void) =>
+    form.handleSubmit((input) => {
+      const change = {
+        ...(dirtyFields.name && { name: input.name }),
+        ...(dirtyFields.goal && { goal: input.goal }),
+        ...(dirtyFields.whatsappTemplateId && {
+          whatsappTemplateId: input.whatsappTemplateId || null,
+        }),
+        ...((dirtyFields.variables || dirtyFields.whatsappTemplateId) && {
+          content: { variables: variablesToSave(input.variables) },
+        }),
+        ...(dirtyFields.schedule && { scheduledFor: scheduledForOf(input.schedule) }),
+        ...changedAudience(campaign, input),
+      };
+      if (!Object.keys(change).length) return afterSave?.();
+      save.mutate(
+        { id: campaign.id, input: change },
+        {
+          onSuccess: (saved) => {
+            form.reset(valuesOf(saved));
+            afterSave?.();
+          },
+        },
+      );
+    });
+  return { form, submit: saveThen(onSaved), saveDraft: saveThen(), save, isDirty };
+}

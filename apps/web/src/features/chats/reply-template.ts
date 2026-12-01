@@ -4,6 +4,8 @@ import {
   type WhatsAppTemplate,
 } from '@dakly/contracts/whatsapp-templates';
 
+import { fillTemplateBody } from '@/lib/fill-template-body';
+
 // Only an approved utility template may start a chat again; a marketing one needs a campaign.
 export function sendableTemplates(templates: WhatsAppTemplate[]) {
   return templates.filter(
@@ -16,8 +18,5 @@ export function sendableTemplates(templates: WhatsAppTemplate[]) {
 }
 
 export function previewTemplate(template: WhatsAppTemplate, values: string[]) {
-  return template.body.replace(/\{\{(\d+)\}\}/g, (_, number: string) => {
-    const value = values[Number(number) - 1]?.trim();
-    return value || `{{${number}}}`;
-  });
+  return fillTemplateBody(template.body, values);
 }

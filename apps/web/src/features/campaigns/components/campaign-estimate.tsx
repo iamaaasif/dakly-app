@@ -3,7 +3,7 @@ import { formatCount } from '@dakly/contracts/money';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useCampaignEstimate } from '../api/campaign-estimate';
-import { campaignChannelLabels } from '../campaign-labels';
+import { campaignChannelLabels, campaignCostLabel } from '../campaign-labels';
 
 const skipLabels: Record<(typeof recipientSkipReasons)[number], string> = {
   no_consent: 'have not agreed to messages',
@@ -19,6 +19,11 @@ const skipLabels: Record<(typeof recipientSkipReasons)[number], string> = {
   no_credits: 'are over your credits',
 };
 
+const noAddressLabels: Partial<Record<CampaignChannel, string>> = {
+  sms: 'have no phone number',
+  whatsapp: 'have no WhatsApp number',
+};
+
 // A Messenger count is often far below the audience, because a Page may message only people who
 // wrote or tapped a button in the last 24 hours.
 export function CampaignEstimate({
@@ -28,7 +33,7 @@ export function CampaignEstimate({
 }: {
   campaignId: string;
   savedAt: string;
-  channel: Extract<CampaignChannel, 'sms' | 'messenger'>;
+  channel: CampaignChannel;
 }) {
   const { data, isPending, isError } = useCampaignEstimate(campaignId, savedAt);
   if (isPending) return <Skeleton className="h-28 w-full" />;
@@ -59,7 +64,7 @@ export function CampaignEstimate({
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-text-muted">Estimated cost</dt>
-          <dd>{channel === 'sms' ? `${formatCount(data.smsCredits)} SMS credits` : 'Free'}</dd>
+          <dd>{campaignCostLabel(channel, data.smsCredits)}</dd>
         </div>
       </dl>
       {(channel === 'messenger' || Object.values(data.skippedByReason).some(Boolean)) && (
@@ -93,8 +98,8 @@ function SkippedList({
       {skipped.map(({ reason, count }) => (
         <li key={reason}>
           {formatCount(count)}{' '}
-          {channel === 'sms' && reason === 'no_address'
-            ? 'have no phone number'
+          {noAddressLabels[channel] && reason === 'no_address'
+            ? noAddressLabels[channel]
             : skipLabels[reason]}
         </li>
       ))}
