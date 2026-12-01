@@ -182,7 +182,7 @@ Covers `whatsapp_business_management` only. Business verification must be comple
 6. Show a rejected template with Meta's reason in plain words, press Fix and send again, change the text and send it. Show it back as In review. Use a template Meta really rejected, or skip this step.
 7. Template status webhook: submit a template, wait for Meta to decide, and show the card changing from In review to Approved (or Rejected with the reason) without pressing Refresh. Use the Meta dashboard webhook test if approval is slow, and say so in a caption.
 8. Coexistence: on the Integrations page disconnect the number, press Connect WhatsApp again, choose "My WhatsApp Business app number", and show Meta's QR code step. Scan it with the phone that has the WhatsApp Business app and finish. Show the card connected again.
-9. Campaign builder: open Campaigns, New campaign, choose WhatsApp. Show the template gallery with the approval status of each template, the variable rows and the live preview. This shows templates are read and used only after Meta approves them.
+9. Campaign builder: open Campaigns, New campaign, choose WhatsApp. Show that the template list offers only approved marketing templates (one still In review is missing), then the variable rows and the live preview. This shows templates are used only after Meta approves them.
 
 ### Recording F: WhatsApp messaging
 
@@ -246,7 +246,7 @@ Status as of 1 December 2026.
 
 ## Manual test on a real number
 
-Run this before recording, with one real WhatsApp number on the WhatsApp Business app (for coexistence) and a second phone as the customer. Tick each line; any failure goes into the gaps list before you submit. Times are in Dhaka time.
+Run this before recording, with one real WhatsApp number on the WhatsApp Business app (for coexistence) and a second phone as the customer. Tick each line; any failure goes into the gaps list before you submit.
 
 ### Meta dashboard first
 
@@ -304,7 +304,7 @@ Run this before recording, with one real WhatsApp number on the WhatsApp Busines
 26. [ ] Pick a template with no image header. The image field clears.
 27. [ ] Audience: the test customer with granted WhatsApp consent. Approve and send. The phone gets the template with the image.
 28. [ ] The results page counts it sent and then delivered.
-29. [ ] Make a campaign with a template still In review. It stays scheduled and sends only after approval; a rejected template holds it.
+29. [ ] A template still In review is not offered in the campaign builder. Reject or disable the template of a scheduled campaign in Meta: the campaign stops sending (CAMP-47, once merged).
 
 ### Finish
 
