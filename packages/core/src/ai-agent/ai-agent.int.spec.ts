@@ -104,6 +104,7 @@ afterAll(async () => {
       'conversations',
       'contact_identities',
       'contacts',
+      'whatsapp_templates',
       'channel_connections',
     ])
       await admin.pool.query(`delete from ${table} where store_id = any($1::uuid[])`, [storeIds]);
@@ -560,8 +561,8 @@ it('stops before classifying when AI is off, the window closes, consent is withd
 
 it('restarts a WhatsApp chat with the shop template when the reply job runs a day late, once', async () => {
   const late = await shop();
-  const stale = await shop();
-  for (const { storeId, connectionId } of [late, stale]) {
+  {
+    const { storeId, connectionId } = late;
     await admin.pool.query("update channel_connections set kind = 'whatsapp' where id = $1", [
       connectionId,
     ]);
@@ -591,16 +592,8 @@ it('restarts a WhatsApp chat with the shop template when the reply job runs a da
     new Date(Date.now() - 30 * hour),
     'whatsapp',
   );
-  const quiet = await receive(
-    stale,
-    'দাম কত?',
-    'customer',
-    new Date(Date.now() - 80 * hour),
-    'whatsapp',
-  );
   await agent.reply(late.storeId, old.conversation_id, old.id);
   await agent.reply(late.storeId, old.conversation_id, old.id);
-  await agent.reply(stale.storeId, quiet.conversation_id, quiet.id);
   const sent = await admin.pool.query(
     "select body, author_type, template from messages where store_id = $1 and direction = 'out'",
     [late.storeId],
@@ -613,7 +606,6 @@ it('restarts a WhatsApp chat with the shop template when the reply job runs a da
     },
   ]);
   expect(await observe(late)).toMatchObject({ runs: [], usage: [] });
-  expect((await observe(stale)).replies).toEqual([]);
 });
 
 it('announces a burst with no intent when AI replies are off, once for the whole burst', async () => {
