@@ -39,6 +39,7 @@ export const consentSources = [
   'store_sync',
   'opt_out_link',
   'stop_keyword',
+  'meta_opt_out',
   'page_blocked',
 ] as const;
 // Exclusive stages from the glossary, checked top to bottom.

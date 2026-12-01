@@ -58,7 +58,7 @@ export class ConsentService {
     });
   }
 
-  // Meta told us the person stopped marketing messages from this number (131050). Same record as
+  // Meta told us the person stopped marketing messages from this number (131050). Same effect as
   // a "stop" typed in the chat, so every marketing send already skips them. A repeat adds nothing.
   async withdrawWhatsappMarketing(storeId: string, contactId: string): Promise<void> {
     await this.transaction.run(storeId, async () => {
@@ -70,7 +70,7 @@ export class ConsentService {
           contactId,
           channel: 'whatsapp',
           status: 'withdrawn',
-          source: 'stop_keyword',
+          source: 'meta_opt_out',
           evidence: 'Meta reported 131050: the person stopped marketing messages',
         },
         { kind: 'system' },

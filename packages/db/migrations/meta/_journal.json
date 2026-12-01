@@ -1156,6 +1156,13 @@
       "when": 1796140357679,
       "tag": "0164_campaign_template_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1796141793330,
+      "tag": "0165_consent_meta_opt_out",
+      "breakpoints": true
     }
   ]
 }

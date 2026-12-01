@@ -262,7 +262,7 @@ describe('ConsentService (Postgres)', () => {
     await service.withdrawWhatsappMarketing(storeA, id);
 
     expect(await service.current(storeA, [id], 'whatsapp')).toEqual([
-      expect.objectContaining({ status: 'withdrawn', source: 'stop_keyword' }),
+      expect.objectContaining({ status: 'withdrawn', source: 'meta_opt_out' }),
     ]);
     const history = await admin.pool.query(
       'select status from consents where contact_id=$1 and channel=$2 order by captured_at',

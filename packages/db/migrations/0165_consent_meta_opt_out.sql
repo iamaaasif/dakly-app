@@ -1,0 +1,2 @@
+ALTER TABLE "consents" DROP CONSTRAINT "consents_source";--> statement-breakpoint
+ALTER TABLE "consents" ADD CONSTRAINT "consents_source" CHECK ("consents"."source" in ('checkout', 'chat_opt_in', 'manual', 'import', 'pos', 'store_sync', 'opt_out_link', 'stop_keyword', 'meta_opt_out', 'page_blocked'));
