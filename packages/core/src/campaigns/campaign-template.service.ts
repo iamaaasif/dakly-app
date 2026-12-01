@@ -13,6 +13,10 @@ export class CampaignTemplateService {
     @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
   ) {}
 
+  listSendable(storeId: string) {
+    return this.templates.listForCampaigns(storeId);
+  }
+
   // A draft may name any template of the shop that sits on its number; Meta's verdict is only
   // needed at approval, because a template can still be in review while the owner writes.
   async assertOnConnection(storeId: string, templateId: string, connectionId: string) {

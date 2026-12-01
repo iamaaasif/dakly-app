@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import type { SessionContext } from '@dakly/contracts/sessions';
-import type { WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
+import {
+  campaignSendableTemplate,
+  type WhatsAppTemplate,
+} from '@dakly/contracts/whatsapp-templates';
 
 import { CampaignBuilder } from './campaign-builder';
 import { sessionContextKey } from '@/lib/session-context';
@@ -100,8 +103,20 @@ function show(templateId: string | null = draft.whatsappTemplateId) {
         },
         { headers },
       );
-    if (url.includes('/whatsapp-templates'))
-      return Response.json({ items: templates }, { headers });
+    // The server hands the campaign editor only the templates a campaign can send.
+    if (url.includes('/campaigns/whatsapp-templates'))
+      return Response.json(
+        {
+          items: templates.filter(
+            (item) =>
+              item.status === 'approved' &&
+              item.category === 'marketing' &&
+              item.qualityRating !== 'red' &&
+              campaignSendableTemplate(item),
+          ),
+        },
+        { headers },
+      );
     return Response.json({ items: [], nextCursor: null }, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -149,7 +164,7 @@ describe('WhatsApp draft', () => {
     });
   });
 
-  it('lists only approved marketing templates that can be sent', async () => {
+  it('lists the templates the server says a campaign can send', async () => {
     step = 'goal';
     show();
     const select = await screen.findByLabelText('Message template');

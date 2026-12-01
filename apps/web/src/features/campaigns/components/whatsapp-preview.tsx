@@ -5,14 +5,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
 import { useSelectedTemplate } from './whatsapp-content-fields';
-
-// The template body with the owner's values in place. A first name shows its fallback here,
-// because each customer gets their own name when the message goes out.
-function filledBody(body: string, values: (string | undefined)[]): string {
-  return body.replace(/\{\{(\d+)\}\}/g, (placeholder, number: string) => {
-    return values[Number(number) - 1]?.trim() || placeholder;
-  });
-}
+import { fillTemplateBody } from '@/lib/fill-template-body';
 
 export function WhatsAppPreview() {
   const { control } = useFormContext<WhatsAppDraftInput>();
@@ -42,7 +35,7 @@ export function WhatsAppPreview() {
           <div className="space-y-2 p-3 text-sm wrap-anywhere whitespace-pre-wrap">
             {template.headerText && <p className="font-semibold">{template.headerText}</p>}
             <p>
-              {filledBody(
+              {fillTemplateBody(
                 template.body,
                 variables.map((variable) => variable?.value),
               )}

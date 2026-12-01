@@ -4,6 +4,7 @@ import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import {
   bodyOnlyTemplate,
+  campaignSendableTemplate,
   bodyVariableCount,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
@@ -156,6 +157,19 @@ export class WhatsAppTemplatesService {
     return {
       items: items.filter(
         (template) => template.category === 'utility' && bodyOnlyTemplate(template),
+      ),
+    };
+  }
+
+  // What a campaign editor may pick; they need no access to the template screen.
+  async listForCampaigns(storeId: string) {
+    const { items } = await this.list(storeId, 'approved');
+    return {
+      items: items.filter(
+        (template) =>
+          template.category === 'marketing' &&
+          template.qualityRating !== 'red' &&
+          campaignSendableTemplate(template),
       ),
     };
   }
