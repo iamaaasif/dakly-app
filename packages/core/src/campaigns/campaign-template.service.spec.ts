@@ -77,6 +77,12 @@ describe('CampaignTemplateService.assertSendable', () => {
     ).rejects.toMatchObject({ code: 'CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED' });
   });
 
+  it('refuses a template whose body numbers its variables with a gap', async () => {
+    await expect(
+      serviceWith({ variableCount: 'invalid' }).assertSendable('store', campaign),
+    ).rejects.toMatchObject({ code: 'CAMPAIGN_TEMPLATE_NOT_SENDABLE' });
+  });
+
   it('refuses a draft whose variables do not match the template', async () => {
     await expect(
       serviceWith({}).assertSendable('store', {

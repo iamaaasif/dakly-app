@@ -54,11 +54,11 @@ export class WhatsAppTemplatesService {
     const row = await this.repository.find(storeId, id);
     if (!row) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
     const template = toTemplate(row);
-    const variableCount = bodyVariableCount(template.body);
+    // 'invalid' is kept: a body with gaps in its numbers cannot be filled, so a campaign refuses it.
     return {
       ...template,
       connectionId: row.channelConnectionId,
-      variableCount: variableCount === 'invalid' ? 0 : variableCount,
+      variableCount: bodyVariableCount(template.body),
     };
   }
 

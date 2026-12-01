@@ -41,6 +41,7 @@ export class CampaignTemplateService {
       throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
     // The send fills body variables only; a header or link that needs a value of its own would fail at Meta.
     if (!bodyOnlyTemplate(template)) throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
+    if (template.variableCount === 'invalid') throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
     const variables = 'variables' in campaign.content ? campaign.content.variables : [];
     if (variables.length !== template.variableCount)
       throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
