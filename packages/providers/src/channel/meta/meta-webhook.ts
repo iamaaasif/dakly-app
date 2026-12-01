@@ -11,7 +11,9 @@ import type {
   InboundReferral,
   InboundRemoval,
   OwnerAppMessage,
+  WhatsAppTemplateEvent,
 } from '../channel-driver';
+import { parseWhatsAppTemplateEvents } from '../whatsapp/whatsapp-template-events';
 import {
   parseWhatsAppMessages,
   parseWhatsAppOwnerMessages,
@@ -279,6 +281,10 @@ export function parseMetaRemovals(payload: unknown): InboundRemoval[] {
 
 export function parseMetaPostbacks(payload: unknown): InboundPostback[] {
   return parseDelivery(payload, inboundPostback);
+}
+
+export function parseMetaTemplateEvents(payload: unknown): WhatsAppTemplateEvent[] {
+  return parseWhatsAppTemplateEvents(payload);
 }
 
 export function parseMetaReceipts(payload: unknown): ChannelReceipt[] {

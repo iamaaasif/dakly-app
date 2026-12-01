@@ -10,6 +10,7 @@ import type {
   InboundPostback,
   InboundRemoval,
   OwnerAppMessage,
+  WhatsAppTemplateEvent,
 } from '@dakly/providers/channel/channel-driver';
 
 import { CommentsService } from '../comments/comments.service';
@@ -20,6 +21,7 @@ import { OwnerAppMessagesService } from '../messaging/owner-app-messages.service
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { AppError } from '../platform/errors/app-error';
+import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { META_WEBHOOK_ERRORS } from './meta-webhooks.errors';
 import { MetaWebhooksRepository } from './meta-webhooks.repository';
 
@@ -46,13 +48,16 @@ export class MetaWebhookRoutingService {
       ChannelDriver,
       'parseWebhook' | 'parseReceipts' | 'parsePostbacks' | 'parseRemovals' | 'parseOwnerMessages'
     > &
-      Pick<CommentDriver, 'parseComments'>,
+      Pick<CommentDriver, 'parseComments'> & {
+        parseTemplateEvents(payload: unknown): WhatsAppTemplateEvent[];
+      },
     @Inject(Clock) private readonly clock: Clock,
     @Inject(MessagingService) private readonly messaging: MessagingService,
     @Inject(InboundRemovalService) private readonly removals: InboundRemovalService,
     @Inject(ChannelReceiptsService) private readonly receipts: ChannelReceiptsService,
     @Inject(OwnerAppMessagesService) private readonly ownerMessages: OwnerAppMessagesService,
     @Inject(CommentsService) private readonly comments: CommentsService,
+    @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
   ) {}
 
   async process(webhookEventId: string, finalAttempt: boolean) {
@@ -72,6 +77,8 @@ export class MetaWebhookRoutingService {
   private async routeDelivery(webhookEventId: string, finalAttempt: boolean) {
     const delivery = await this.repository.findReceived(webhookEventId);
     if (!delivery) return;
+    const templateEvents = this.driver.parseTemplateEvents(delivery.payload);
+    if (templateEvents.length) return this.routeTemplateEvents(webhookEventId, templateEvents);
     const messages = this.driver.parseWebhook(delivery.payload);
     const receipts = this.driver.parseReceipts(delivery.payload);
     const events = [
@@ -121,6 +128,20 @@ export class MetaWebhookRoutingService {
     await this.repository.finish(webhookEventId, {
       status: processed ? 'processed' : 'ignored',
       error: processed ? null : reason,
+      processedAt: this.clock.now(),
+      payload: null,
+    });
+  }
+
+  private async routeTemplateEvents(webhookEventId: string, events: WhatsAppTemplateEvent[]) {
+    let applied = false;
+    for (const event of events) {
+      const storeId = await this.templates.storeForAccount(event.accountExternalId);
+      if (storeId && (await this.templates.applyMetaEvent(storeId, event))) applied = true;
+    }
+    await this.repository.finish(webhookEventId, {
+      status: applied ? 'processed' : 'ignored',
+      error: applied ? null : 'unknown_template',
       processedAt: this.clock.now(),
       payload: null,
     });
