@@ -18,6 +18,7 @@ import {
   conversationMessageListQuerySchema,
   createConversationNoteSchema,
   createConversationReplySchema,
+  sendConversationTemplateSchema,
   takeOverConversationSchema,
   updateConversationSchema,
   type ChangeConversationLabelInput,
@@ -25,6 +26,7 @@ import {
   type ConversationMessageListQuery,
   type CreateConversationNoteInput,
   type CreateConversationReplyInput,
+  type SendConversationTemplateInput,
   type TakeOverConversationInput,
   type UpdateConversationInput,
 } from '@dakly/contracts/chats';
@@ -136,6 +138,24 @@ export class InboxController {
     @Body(new ZodValidationPipe(createConversationReplySchema)) input: CreateConversationReplyInput,
   ) {
     return this.replies.reply(storeId, id, userId, input);
+  }
+
+  @Get('reopen-templates')
+  @RequirePermission('chats.edit')
+  reopenTemplates(@CurrentStore() storeId: string) {
+    return this.replies.reopenTemplates(storeId);
+  }
+
+  @Post(':conversationId/template-replies')
+  @RequirePermission('chats.edit')
+  replyWithTemplate(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('conversationId', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(sendConversationTemplateSchema))
+    input: SendConversationTemplateInput,
+  ) {
+    return this.replies.replyWithTemplate(storeId, id, userId, input);
   }
 
   @Post(':conversationId/photos/upload-url')

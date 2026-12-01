@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { bodyOnlyTemplate } from '@dakly/contracts/whatsapp-templates';
+
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { campaignError } from './campaigns.errors';
 import type { Campaign } from './campaigns.repository';
@@ -37,8 +39,8 @@ export class CampaignTemplateService {
       template.qualityRating === 'red'
     )
       throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
-    // Sending a picture header needs a hosted image the template does not carry yet.
-    if (template.hasMediaHeader) throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
+    // The send fills body variables only; a header or link that needs a value of its own would fail at Meta.
+    if (!bodyOnlyTemplate(template)) throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
     const variables = 'variables' in campaign.content ? campaign.content.variables : [];
     if (variables.length !== template.variableCount)
       throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
