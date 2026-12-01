@@ -4,6 +4,7 @@ import type {
   CampaignGoal,
   CampaignStatus,
 } from '@dakly/contracts/campaigns';
+import { formatCount } from '@dakly/contracts/money';
 import type { BadgeProps } from '@dakly/ui/badge';
 
 export const campaignChannelLabels: Record<CampaignChannel, string> = {
@@ -68,3 +69,9 @@ export const approvalFailureText: Record<CampaignApprovalFailureCode, string> = 
   SEGMENT_NOT_FOUND:
     'A segment in this audience was deleted. Choose the audience again, then approve it.',
 };
+
+// Meta bills a WhatsApp template message to the shop's own account, so Dakly shows no price.
+export function campaignCostLabel(channel: CampaignChannel, smsCredits: number): string {
+  if (channel === 'sms') return `${formatCount(smsCredits)} SMS credits`;
+  return channel === 'whatsapp' ? 'Billed by Meta' : 'Free';
+}

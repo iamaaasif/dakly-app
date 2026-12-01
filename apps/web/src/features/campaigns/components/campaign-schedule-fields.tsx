@@ -16,13 +16,11 @@ import { dhakaDayKey, dhakaTimeOfDay, formatWeekdayDateTime } from '@/lib/format
 
 type ScheduleForm = { schedule: ScheduleInput };
 
-type ScheduledChannel = Extract<CampaignChannel, 'sms' | 'messenger'>;
-
 export function CampaignScheduleFields({
   channel,
   failureCode,
 }: {
-  channel: ScheduledChannel;
+  channel: CampaignChannel;
   failureCode: CampaignApprovalFailureCode | null;
 }) {
   const { control } = useFormContext<ScheduleForm>();
@@ -97,7 +95,7 @@ function RecommendedChoice({
   channel,
 }: {
   scheduledFor: string;
-  channel: ScheduledChannel;
+  channel: CampaignChannel;
 }) {
   const { data } = useRecommendedTime(channel);
   const reason =
