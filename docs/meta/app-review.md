@@ -40,7 +40,7 @@ Code facts to keep the submission honest:
 
 - Instagram comment replies and an Instagram first comment may need `instagram_manage_comments`; the code replies to Instagram comments through the `replies` edge, so confirm with a test call and add the permission to the list if Meta returns error 200 (item G9). Insights reads may need `instagram_manage_insights` and `read_insights`; the code reads like counts and follower counts, so confirm the same way (G9).
 - WhatsApp has no Human Agent extension. Free text goes out only inside 24 hours of the customer's last message. The AI sends text only on WhatsApp, with no product cards.
-- Dakly does not offer WhatsApp coexistence yet (`featureType` is empty in the sign-up pop-up), so owner echoes (`smb_message_echoes`) are not read and are not part of this submission.
+- WhatsApp coexistence is offered in the connect dialog and owner echoes (`smb_message_echoes`) are read. Turn on the `smb_message_echoes` webhook field and enable coexistence in the Embedded Signup configuration before testing it.
 - Dakly has no inbound "stop" handling in chats. The earlier draft of this pack said it did. It is removed from the text below (G11).
 
 Ask for the smallest set. One submission can hold all of them; if Meta asks to split, send messaging first, then publishing, then WhatsApp.
@@ -230,7 +230,7 @@ Status as of 1 December 2026.
 - **G10, closed (#879):** the seed creates three-day-old chats for Human Agent. It supports Messenger, Instagram and WhatsApp customers; the WhatsApp one shows the 24-hour block, not Human Agent.
 - **G11, open:** no inbound "stop" or opt-out handling in chats. The pack no longer claims it. Build it if you want to tell Meta customers can opt out of messages.
 - **G13, closed:** the Social post wizard Publish step lists the shop's Instagram accounts beside its Pages and has an Instagram first comment field, so `instagram_content_publish` can be recorded in D. The photo must be a JPEG, which the AI picture step makes.
-- **G12, open:** WhatsApp coexistence is off and owner echoes are unread (CHN-14). Not needed for review; do not mention coexistence in the form.
+- **G12:** WhatsApp coexistence is built (CHN-14). Needs the `smb_message_echoes` webhook field and a coexistence-enabled Embedded Signup configuration in the Meta app before a real test.
 
 ## Rollout order
 
