@@ -59,7 +59,7 @@ const plans: PlansResponse = {
       quarterlyPricePoisha: 942_300,
       yearlyPricePoisha: 3_490_000,
       trialDays: 14,
-      limits: { customers: 10_000, ai_conversation: 500 },
+      limits: { customers: 10_000, ai_credits: 500 },
     },
   ],
 };

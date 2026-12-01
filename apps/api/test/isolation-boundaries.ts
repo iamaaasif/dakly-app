@@ -178,6 +178,11 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/admin-pricing.service.spec.ts',
+    boundary: 'staff read of the pricing config files, which hold no shop data',
+    routes: ['GET /admin/pricing'],
+  },
+  {
     evidence: 'ai-rate/ai-rate.int.spec.ts',
     boundary: 'audited staff change of the global AI exchange rate, which holds no shop data',
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],

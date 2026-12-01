@@ -16,6 +16,11 @@ export const cycleDiscountPercent = {
   yearly: 20,
 } as const satisfies Record<PricingCycle, number>;
 
+// The plan limit that holds the monthly AI credits. One number covers chat replies, Ask Dakly,
+// content drafts and Khata pages; each unit takes its weight below. Free reply drafts keep their
+// own limits and never take from it.
+export const aiCreditsLimit = 'ai_credits';
+
 // Credits one unit of AI work takes from the shared pool. Placeholders from
 // docs/plans/ai-credit-pricing.md; a unit missing here (free reply drafts) never takes purchased
 // credits.
@@ -43,12 +48,9 @@ export const planCatalogue = [
     limits: {
       customers: 500,
       seats: 1,
-      ai_conversation: 0,
-      ai_content: 20,
-      ai_ask: 20,
+      ai_credits: 100,
       ai_reply_draft: 10,
       ai_reply_draft_credits: 1,
-      ai_scan: 10,
     },
   },
   {
@@ -59,12 +61,9 @@ export const planCatalogue = [
     limits: {
       customers: 2_000,
       seats: 2,
-      ai_conversation: 300,
-      ai_content: 100,
-      ai_ask: 100,
+      ai_credits: 500,
       ai_reply_draft: 50,
       ai_reply_draft_credits: 1,
-      ai_scan: 50,
     },
   },
   {
@@ -75,12 +74,9 @@ export const planCatalogue = [
     limits: {
       customers: 10_000,
       seats: 5,
-      ai_conversation: 1_500,
-      ai_content: 400,
-      ai_ask: 400,
+      ai_credits: 2_000,
       ai_reply_draft: 200,
       ai_reply_draft_credits: 1,
-      ai_scan: 200,
     },
   },
   {
@@ -91,12 +87,9 @@ export const planCatalogue = [
     limits: {
       customers: 50_000,
       seats: 15,
-      ai_conversation: 5_000,
-      ai_content: 1_500,
-      ai_ask: 1_500,
+      ai_credits: 8_000,
       ai_reply_draft: 500,
       ai_reply_draft_credits: 1,
-      ai_scan: 800,
     },
   },
 ] as const satisfies readonly PlanDetails[];

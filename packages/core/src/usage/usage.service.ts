@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AiCredits, AiUsage, AiUsageType, UsageUnit } from '@dakly/contracts/billing';
 import { aiUsageTypes } from '@dakly/contracts/billing';
-import { aiCreditWeights } from '@dakly/contracts/plan-pricing';
+import { aiCreditsLimit, aiCreditWeights } from '@dakly/contracts/plan-pricing';
 
 import { AiCreditPoolService } from '../ai-credits/ai-credit-pool.service';
 import { BillingService } from '../billing/billing.service';
@@ -13,13 +13,6 @@ import { type UsageEvent, UsageRepository } from './usage.repository';
 
 export type ConsumeUsageInput = { unit: UsageUnit; quantity: number; reference: string };
 
-// Free reply drafts fall back to content credits, so running out of them needs no warning.
-const unitNames: Record<Exclude<UsageUnit, 'ai_reply_draft'>, string> = {
-  ai_conversation: 'AI conversations',
-  ai_content: 'AI content drafts',
-  ai_ask: 'Ask Dakly AI answers',
-  ai_scan: 'Khata pages read',
-};
 const creditUnits = ['ai_conversation', 'ai_content', 'ai_ask', 'ai_scan'] as const;
 const chatKinds: Record<string, AiUsageType> = {
   'ai-window': 'chat_reply',
@@ -40,18 +33,27 @@ function usageType(unit: UsageUnit, kind: string): AiUsageType | undefined {
   if (unit === 'ai_conversation') return chatKinds[kind] ?? 'other';
   return otherUnitTypes[unit];
 }
-// Units the plan allowance covers first and purchased credits cover after it. Free reply drafts
-// are not in the pool, so they stop at their allowance.
+// Units drawn from the plan's one AI credits limit, and then from purchased credits. Free reply
+// drafts are not in the pool, so they stop at their own allowance.
 type PooledUnit = keyof typeof aiCreditWeights;
 function isPooled(unit: UsageUnit): unit is PooledUnit {
   return unit in aiCreditWeights;
 }
 
-// Units of a request the plan allowance cannot cover, and the credits they take from the pool.
-function splitAllowance(unit: UsageUnit, used: number, allowance: number, quantity: number) {
-  const overflowUnits = quantity - Math.min(quantity, Math.max(0, allowance - used));
-  return { overflowUnits, credits: isPooled(unit) ? overflowUnits * aiCreditWeights[unit] : 0 };
+// What a request needs beyond the plan. Pooled units work in credits, so plan credits that cannot
+// cover a whole unit still pay their share and purchased credits cover only the rest. Free reply
+// drafts work in units and never take purchased credits.
+function shortfall(
+  unit: UsageUnit,
+  quantity: number,
+  { allowance, used, creditsLeft }: { allowance: number; used: number; creditsLeft: number },
+) {
+  if (!isPooled(unit)) return { isShort: quantity > Math.max(0, allowance - used), credits: 0 };
+  const credits = Math.max(0, quantity * aiCreditWeights[unit] - creditsLeft);
+  return { isShort: credits > 0, credits };
 }
+// Purchased credits are spent under the same lock as the plan credits they follow.
+const lockNames = (unit: UsageUnit) => (isPooled(unit) ? aiCreditsLimit : unit);
 const PURGE_BATCH = 5000;
 const thresholdPercents = [80, 100] as const;
 
@@ -66,9 +68,8 @@ export class UsageService {
   ) {}
 
   async hasAllowance(storeId: string, unit: UsageUnit, quantity: number): Promise<boolean> {
-    const { allowance, used } = await this.currentUsage(storeId, unit);
-    const { overflowUnits, credits } = splitAllowance(unit, used, allowance, quantity);
-    if (overflowUnits === 0) return true;
+    const { isShort, credits } = shortfall(unit, quantity, await this.currentUsage(storeId, unit));
+    if (!isShort) return true;
     return credits > 0 && (await this.pool.balance(storeId)) >= credits;
   }
 
@@ -83,12 +84,7 @@ export class UsageService {
   }
 
   async aiUsage(storeId: string): Promise<AiUsage> {
-    const credits: AiUsage['credits'] = [];
-    for (const key of creditUnits) {
-      const { allowance, remaining } = await this.summary(storeId, key);
-      credits.push({ key, used: Math.max(0, allowance - remaining), allowance });
-    }
-    const { period, periodEnd } = await this.currentUsage(storeId, 'ai_conversation');
+    const { period, periodEnd } = await this.creditPlan(storeId);
     const aiCredits = await this.aiCredits(storeId, periodEnd);
     const rows = await this.repository.periodTotalsByKind(storeId, period);
     const totals = new Map<AiUsageType, number>();
@@ -99,22 +95,16 @@ export class UsageService {
     return {
       periodStart: new Date(period).toISOString(),
       periodEnd: periodEnd.toISOString(),
-      credits,
       breakdown: aiUsageTypes.map((type) => ({ type, used: totals.get(type) ?? 0 })),
       aiCredits,
     };
   }
 
-  // The plan side counts each unit's allowance at its credit weight, so one number covers chat,
-  // Ask, content and scans.
+  // The plan side is the plan's one ai_credits limit less what chat, Ask, content and scans took at
+  // their weights.
   async aiCredits(storeId: string, planResetsAt: Date): Promise<AiCredits> {
-    let planAllowance = 0;
-    let fromPlan = 0;
-    for (const unit of creditUnits) {
-      const { allowance, remaining } = await this.summary(storeId, unit);
-      planAllowance += allowance * aiCreditWeights[unit];
-      fromPlan += remaining * aiCreditWeights[unit];
-    }
+    const { allowance: planAllowance, usedCredits } = await this.creditPlan(storeId);
+    const fromPlan = Math.max(0, planAllowance - usedCredits);
     const purchased = await this.pool.balance(storeId);
     return {
       total: fromPlan + purchased,
@@ -131,28 +121,23 @@ export class UsageService {
 
   consume(storeId: string, { unit, quantity, reference }: ConsumeUsageInput): Promise<UsageEvent> {
     return this.transaction.run(storeId, async () => {
-      await this.repository.lockUnit(storeId, unit);
+      await this.repository.lockUnit(storeId, lockNames(unit));
       const earlier = await this.repository.findByReference(storeId, unit, reference);
       if (earlier) return earlier;
-      const { allowance, period, used } = await this.currentUsage(storeId, unit);
-      const { overflowUnits, credits } = splitAllowance(unit, used, allowance, quantity);
+      const usage = await this.currentUsage(storeId, unit);
+      const { isShort, credits } = shortfall(unit, quantity, usage);
       // Event and spend are one transaction, and the ledger key repeats the usage reference, so a
       // retry never charges twice and a failed spend leaves no event.
-      if (overflowUnits > 0 && !(await this.spendPurchased(storeId, unit, reference, credits)))
+      if (isShort && !(await this.spendPurchased(storeId, unit, reference, credits)))
         throw usageError('USAGE_ALLOWANCE_EXCEEDED');
       const event = await this.repository.insert(storeId, {
         unit,
         quantity,
-        source: overflowUnits > 0 ? 'top_up' : 'allowance',
+        source: isShort ? 'top_up' : 'allowance',
         reference,
-        periodStart: period,
+        periodStart: usage.period,
       });
-      if (unit !== 'ai_reply_draft')
-        for (const percent of thresholdPercents) {
-          const line = allowance * percent;
-          if (used * 100 < line && (used + quantity) * 100 >= line)
-            await this.notifyThreshold(storeId, unit, period, percent);
-        }
+      await this.notifyThresholds(storeId, unit, quantity, usage.period);
       return event;
     });
   }
@@ -162,6 +147,19 @@ export class UsageService {
   }
 
   private async currentUsage(storeId: string, unit: UsageUnit) {
+    if (isPooled(unit)) {
+      const { allowance, period, periodEnd, unitTotals, usedCredits } =
+        await this.creditPlan(storeId);
+      const used = unitTotals[unit] ?? 0;
+      const creditsLeft = Math.max(0, allowance - usedCredits);
+      return {
+        allowance: used + Math.floor(creditsLeft / aiCreditWeights[unit]),
+        period,
+        periodEnd,
+        used,
+        creditsLeft,
+      };
+    }
     const { allowance, periodStart, periodEnd } = await this.billing.currentAllowance(
       storeId,
       unit,
@@ -169,25 +167,49 @@ export class UsageService {
     // Billing counts periods in UTC calendar days, so the UTC date names the period.
     const period = periodStart.toISOString().slice(0, 10);
     const used = await this.repository.periodTotal(storeId, unit, period);
-    return { allowance, period, periodEnd, used };
+    return { allowance, period, periodEnd, used, creditsLeft: 0 };
   }
 
-  private notifyThreshold(
+  private async creditPlan(storeId: string) {
+    const { allowance, periodStart, periodEnd } = await this.billing.currentAllowance(
+      storeId,
+      aiCreditsLimit,
+    );
+    const period = periodStart.toISOString().slice(0, 10);
+    const unitTotals = await this.repository.periodTotalsByUnit(storeId, period);
+    let usedCredits = 0;
+    for (const unit of creditUnits) usedCredits += (unitTotals[unit] ?? 0) * aiCreditWeights[unit];
+    return { allowance, period, periodEnd, unitTotals, usedCredits };
+  }
+
+  // The 80% and 100% notices follow the plan's credits as one total, and each free reply draft unit
+  // has none.
+  private async notifyThresholds(
     storeId: string,
-    unit: keyof typeof unitNames,
+    unit: UsageUnit,
+    quantity: number,
     period: string,
-    percent: number,
   ) {
-    const name = unitNames[unit];
+    if (!isPooled(unit)) return;
+    const { allowance, usedCredits } = await this.creditPlan(storeId);
+    const before = usedCredits - quantity * aiCreditWeights[unit];
+    for (const percent of thresholdPercents) {
+      const line = allowance * percent;
+      if (before * 100 < line && usedCredits * 100 >= line)
+        await this.notifyThreshold(storeId, period, percent);
+    }
+  }
+
+  private notifyThreshold(storeId: string, period: string, percent: number) {
     return this.notifications.notify(storeId, {
       type: 'usage.threshold_reached',
       category: 'billing',
-      dedupeKey: `usage-${percent}:${unit}:${period}`,
+      dedupeKey: `usage-${percent}:${aiCreditsLimit}:${period}`,
       recipientPermission: 'billing.view',
       title:
         percent === 100
-          ? `You have used all your ${name} for this plan period`
-          : `You have used ${percent}% of your ${name} for this plan period`,
+          ? 'You have used all your AI credits for this plan period'
+          : `You have used ${percent}% of your AI credits for this plan period`,
       body: 'Top up or change your plan to keep using them.',
     });
   }

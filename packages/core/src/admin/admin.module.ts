@@ -27,6 +27,8 @@ import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
+import { AdminPricingController } from './admin-pricing.controller';
+import { AdminPricingService } from './admin-pricing.service';
 import { AiRateController } from './ai-rate.controller';
 import { BreakGlassController } from './break-glass.controller';
 import { BreakGlassService } from './break-glass.service';
@@ -127,11 +129,13 @@ import { WalletCreditService } from './wallet-credit.service';
     OpsReportsController,
     ShopsController,
     PlanCatalogueController,
+    AdminPricingController,
     ReconciliationController,
     DataRequestAdminController,
     StoreReopenController,
   ],
   providers: [
+    AdminPricingService,
     StaffRecoveryService,
     StaffRecoveryHistoryService,
     StaffRecoveryRepository,

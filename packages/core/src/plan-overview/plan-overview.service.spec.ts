@@ -47,7 +47,6 @@ describe('PlanOverviewService', () => {
     expect(overview.nextBillPoisha).toBe(401_350);
     expect(overview.usage).toContainEqual({ key: 'customers', used: 2_486, allowance: 10_000 });
     expect(overview.usage).toContainEqual({ key: 'seats', used: 4, allowance: 5 });
-    expect(overview.usage).toContainEqual({ key: 'ai_content', used: 1_420, allowance: 2_000 });
     expect(overview.aiCredits).toMatchObject({ total: 1_580, purchased: 1_000 });
   });
 

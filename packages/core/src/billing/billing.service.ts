@@ -13,6 +13,7 @@ import {
   type UsageUnit,
   type billingCycles,
 } from '@dakly/contracts/billing';
+import type { aiCreditsLimit } from '@dakly/contracts/plan-pricing';
 
 import { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
@@ -92,11 +93,11 @@ export class BillingService {
   }
 
   // Only the base plan's limits count; add-ons carry no allowance until their purchase flow exists.
-  async currentAllowance(storeId: string, unit: UsageUnit) {
+  async currentAllowance(storeId: string, limitName: UsageUnit | typeof aiCreditsLimit) {
     const period = await this.repository.currentPeriod(storeId);
     if (!period) throw billingError('SUBSCRIPTION_NOT_FOUND');
     return {
-      allowance: period.limits[unit] ?? 0,
+      allowance: period.limits[limitName] ?? 0,
       periodStart: period.currentPeriodStart,
       periodEnd: period.currentPeriodEnd,
     };

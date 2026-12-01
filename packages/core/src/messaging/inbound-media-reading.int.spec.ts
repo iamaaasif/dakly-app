@@ -112,7 +112,7 @@ async function shop(allowance = 100) {
   plans.push(planId);
   await admin.pool.query(
     "insert into plans (id, code, name, monthly_price_poisha, yearly_price_poisha, limits, is_public) values ($1::uuid, $1::text, 'Media fixture', 0, 0, $2, false)",
-    [planId, { ai_conversation: allowance }],
+    [planId, { ai_credits: allowance }],
   );
   await admin.pool.query(
     "insert into subscriptions (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end) values (gen_random_uuid(), $1, $2, 'active', 0, now(), now() + interval '1 month')",

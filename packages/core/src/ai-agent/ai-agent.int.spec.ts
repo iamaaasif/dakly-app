@@ -187,7 +187,7 @@ async function shop(allowance = 1, autoReply = true, isLive = true) {
   );
   await admin.pool.query(
     "insert into plans (id, code, name, monthly_price_poisha, yearly_price_poisha, limits, is_public) values ($1::uuid, $1::text, 'Reply fixture', 0, 0, $2, false)",
-    [planId, { ai_conversation: allowance }],
+    [planId, { ai_credits: allowance }],
   );
   await admin.pool.query(
     "insert into subscriptions (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end) values (gen_random_uuid(), $1, $2, 'active', 0, now(), now() + interval '1 month')",
@@ -1540,7 +1540,7 @@ it('writes and polishes a reply on request, free first and then for content cred
   const quiet = await shop(1, false);
   await admin.pool.query(
     'update plans set limits = $2 where id = (select plan_id from subscriptions where store_id = $1)',
-    [quiet.storeId, { ai_reply_draft: 1, ai_reply_draft_credits: 2, ai_content: 3 }],
+    [quiet.storeId, { ai_reply_draft: 1, ai_reply_draft_credits: 2, ai_credits: 15 }],
   );
   const drafts = app.get(ReplyDraftsService);
   const message = await receive(quiet, 'kurti te ki size ache?');

@@ -6,18 +6,14 @@ export const usageLabels: Record<UsageMeter['key'], string> = {
   customers: 'Customers',
   seats: 'Team members',
   automations: 'Automations',
-  ai_conversation: 'AI chat credits',
-  ai_content: 'AI content credits',
-  ai_ask: 'Ask Dakly AI',
-  ai_scan: 'Khata pages read',
+  ai_credits: 'AI credits',
 };
 
 const meterDescriptions: Partial<Record<UsageMeter['key'], string>> = {
   customers: 'Saved customers and leads',
   seats: 'People who can sign in',
   automations: 'Running follow-ups',
-  ai_conversation: 'AI replies to customers',
-  ai_content: 'Posts and content written by AI',
+  ai_credits: 'Replies, posts, Ask Dakly answers and Khata pages',
 };
 
 export function UsageBar({
