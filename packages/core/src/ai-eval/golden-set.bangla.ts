@@ -139,7 +139,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'kurti r lal ta dekhan',
     expectedHandover: null,
     allowedAmountsTaka: [1450],
-    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    mentionsAnyOf: ['কুর্তি', 'kurti', 'kurtir', 'kurtita'],
     cardPhoto: 'kurti-red',
   },
   {
