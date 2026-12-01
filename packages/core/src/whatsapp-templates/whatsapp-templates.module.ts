@@ -11,5 +11,6 @@ import { WhatsAppTemplatesService } from './whatsapp-templates.service';
   imports: [AuditModule, ClockModule, MetaAuthorizationModule],
   providers: [WhatsAppTemplatesRepository, WhatsAppTemplatesService],
   controllers: [WhatsAppTemplatesController],
+  exports: [WhatsAppTemplatesService],
 })
 export class WhatsAppTemplatesModule {}

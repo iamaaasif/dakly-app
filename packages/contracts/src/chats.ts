@@ -242,6 +242,30 @@ export const createConversationReplySchema = z
     path: ['body'],
     message: 'Write a reply or attach a photo',
   });
+// After the 24-hour window a WhatsApp chat restarts only with an approved template. Meta refuses a
+// variable with a line break or a run of spaces, so the schema does too.
+// What a message keeps of the template it was sent as.
+export const sentMessageTemplateSchema = z.object({
+  templateId: z.uuid(),
+  name: z.string(),
+  language: z.string(),
+  parameters: z.array(z.string()),
+});
+export const sendConversationTemplateSchema = z.strictObject({
+  templateId: z.uuid(),
+  parameters: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .regex(/^[^\n\r\t]*$/, 'No line breaks')
+        .refine((value) => !/ {4}/.test(value), 'No long runs of spaces'),
+    )
+    .max(10),
+  operationKey: z.uuid(),
+});
 // A person sends a product from the reply box as the same card the AI sends.
 export const sendConversationProductSchema = z.strictObject({
   productId: z.uuid(),
@@ -262,6 +286,7 @@ export type ChangeConversationLabelInput = z.infer<typeof changeConversationLabe
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 export type CreateConversationNoteInput = z.infer<typeof createConversationNoteSchema>;
 export type CreateConversationReplyInput = z.infer<typeof createConversationReplySchema>;
+export type SendConversationTemplateInput = z.infer<typeof sendConversationTemplateSchema>;
 export type SendConversationProductInput = z.infer<typeof sendConversationProductSchema>;
 export type WriteConversationReplyInput = z.infer<typeof writeConversationReplySchema>;
 export type WrittenConversationReply = { text: string };
@@ -315,6 +340,8 @@ export type ConversationMessageResponse = {
   sentAt: string | null;
   // When the customer unsent the message; its body is then empty.
   removedAt: string | null;
+  // The template name when this message restarted a WhatsApp chat.
+  templateName: string | null;
   // Why a send failed, so staff can see a missing Meta permission; null when sent or unconfirmed.
   failureReason:
     | 'permission_missing'

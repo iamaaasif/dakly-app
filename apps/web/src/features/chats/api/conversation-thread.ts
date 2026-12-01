@@ -7,7 +7,11 @@ import {
 } from '@tanstack/react-query';
 import { useRef } from 'react';
 
-import type { ConversationMessageResponse, ConversationResponse } from '@dakly/contracts/chats';
+import type {
+  ConversationMessageResponse,
+  ConversationResponse,
+  SendConversationTemplateInput,
+} from '@dakly/contracts/chats';
 import type { ConfirmProductPhotoInput } from '@dakly/contracts/products';
 import { ApiError } from '@dakly/ui/api-client';
 
@@ -87,6 +91,7 @@ export function useSendReply(id: string) {
         createdAt: now,
         sentAt: null,
         removedAt: null,
+        templateName: null,
         failureReason: null,
       };
       // The list is newest first, so the new message goes at the front of the first page.
@@ -109,6 +114,31 @@ export function useSendReply(id: string) {
         attempt.current = undefined;
     },
     onSettled: () => client.invalidateQueries({ queryKey: messagesKey }),
+  });
+}
+
+// A closed WhatsApp window takes only an approved template. One key per attempt, as for a reply.
+export function useSendTemplateReply(id: string) {
+  const { request, contextTag } = useStoreRequest();
+  const client = useQueryClient();
+  const attempt = useRef<{ draft: string; key: string } | undefined>(undefined);
+  return useMutation({
+    mutationFn: (reply: Pick<SendConversationTemplateInput, 'templateId' | 'parameters'>) => {
+      const draft = JSON.stringify(reply);
+      if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() };
+      return request<{ messageId: string }>(`/conversations/${id}/template-replies`, {
+        method: 'POST',
+        body: { ...reply, operationKey: attempt.current.key },
+      });
+    },
+    onSuccess: () => {
+      attempt.current = undefined;
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status !== undefined && error.status < 500)
+        attempt.current = undefined;
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: chatsKeys.messages(contextTag, id) }),
   });
 }
 

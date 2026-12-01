@@ -160,6 +160,23 @@ describe('SendPolicyService', () => {
     },
   );
 
+  it('lets a WhatsApp template reopen a closed window, but not a Messenger one or a marketing send', async () => {
+    const closed = new Date(NOON_DHAKA.getTime() - HOUR);
+    const base = { windowClosesAt: closed, sendsTemplate: true };
+    const decision = async (
+      channel: 'whatsapp' | 'messenger',
+      category: 'staff_reply' | 'marketing',
+    ) =>
+      (await service.checkForSend(STORE_ID, { ...request({ channel, category }), ...base }))
+        .decision;
+    expect(await decision('whatsapp', 'staff_reply')).toEqual({ action: 'send' });
+    expect(await decision('messenger', 'staff_reply')).toEqual({
+      action: 'skip',
+      reason: 'window_closed',
+    });
+    expect(await decision('whatsapp', 'marketing')).toMatchObject({ action: 'skip' });
+  });
+
   it('keeps SMS eligible without a chat window', async () => {
     expect((await service.checkForSend(STORE_ID, request())).decision).toEqual({ action: 'send' });
   });
