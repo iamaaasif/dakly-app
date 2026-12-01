@@ -11,7 +11,7 @@ import { type CampaignColumn, campaignColumnLabels } from '../campaign-columns';
 import {
   campaignChannelPillLabels,
   campaignStatusColors,
-  campaignStatusLabels,
+  campaignStatusLabel,
 } from '../campaign-labels';
 import { campaignAudience, campaignDate, campaignMetrics } from '../campaign-metrics';
 import { CampaignRowActions } from './campaign-row-actions';
@@ -179,7 +179,7 @@ function CampaignCard({ campaign, canEdit }: { campaign: CampaignResponse; canEd
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ChannelPill campaign={campaign} />
-        <StatusPill status={campaign.status} />
+        <StatusPill campaign={campaign} />
         <time dateTime={campaignDate(campaign)} className="text-sm text-text-muted">
           {formatDateAtTime(campaignDate(campaign))}
         </time>
@@ -207,8 +207,10 @@ function ChannelPill({ campaign }: { campaign: CampaignResponse }) {
   );
 }
 
-function StatusPill({ status }: { status: CampaignResponse['status'] }) {
-  return <Badge variant={campaignStatusColors[status]}>{campaignStatusLabels[status]}</Badge>;
+function StatusPill({ campaign }: { campaign: CampaignResponse }) {
+  return (
+    <Badge variant={campaignStatusColors[campaign.status]}>{campaignStatusLabel(campaign)}</Badge>
+  );
 }
 
 function NoValue() {
@@ -232,7 +234,7 @@ function ColumnValue({
     case 'channel':
       return <ChannelPill campaign={campaign} />;
     case 'status':
-      return <StatusPill status={campaign.status} />;
+      return <StatusPill campaign={campaign} />;
     case 'date':
       return (
         <time dateTime={campaignDate(campaign)}>{formatDateAtTime(campaignDate(campaign))}</time>

@@ -25,6 +25,7 @@ const base: CampaignResponse = {
   scheduledFor: '2026-11-22T13:30:00Z',
   source: null,
   status: 'scheduled',
+  pauseReason: null,
   approval: null,
   approvalFailureCode: null,
   startedAt: null,
