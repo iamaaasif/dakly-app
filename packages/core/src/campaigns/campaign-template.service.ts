@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { CampaignPauseReason } from '@dakly/contracts/campaigns';
 import { campaignSendableTemplate } from '@dakly/contracts/whatsapp-templates';
 
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
@@ -26,6 +27,10 @@ export class CampaignTemplateService {
     return template;
   }
 
+  async pauseReason(storeId: string, templateId: string) {
+    return templatePauseReason(await this.templates.forCampaign(storeId, templateId));
+  }
+
   async assertSendable(
     storeId: string,
     campaign: Pick<Campaign, 'whatsappTemplateId' | 'channelConnectionId' | 'content'>,
@@ -46,6 +51,19 @@ export class CampaignTemplateService {
     assertFilledIn(template, campaign.content);
     return template;
   }
+}
+
+// Meta's own verdicts last until the template changes, so they pause the campaign; a template
+// that is only back in review is worth waiting for.
+export function templatePauseReason(template: {
+  status: string;
+  category: string;
+  qualityRating: string;
+}): Extract<CampaignPauseReason, 'template_rejected' | 'whatsapp_quality'> | undefined {
+  if (['rejected', 'paused', 'disabled'].includes(template.status)) return 'template_rejected';
+  if (template.status !== 'approved') return undefined;
+  if (template.category !== 'marketing') return 'template_rejected';
+  return template.qualityRating === 'red' ? 'whatsapp_quality' : undefined;
 }
 
 export function headerImageOf(content: Campaign['content']): string | undefined {

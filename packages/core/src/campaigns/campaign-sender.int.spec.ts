@@ -19,6 +19,7 @@ import { toRedisConnection } from '../platform/queue/redis-connection';
 import { DAY_MS } from '../platform/time';
 import { CampaignSendingRepository } from './campaign-sending.repository';
 import { CampaignSweepService } from './campaign-sweep.service';
+import { CampaignTemplatePauseService } from './campaign-template-pause.service';
 import { CampaignsModule } from './campaigns.module';
 
 class TestModule {}
@@ -84,6 +85,101 @@ describe('Campaign sweep (Postgres)', () => {
     clockNow = sendAt;
     await sweeper.startDue();
     expect(await campaignRow(id)).toEqual({ status: 'sending', started_at: sendAt });
+  });
+
+  describe('a campaign paused for its WhatsApp template', () => {
+    const connectionId = randomUUID();
+    const templateId = randomUUID();
+
+    beforeAll(async () => {
+      await admin.pool.query(
+        "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values($1::uuid,$2,'whatsapp',$1::text,'রিনার নম্বর')",
+        [connectionId, storeId],
+      );
+      await admin.pool.query(
+        `insert into whatsapp_templates(id,store_id,channel_connection_id,name,language,category,components,status)
+         values($1,$2,$3,'offer','bn','marketing','{}','rejected')`,
+        [templateId, storeId, connectionId],
+      );
+    });
+
+    afterAll(async () => {
+      await admin.pool.query('delete from campaigns where whatsapp_template_id=$1', [templateId]);
+      await admin.pool.query('delete from whatsapp_templates where id=$1', [templateId]);
+      await admin.pool.query('delete from channel_connections where id=$1', [connectionId]);
+    });
+
+    async function pausedCampaign(reason: string) {
+      const id = randomUUID();
+      await admin.pool.query(
+        `insert into campaigns(id,store_id,name,channel,channel_connection_id,whatsapp_template_id,content,status,pause_reason,approved_at)
+         values($1,$2,'অফার','whatsapp',$3,$4,'{"variables":[]}','paused',$5,now())`,
+        [id, storeId, connectionId, templateId, reason],
+      );
+      return id;
+    }
+
+    it('pauses a sending campaign with the reason and leaves one that is not sending', async () => {
+      const sending = await pausedCampaign('manual');
+      const draft = randomUUID();
+      await admin.pool.query(
+        "update campaigns set status='sending', pause_reason=null where id=$1",
+        [sending],
+      );
+      await admin.pool.query(
+        "insert into campaigns(id,store_id,name,channel,content) values($1,$2,'খসড়া','sms','{}')",
+        [draft, storeId],
+      );
+      const pauser = app.get(CampaignTemplatePauseService);
+
+      await pauser.pause(storeId, sending, 'template_rejected');
+      await pauser.pause(storeId, draft, 'template_rejected');
+
+      const { rows } = await admin.pool.query(
+        'select id, status, pause_reason from campaigns where id = any($1::uuid[])',
+        [[sending, draft]],
+      );
+      expect(rows.find((row) => row.id === sending)).toMatchObject({
+        status: 'paused',
+        pause_reason: 'template_rejected',
+      });
+      expect(rows.find((row) => row.id === draft)).toMatchObject({ status: 'draft' });
+      await admin.pool.query('delete from campaigns where id=$1', [draft]);
+    });
+
+    it('stays paused until Meta approves the template, then sends again', async () => {
+      const id = await pausedCampaign('template_rejected');
+      clockNow = sendAt;
+      await sweeper.startDue();
+      expect(await campaignRow(id)).toMatchObject({ status: 'paused' });
+
+      await admin.pool.query("update whatsapp_templates set status='approved' where id=$1", [
+        templateId,
+      ]);
+      await sweeper.startDue();
+      expect(await campaignRow(id)).toMatchObject({ status: 'sending' });
+      const { rows } = await admin.pool.query('select pause_reason from campaigns where id=$1', [
+        id,
+      ]);
+      expect(rows[0]).toEqual({ pause_reason: null });
+    });
+
+    it('keeps a quality pause while the template is rated red and leaves manual pauses alone', async () => {
+      const quality = await pausedCampaign('whatsapp_quality');
+      const manual = await pausedCampaign('manual');
+      await admin.pool.query("update whatsapp_templates set quality_rating='red' where id=$1", [
+        templateId,
+      ]);
+      await sweeper.startDue();
+      expect(await campaignRow(quality)).toMatchObject({ status: 'paused' });
+
+      await admin.pool.query("update whatsapp_templates set quality_rating='green' where id=$1", [
+        templateId,
+      ]);
+      await sweeper.startDue();
+      expect(await campaignRow(quality)).toMatchObject({ status: 'sending' });
+      expect(await campaignRow(manual)).toMatchObject({ status: 'paused' });
+    });
   });
 
   it('continues and advances the store cursor when one store fails', async () => {

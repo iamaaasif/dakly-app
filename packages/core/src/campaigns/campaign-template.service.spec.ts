@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
-import { CampaignTemplateService } from './campaign-template.service';
+import { CampaignTemplateService, templatePauseReason } from './campaign-template.service';
 
 const CONNECTION_ID = 'a3d1e0a6-61b7-4f3a-9d6c-0d8b5a2f7c11';
 const TEMPLATE_ID = '5b1a2f7c-3c0e-4d1c-8a37-52a0c59a7e90';
@@ -109,5 +109,24 @@ describe('CampaignTemplateService.assertSendable', () => {
         content: { variables: [variables[0]] },
       }),
     ).rejects.toMatchObject({ code: 'CAMPAIGN_TEMPLATE_VARIABLES' });
+  });
+});
+
+describe('templatePauseReason', () => {
+  const approved = { status: 'approved', category: 'marketing', qualityRating: 'green' };
+
+  it.each(['rejected', 'paused', 'disabled'])('pauses for a %s template', (status) => {
+    expect(templatePauseReason({ ...approved, status })).toBe('template_rejected');
+  });
+
+  it('pauses for a template Meta moved out of marketing and one rated red', () => {
+    expect(templatePauseReason({ ...approved, category: 'utility' })).toBe('template_rejected');
+    expect(templatePauseReason({ ...approved, qualityRating: 'red' })).toBe('whatsapp_quality');
+  });
+
+  it('waits for a template back in review and sends an approved one', () => {
+    expect(templatePauseReason({ ...approved, status: 'pending' })).toBeUndefined();
+    expect(templatePauseReason({ ...approved, qualityRating: 'yellow' })).toBeUndefined();
+    expect(templatePauseReason(approved)).toBeUndefined();
   });
 });

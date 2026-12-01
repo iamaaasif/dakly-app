@@ -36,6 +36,7 @@ const sent: CampaignResponse = {
   source: null,
   scheduledFor: null,
   status: 'sent',
+  pauseReason: null,
   approval: null,
   approvalFailureCode: null,
   startedAt: '2026-11-28T16:19:00Z',

@@ -8,11 +8,12 @@ import {
   campaignChannelLabels,
   campaignGoalLabels,
   campaignStatusColors,
-  campaignStatusLabels,
+  campaignStatusLabel,
 } from '../campaign-labels';
 import { CampaignFailures } from './campaign-failures';
 import { CampaignFunnel } from './campaign-funnel';
 import { CampaignPageHeader } from './campaign-page-header';
+import { CampaignPauseNotice } from './campaign-pause-notice';
 import { formatDateTime } from '@/lib/format-date';
 
 type CampaignResultsProps = {
@@ -37,12 +38,13 @@ export function CampaignResults({ campaign, results, actions, customers }: Campa
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={campaignStatusColors[campaign.status]}>
-              {campaignStatusLabels[campaign.status]}
+              {campaignStatusLabel(campaign)}
             </Badge>
             {actions}
           </div>
         }
       />
+      <CampaignPauseNotice campaign={campaign} />
       <section aria-labelledby="results-heading" className="space-y-4">
         <h2 id="results-heading" className="text-lg font-semibold">
           Campaign results
