@@ -34,6 +34,11 @@ export function bodyVariableCount(body: string): number | 'invalid' {
   return distinct.length;
 }
 
+// The words a message shows once each {{n}} has its value.
+export function renderTemplateBody(body: string, values: string[]): string {
+  return body.replace(/\{\{(\d+)\}\}/g, (_, number: string) => values[Number(number) - 1] ?? '');
+}
+
 // The send carries body variables only, so a template whose header or button needs its own
 // component (a media header, or a variable in the header or a button link) would fail at Meta.
 export function bodyOnlyTemplate(template: {

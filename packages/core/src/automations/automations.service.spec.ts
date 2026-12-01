@@ -12,6 +12,7 @@ import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
 import type { WalletService } from '../wallets/wallet.service';
+import type { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import type { AutomationAnalyticsRepository } from './automation-analytics.repository';
 import type { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import type { Automation, AutomationsRepository } from './automations.repository';
@@ -96,6 +97,7 @@ function serviceFor(graph: AutomationGraph) {
       ) => Object.fromEntries(ids.map((id) => [id, { orders: '0', revenuePoisha: '0' }])),
     } as unknown as AnalyticsService,
     {} as AutomationStepStatsRepository,
+    {} as WhatsAppTemplateLookupService,
   );
 }
 

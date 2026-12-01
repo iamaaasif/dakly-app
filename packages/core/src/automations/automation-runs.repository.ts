@@ -64,7 +64,7 @@ export type NewRunStep = {
   stepKey: string;
   kind: AutomationStepKind;
   outcome: string;
-  channel?: 'sms' | 'messenger' | 'instagram';
+  channel?: 'sms' | 'messenger' | 'instagram' | 'whatsapp';
   category?: Extract<AutomationStep, { kind: 'send' }>['category'];
   optOutUrl?: string | null;
   renderedText?: string | null;

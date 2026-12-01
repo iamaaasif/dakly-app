@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { renderTemplateBody } from '@dakly/contracts/whatsapp-templates';
+
 import { ContactsService } from '../contacts/contacts.service';
 import { WhatsAppChatService } from '../messaging/whatsapp-chat.service';
 import { AppError } from '../platform/errors/app-error';
 import { CampaignMessengerSender, type WhatsAppPayload } from './campaign-messenger-sender.service';
 import type { ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignTemplateService, headerImageOf } from './campaign-template.service';
-import { bodyParameters, renderTemplateBody, toWhatsAppId } from './campaign-whatsapp-text';
+import { bodyParameters, toWhatsAppId } from './campaign-whatsapp-text';
 import type { LockedCampaign } from './campaigns.repository';
 
 // The template and number of one send; the chat's identity is added when the chat is opened.

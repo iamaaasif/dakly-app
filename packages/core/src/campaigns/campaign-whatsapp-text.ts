@@ -20,14 +20,6 @@ export function bodyParameters(
   );
 }
 
-// The words the chat shows for a message that went out as a template.
-export function renderTemplateBody(body: string, parameters: string[]): string {
-  return body.replace(
-    /\{\{(\d+)\}\}/g,
-    (_match, number: string) => parameters[Number(number) - 1] ?? '',
-  );
-}
-
 // A Bangladesh mobile number saved as 01712345678 is 8801712345678 to WhatsApp.
 export function toWhatsAppId(whatsappPhone: string): string {
   return `88${whatsappPhone}`;
