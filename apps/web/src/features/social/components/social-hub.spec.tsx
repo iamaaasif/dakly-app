@@ -223,14 +223,17 @@ it('deletes a draft only after confirmation', async () => {
   expect(await screen.findByText('Draft deleted.')).toBeTruthy();
 });
 
-it('copies a draft with its accounts and caption', async () => {
+it('copies a draft with its accounts, caption and photo framing', async () => {
   const user = userEvent.setup();
-  show();
+  const photoId = '77777777-7777-4777-8777-777777777777';
+  const instagramPhotoPositions = { [photoId]: 80 };
+  show({ drafts: [draft({ mediaFileIds: [photoId], instagramPhotoPositions })] });
   await user.click(await screen.findByRole('button', { name: /^Duplicate draft:/ }));
   await waitFor(() => expect(requests.some(({ method }) => method === 'POST')).toBe(true));
   const post = requests.find(({ method }) => method === 'POST');
   expect(JSON.parse(post!.body!)).toMatchObject({
     caption: 'Mustard silk scarves are back in stock.',
+    instagramPhotoPositions,
     targets: [{ channelConnectionId: page.id, captionOverride: null }],
   });
   expect(await screen.findByText('Draft duplicated.')).toBeTruthy();

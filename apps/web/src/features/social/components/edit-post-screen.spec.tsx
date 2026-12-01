@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -60,16 +60,16 @@ const account = {
 };
 const requests: { method: string; url: string; body?: unknown }[] = [];
 
-function show() {
+function show(saved = draft, accounts = [account]) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     requests.push({ method: init.method ?? 'GET', url, body });
     if (url.includes('/channel-connections'))
-      return Response.json({ items: [account], nextCursor: null }, { headers });
+      return Response.json({ items: accounts, nextCursor: null }, { headers });
     if (url.includes('/queue-slots'))
       return Response.json({ items: [], nextCursor: null }, { headers });
-    return Response.json(draft, { headers });
+    return Response.json(saved, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
@@ -109,4 +109,39 @@ it('opens the saved draft, saves the changed caption to the same draft and retur
     targets: [{ channelConnectionId: pageId, captionOverride: null }],
   });
   expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+});
+
+it('previews and saves an adjustable crop when Instagram is selected', async () => {
+  const user = userEvent.setup();
+  const photoId = '22222222-2222-4222-8222-222222222222';
+  const instagram = { ...account, id: '44444444-4444-4444-8444-444444444444', kind: 'instagram' };
+  show({ ...draft, mediaFileIds: [photoId], photos: [{ id: photoId, url: '/wide.jpg' }] }, [
+    account,
+    { ...instagram, displayName: 'Instagram shop' },
+  ]);
+  await user.click(await screen.findByRole('button', { name: 'Write my Post' }));
+  await user.click(screen.getByRole('button', { name: /Continue to Picture/ }));
+  await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
+  await user.click(screen.getByRole('checkbox', { name: 'Post to Instagram shop' }));
+  const preview = within(screen.getByRole('article', { name: 'Instagram preview' }));
+  // Empty alt text makes the preview image decorative in the accessibility tree.
+  const publish = screen.getByRole('button', { name: 'Post Now' });
+  expect((publish as HTMLButtonElement).disabled).toBe(true);
+  const image = preview.getByAltText('');
+  Object.defineProperties(image, { naturalWidth: { value: 1280 }, naturalHeight: { value: 650 } });
+  fireEvent.load(image);
+  expect(await preview.findByText(/Dakly will crop this photo for Instagram/)).toBeTruthy();
+  expect((publish as HTMLButtonElement).disabled).toBe(false);
+  const slider = preview.getByRole('slider', { name: 'Horizontal crop position for photo 1' });
+  fireEvent.change(slider, { target: { value: '100' } });
+  expect(image.style.objectPosition).toBe('100% 50%');
+  fireEvent.error(image);
+  expect(await screen.findByText(/The Instagram photo preview couldn’t load/)).toBeTruthy();
+  expect((publish as HTMLButtonElement).disabled).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  await vi.waitFor(() => expect(push).toHaveBeenCalled());
+  expect(requests.find(({ method }) => method === 'PATCH')?.body).toMatchObject({
+    mediaFileIds: [photoId],
+    instagramPhotoPositions: { [photoId]: 100 },
+  });
 });

@@ -14,6 +14,7 @@ export function useDuplicateDraft() {
         kind: draft.kind,
         caption: draft.caption,
         mediaFileIds: draft.mediaFileIds,
+        instagramPhotoPositions: draft.instagramPhotoPositions,
         linkUrl: draft.linkUrl,
         firstComment: draft.firstComment,
         isAiWritten: draft.isAiWritten,

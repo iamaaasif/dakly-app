@@ -195,7 +195,11 @@ container to finish. A successful target stays published when another target
 fails. Each target gets three retries over 30 minutes and a Fix now notification
 if it fails. A check 24 hours before publishing flags an account that needs
 reconnecting or a photo that is missing. Instagram targets require JPEG photos
-when saved, approved and published. A suspended store cannot publish. Its
+when saved, approved and published. When Instagram is selected for a feed post,
+the editor warns when a photo needs cropping and previews the largest crop that
+fits Instagram’s limits. The shop can move the crop before publishing or
+scheduling, and drafts retain the adjustment. The publishing worker applies
+the same crop for Instagram and uses the original photo for Facebook. A suspended store cannot publish. Its
 target fails if the store is still suspended on the last attempt. A first
 comment goes to Instagram only. A recovery job runs each minute and restores
 missing or failed jobs for targets due within 24 hours. The window for a missed

@@ -23,6 +23,8 @@ const errors = {
   POST_MEDIA_ALREADY_ADDED: { status: 409, message: 'This photo was already added' },
   POST_NOT_SCHEDULED: { status: 409, message: 'Only scheduled posts can be moved' },
   POST_DRAFT_REQUIRED: { status: 409, message: 'Only drafts can be changed' },
+  POST_INSTAGRAM_PHOTO_SIZE: { status: 400, message: 'Use Instagram photos of at most 8 MB' },
+  POST_INSTAGRAM_PHOTO_DIMENSIONS: { status: 400, message: 'Use a smaller photo for Instagram' },
   POST_INSTAGRAM_PHOTO_FORMAT: { status: 400, message: 'Use JPEG photos for Instagram' },
   POST_STORE_INACTIVE: { status: 409, message: 'This store cannot publish posts' },
   POST_NOT_DUE: { status: 409, message: 'This post is not due yet' },

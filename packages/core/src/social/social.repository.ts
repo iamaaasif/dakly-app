@@ -31,6 +31,7 @@ const postFields = {
   kind: posts.kind,
   caption: posts.caption,
   mediaFileIds: posts.mediaFileIds,
+  instagramPhotoPositions: posts.instagramPhotoPositions,
   linkUrl: posts.linkUrl,
   firstComment: posts.firstComment,
   brief: posts.brief,

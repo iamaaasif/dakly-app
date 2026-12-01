@@ -10,18 +10,22 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 
+import type { CreatePostInput } from '@dakly/contracts/social';
+
 import type { usePostPreview } from '../post-editor/use-post-preview';
+import { InstagramPhotoPreview } from './instagram-photo-preview';
 import { initialsOf } from '@/lib/initials';
 
-type Photo = { url: string } | undefined;
+type Photo = { id: string; url: string };
 
 type WizardPreviewProps = {
   preview: ReturnType<typeof usePostPreview>;
   firstComment: string | null;
+  kind: CreatePostInput['kind'];
 };
 
 // Every step shows the post as it will look, one card for each network chosen.
-export function WizardPreview({ preview, firstComment }: WizardPreviewProps) {
+export function WizardPreview({ preview, firstComment, kind }: WizardPreviewProps) {
   const hasInstagram = preview.networks.includes('instagram');
   const hasFacebook = preview.networks.includes('facebook_page') || !hasInstagram;
   const photo = preview.photos[0];
@@ -47,7 +51,9 @@ export function WizardPreview({ preview, firstComment }: WizardPreviewProps) {
             username={preview.accountName('instagram')}
             text={preview.caption('instagram')}
             firstComment={firstComment}
-            photo={photo}
+            photos={preview.photos}
+            onPhotoCheck={preview.checkPhoto}
+            kind={kind}
           />
         )}
       </div>
@@ -65,7 +71,12 @@ function previewNote(facebook: boolean, instagram: boolean) {
   return `Exactly how it will look on ${where}. Every change updates here.`;
 }
 
-type FacebookCardProps = { pageName: string; text: string; photo: Photo; whenLabel: string };
+type FacebookCardProps = {
+  pageName: string;
+  text: string;
+  photo: Photo | undefined;
+  whenLabel: string;
+};
 
 function FacebookCard({ pageName, text, photo, whenLabel }: FacebookCardProps) {
   return (
@@ -105,10 +116,19 @@ type InstagramCardProps = {
   username: string;
   text: string;
   firstComment: string | null;
-  photo: Photo;
+  photos: Photo[];
+  onPhotoCheck: ReturnType<typeof usePostPreview>['checkPhoto'];
+  kind: CreatePostInput['kind'];
 };
 
-function InstagramCard({ username, text, firstComment, photo }: InstagramCardProps) {
+function InstagramCard({
+  username,
+  text,
+  firstComment,
+  photos,
+  onPhotoCheck,
+  kind,
+}: InstagramCardProps) {
   return (
     <article
       aria-label="Instagram preview"
@@ -124,7 +144,18 @@ function InstagramCard({ username, text, firstComment, photo }: InstagramCardPro
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">{username}</p>
         <MoreVertical aria-hidden="true" size={16} className="text-text-subtle" />
       </header>
-      <Picture photo={photo} />
+      {kind === 'post' && photos.length ? (
+        photos.map((photo, index) => (
+          <InstagramPhotoPreview
+            key={`${photo.url}:${index}`}
+            photo={photo}
+            number={index + 1}
+            onCheck={onPhotoCheck}
+          />
+        ))
+      ) : (
+        <Picture photo={photos[0]} />
+      )}
       <div className="flex gap-4 p-3 text-text-secondary">
         <Heart aria-hidden="true" size={20} strokeWidth={1.75} />
         <MessageCircle aria-hidden="true" size={20} strokeWidth={1.75} />
@@ -150,7 +181,7 @@ function InstagramCard({ username, text, firstComment, photo }: InstagramCardPro
   );
 }
 
-function PreviewBody({ text, photo }: { text: string; photo: Photo }) {
+function PreviewBody({ text, photo }: { text: string; photo: Photo | undefined }) {
   return (
     <>
       <p
@@ -163,7 +194,7 @@ function PreviewBody({ text, photo }: { text: string; photo: Photo }) {
   );
 }
 
-function Picture({ photo }: { photo: Photo }) {
+function Picture({ photo }: { photo: Photo | undefined }) {
   return (
     <>
       {photo ? (

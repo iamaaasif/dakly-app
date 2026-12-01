@@ -114,6 +114,7 @@ export const posts = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    instagramPhotoPositions: jsonb('instagram_photo_positions').$type<Record<string, number>>(),
     linkUrl: text('link_url'),
     firstComment: text('first_comment'),
     brief: jsonb('brief').$type<PostBrief>(),

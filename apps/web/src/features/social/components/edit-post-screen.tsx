@@ -17,7 +17,17 @@ function startingValues(post: PostResponse) {
     channelConnectionId,
     captionOverride,
   }));
-  return { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief, targets };
+  return {
+    kind,
+    caption,
+    mediaFileIds,
+    linkUrl,
+    firstComment,
+    isAiWritten,
+    brief,
+    targets,
+    instagramPhotoPositions: post.instagramPhotoPositions,
+  };
 }
 
 export function EditPostScreen({ postId }: { postId: string }) {
@@ -25,7 +35,7 @@ export function EditPostScreen({ postId }: { postId: string }) {
   const post = usePost(postId);
   const update = useUpdateDraft();
   const router = useRouter();
-  const failed = accounts.error ?? post.error;
+  const failed = accounts.error ?? (post.data ? null : post.error);
   if (failed)
     return (
       <main className="p-4 md:p-8">

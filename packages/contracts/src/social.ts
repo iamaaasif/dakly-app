@@ -101,6 +101,10 @@ const postDraftSchema = z.strictObject({
   kind: z.enum(postKinds),
   caption: postText.max(20_000).nullable(),
   mediaFileIds: z.array(postIdSchema).max(10),
+  instagramPhotoPositions: z
+    .record(postIdSchema, z.number().int().min(0).max(100))
+    .refine((positions) => Object.keys(positions).length <= 10)
+    .optional(),
   linkUrl: postText
     .max(2_048)
     .pipe(z.url({ protocol: /^https?$/ }))

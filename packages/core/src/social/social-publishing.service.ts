@@ -16,13 +16,13 @@ import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
-import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { OutboxService } from '../platform/outbox/outbox.service';
-import { HOUR_MS, MINUTE_MS } from '../platform/time';
+import { MINUTE_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { measureMetaCall } from './meta-request-log';
 import { publishedSchedule } from './next-metrics-at';
-import { validateInstagramPhotos, validateInstagramPost } from './post-content';
+import { validatePublishContent } from './post-content';
+import { checkPublishingPhotos, publishingPhotoUrls } from './publishing-photos';
 import { publishError, socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
 
@@ -47,7 +47,10 @@ export class SocialPublishingService {
     @Inject(SocialRepository) private readonly repository: SocialRepository,
     @Inject(ChannelConnectionsService) private readonly channels: ChannelConnectionsService,
     @Inject(FILE_STORAGE_DRIVER)
-    private readonly storage: Pick<FileStorageDriver, 'getObjectMetadata' | 'createDownloadUrl'>,
+    private readonly storage: Pick<
+      FileStorageDriver,
+      'getObjectMetadata' | 'createDownloadUrl' | 'readBytes' | 'writeBytes'
+    >,
     @Inject(META_PUBLISHING_DRIVER) private readonly driver: MetaPublishingDriver,
     @Inject(EnvelopeEncryption) private readonly encryption: EnvelopeEncryption,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
@@ -66,7 +69,7 @@ export class SocialPublishingService {
     let error: AppError | null = null;
     try {
       const { kind } = await this.credential(storeId, channelConnectionId, scheduledFor);
-      await this.photoKeys(storeId, post.mediaFileIds, kind, scheduledFor);
+      await this.checkPhotos(storeId, post.mediaFileIds, kind, scheduledFor);
     } catch (failure) {
       if (!(failure instanceof AppError)) throw failure;
       error = failure;
@@ -199,25 +202,16 @@ export class SocialPublishingService {
     return credential;
   }
 
-  private async photoKeys(storeId: string, fileIds: string[], kind: AccountKind, asOf: Date) {
+  private async checkPhotos(storeId: string, fileIds: string[], kind: AccountKind, asOf: Date) {
     if (!fileIds.length) return [];
     const rows = await this.repository.listPostMedia(storeId, fileIds, asOf);
-    const keys = new Map(rows.map(({ id, objectKey }) => [id, objectKey]));
-    return Promise.all(
-      fileIds.map(async (fileId) => {
-        const key = keys.get(fileId);
-        if (!key) throw socialError('POST_MEDIA_NOT_FOUND');
-        const metadata = await measureVendorCall(
-          this.logger,
-          'post_photo_metadata',
-          'Post photo metadata request measured',
-          () => this.storage.getObjectMetadata(key),
-        );
-        if (!metadata) throw socialError('POST_MEDIA_NOT_FOUND');
-        if (kind === 'instagram') validateInstagramPhotos([metadata]);
-        return key;
-      }),
-    );
+    return checkPublishingPhotos({
+      fileIds,
+      rows,
+      instagram: kind === 'instagram',
+      storage: this.storage,
+      logger: this.logger,
+    });
   }
 
   private async sendPost(storeId: string, match: PendingPost, authorization: PostingAuthorization) {
@@ -235,9 +229,9 @@ export class SocialPublishingService {
       }
       throw socialError('POST_PUBLISH_UNCONFIRMED');
     }
+    if (kind === 'instagram') return this.sendInstagram(storeId, match, authorization);
     const content = await this.contentFor(storeId, match, kind);
     if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
-    if (kind === 'instagram') return this.sendInstagram(storeId, target, authorization, content);
     const photos = content.photoUrls.length
       ? await this.meta('facebook_upload_photos', () =>
           driver.uploadFacebookPhotos(account, content.photoUrls),
@@ -254,29 +248,35 @@ export class SocialPublishingService {
     kind: AccountKind,
   ): Promise<MetaPost> {
     const caption = target.captionOverride ?? post.caption ?? '';
-    if (kind === 'instagram') validateInstagramPost(caption, post.mediaFileIds.length);
-    if (post.kind === 'story' && post.mediaFileIds.length !== 1)
-      throw socialError('POST_PHOTOS_REQUIRED');
-    if (!caption.trim() && !post.linkUrl && !post.mediaFileIds.length)
-      throw socialError('POST_CONTENT_REQUIRED');
-    const keys = await this.photoKeys(storeId, post.mediaFileIds, kind, this.clock.now());
+    validatePublishContent(caption, post, kind === 'instagram');
+    const files = await this.checkPhotos(storeId, post.mediaFileIds, kind, this.clock.now());
     return {
       kind: post.kind,
       caption,
       linkUrl: post.linkUrl,
-      photoUrls: keys.map((key) => this.storage.createDownloadUrl(key, HOUR_MS / 1_000)),
+      photoUrls: await publishingPhotoUrls({
+        storeId,
+        post,
+        files,
+        instagram: kind === 'instagram',
+        storage: this.storage,
+      }),
     };
   }
 
   private async sendInstagram(
     storeId: string,
-    target: PublishingTarget,
+    match: PendingPost,
     { account, verifyToken }: PostingAuthorization,
-    content: MetaPost,
   ) {
+    const { target } = match;
     const { driver } = this;
     let containerId = target.containerId;
-    if (!containerId) {
+    if (containerId) {
+      if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
+    } else {
+      const content = await this.contentFor(storeId, match, 'instagram');
+      if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
       containerId = await this.meta('instagram_create_container', () =>
         driver.createInstagramContainer(account, content),
       );
