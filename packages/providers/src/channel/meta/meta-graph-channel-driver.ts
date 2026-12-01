@@ -18,7 +18,7 @@ import {
 } from '../channel-driver';
 import { isWhatsAppMediaLookupUrl, resolveWhatsAppMediaUrl } from '../whatsapp/whatsapp-media';
 import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
-import { listWhatsAppTemplates, submitWhatsAppTemplate } from '../whatsapp/whatsapp-templates';
+import * as whatsAppTemplates from '../whatsapp/whatsapp-templates';
 import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
 import { cardContent, imageContent, messageContent, messageKey } from './meta-message-content';
@@ -67,9 +67,9 @@ const whatsappNumbersSchema = z.object({
   ),
 });
 
-function selectablePage(
-  page: z.infer<typeof accountsSchema>['data'][number],
-): MetaPage | undefined {
+type AccountPage = z.infer<typeof accountsSchema>['data'][number];
+
+function selectablePage(page: AccountPage): MetaPage | undefined {
   if (!page.access_token || !page.tasks?.some((task) => pageManagementTasks.includes(task)))
     return undefined;
   const instagram = page.instagram_business_account;
@@ -213,8 +213,9 @@ export class MetaGraphChannelDriver
     }));
   }
 
-  listTemplates = listWhatsAppTemplates;
-  submitTemplate = submitWhatsAppTemplate;
+  listTemplates = whatsAppTemplates.listWhatsAppTemplates;
+  submitTemplate = whatsAppTemplates.submitWhatsAppTemplate;
+  editTemplate = whatsAppTemplates.editWhatsAppTemplate;
 
   async subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void> {
     await this.request(

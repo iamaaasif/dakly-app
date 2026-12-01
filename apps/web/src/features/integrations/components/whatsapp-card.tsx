@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import type { ChannelConnection } from '@dakly/contracts/channels';
@@ -80,6 +81,17 @@ export function WhatsAppCard({
         onNotice={onNotice}
       />
     </section>
+  );
+}
+
+function TemplatesLink() {
+  return (
+    <Link
+      href="/integrations/whatsapp-templates"
+      className="inline-flex min-h-10 items-center text-sm font-semibold text-action underline"
+    >
+      Message templates
+    </Link>
   );
 }
 
@@ -203,6 +215,7 @@ function CardHeader({ inSettings, hasNumber, canEdit, onConnect }: CardHeaderPro
           The number customers get your WhatsApp messages from.
         </p>
       </div>
+      {hasNumber ? <TemplatesLink /> : null}
       {canEdit && !(inSettings && hasNumber) ? (
         <Button variant={hasNumber ? 'secondary' : 'primary'} onClick={onConnect}>
           {hasNumber ? 'Add WhatsApp number' : 'Connect WhatsApp'}

@@ -1,6 +1,11 @@
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const WHATSAPP_TEMPLATE_ERRORS = {
+  WHATSAPP_TEMPLATE_NOT_FOUND: { status: 404, message: 'Template not found' },
+  WHATSAPP_TEMPLATE_NOT_EDITABLE: {
+    status: 409,
+    message: 'This template cannot be changed here. Change it in Meta Business Manager',
+  },
   WHATSAPP_TEMPLATE_NAME_TAKEN: {
     status: 409,
     message: 'A template with this name and language already exists',
