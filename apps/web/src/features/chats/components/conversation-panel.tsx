@@ -126,6 +126,7 @@ const channelLogoColours = {
 
 function ConversationHeader({ conversation }: { conversation: ConversationResponse }) {
   const window = replyWindow(conversation);
+  const windowOver = window.state === 'closed' || window.state === 'template-only';
   const name = contactDisplayName(conversation);
   return (
     <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
@@ -138,11 +139,9 @@ function ConversationHeader({ conversation }: { conversation: ConversationRespon
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2">
           <h2 className="truncate text-base font-semibold">{name}</h2>
-          {conversation.channel === 'whatsapp' ? null : (
-            <Badge variant={window.state === 'closed' ? 'neutral' : 'warning'}>
-              {window.state === 'closed' ? 'Window over' : window.label}
-            </Badge>
-          )}
+          <Badge variant={windowOver ? 'neutral' : 'warning'}>
+            {windowOver ? 'Window over' : window.label}
+          </Badge>
         </div>
         <p className="flex items-center gap-1 text-xs text-text-muted">
           <ChannelLogo

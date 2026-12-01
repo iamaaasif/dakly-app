@@ -172,6 +172,31 @@ describe('SendPolicyService', () => {
     },
   );
 
+  it('lets a WhatsApp template reopen a closed window, but not a Messenger one', async () => {
+    const closed = new Date(NOON_DHAKA.getTime() - HOUR);
+    const base = { windowClosesAt: closed, sendsTemplate: true };
+    const decision = async (
+      channel: 'whatsapp' | 'messenger',
+      category: 'staff_reply' | 'marketing',
+    ) =>
+      (await service.checkForSend(STORE_ID, { ...request({ channel, category }), ...base }))
+        .decision;
+    expect(await decision('whatsapp', 'staff_reply')).toEqual({ action: 'send' });
+    expect(await decision('messenger', 'staff_reply')).toEqual({
+      action: 'skip',
+      reason: 'window_closed',
+    });
+    expect(await decision('whatsapp', 'marketing')).toEqual({ action: 'send' });
+  });
+
+  it('never sends free text as WhatsApp marketing', async () => {
+    const decision = await service.checkForSend(STORE_ID, {
+      ...request({ channel: 'whatsapp', category: 'marketing' }),
+      sendsTemplate: false,
+    });
+    expect(decision.decision).toEqual({ action: 'skip', reason: 'window_closed' });
+  });
+
   it('keeps SMS eligible without a chat window', async () => {
     expect((await service.checkForSend(STORE_ID, request())).decision).toEqual({ action: 'send' });
   });
@@ -284,7 +309,12 @@ describe('SendPolicyService', () => {
   );
 
   it('sends a WhatsApp template without an open window, to the number the shop holds', async () => {
-    const request = { channel: 'whatsapp', category: 'marketing', at: NOON_DHAKA } as const;
+    const request = {
+      channel: 'whatsapp',
+      category: 'marketing',
+      at: NOON_DHAKA,
+      sendsTemplate: true,
+    } as const;
 
     expect(await service.check(STORE_ID, { ...request, contactId: CONTACT_ID })).toEqual({
       action: 'send',

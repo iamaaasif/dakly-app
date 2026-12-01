@@ -34,6 +34,20 @@ export function bodyVariableCount(body: string): number | 'invalid' {
   return distinct.length;
 }
 
+// The send carries body variables only, so a template whose header or button needs its own
+// component (a media header, or a variable in the header or a button link) would fail at Meta.
+export function bodyOnlyTemplate(template: {
+  hasMediaHeader: boolean;
+  headerText: string | null;
+  buttons: WhatsAppTemplateButton[];
+}) {
+  return (
+    !template.hasMediaHeader &&
+    !template.headerText?.includes('{{') &&
+    !template.buttons.some((button) => button.type === 'url' && button.url.includes('{{'))
+  );
+}
+
 const templateContentShape = {
   category: z.enum(['marketing', 'utility']),
   body: z.string().trim().min(1).max(1024),

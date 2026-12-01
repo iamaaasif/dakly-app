@@ -17,7 +17,7 @@ export function useComposerDrafts(conversation: ConversationResponse) {
   const sendReply = useSendReply(conversation.id);
   const addNote = useAddNote(conversation.id);
   const window = replyWindow(conversation);
-  const replyOpen = window.state !== 'closed' && window.state !== 'unsupported';
+  const replyOpen = window.state === 'open' || window.state === 'human-agent';
   const sending = mode === 'reply' ? sendReply : addNote;
   const blocked = mode === 'reply' && !replyOpen;
   const attached = mode === 'reply' ? photo : undefined;

@@ -45,6 +45,7 @@ function build({ connected = true } = {}) {
     rejectionReason: row.rejectionReason,
     qualityRating: row.qualityRating,
     components: row.components,
+    channelConnectionId: 'connection-1',
     metaTemplateId: row.metaTemplateId,
     createdAt: now,
     updatedAt: now,
@@ -180,5 +181,74 @@ describe('WhatsAppTemplatesService', () => {
   it('does nothing without a connected WhatsApp number', async () => {
     const { service } = build({ connected: false });
     await expect(service.sync('store-1')).rejects.toMatchObject({ code: 'CHANNEL_NOT_CONNECTED' });
+  });
+
+  describe('forReopen', () => {
+    const utility = {
+      ...eidOffer,
+      name: 'order_update',
+      category: 'utility',
+      body: 'আসসালামু আলাইকুম {{1}}, আপনার অর্ডার নিয়ে আমরা উত্তর দিয়েছি।',
+    } as const;
+    const reopen = (templateId: string, parameters: string[], connectionId = 'connection-1') => ({
+      templateId,
+      connectionId,
+      parameters,
+    });
+
+    async function approved(category: 'utility' | 'marketing' = 'utility') {
+      const { service, rows } = build();
+      const saved = await service.submit('store-1', actor, { ...utility, category });
+      rows.set(saved.id, { ...rows.get(saved.id)!, status: 'approved' });
+      return { service, rows, id: saved.id };
+    }
+
+    it('returns the words Meta will show, with the variables filled in', async () => {
+      const { service, id } = await approved();
+      await expect(service.forReopen('store-1', reopen(id, ['রিনা']))).resolves.toMatchObject({
+        name: 'order_update',
+        language: 'bn',
+        parameters: ['রিনা'],
+        text: 'আসসালামু আলাইকুম রিনা, আপনার অর্ডার নিয়ে আমরা উত্তর দিয়েছি।',
+      });
+    });
+
+    it('refuses a template that is in review, a marketing template, or one with a variable missing', async () => {
+      const pending = build();
+      const waiting = await pending.service.submit('store-1', actor, utility);
+      await expect(
+        pending.service.forReopen('store-1', reopen(waiting.id, ['রিনা'])),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NOT_SENDABLE' });
+      const marketing = await approved('marketing');
+      await expect(
+        marketing.service.forReopen('store-1', reopen(marketing.id, ['রিনা'])),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NOT_SENDABLE' });
+      const { service, id } = await approved();
+      await expect(service.forReopen('store-1', reopen(id, []))).rejects.toMatchObject({
+        code: 'WHATSAPP_TEMPLATE_VARIABLES_INVALID',
+      });
+    });
+
+    it.each([
+      ['a media header', { hasMediaHeader: true }],
+      ['a variable in the header', { headerText: 'Hi {{1}}' }],
+    ])('refuses a template with %s, which the send cannot fill', async (_name, components) => {
+      const { service, rows, id } = await approved();
+      rows.set(id, {
+        ...rows.get(id)!,
+        components: { ...rows.get(id)!.components, ...components },
+      });
+      await expect(service.forReopen('store-1', reopen(id, ['রিনা']))).rejects.toMatchObject({
+        code: 'WHATSAPP_TEMPLATE_NOT_SENDABLE',
+      });
+      await expect(service.listSendable('store-1')).resolves.toEqual({ items: [] });
+    });
+
+    it('refuses a template of another WhatsApp number', async () => {
+      const { service, id } = await approved();
+      await expect(
+        service.forReopen('store-1', reopen(id, ['রিনা'], 'connection-2')),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NOT_FOUND' });
+    });
   });
 });

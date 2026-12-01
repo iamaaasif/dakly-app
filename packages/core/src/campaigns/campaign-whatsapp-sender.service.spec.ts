@@ -63,7 +63,7 @@ describe('CampaignWhatsAppSender', () => {
       body: 'হ্যালো রিনা, ঈদে ২০% ছাড়',
       whatsapp: {
         connectionId: CONNECTION_ID,
-        template: { name: 'eid_offer', language: 'bn', bodyParameters: ['রিনা', 'ঈদে ২০% ছাড়'] },
+        template: { name: 'eid_offer', language: 'bn', parameters: ['রিনা', 'ঈদে ২০% ছাড়'] },
       },
     });
   });
@@ -73,7 +73,7 @@ describe('CampaignWhatsAppSender', () => {
 
     const prepared = await sender.body('store', campaign, recipient);
 
-    expect(prepared?.whatsapp.template.bodyParameters[0]).toBe('আপু');
+    expect(prepared?.whatsapp.template.parameters[0]).toBe('আপু');
   });
 
   it('sends nothing when Meta has paused or rejected the template since approval', async () => {
@@ -86,7 +86,7 @@ describe('CampaignWhatsAppSender', () => {
     const { sender, open, deliver } = senderWith();
     const whatsapp = {
       connectionId: CONNECTION_ID,
-      template: { name: 'eid_offer', language: 'bn', bodyParameters: [] },
+      template: { name: 'eid_offer', language: 'bn', parameters: [] },
     };
 
     const refused = await sender.deliver('store', {
@@ -122,7 +122,7 @@ describe('CampaignWhatsAppSender', () => {
       body: 'হ্যালো',
       whatsapp: {
         connectionId: CONNECTION_ID,
-        template: { name: 'x', language: 'bn', bodyParameters: [] },
+        template: { name: 'x', language: 'bn', parameters: [] },
       },
       destination: '01812345678',
     });

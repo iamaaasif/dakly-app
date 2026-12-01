@@ -54,7 +54,12 @@ export class CampaignWhatsAppSender {
       sender: undefined,
       whatsapp: {
         connectionId: campaign.channelConnectionId!,
-        template: { name: template.name, language: template.language, bodyParameters: parameters },
+        template: {
+          templateId: template.id,
+          name: template.name,
+          language: template.language,
+          parameters,
+        },
       },
     };
   }

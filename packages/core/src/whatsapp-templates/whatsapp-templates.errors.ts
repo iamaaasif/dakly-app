@@ -6,6 +6,14 @@ const WHATSAPP_TEMPLATE_ERRORS = {
     status: 409,
     message: 'This template cannot be changed here. Change it in Meta Business Manager',
   },
+  WHATSAPP_TEMPLATE_NOT_SENDABLE: {
+    status: 422,
+    message: 'Only an approved utility template can start a chat again',
+  },
+  WHATSAPP_TEMPLATE_VARIABLES_INVALID: {
+    status: 422,
+    message: 'Fill every variable of this template, with no line breaks',
+  },
   WHATSAPP_TEMPLATE_NAME_TAKEN: {
     status: 409,
     message: 'A template with this name and language already exists',

@@ -4,7 +4,7 @@ import {
   MetaRequestError,
   type ChannelCredentials,
   type SendResult,
-  type WhatsAppTemplateSend,
+  type WhatsAppSendTemplate,
 } from '../channel-driver';
 import { graphRequest } from '../meta/meta-graph-request';
 
@@ -13,51 +13,36 @@ const sendResponseSchema = z.object({
   messages: z.array(z.object({ id: z.string().min(1) })).min(1),
 });
 
-type TextReply = { externalConversationId: string; text: string };
-type TemplateSend = { externalConversationId: string; template: WhatsAppTemplateSend };
+type WhatsAppReply = {
+  externalConversationId: string;
+  text: string;
+  template?: WhatsAppSendTemplate;
+};
 
-export function sendWhatsApp(
-  credentials: ChannelCredentials,
-  message: TextReply & { template?: WhatsAppTemplateSend },
-): Promise<SendResult> {
-  const { template } = message;
-  return template
-    ? sendWhatsAppTemplate(credentials, { ...message, template })
-    : sendWhatsAppText(credentials, message);
-}
-
-function sendWhatsAppText(
-  credentials: ChannelCredentials,
-  { externalConversationId, text }: TextReply,
-): Promise<SendResult> {
-  return sendMessage(credentials, {
-    to: externalConversationId,
-    type: 'text',
-    text: { body: text, preview_url: false },
-  });
-}
-
-// A template reaches a person outside the 24-hour window. Meta fills each {{n}} from the
-// parameters in order.
-export function sendWhatsAppTemplate(
-  credentials: ChannelCredentials,
-  { externalConversationId, template }: TemplateSend,
-): Promise<SendResult> {
-  const parameters = template.bodyParameters.map((text) => ({ type: 'text', text }));
-  return sendMessage(credentials, {
-    to: externalConversationId,
+function messageContent({ text, template }: Pick<WhatsAppReply, 'text' | 'template'>) {
+  if (!template) return { type: 'text', text: { body: text, preview_url: false } };
+  return {
     type: 'template',
     template: {
       name: template.name,
       language: { code: template.language },
-      components: parameters.length ? [{ type: 'body', parameters }] : [],
+      ...(template.parameters.length > 0
+        ? {
+            components: [
+              {
+                type: 'body',
+                parameters: template.parameters.map((value) => ({ type: 'text', text: value })),
+              },
+            ],
+          }
+        : {}),
     },
-  });
+  };
 }
 
-async function sendMessage(
+export async function sendWhatsAppMessage(
   { accountExternalId, accessToken }: ChannelCredentials,
-  message: Record<string, unknown>,
+  { externalConversationId, text, template }: WhatsAppReply,
 ): Promise<SendResult> {
   const response = await graphRequest(
     `${encodeURIComponent(accountExternalId)}/messages`,
@@ -70,7 +55,8 @@ async function sendMessage(
       body: JSON.stringify({
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
-        ...message,
+        to: externalConversationId,
+        ...messageContent({ text, template }),
       }),
     },
   );
