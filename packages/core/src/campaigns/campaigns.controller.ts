@@ -38,7 +38,6 @@ import {
 } from '@dakly/contracts/campaigns';
 import type { StoreAccess } from '@dakly/contracts/team';
 
-import { CampaignTemplateService } from './campaign-template.service';
 import { RequirePermission } from '../platform/tenancy/access.decorators';
 import { CurrentAccess } from '../platform/tenancy/current-access.decorator';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
@@ -51,6 +50,7 @@ import { CampaignRecommendedTimeService } from './campaign-recommended-time.serv
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSourceService } from './campaign-source.service';
 import { CampaignStatusCountsService } from './campaign-status-counts.service';
+import { CampaignTemplateService } from './campaign-template.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
 import { CampaignsService } from './campaigns.service';
 
