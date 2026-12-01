@@ -131,7 +131,7 @@ export type CustomerNoteResponse = {
 };
 
 export type MarketingPreferenceResponse = {
-  channel: 'whatsapp' | 'sms' | 'email';
+  channel: ConsentChannel;
   status: ConsentStatus;
   // Null until the customer answered, or staff recorded an answer, on this channel.
   source: ConsentSource | null;

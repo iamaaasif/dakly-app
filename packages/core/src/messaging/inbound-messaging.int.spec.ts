@@ -78,7 +78,7 @@ function inbound(
   externalAccountId: string,
   externalMessageId: string,
   content = 'দাম কত?',
-  kind: 'facebook_page' | 'whatsapp' = 'facebook_page',
+  kind: 'facebook_page' | 'whatsapp' | 'instagram' = 'facebook_page',
 ) {
   return {
     kind,
@@ -565,13 +565,33 @@ it('does not recreate a deleted contact when an in-flight message is retried', a
   expect(rows).toEqual([{ id: contactId, deleted_at: expect.any(Date) }]);
 });
 
+async function consentRows(storeId: string) {
+  const { rows } = await admin.pool.query(
+    'select channel, status, source from consents where store_id = $1 order by captured_at, id',
+    [storeId],
+  );
+  return rows;
+}
+
+async function confirmations(storeId: string) {
+  const { rows } = await admin.pool.query(
+    `select body, send_category, author_type from messages
+     where store_id = $1 and direction = 'out'`,
+    [storeId],
+  );
+  return rows;
+}
+
 it.each([
   ['facebook_page', 'messenger', ' STOP '],
   ['facebook_page', 'messenger', 'বন্ধ'],
+  ['facebook_page', 'messenger', 'Unsubscribe'],
+  ['instagram', 'instagram', 'stop'],
+  ['instagram', 'instagram', 'আর মেসেজ দিবেন না'],
   ['whatsapp', 'whatsapp', 'STOP'],
-  ['whatsapp', 'whatsapp', 'বন্ধ'],
+  ['whatsapp', 'whatsapp', 'bondho koro'],
 ] as const)(
-  'records a %s STOP withdrawal in the same transaction as the message',
+  'withdraws consent and confirms once for a %s "%s" message',
   async (kind, channel, keyword) => {
     const storeId = await store();
     const connectionId = await connection(storeId, kind);
@@ -579,13 +599,61 @@ it.each([
     const message = inbound(connectionId, 'stop-message', keyword, kind);
     expect(await service.receiveInboundMessage(storeId, message)).toBe('stored');
     expect(await service.receiveInboundMessage(storeId, message)).toBe('duplicate');
-    const { rows } = await admin.pool.query(
-      'select channel, status, source from consents where store_id = $1',
-      [storeId],
-    );
-    expect(rows).toEqual([{ channel, status: 'withdrawn', source: 'stop_keyword' }]);
+    expect(await consentRows(storeId)).toEqual([
+      { channel, status: 'withdrawn', source: 'stop_keyword' },
+    ]);
+    const sent = await confirmations(storeId);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ send_category: 'transactional', author_type: 'system' });
   },
 );
+
+it('answers a Bangla stop in Bangla and an English stop in English', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'bn', 'বন্ধ'));
+  expect((await confirmations(storeId))[0].body).toMatch(/অফার/);
+  const other = await store();
+  const otherConnection = await connection(other);
+  await service.receiveInboundMessage(other, inbound(otherConnection, 'en', 'stop'));
+  expect((await confirmations(other))[0].body).toMatch(/offers/);
+});
+
+it('does not repeat the confirmation or the history when a withdrawn customer says stop again', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'first', 'stop'));
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'second', 'STOP'));
+  expect(await consentRows(storeId)).toHaveLength(1);
+  expect(await confirmations(storeId)).toHaveLength(1);
+});
+
+it('does not read a longer sentence with the word stop as an opt-out', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  await app
+    .get(MessagingService)
+    .receiveInboundMessage(storeId, inbound(connectionId, 'sentence', 'stop the order please'));
+  expect(await consentRows(storeId)).toEqual([]);
+  expect(await confirmations(storeId)).toEqual([]);
+});
+
+it('subscribes a withdrawn customer again on "start" and ignores "start" from anyone else', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'start-first', 'start'));
+  expect(await consentRows(storeId)).toEqual([]);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'stop', 'stop'));
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'start', 'শুরু করুন'));
+  expect(await consentRows(storeId)).toEqual([
+    { channel: 'messenger', status: 'withdrawn', source: 'stop_keyword' },
+    { channel: 'messenger', status: 'granted', source: 'chat_opt_in' },
+  ]);
+  expect(await confirmations(storeId)).toHaveLength(2);
+});
 
 it('accepts small provider clock skew and ignores an implausibly future delivery', async () => {
   const storeId = await store();
