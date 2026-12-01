@@ -26,8 +26,8 @@ const template = (overrides: Partial<WhatsAppTemplate>): WhatsAppTemplate => ({
 });
 
 let items: WhatsAppTemplate[] = [];
-vi.mock('../../whatsapp-templates/api/whatsapp-templates', () => ({
-  useWhatsAppTemplates: () => ({ data: { items } }),
+vi.mock('../api/send-templates', () => ({
+  useSendTemplates: () => ({ data: { items } }),
 }));
 
 type SendStep = Extract<AutomationStep, { kind: 'send' }>;

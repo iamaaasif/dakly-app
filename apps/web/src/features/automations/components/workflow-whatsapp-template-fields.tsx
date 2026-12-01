@@ -3,7 +3,7 @@ import type { WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
 import { Input } from '@dakly/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 
-import { useWhatsAppTemplates } from '../../whatsapp-templates/api/whatsapp-templates';
+import { useSendTemplates } from '../api/send-templates';
 import { Field } from './workflow-panel-field';
 
 type SendStep = Extract<AutomationStep, { kind: 'send' }>;
@@ -94,7 +94,7 @@ export function WhatsAppTemplateFields({
   step: SendStep;
   onChange: (step: SendStep) => void;
 }) {
-  const templates = useWhatsAppTemplates();
+  const templates = useSendTemplates();
   const chosen = step.message.whatsappTemplate;
   const usable = (templates.data?.items ?? []).filter((template) => isUsable(template, step));
   const selected = usable.find(({ id }) => id === chosen?.templateId);
