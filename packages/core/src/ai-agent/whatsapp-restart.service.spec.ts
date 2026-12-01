@@ -88,6 +88,11 @@ describe('WhatsAppRestartService', () => {
       'the window is still open',
       { turn: { ...turn, windowExpiresAt: new Date('2026-12-01T15:00:00Z') } },
     ],
+    [
+      'the customer has been quiet for more than 48 hours',
+      { turn: { ...turn, windowExpiresAt: new Date('2026-11-29T09:00:00Z') } },
+    ],
+    ['the chat has no customer message window', { turn: { ...turn, windowExpiresAt: null } }],
     ['a person has the chat', { turn: { ...turn, responder: 'human' } }],
     ['the chat is not on WhatsApp', { turn: { ...turn, channel: 'messenger' } }],
     ['a later message is the one to answer', { turn: { ...turn, latest: { id: 'message-10' } } }],

@@ -7,6 +7,8 @@ import { Clock } from '../platform/clock';
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { ReplyEligibilityService } from './reply-eligibility.service';
 
+const LATE_JOB_MS = 24 * 60 * 60 * 1000;
+
 // The AI writes no free text once a WhatsApp window is closed. When its reply job finds that, it
 // sends the shop's own approved template instead, so the customer can answer and the AI then
 // replies normally. No model is called, so a wrong price or discount cannot be in it.
@@ -54,7 +56,10 @@ export class WhatsAppRestartService {
   // 24-hour window has closed.
   private async closedTurn(storeId: string, conversationId: string, messageId: string) {
     const turn = await this.inbox.latestTurn(storeId, conversationId);
-    const closed = !turn?.windowExpiresAt || turn.windowExpiresAt <= this.clock.now();
+    const now = this.clock.now().getTime();
+    const closedFor = turn?.windowExpiresAt ? now - turn.windowExpiresAt.getTime() : -1;
+    // A job a day late is an outage; a chat quiet for longer than that gets no unprompted template.
+    const closed = closedFor >= 0 && closedFor <= LATE_JOB_MS;
     const answers = turn?.channel === 'whatsapp' && turn.latest.id === messageId;
     return turn?.responder === 'ai' && closed && answers ? turn : undefined;
   }
