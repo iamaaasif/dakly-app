@@ -155,7 +155,9 @@ describe('WhatsApp templates', () => {
         headers: request.headers,
         size: (await request.arrayBuffer()).byteLength,
       });
-      return Response.json(calls.length === 1 ? { id: 'upload:abc' } : { h: '4::handle' });
+      return Response.json(
+        calls.length === 1 ? { id: 'upload:MTphdHRhY2htZW50Ojk=?sig=ARZ' } : { h: '4::handle' },
+      );
     });
     const bytes = new Uint8Array([1, 2, 3, 4]);
     await expect(
@@ -167,7 +169,8 @@ describe('WhatsApp templates', () => {
     expect(calls[0]?.path).toMatch(/\/777\/uploads$/);
     expect(calls[0]?.query).toContain('file_length=4');
     expect(calls[0]?.query).toContain('file_type=image%2Fpng');
-    expect(calls[1]?.path).toMatch(/\/upload%3Aabc$/);
+    expect(calls[1]?.path).toMatch(/\/upload%3AMTphdHRhY2htZW50Ojk%3D$/);
+    expect(calls[1]?.query).toBe('?sig=ARZ');
     expect(calls[1]?.headers.get('authorization')).toBe('OAuth business-credential');
     expect(calls[1]?.headers.get('file_offset')).toBe('0');
     expect(calls[1]?.size).toBe(4);

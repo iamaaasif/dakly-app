@@ -160,6 +160,18 @@ describe('WhatsAppTemplatesService', () => {
       ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
     });
 
+    it('removes the stored picture when Meta refuses the template', async () => {
+      const { service, objects, driver } = build();
+      objects.set(key, { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
+      driver.submitTemplate = async () => {
+        throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
+      };
+      await expect(
+        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NAME_TAKEN' });
+      expect(objects.has(key)).toBe(false);
+    });
+
     it("does not read another shop's upload", async () => {
       const { service, objects } = build();
       objects.set(`stores/store-2/whatsapp_template_headers/${fileId}`, {

@@ -136,6 +136,18 @@ export class WhatsAppTemplatesService {
   }
 
   async submit(storeId: string, actor: Actor, input: SubmitWhatsAppTemplateInput) {
+    try {
+      return await this.submitToMeta(storeId, actor, input);
+    } finally {
+      // The stored copy is only a hand-off; a failed submit needs a fresh upload anyway.
+      if (input.headerImage)
+        await this.storage
+          .deleteObject(headerImageKey(storeId, input.headerImage.fileId))
+          .catch(() => this.logger.warn('Template header image could not be removed from storage'));
+    }
+  }
+
+  private async submitToMeta(storeId: string, actor: Actor, input: SubmitWhatsAppTemplateInput) {
     const { headerImage, ...content } = input;
     const image = headerImage ? await this.readHeaderImage(storeId, headerImage) : null;
     const { connectionId, result } = await this.callMeta(
@@ -179,10 +191,6 @@ export class WhatsAppTemplatesService {
       });
       return saved;
     });
-    if (headerImage)
-      await this.storage
-        .deleteObject(headerImageKey(storeId, headerImage.fileId))
-        .catch(() => this.logger.warn('Template header image could not be removed from storage'));
     return toTemplate(template);
   }
 

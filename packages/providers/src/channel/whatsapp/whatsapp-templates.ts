@@ -237,12 +237,20 @@ export async function uploadWhatsAppTemplateExample(
     { method: 'POST', accessToken, signal: AbortSignal.timeout(requestTimeoutMs) },
   );
   // The bytes go to the session id with Meta's older OAuth header; one call sends the whole file.
-  const uploaded = await graphRequest(encodeURIComponent(session.id), {}, uploadedFileSchema, {
-    method: 'POST',
-    signal: AbortSignal.timeout(uploadTimeoutMs),
-    body: file.bytes,
-    headers: { authorization: `OAuth ${accessToken}`, file_offset: '0' },
-  });
+  // The id looks like upload:<id>?sig=<signature>; the colon must not read as a URL scheme and the
+  // signature belongs in the query.
+  const [sessionPath = '', signature] = session.id.split('?');
+  const uploaded = await graphRequest(
+    encodeURIComponent(sessionPath),
+    Object.fromEntries(new URLSearchParams(signature)),
+    uploadedFileSchema,
+    {
+      method: 'POST',
+      signal: AbortSignal.timeout(uploadTimeoutMs),
+      body: file.bytes,
+      headers: { authorization: `OAuth ${accessToken}`, file_offset: '0' },
+    },
+  );
   return uploaded.h;
 }
 
