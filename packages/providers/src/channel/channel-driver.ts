@@ -267,6 +267,15 @@ export type WhatsAppTemplateDriver = {
   ): Promise<void>;
 };
 
+// A review result or a new rating for one template, named by the business account's id.
+export type WhatsAppTemplateEvent = {
+  accountExternalId: string;
+  externalTemplateId: string;
+} & (
+  | { status: WhatsAppTemplate['status']; rejectionReason: string | null }
+  | { qualityRating: WhatsAppTemplate['qualityRating'] }
+);
+
 export type MetaTokenHealthDriver = {
   isTokenValid(accessToken: string): Promise<boolean>;
 };
