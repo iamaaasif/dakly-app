@@ -78,20 +78,47 @@ export class MetaWebhookRoutingService {
     const delivery = await this.repository.findReceived(webhookEventId);
     if (!delivery) return;
     const templateEvents = this.driver.parseTemplateEvents(delivery.payload);
-    if (templateEvents.length) return this.routeTemplateEvents(webhookEventId, templateEvents);
-    const messages = this.driver.parseWebhook(delivery.payload);
-    const receipts = this.driver.parseReceipts(delivery.payload);
-    const events = [
-      ...messages,
-      ...this.driver.parsePostbacks(delivery.payload),
-      ...this.driver.parseRemovals(delivery.payload),
-      ...this.driver.parseOwnerMessages(delivery.payload),
-      ...this.driver.parseComments(delivery.payload),
+    // A delivery can batch template changes with messages, so both kinds are routed.
+    const templatesApplied = await this.applyTemplateEvents(templateEvents);
+    const events = this.chatEvents(delivery.payload);
+    const outcomes = events.length
+      ? await this.routeEvents(events, delivery.receivedAt, finalAttempt)
+      : [];
+    if (outcomes.includes('receipt_pending'))
+      throw new AppError('META_RECEIPT_PENDING', META_WEBHOOK_ERRORS.META_RECEIPT_PENDING);
+    const processed =
+      templatesApplied || outcomes.some((outcome) => ['stored', 'duplicate'].includes(outcome));
+    let reason = outcomes.at(-1) ?? 'unknown_account';
+    if (!events.length)
+      reason = templateEvents.length ? 'unknown_template' : 'unsupported_delivery';
+    await this.repository.finish(webhookEventId, {
+      status: processed ? 'processed' : 'ignored',
+      error: processed ? null : reason,
+      processedAt: this.clock.now(),
+      payload: null,
+    });
+  }
+
+  private chatEvents(payload: unknown) {
+    const receipts = this.driver.parseReceipts(payload);
+    return [
+      ...this.driver.parseWebhook(payload),
+      ...this.driver.parsePostbacks(payload),
+      ...this.driver.parseRemovals(payload),
+      ...this.driver.parseOwnerMessages(payload),
+      ...this.driver.parseComments(payload),
       ...receipts.filter(
         (receipt) => receipt.kind === 'echo' && receipt.appExternalId === this.appId,
       ),
       ...receipts.filter((receipt) => receipt.kind !== 'echo'),
     ];
+  }
+
+  private async routeEvents(
+    events: ReturnType<MetaWebhookRoutingService['chatEvents']>,
+    receivedAt: Date,
+    finalAttempt: boolean,
+  ) {
     const accounts = new Map(
       events.map(({ channel, accountExternalId }) => {
         const kind = connectionKind[channel];
@@ -101,13 +128,6 @@ export class MetaWebhookRoutingService {
         ];
       }),
     );
-    if (!accounts.size)
-      return this.repository.finish(webhookEventId, {
-        status: 'ignored',
-        error: 'unsupported_delivery',
-        processedAt: this.clock.now(),
-        payload: null,
-      });
     const stores = new Map(
       (await this.repository.findStoresForAccounts([...accounts.values()])).map(
         ({ kind, externalAccountId, storeId }) => [accountKey(kind, externalAccountId), storeId],
@@ -119,32 +139,18 @@ export class MetaWebhookRoutingService {
         accountKey(connectionKind[event.channel], event.accountExternalId),
       );
       if (!storeId) continue;
-      outcomes.push(await this.routeEvent(storeId, event, delivery.receivedAt, finalAttempt));
+      outcomes.push(await this.routeEvent(storeId, event, receivedAt, finalAttempt));
     }
-    if (outcomes.includes('receipt_pending'))
-      throw new AppError('META_RECEIPT_PENDING', META_WEBHOOK_ERRORS.META_RECEIPT_PENDING);
-    const processed = outcomes.some((outcome) => ['stored', 'duplicate'].includes(outcome));
-    const reason = outcomes.at(-1) ?? 'unknown_account';
-    await this.repository.finish(webhookEventId, {
-      status: processed ? 'processed' : 'ignored',
-      error: processed ? null : reason,
-      processedAt: this.clock.now(),
-      payload: null,
-    });
+    return outcomes;
   }
 
-  private async routeTemplateEvents(webhookEventId: string, events: WhatsAppTemplateEvent[]) {
+  private async applyTemplateEvents(events: WhatsAppTemplateEvent[]) {
     let applied = false;
     for (const event of events) {
       const storeId = await this.templates.storeForAccount(event.accountExternalId);
       if (storeId && (await this.templates.applyMetaEvent(storeId, event))) applied = true;
     }
-    await this.repository.finish(webhookEventId, {
-      status: applied ? 'processed' : 'ignored',
-      error: applied ? null : 'unknown_template',
-      processedAt: this.clock.now(),
-      payload: null,
-    });
+    return applied;
   }
 
   private routeEvent(
