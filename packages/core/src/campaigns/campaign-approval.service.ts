@@ -18,6 +18,7 @@ import {
   audiencePartCount,
   CampaignAudienceService,
 } from './campaign-audience.service';
+import { campaignText } from './campaign-content';
 import { CampaignSmsService } from './campaign-sms.service';
 import { CampaignsRepository } from './campaigns.repository';
 import { approvalKey } from './campaigns.service';
@@ -136,7 +137,7 @@ export class CampaignApprovalService {
     // Messenger sends are free: no credits to reserve and no short links.
     let shortLinkBase: string | null = null;
     if (state.channel === 'sms') {
-      const estimate = this.sms.estimate(state.content.text);
+      const estimate = this.sms.estimate(campaignText(state.content));
       shortLinkBase = estimate.shortLinkBase;
       await this.wallets.reserve(storeId, {
         wallet: 'sms_credits',

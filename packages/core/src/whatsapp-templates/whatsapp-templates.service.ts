@@ -2,10 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
-import type {
-  FixWhatsAppTemplateInput,
-  SubmitWhatsAppTemplateInput,
-  WhatsAppTemplate,
+import {
+  bodyVariableCount,
+  type FixWhatsAppTemplateInput,
+  type SubmitWhatsAppTemplateInput,
+  type WhatsAppTemplate,
 } from '@dakly/contracts/whatsapp-templates';
 import {
   MetaRequestError,
@@ -45,6 +46,19 @@ export class WhatsAppTemplatesService {
   async list(storeId: string, status?: TemplateStatus) {
     const rows = await this.repository.list(storeId, status);
     return { items: rows.map(toTemplate) };
+  }
+
+  // What a campaign needs to judge and send one template.
+  async forCampaign(storeId: string, id: string) {
+    const row = await this.repository.find(storeId, id);
+    if (!row) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+    const template = toTemplate(row);
+    const variableCount = bodyVariableCount(template.body);
+    return {
+      ...template,
+      connectionId: row.channelConnectionId,
+      variableCount: variableCount === 'invalid' ? 0 : variableCount,
+    };
   }
 
   // Meta decides approval, so the screen reads Meta again instead of waiting for a webhook.

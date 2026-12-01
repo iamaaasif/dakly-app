@@ -128,6 +128,24 @@ export class ChannelConnectionsService {
       throw connectionError('CHANNEL_CONNECTION_NOT_FOUND');
   }
 
+  // The connection a campaign goes out from: a Facebook Page for Messenger, the shop's one
+  // connected number for WhatsApp, none for SMS. A copy of a WhatsApp campaign uses the number
+  // connected now.
+  async requireForCampaign(
+    storeId: string,
+    channel: 'sms' | 'messenger' | 'whatsapp',
+    connectionId: string | null,
+  ): Promise<string | null> {
+    if (channel === 'whatsapp') {
+      const account = await this.repository.activeWhatsAppAccount(storeId);
+      if (!account) throw connectionError('CHANNEL_NOT_CONNECTED');
+      return account.id;
+    }
+    if (channel === 'messenger' && connectionId)
+      await this.requireFacebookPage(storeId, connectionId);
+    return channel === 'messenger' ? connectionId : null;
+  }
+
   // The caller checks the store's tests first; this only moves the channel out of practice.
   async goLive(storeId: string, id: string): Promise<void> {
     await this.requireActive(storeId, id);

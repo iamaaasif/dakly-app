@@ -25,6 +25,7 @@ const draft: CampaignResponse = {
   channel: 'messenger',
   content: { text: '', imageUrl: null, buttons: [] },
   channelConnectionId: pageId,
+  whatsappTemplateId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
   audienceAll: false,

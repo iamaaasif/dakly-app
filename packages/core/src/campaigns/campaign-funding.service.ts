@@ -5,6 +5,7 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { WalletService } from '../wallets/wallet.service';
+import { campaignText } from './campaign-content';
 import { CampaignCountsService } from './campaign-counts.service';
 import { CampaignSmsService } from './campaign-sms.service';
 import { campaignError } from './campaigns.errors';
@@ -96,7 +97,7 @@ export class CampaignFundingService {
     if (!reprice && campaign.status !== 'sending') return true;
     if (!campaign.approvedAt) throw campaignError('CAMPAIGN_APPROVAL_TIME_MISSING');
     if (!reprice) return true;
-    const { shortLinkBase: base, smsParts } = this.sms.estimate(campaign.content.text);
+    const { shortLinkBase: base, smsParts } = this.sms.estimate(campaignText(campaign.content));
     const needed = smsParts * campaign.recipientsCount;
     const key = approvalKey(id, campaign.approvedAt);
     await this.wallets.lockForReservation(storeId, WALLET);
