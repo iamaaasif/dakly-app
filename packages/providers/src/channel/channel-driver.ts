@@ -64,10 +64,11 @@ export type ChannelReceipt = {
     }
 );
 
-export type WhatsAppTemplateSend = {
+// An approved template with its body variables, sent when the 24-hour window is closed.
+export type WhatsAppSendTemplate = {
   name: string;
   language: string;
-  bodyParameters: string[];
+  parameters: string[];
   // The https link of the picture a template with an image header carries.
   headerImageUrl?: string;
 };
@@ -98,9 +99,8 @@ export type OutboundMessage = {
 } & (
   | { channel: 'instagram'; imageUrl?: string; card?: OutboundCard }
   | { channel: 'messenger'; imageUrl?: string; buttons?: OutboundButton[]; card?: OutboundCard }
-  // WhatsApp has no Human Agent tag: a reply goes out inside the 24-hour window as text, or at
-  // any time as an approved template with one value for each {{n}} of its body.
-  | { channel: 'whatsapp'; template?: WhatsAppTemplateSend }
+  // WhatsApp has no Human Agent tag: a reply goes out inside the 24-hour window or as a template.
+  | { channel: 'whatsapp'; template?: WhatsAppSendTemplate }
 );
 
 // An expired link is a final answer; an outage is not, so the driver throws for that.

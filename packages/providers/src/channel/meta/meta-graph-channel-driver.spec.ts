@@ -554,6 +554,65 @@ describe('MetaGraphChannelDriver', () => {
       });
     });
 
+    it('sends an approved template with its variables in the body', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body))).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'template',
+          template: {
+            name: 'order_update',
+            language: { code: 'bn' },
+            components: [{ type: 'body', parameters: [{ type: 'text', text: 'রিনা' }] }],
+          },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT2' }] });
+      });
+      await expect(
+        driver.send(credentials, {
+          ...reply,
+          template: { name: 'order_update', language: 'bn', parameters: ['রিনা'] },
+        }),
+      ).resolves.toEqual({ externalMessageId: 'wamid.OUT2' });
+    });
+
+    it('sends a template with no variables without a components list', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template).toEqual({
+          name: 'we_replied',
+          language: { code: 'en' },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT3' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: { name: 'we_replied', language: 'en', parameters: [] },
+      });
+    });
+
+    it('puts the header image before the body values', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template.components).toEqual([
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: 'https://cdn.example.com/offer.jpg' } }],
+          },
+          { type: 'body', parameters: [{ type: 'text', text: 'Rina' }] },
+        ]);
+        return Response.json({ messages: [{ id: 'wamid.OUT4' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: {
+          name: 'offer',
+          language: 'en',
+          parameters: ['Rina'],
+          headerImageUrl: 'https://cdn.example.com/offer.jpg',
+        },
+      });
+    });
+
     it.each([
       [131047, 'window_closed'],
       [131026, 'recipient_unreachable'],

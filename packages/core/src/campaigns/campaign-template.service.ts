@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { campaignSendableTemplate } from '@dakly/contracts/whatsapp-templates';
+
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { campaignError } from './campaigns.errors';
 import type { Campaign } from './campaigns.repository';
@@ -46,15 +48,12 @@ export function headerImageOf(content: Campaign['content']): string | undefined 
   return 'variables' in content ? content.imageUrl : undefined;
 }
 
-type SendableTemplate = {
-  hasMediaHeader: boolean;
-  headerFormat: string | null;
-  variableCount: number;
-};
+type SendableTemplate = Parameters<typeof campaignSendableTemplate>[0] & { variableCount: number };
 
-// A picture header takes the image the owner linked; a video or document is not sent yet.
+// A picture header takes the image the owner linked. Other headers, and a value in a header or
+// link, are not filled by the send, so Meta would refuse them.
 function assertFilledIn(template: SendableTemplate, content: Campaign['content']) {
-  if (template.hasMediaHeader && template.headerFormat !== 'image')
+  if (!campaignSendableTemplate(template))
     throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
   if (template.headerFormat === 'image' && !headerImageOf(content))
     throw campaignError('CAMPAIGN_TEMPLATE_IMAGE_REQUIRED');

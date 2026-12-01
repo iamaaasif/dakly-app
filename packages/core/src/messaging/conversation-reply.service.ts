@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { isMetaChatChannel } from '@dakly/contracts/channels';
-import type { CreateConversationReplyInput } from '@dakly/contracts/chats';
+import type {
+  CreateConversationReplyInput,
+  SendConversationTemplateInput,
+} from '@dakly/contracts/chats';
 import type {
   ConfirmProductPhotoInput,
   ProductPhotoUploadInput,
@@ -16,6 +19,7 @@ import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provi
 import { DAY_MS } from '../platform/time';
 import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
+import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
 import { MessagingService } from './messaging.service';
@@ -31,6 +35,7 @@ export class ConversationReplyService {
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
     @Inject(StoresService) private readonly stores: StoresService,
+    @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
   ) {}
@@ -58,6 +63,45 @@ export class ConversationReplyService {
   ) {
     const image = photo && (await this.uploadedPhoto(storeId, photo));
     return this.send(storeId, conversationId, userId, { content: body, operationKey, image });
+  }
+
+  reopenTemplates(storeId: string) {
+    return this.templates.listSendable(storeId);
+  }
+
+  // Past the 24-hour window WhatsApp takes only an approved template. The customer's answer to it
+  // opens a new window, and then the AI or staff write freely again.
+  async replyWithTemplate(
+    storeId: string,
+    conversationId: string,
+    userId: string,
+    { templateId, parameters, operationKey }: SendConversationTemplateInput,
+  ) {
+    const { extensions } = await this.stores.settings(storeId);
+    if (!extensions.includes('chats')) throw messagingError('CHATS_DISABLED');
+    const route = await this.repository.replyRoute(storeId, conversationId);
+    if (!route) throw messagingError('CONVERSATION_NOT_FOUND');
+    const { channel, contactId, connectionId } = route;
+    if (!connectionId || channel !== 'whatsapp')
+      throw messagingError('CONVERSATION_REPLY_UNSUPPORTED');
+    const [identity] = await this.identities.findOnConnection(storeId, connectionId, [contactId]);
+    if (!identity) throw messagingError('CONVERSATION_NOT_FOUND');
+    const { text, ...template } = await this.templates.forReopen(storeId, {
+      templateId,
+      connectionId,
+      parameters,
+    });
+    return this.messaging.queueChannelMessage(storeId, {
+      channel,
+      contactId,
+      connectionId,
+      identityId: identity.id,
+      category: 'staff_reply',
+      content: text,
+      template,
+      operationKey: `staff-template:${conversationId}:${operationKey}`,
+      actor: { kind: 'user', userId },
+    });
   }
 
   private async uploadedPhoto(storeId: string, { fileId, ...declared }: ConfirmProductPhotoInput) {

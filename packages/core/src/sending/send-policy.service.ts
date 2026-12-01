@@ -23,6 +23,8 @@ export type SendRequest = {
   channel: SendChannel;
   category: SendCategory;
   at: Date;
+  // An approved WhatsApp template may open a chat whose 24-hour window is closed.
+  sendsTemplate?: boolean;
 };
 
 export type SendDecision =
@@ -197,6 +199,7 @@ export class SendPolicyService {
       at,
       windowClosesAt,
       windowClosesAtOf,
+      sendsTemplate,
     }: AudienceRequest & SendWindow,
     capRead?: CapReadOptions,
   ): Promise<AudienceDecision[]> {
@@ -221,6 +224,7 @@ export class SendPolicyService {
         category,
         at,
         windowClosesAt: windowClosesAtOf?.get(contactId) ?? windowClosesAt,
+        sendsTemplate,
       };
       const reason = recipientSkip(contact, consentOf.get(contactId), request);
       const decision = reason ? skip(reason) : (limits?.(contactId) ?? SEND);
@@ -314,7 +318,8 @@ function recipientSkip(
     category,
     at,
     windowClosesAt,
-  }: Pick<SendRequest, 'channel' | 'category' | 'at'> & SendWindow,
+    sendsTemplate,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'> & SendWindow,
 ): SkipReason | undefined {
   if (!contact) return 'no_address';
   if (contact.isBlocked) return 'blocked';
@@ -324,7 +329,8 @@ function recipientSkip(
     if (consent !== 'granted') return 'no_consent';
   }
   if (!hasAddress(contact, channel, category)) return 'no_address';
-  if (!windowAllowsSend(channel, category, at, windowClosesAt)) return 'window_closed';
+  if (!windowAllowsSend({ channel, category, at, sendsTemplate }, windowClosesAt))
+    return 'window_closed';
   return undefined;
 }
 
@@ -342,13 +348,18 @@ function hasAddress(
 // A WhatsApp marketing message is an approved template, which reaches a person at any time. A
 // reply of any other kind needs an open 24-hour window.
 function windowAllowsSend(
-  channel: SendChannel,
-  category: SendRequest['category'],
-  at: Date,
+  {
+    channel,
+    category,
+    at,
+    sendsTemplate,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'>,
   closesAt?: Date | null,
 ): boolean {
   if (channel === 'sms') return true;
-  if (channel === 'whatsapp' && category === 'marketing') return true;
+  // A template reaches a person at any time. Marketing has no other way out on WhatsApp.
+  if (channel === 'whatsapp' && sendsTemplate) return true;
+  if (channel === 'whatsapp' && category === 'marketing') return false;
   return !!closesAt && at < closesAt;
 }
 

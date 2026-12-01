@@ -9,22 +9,27 @@ export type ReplyWindow =
   | { state: 'open'; label: string }
   | { state: 'human-agent'; label: string }
   | { state: 'closed'; label: string }
-  | { state: 'unsupported'; label: string };
+  // WhatsApp after 24 hours: only an approved template can start the chat again.
+  | { state: 'template-only'; label: string };
 
 export function replyWindow(
   conversation: Pick<ConversationResponse, 'channel' | 'windowExpiresAt'>,
   now = Date.now(),
 ): ReplyWindow {
-  if (conversation.channel === 'whatsapp')
-    return { state: 'unsupported', label: 'WhatsApp replies are not available yet' };
   const expires = conversation.windowExpiresAt ? Date.parse(conversation.windowExpiresAt) : null;
+  const whatsapp = conversation.channel === 'whatsapp';
+  if (whatsapp && (expires === null || expires <= now))
+    return {
+      state: 'template-only',
+      label: 'The 24-hour window is over. Send an approved template to start the chat again',
+    };
   if (expires === null) return { state: 'closed', label: 'Reply window closed' };
   const left = expires - now;
   if (left > 0) {
     const hours = Math.ceil(left / HOUR_MS);
     return { state: 'open', label: `Reply within ${hours} h` };
   }
-  if (-left < HUMAN_AGENT_MS) {
+  if (-left < HUMAN_AGENT_MS && !whatsapp) {
     const days = Math.ceil((HUMAN_AGENT_MS + left) / DAY_MS);
     return {
       state: 'human-agent',

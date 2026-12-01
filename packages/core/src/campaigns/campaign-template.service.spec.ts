@@ -20,6 +20,8 @@ function serviceWith(template: Partial<Template> | null) {
         qualityRating: 'green',
         hasMediaHeader: false,
         headerFormat: null,
+        headerText: null,
+        buttons: [],
         variableCount: 2,
         ...template,
       } as Template);

@@ -55,9 +55,10 @@ export class CampaignWhatsAppSender {
       whatsapp: {
         connectionId: campaign.channelConnectionId!,
         template: {
+          templateId: template.id,
           name: template.name,
           language: template.language,
-          bodyParameters: parameters,
+          parameters,
           headerImageUrl: headerImageOf(campaign.content),
         },
       },
