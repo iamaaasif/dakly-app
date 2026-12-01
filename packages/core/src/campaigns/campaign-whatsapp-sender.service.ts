@@ -61,7 +61,9 @@ export class CampaignWhatsAppSender {
           name: template.name,
           language: template.language,
           parameters,
-          headerImageUrl: headerImageOf(campaign.content),
+          // A header image goes only to a template that has one; Meta refuses a component it lacks.
+          headerImageUrl:
+            template.headerFormat === 'image' ? headerImageOf(campaign.content) : undefined,
         },
       },
     };

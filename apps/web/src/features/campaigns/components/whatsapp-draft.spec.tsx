@@ -81,7 +81,7 @@ const draft: CampaignResponse = {
   updatedAt: '2026-11-01T04:00:00Z',
 };
 
-function show(templateId: string | null = draft.whatsappTemplateId) {
+function show(templateId: string | null = draft.whatsappTemplateId, imageUrl?: string) {
   const patches: unknown[] = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
@@ -128,7 +128,13 @@ function show(templateId: string | null = draft.whatsappTemplateId) {
   } as unknown as SessionContext);
   render(
     <QueryClientProvider client={client}>
-      <CampaignBuilder campaign={{ ...draft, whatsappTemplateId: templateId }} />
+      <CampaignBuilder
+        campaign={{
+          ...draft,
+          whatsappTemplateId: templateId,
+          ...(imageUrl && { content: { variables: [], imageUrl } }),
+        }}
+      />
     </QueryClientProvider>,
   );
   return patches;
@@ -188,5 +194,17 @@ describe('WhatsApp draft', () => {
     expect(patches[0]).toMatchObject({
       content: { imageUrl: 'https://cdn.example.com/offer.jpg' },
     });
+  });
+
+  it('drops the header image when the owner picks a template without one', async () => {
+    step = 'goal';
+    const patches = show('f', 'https://cdn.example.com/offer.jpg');
+    const user = userEvent.setup();
+    const select = await screen.findByLabelText('Message template');
+    await waitFor(() => expect(select.querySelectorAll('option').length).toBeGreaterThan(1));
+    await user.selectOptions(select, 'winter_offer (en)');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).not.toHaveProperty('content.imageUrl');
   });
 });
