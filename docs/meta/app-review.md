@@ -20,21 +20,21 @@ Sources: [Messenger overview](https://developers.facebook.com/documentation/busi
 
 Found in `packages/providers/src/channel/meta/`, `packages/providers/src/channel/whatsapp/`, `packages/providers/src/social/meta/`, `packages/providers/src/facebook/` and [feature 02](../features/02-channel-connections.md). Graph version is v27.0. Messenger and Instagram connect through Facebook Login for Business with one configuration (`META_LOGIN_CONFIG_ID`). WhatsApp connects through Embedded Signup with its own configuration (`META_WHATSAPP_CONFIG_ID`) and talks to the Cloud API directly, with no BSP (D44).
 
-| Permission                     | Where the code uses it                                                                                                                      | Review needed       | Demonstrable today                   |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------ |
-| `pages_show_list`              | Lists the Pages the member manages (`/me/accounts`)                                                                                         | Yes                 | Yes                                  |
-| `pages_manage_metadata`        | Subscribes the Page to webhooks (`subscribed_apps`)                                                                                         | Yes                 | Yes                                  |
-| `pages_messaging`              | Sends Messenger replies, including `HUMAN_AGENT` tag sends                                                                                  | Yes                 | Yes                                  |
-| `pages_read_engagement`        | Reads Page data, comments and post insights                                                                                                 | Yes                 | Yes                                  |
-| `pages_manage_engagement`      | Public replies to Facebook comments                                                                                                         | Yes                 | Yes                                  |
-| `pages_manage_posts`           | Publishes Facebook posts from Social                                                                                                        | Yes                 | Yes                                  |
-| `instagram_basic`              | Reads the linked Instagram account, name and follower count                                                                                 | Yes                 | Yes                                  |
-| `instagram_manage_messages`    | Instagram direct messages in and out                                                                                                        | Yes                 | Yes                                  |
-| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                       | Yes                 | Yes                                  |
-| `business_management`          | Dependency of `pages_messaging`, `pages_show_list` and `instagram_manage_messages`; lists Pages owned by a Meta business                    | Yes                 | Yes                                  |
-| `public_profile`, `email`      | Sign in with Facebook (`facebook-graph-driver.ts`)                                                                                          | No, standard access | Yes                                  |
-| `whatsapp_business_management` | Embedded Signup: lists the account's numbers, subscribes the app to the business account, registers the number, reads and submits templates | Yes                 | Connect yes; template screen is #889 |
-| `whatsapp_business_messaging`  | Receives WhatsApp messages and media, sends replies, reads delivery and read receipts                                                       | Yes                 | Yes                                  |
+| Permission                     | Where the code uses it                                                                                                                      | Review needed       | Demonstrable today |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------ |
+| `pages_show_list`              | Lists the Pages the member manages (`/me/accounts`)                                                                                         | Yes                 | Yes                |
+| `pages_manage_metadata`        | Subscribes the Page to webhooks (`subscribed_apps`)                                                                                         | Yes                 | Yes                |
+| `pages_messaging`              | Sends Messenger replies, including `HUMAN_AGENT` tag sends                                                                                  | Yes                 | Yes                |
+| `pages_read_engagement`        | Reads Page data, comments and post insights                                                                                                 | Yes                 | Yes                |
+| `pages_manage_engagement`      | Public replies to Facebook comments                                                                                                         | Yes                 | Yes                |
+| `pages_manage_posts`           | Publishes Facebook posts from Social                                                                                                        | Yes                 | Yes                |
+| `instagram_basic`              | Reads the linked Instagram account, name and follower count                                                                                 | Yes                 | Yes                |
+| `instagram_manage_messages`    | Instagram direct messages in and out                                                                                                        | Yes                 | Yes                |
+| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                       | Yes                 | Yes                |
+| `business_management`          | Dependency of `pages_messaging`, `pages_show_list` and `instagram_manage_messages`; lists Pages owned by a Meta business                    | Yes                 | Yes                |
+| `public_profile`, `email`      | Sign in with Facebook (`facebook-graph-driver.ts`)                                                                                          | No, standard access | Yes                |
+| `whatsapp_business_management` | Embedded Signup: lists the account's numbers, subscribes the app to the business account, registers the number, reads and submits templates | Yes                 | Yes                |
+| `whatsapp_business_messaging`  | Receives WhatsApp messages and media, sends replies, reads delivery and read receipts                                                       | Yes                 | Yes                |
 
 Code facts to keep the submission honest:
 
@@ -171,14 +171,14 @@ Covers `pages_manage_posts`, `instagram_content_publish` and the Facebook insigh
 
 ### Recording E: WhatsApp management
 
-Covers `whatsapp_business_management` only. Business verification must be complete first. The template steps need the template manager (#889).
+Covers `whatsapp_business_management` only. Business verification must be complete first. The template steps use the template manager (CAMP-1, #886 and #889).
 
 1. Open the Dakly sign-in URL, sign in as the test Owner, open Integrations.
 2. On the WhatsApp card press Connect WhatsApp. Show Meta's Embedded Signup pop-up: the permission list, the choice of business account and the number. Complete it with the test number.
 3. Back in Dakly, show the card with the number's name, display number, quality rating and daily limit. Open Store settings, WhatsApp, and show the same number and the Sending rules card.
-4. Open the template manager. Press Sync and show the list with statuses.
+4. On the WhatsApp card press Message templates. The list loads from Meta when it opens; press Refresh from Meta and show the statuses.
 5. Create a template: lowercase name, language, category Utility, a body with one variable and its example, one quick-reply button. Submit it. Show it listed as In review.
-6. Show a rejected template with Meta's reason in plain words and open Fix. Use a template Meta really rejected, or skip this step.
+6. Show a rejected template with Meta's reason in plain words, press Fix and send again, change the text and send it. Show it back as In review. Use a template Meta really rejected, or skip this step.
 
 ### Recording F: WhatsApp messaging
 
@@ -223,7 +223,7 @@ Status as of 1 December 2026.
 - **G3, closed (#876):** `/data-deletion` tells a person how to ask for deletion. There is no automatic callback; set the instructions URL in the Meta app. Add a signed-request callback later if Meta insists.
 - **G4, closed (#879):** the review shop has a fixed owner login and no sign-up steps. Sign in from outside your own network once to confirm.
 - **G5, closed (#877):** Instagram unsent messages are cleared and skipped by the AI.
-- **G6, mostly closed:** WhatsApp connect, receive, send, media and AI text replies are merged (#878 to #885, #914). The template manager screen is #889, still open with conflicts. Recording E needs it, and so does the template part of the `whatsapp_business_management` use case.
+- **G6, closed:** WhatsApp connect, receive, send, media, AI text replies and the template manager (list, sync, create, fix and send again) are merged (#878 to #885, #886, #889, #914). Header images, the template status webhook and a scheduled sync are not built; the pack does not use them.
 - **G7, closed (#643):** the Human Agent window label is merged. The task tracker still says In review; confirm the label on the live inbox before recording B step 9.
 - **G8, answered in text:** Dakly has no "delete a message" action. The use-case text says so.
 - **G9, open:** the Instagram comment and insights permission test calls have not been run. Run them with the Page token and add what Meta asks for to the login configuration and to the table.
@@ -234,7 +234,7 @@ Status as of 1 December 2026.
 
 ## Rollout order
 
-1. Finish G1, merge #889 and run the G9 test calls. Verify the business.
+1. Finish G1 and run the G9 test calls. Verify the business.
 2. Make the six recordings.
 3. Submit all permissions in one submission. If Meta splits it, messaging goes first, then publishing, then WhatsApp.
 
