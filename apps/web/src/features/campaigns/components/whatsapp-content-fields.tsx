@@ -42,14 +42,19 @@ export function WhatsAppContentFields() {
   const slots = useWatch({ control, name: 'variables' }).length;
   if (!template)
     return <p className="text-text-muted">Choose a template in the first step to fill it in.</p>;
-  if (count === 0) return <p className="text-text-muted">This template has nothing to fill in.</p>;
+  const hasImage = template.headerFormat === 'image';
+  if (count === 0 && !hasImage)
+    return <p className="text-text-muted">This template has nothing to fill in.</p>;
   if (slots < count) return null;
   return (
     <div className="space-y-4">
-      <p className="text-text-muted">
-        Fill in each part of the template. Every customer gets the same text, or their own first
-        name.
-      </p>
+      {hasImage && <HeaderImageField />}
+      {count > 0 && (
+        <p className="text-text-muted">
+          Fill in each part of the template. Every customer gets the same text, or their own first
+          name.
+        </p>
+      )}
       {Array.from({ length: count }, (_, index) => (
         <VariableFields key={index} index={index} />
       ))}
@@ -77,5 +82,24 @@ function VariableFields({ index }: { index: number }) {
         {(field) => <Input {...field} {...register(`variables.${index}.value`)} />}
       </FormField>
     </div>
+  );
+}
+
+function HeaderImageField() {
+  const { register } = useFormContext<WhatsAppDraftInput>();
+  return (
+    <FormField
+      name="imageUrl"
+      label="Header image link"
+      hint="This template has a picture at the top. Use a picture your shop hosts at an https link."
+    >
+      {(field) => (
+        <Input
+          {...field}
+          {...register('imageUrl', { setValueAs: (value: string) => value.trim() })}
+          inputMode="url"
+        />
+      )}
+    </FormField>
   );
 }

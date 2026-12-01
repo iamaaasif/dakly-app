@@ -84,11 +84,18 @@ function fromMetaButton(button: {
 
 type Component = z.infer<typeof componentSchema>;
 
+const mediaFormats: Record<string, 'image' | 'video' | 'document'> = {
+  IMAGE: 'image',
+  VIDEO: 'video',
+  DOCUMENT: 'document',
+};
+
 function readHeader(components: Component[]) {
   const header = components.find(({ type }) => type === 'HEADER');
   return {
     headerText: header?.format === 'TEXT' ? (header.text ?? null) : null,
     hasMediaHeader: header !== undefined && header.format !== 'TEXT',
+    headerFormat: mediaFormats[header?.format?.toUpperCase() ?? ''] ?? null,
   };
 }
 

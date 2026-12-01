@@ -129,7 +129,12 @@ export class WhatsAppTemplatesService {
           status: result.status,
           rejectionReason: null,
           qualityRating: 'unknown',
-          components: componentsOf({ headerText: null, hasMediaHeader: false, ...input }),
+          components: componentsOf({
+            headerText: null,
+            hasMediaHeader: false,
+            headerFormat: null,
+            ...input,
+          }),
         },
         this.clock.now(),
       );
@@ -240,8 +245,8 @@ export class WhatsAppTemplatesService {
 }
 
 function componentsOf(source: TemplateComponents): TemplateComponents {
-  const { headerText, hasMediaHeader, body, bodyExamples, footer, buttons } = source;
-  return { headerText, hasMediaHeader, body, bodyExamples, footer, buttons };
+  const { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons } = source;
+  return { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons };
 }
 
 type TemplateRow = Awaited<ReturnType<WhatsAppTemplatesRepository['list']>>[number];

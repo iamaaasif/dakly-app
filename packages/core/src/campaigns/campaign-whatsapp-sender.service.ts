@@ -5,7 +5,7 @@ import { WhatsAppChatService } from '../messaging/whatsapp-chat.service';
 import { AppError } from '../platform/errors/app-error';
 import { CampaignMessengerSender, type WhatsAppPayload } from './campaign-messenger-sender.service';
 import type { ClaimableRecipient } from './campaign-sending.repository';
-import { CampaignTemplateService } from './campaign-template.service';
+import { CampaignTemplateService, headerImageOf } from './campaign-template.service';
 import { bodyParameters, renderTemplateBody, toWhatsAppId } from './campaign-whatsapp-text';
 import type { LockedCampaign } from './campaigns.repository';
 
@@ -59,6 +59,7 @@ export class CampaignWhatsAppSender {
           name: template.name,
           language: template.language,
           parameters,
+          headerImageUrl: headerImageOf(campaign.content),
         },
       },
     };

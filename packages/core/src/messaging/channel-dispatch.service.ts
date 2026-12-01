@@ -186,6 +186,7 @@ export class ChannelDispatchService {
           name: parsed.data.name,
           language: parsed.data.language,
           parameters: parsed.data.parameters,
+          headerImageUrl: parsed.data.headerImageUrl,
         }
       : undefined;
   }

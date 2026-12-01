@@ -105,6 +105,7 @@ export class FakeMetaChannelDriver
         qualityRating: 'unknown',
         headerText: null,
         hasMediaHeader: false,
+        headerFormat: null,
       },
     ]);
     return { externalId, status: 'pending' as const };
