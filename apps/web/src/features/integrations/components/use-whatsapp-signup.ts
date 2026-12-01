@@ -75,14 +75,14 @@ export function useWhatsAppSignup(
     );
   }
 
-  function continueWithFacebook() {
+  function continueWithFacebook(keepBusinessApp: boolean) {
     if (!configuration || !sdk) return;
     setFailure(null);
     finished.current = null;
     code.current = null;
     open.current = true;
     setStep('waiting');
-    openSignup(sdk, configuration.configId, (received) => {
+    openSignup(sdk, { configId: configuration.configId, keepBusinessApp }, (received) => {
       if (!received) return back('WhatsApp setup was not finished. Try again.');
       code.current = received;
       submit();
