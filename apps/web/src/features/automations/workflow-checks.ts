@@ -1,4 +1,4 @@
-import { isChannelSendable, isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
+import { isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
 import { type AutomationGraph, nextStepKeys } from '@dakly/contracts/automations/graph';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
@@ -72,7 +72,7 @@ function placeholderChecks(graph: AutomationGraph, stepNumber: StepNumber) {
 }
 
 // The server refuses these on publish, so they show up before the owner presses the button.
-function readinessChecks(graph: AutomationGraph, stepNumber: StepNumber) {
+function readinessChecks(graph: AutomationGraph) {
   const checks: WorkflowCheck[] = [];
   if (!isTriggerAvailable(graph.trigger.key))
     checks.push({
@@ -80,13 +80,6 @@ function readinessChecks(graph: AutomationGraph, stepNumber: StepNumber) {
       level: 'block',
       message: 'This workflow starts from something your shop cannot use yet.',
     });
-  for (const [key, step] of Object.entries(graph.steps))
-    if (step.kind === 'send' && !step.channels.some(isChannelSendable))
-      checks.push({
-        id: `no-channel:${key}`,
-        level: 'block',
-        message: `Step ${stepNumber(key)} has no channel that can send yet. Only SMS, Messenger and Instagram send today; change the channels in this step.`,
-      });
   return checks;
 }
 
@@ -163,7 +156,7 @@ function warningChecks(graph: AutomationGraph, stepNumber: StepNumber) {
 
 export function checkWorkflow(graph: AutomationGraph, stepNumber: StepNumber): WorkflowCheck[] {
   return [
-    ...readinessChecks(graph, stepNumber),
+    ...readinessChecks(graph),
     ...placeholderChecks(graph, stepNumber),
     ...splitChecks(graph, stepNumber),
     ...warningChecks(graph, stepNumber),

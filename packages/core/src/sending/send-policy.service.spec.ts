@@ -189,6 +189,15 @@ describe('SendPolicyService', () => {
     expect(await decision('whatsapp', 'marketing')).toEqual({ action: 'send' });
   });
 
+  it('sends a workflow template to a contact who only ever chatted on WhatsApp', async () => {
+    contact!.hasWhatsappPhone = false;
+    const { decision } = await service.checkForSend(STORE_ID, {
+      ...request({ channel: 'whatsapp', category: 'marketing' }),
+      sendsTemplate: true,
+    });
+    expect(decision).toEqual({ action: 'send' });
+  });
+
   it('never sends free text as WhatsApp marketing', async () => {
     const decision = await service.checkForSend(STORE_ID, {
       ...request({ channel: 'whatsapp', category: 'marketing' }),
@@ -251,7 +260,7 @@ describe('SendPolicyService', () => {
       'no_address',
       'a WhatsApp template to a contact with no WhatsApp number',
       () => (contact!.hasWhatsappPhone = false),
-      { channel: 'whatsapp', category: 'marketing' },
+      { channel: 'whatsapp', category: 'marketing', toWhatsappPhone: true },
     ],
     ['frequency_cap', 'a second SMS within 24 hours', () => sends.push(sentBefore(23)), {}],
     [
@@ -287,7 +296,7 @@ describe('SendPolicyService', () => {
     'decides an audience as check does: %s for %s',
     async (_result, _case, arrange, change) => {
       arrange();
-      const { channel, category, at } = request(change);
+      const { channel, category, at, toWhatsappPhone } = request(change);
       const ids = [CONTACT_ID, '0193a3c4-5d1e-7b8f-9a0b-3c4d5e6f7a8b'];
 
       const audience = await service.checkAudience(STORE_ID, {
@@ -295,6 +304,7 @@ describe('SendPolicyService', () => {
         channel,
         category,
         at,
+        toWhatsappPhone,
       });
 
       const decision = await service.check(STORE_ID, request(change));

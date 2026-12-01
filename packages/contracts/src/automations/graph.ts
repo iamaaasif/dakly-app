@@ -21,6 +21,7 @@ export type AutomationChannel = (typeof automationChannels)[number];
 
 // Limits from feature 09.
 export const MAX_WORKFLOW_STEPS = 50;
+const MAX_TEMPLATE_VARIABLES = 10;
 export const MAX_WAIT_MINUTES = 90 * 24 * 60;
 export const MAX_EXIT_CONDITIONS = 5;
 export const MAX_CONDITION_PATHS = 10;
@@ -156,6 +157,14 @@ const messageSchema = z.strictObject({
     .array(z.strictObject({ key: buttonKeySchema, label: z.string().trim().min(1).max(20) }))
     .max(3)
     .refine((buttons) => isUnique(buttons.map((button) => button.key)), 'Button keys repeat'),
+  // An approved template replaces the text on WhatsApp, so it can go out after the 24-hour
+  // window. Each variable fills {{1}}, {{2}} and so on, and may name an order field.
+  whatsappTemplate: z
+    .strictObject({
+      templateId: z.uuid(),
+      variables: z.array(z.string().trim().min(1).max(200)).max(MAX_TEMPLATE_VARIABLES),
+    })
+    .optional(),
 });
 
 const discountSchema = z.discriminatedUnion('kind', [
@@ -372,10 +381,22 @@ function checkOrderFields({ trigger, steps }: GraphShape, context: Context) {
   for (const [key, step] of Object.entries(steps)) {
     if (
       step.kind === 'send' &&
-      (usesOrderFields(step.message.text) || usesOrderFields(step.message.messengerText ?? ''))
+      (usesOrderFields(step.message.text) ||
+        usesOrderFields(step.message.messengerText ?? '') ||
+        step.message.whatsappTemplate?.variables.some(usesOrderFields))
     )
       addIssue(context, ['steps', key], 'Order fields need a trigger that starts from an order');
   }
+}
+
+function checkTemplateSteps({ steps }: GraphShape, context: Context) {
+  for (const [key, step] of Object.entries(steps))
+    if (
+      step.kind === 'send' &&
+      step.message.whatsappTemplate &&
+      !step.channels.includes('whatsapp')
+    )
+      addIssue(context, ['steps', key], 'A WhatsApp template needs WhatsApp in the step channels');
 }
 
 function actionKeys(steps: GraphShape['steps'], action: string) {
@@ -423,6 +444,7 @@ export const automationGraphSchema = graphShapeSchema.superRefine((graph, contex
   }
   checkTriggerFilters(graph.trigger, context);
   checkOrderFields(graph, context);
+  checkTemplateSteps(graph, context);
   checkCommentSteps(graph, context);
   checkReferences(graph, context);
   checkPaths(graph, context);

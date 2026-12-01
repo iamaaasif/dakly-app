@@ -20,6 +20,7 @@ import type { SegmentsService } from '../segments/segments.service';
 import type { SendDecision, SendPolicyService, SkipReason } from '../sending/send-policy.service';
 import type { StoresService } from '../stores/stores.service';
 import type { WalletService } from '../wallets/wallet.service';
+import type { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationActionsService } from './automation-actions.service';
 import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
@@ -143,7 +144,7 @@ class FakeRunsRepository {
 const send: AutomationStep = {
   kind: 'send',
   category: 'marketing',
-  channels: ['whatsapp', 'sms'],
+  channels: ['sms'],
   message: { text: 'নতুন কালেকশন এসেছে', buttons: [] },
   ifNotReachable: 'skip',
   reviewBeforeSending: false,
@@ -429,6 +430,7 @@ describe('AutomationRunsService', () => {
         sendPolicy as unknown as SendPolicyService,
         { prepare: async () => undefined } as unknown as AutomationOrderTextService,
         repository as unknown as AutomationRunsRepository,
+        { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
       ),
       conditions,
       automations as unknown as AutomationsService,
