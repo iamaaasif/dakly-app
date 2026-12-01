@@ -547,9 +547,16 @@ it('stops before classifying when AI is off, the window closes, consent is withd
   await agent.reply(active.storeId, stop.conversation_id, stop.id);
   await agent.reply(expired.storeId, old.conversation_id, old.id);
   await agent.reply(expired.storeId, stop.conversation_id, stop.id);
-  for (const store of [off, active, expired]) {
+  for (const store of [off, expired]) {
     expect(await observe(store)).toMatchObject({ replies: [], notices: [], runs: [], usage: [] });
   }
+  // The only answer to STOP is the system's confirmation, never an AI reply.
+  expect(await observe(active)).toMatchObject({
+    replies: [{ author_type: 'system', recipient_identity_id: stop.sender_identity_id }],
+    notices: [],
+    runs: [],
+    usage: [],
+  });
 });
 
 it('announces a burst with no intent when AI replies are off, once for the whole burst', async () => {
