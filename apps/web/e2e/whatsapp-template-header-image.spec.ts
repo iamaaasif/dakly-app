@@ -59,8 +59,8 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
     });
     await expect(dialog.getByText('eid-offer.png')).toBeVisible();
     await expect(dialog.getByRole('img', { name: 'Header picture' })).toBeVisible();
-    await dialog.getByLabel('Template name').fill('eid_offer');
-    await dialog.getByLabel('Message').fill('ঈদ মোবারক! আজ সব পণ্যে ১০% ছাড়।');
+    await dialog.getByLabel('Template name', { exact: true }).fill('eid_offer');
+    await dialog.getByLabel('Message', { exact: true }).fill('ঈদ মোবারক! আজ সব পণ্যে ১০% ছাড়।');
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);
