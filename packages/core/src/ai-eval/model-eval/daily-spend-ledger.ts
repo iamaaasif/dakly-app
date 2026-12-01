@@ -36,3 +36,11 @@ export function limitForRun(
     );
   return Math.min(runLimitMicroUsd, left);
 }
+
+// A value such as "abc" would become NaN, and Math.min with NaN would remove the limit.
+export function parseUsdLimit(flag: string, value: string | undefined) {
+  const dollars = Number(value);
+  if (!Number.isFinite(dollars) || dollars <= 0)
+    throw new Error(`${flag} must be a number above 0, got "${value}"`);
+  return dollars;
+}

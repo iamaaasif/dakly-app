@@ -27,7 +27,7 @@ import { toneGoldenCases } from '../golden-set.tone';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
 import { websiteNameGoldenCases } from '../golden-set.website-name';
 import { whatsappGoldenCases } from '../golden-set.whatsapp';
-import { addSpent, limitForRun, readSpentToday } from './daily-spend-ledger';
+import { addSpent, limitForRun, parseUsdLimit, readSpentToday } from './daily-spend-ledger';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
 import {
@@ -93,7 +93,8 @@ const { values } = parseArgs({
     jobs: { type: 'string' },
     models: { type: 'string' },
     'max-usd': { type: 'string', default: '4' },
-    // All runs on this machine in one UTC day share this limit, so ten runs cannot add up unseen.
+    // Shared by the runs that use the same home folder in one UTC day. A fresh cloud session has
+    // its own home folder and starts at zero, so this does not replace the OpenAI project budget.
     'max-usd-per-day': { type: 'string', default: '10' },
     // Skips the cases of tasks that are not built yet, such as "AI-12".
     pending: { type: 'string', default: '' },
@@ -146,10 +147,12 @@ async function main() {
   const now = new Date();
   const meter = new EvalMeter(
     limitForRun(
-      Number(values['max-usd']) * 1e6,
-      Number(values['max-usd-per-day']) * 1e6,
+      parseUsdLimit('--max-usd', values['max-usd']) * 1e6,
+      parseUsdLimit('--max-usd-per-day', values['max-usd-per-day']) * 1e6,
       readSpentToday(ledgerPath, now),
     ),
+    // Written per call, so a Ctrl-C or a kill does not lose the spend.
+    (microUsd) => addSpent(ledgerPath, now, microUsd),
   );
   const context: JobContext = {
     driver: new OpenAiLlmDriver(apiKey),
@@ -187,12 +190,7 @@ async function main() {
         baselineFastModel,
       ),
   };
-  try {
-    for (const job of selected) await runners[job]();
-  } finally {
-    // Also after a failed run, because the calls before the failure were billed.
-    addSpent(ledgerPath, now, Math.round(meter.spentUsd * 1e6));
-  }
+  for (const job of selected) await runners[job]();
   say(`\nTotal API spend this run: $${meter.spentUsd.toFixed(3)}`);
 }
 
