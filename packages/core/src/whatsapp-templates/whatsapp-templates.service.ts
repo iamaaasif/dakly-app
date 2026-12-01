@@ -113,6 +113,21 @@ export class WhatsAppTemplatesService {
     return { items: items.filter((template) => template.category === 'utility') };
   }
 
+  // The AI fills no variables, so it restarts a chat only with an approved utility template that
+  // has none: fixed words the shop wrote and Meta approved. The newest one wins.
+  async restartTemplate(storeId: string, connectionId: string) {
+    const rows = await this.repository.list(storeId, 'approved');
+    const fixed = rows
+      .filter(
+        (row) =>
+          row.channelConnectionId === connectionId &&
+          row.category === 'utility' &&
+          bodyVariableCount(templateComponentsSchema.parse(row.components).body) === 0,
+      )
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+    return fixed && this.forReopen(storeId, { templateId: fixed.id, connectionId, parameters: [] });
+  }
+
   // A template that restarts a chat must be approved and utility: marketing templates need consent
   // and a campaign. The words Meta will show are returned so the chat keeps the same text.
   async forReopen(

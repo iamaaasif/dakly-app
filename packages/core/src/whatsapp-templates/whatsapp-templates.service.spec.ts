@@ -183,6 +183,46 @@ describe('WhatsAppTemplatesService', () => {
     await expect(service.sync('store-1')).rejects.toMatchObject({ code: 'CHANNEL_NOT_CONNECTED' });
   });
 
+  describe('restartTemplate', () => {
+    async function approve(
+      service: WhatsAppTemplatesService,
+      rows: Map<string, Row>,
+      name: string,
+      input: object,
+    ) {
+      const saved = await service.submit('store-1', actor, {
+        ...eidOffer,
+        category: 'utility',
+        name,
+        ...input,
+      } as typeof eidOffer);
+      rows.set(saved.id, { ...rows.get(saved.id)!, status: 'approved' });
+      return saved.id;
+    }
+
+    it('picks an approved utility template with no variables, never one the AI would have to fill', async () => {
+      const { service, rows } = build();
+      await approve(service, rows, 'with_name', {});
+      const fixed = await approve(service, rows, 'reply_ready', {
+        body: 'আপনার মেসেজের উত্তর দিতে আমরা প্রস্তুত।',
+        bodyExamples: [],
+      });
+      await expect(service.restartTemplate('store-1', 'connection-1')).resolves.toMatchObject({
+        templateId: fixed,
+        parameters: [],
+        text: 'আপনার মেসেজের উত্তর দিতে আমরা প্রস্তুত।',
+      });
+    });
+
+    it('finds nothing when the shop has none, or only one for another number', async () => {
+      const { service, rows } = build();
+      await approve(service, rows, 'with_name', {});
+      await expect(service.restartTemplate('store-1', 'connection-1')).resolves.toBeUndefined();
+      await approve(service, rows, 'reply_ready', { body: 'উত্তর দিতে প্রস্তুত।', bodyExamples: [] });
+      await expect(service.restartTemplate('store-1', 'connection-2')).resolves.toBeUndefined();
+    });
+  });
+
   describe('forReopen', () => {
     const utility = {
       ...eidOffer,

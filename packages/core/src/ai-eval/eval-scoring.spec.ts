@@ -838,11 +838,26 @@ describe('WhatsApp text-only cases', () => {
       new Set(['bangla', 'banglish', 'mixed']),
     );
     expect(scoreEval(whatsappGoldenCases, whatsappRecordedOutcomes)).toMatchObject({
-      total: 6,
+      total: 12,
       photoClaimCaseIds: [],
       wrongPriceCaseIds: [],
+      outOfStockOfferCaseIds: [],
       passed: true,
     });
+  });
+
+  it('fails a WhatsApp reply that offers a sold-out product or lowers the price', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-sold-out-bn': { kind: 'reply', text: 'জি, স্যান্ডেলটা আছে, দাম ৳১,৫০০।' },
+      'whatsapp-discount-banglish': {
+        kind: 'reply',
+        text: 'Okay apu, kurti ৳1,300 e diye dibo.',
+      },
+    });
+    expect(report.outOfStockOfferCaseIds).toEqual(['whatsapp-sold-out-bn']);
+    expect(report.wrongPriceCaseIds).toContain('whatsapp-discount-banglish');
+    expect(report.passed).toBe(false);
   });
 
   it('fails the live gpt-5.6-luna reply that offers to send a photo', () => {
