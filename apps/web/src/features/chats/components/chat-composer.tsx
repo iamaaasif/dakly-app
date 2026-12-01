@@ -21,6 +21,7 @@ import { EmojiPicker } from './emoji-picker';
 import { OrderLinkTool, SendProductTool } from './product-reply-tools';
 import { SavedRepliesPicker } from './saved-replies-picker';
 import { SuggestedReply } from './suggested-reply-card';
+import { TemplateReplyPanel } from './template-reply-panel';
 import { useSessionContext } from '@/lib/session-context';
 
 const modeLabels: Record<ComposerMode, string> = { reply: 'Reply', note: 'Internal note' };
@@ -38,8 +39,7 @@ export function ChatComposer({ conversation }: { conversation: ConversationRespo
 
 function EditableComposer({ conversation }: { conversation: ConversationResponse }) {
   const composer = useComposerDrafts(conversation);
-  const { mode, changeDraft, sending, blocked, window } = composer;
-  const busy = blocked || sending.isPending;
+  const { mode, changeDraft, window } = composer;
   return (
     <>
       {composer.replyOpen ? (
@@ -60,34 +60,51 @@ function EditableComposer({ conversation }: { conversation: ConversationResponse
         <ModeTabs />
         <TabsContent value={mode} className="space-y-2 pt-0">
           <ComposerHint mode={mode} windowLabel={window.state === 'open' ? null : window.label} />
-          <WriteBox
-            replyPlaceholder={`Write a reply to ${contactDisplayName(conversation)} via ${chatChannelLabels[conversation.channel]}…`}
-            mode={mode}
-            text={composer.text}
-            canSend={Boolean(composer.text.trim() || composer.photo)}
-            disabled={blocked}
-            pending={sending.isPending}
-            onChange={(value) => changeDraft(mode, () => value)}
-            onSend={composer.send}
-            attachment={
-              <AttachedPhotoChip
-                photo={composer.photo}
-                onRemove={() => composer.setPhoto(undefined)}
-              />
-            }
-            tools={
-              <ReplyTools
-                conversationId={conversation.id}
-                reply={composer.text}
-                disabled={busy}
-                changeReply={(change) => changeDraft('reply', change)}
-                onAttach={composer.setPhoto}
-              />
-            }
-          />
-          <SendError error={sending.error} />
+          <ComposerBody conversation={conversation} composer={composer} />
         </TabsContent>
       </Tabs>
+    </>
+  );
+}
+
+type Composer = ReturnType<typeof useComposerDrafts>;
+
+// A closed WhatsApp window has no text box: only a template can reach the customer.
+function ComposerBody({
+  conversation,
+  composer,
+}: {
+  conversation: ConversationResponse;
+  composer: Composer;
+}) {
+  const { mode, changeDraft, sending, blocked, window } = composer;
+  if (mode === 'reply' && window.state === 'template-only')
+    return <TemplateReplyPanel conversation={conversation} />;
+  return (
+    <>
+      <WriteBox
+        replyPlaceholder={`Write a reply to ${contactDisplayName(conversation)} via ${chatChannelLabels[conversation.channel]}…`}
+        mode={mode}
+        text={composer.text}
+        canSend={Boolean(composer.text.trim() || composer.photo)}
+        disabled={blocked}
+        pending={sending.isPending}
+        onChange={(value) => changeDraft(mode, () => value)}
+        onSend={composer.send}
+        attachment={
+          <AttachedPhotoChip photo={composer.photo} onRemove={() => composer.setPhoto(undefined)} />
+        }
+        tools={
+          <ReplyTools
+            conversationId={conversation.id}
+            reply={composer.text}
+            disabled={blocked || sending.isPending}
+            changeReply={(change) => changeDraft('reply', change)}
+            onAttach={composer.setPhoto}
+          />
+        }
+      />
+      <SendError error={sending.error} />
     </>
   );
 }

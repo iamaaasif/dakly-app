@@ -14,6 +14,8 @@ export type OutgoingChannelMessage = {
   image?: { objectKey: string; contentType: string; sizeBytes: number };
   // Sent as a Meta template when the channel takes one; content is the same facts as text.
   card?: ProductCarousel;
+  // Sent instead of text when a WhatsApp chat's 24-hour window is closed; content is its words.
+  template?: { templateId: string; name: string; language: string; parameters: string[] };
   // Which tool results the AI reply came from, saved on the message for staff review.
   aiSources?: { tool: string; refs: string[] }[];
   actor: { kind: 'user'; userId: string } | { kind: 'ai'; aiRunId: string } | { kind: 'system' };
