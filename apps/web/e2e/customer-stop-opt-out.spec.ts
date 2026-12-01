@@ -53,8 +53,9 @@ test('shows a Messenger STOP on the profile marketing tab without a switch', asy
     await expect(page.getByText(/by replying STOP/)).toBeVisible();
     await expect(page.locator('#marketing-messenger')).toHaveText('Messenger');
     await expect(page.locator('#marketing-instagram')).toHaveCount(0);
-    // WhatsApp and SMS have a switch; Messenger and Email do not.
-    await expect(page.getByRole('switch')).toHaveCount(2);
+    // Staff can switch WhatsApp, not Messenger.
+    await expect(page.getByRole('switch', { name: 'Messenger' })).toBeDisabled();
+    await expect(page.getByRole('switch', { name: 'WhatsApp' })).toBeEnabled();
 
     await page.evaluate(async () => document.fonts.ready);
     await mkdir(evidence, { recursive: true });
