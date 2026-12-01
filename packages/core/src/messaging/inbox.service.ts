@@ -37,6 +37,13 @@ type ConversationRow = NonNullable<Awaited<ReturnType<InboxRepository['find']>>>
 type MessageRow = Awaited<ReturnType<InboxRepository['messages']>>[number];
 type UserActor = Extract<AuditEntry['actor'], { kind: 'user' }>;
 
+// Counted from when the person replied, so a late job does not push the return back; a longer
+// timer already running stays.
+function returnTime(repliedAt: Date, running: Date | null, minutes: number | null) {
+  const restart = minutes === null ? null : new Date(repliedAt.getTime() + minutes * MINUTE_MS);
+  return running && restart && running > restart ? running : restart;
+}
+
 @Injectable()
 export class InboxService {
   constructor(
@@ -355,16 +362,8 @@ export class InboxService {
       if (!reply) return;
       const before = await this.repository.find(storeId, reply.conversationId, 'no key update');
       if (!before || before.responder === 'paused') return;
-      const untilHandBack =
-        before.responder === 'human' && !before.aiResumesAt && !before.handoverReason;
-      if (untilHandBack) return;
-      // Count from when the person replied, so a late job does not push the return back.
-      const restart =
-        minutes === null ? null : new Date(reply.createdAt.getTime() + minutes * MINUTE_MS);
-      const aiResumesAt =
-        restart && before.aiResumesAt && before.aiResumesAt > restart
-          ? before.aiResumesAt
-          : restart;
+      if (before.responder === 'human' && !before.aiResumesAt && !before.handoverReason) return;
+      const aiResumesAt = returnTime(reply.createdAt, before.aiResumesAt, minutes);
       const after = await this.repository.update(
         storeId,
         before.id,
