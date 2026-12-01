@@ -28,6 +28,7 @@ const template = {
 
 function senderWith({
   sendable = true,
+  headerFormat = null as 'image' | null,
   name = 'রিনা আক্তার',
   chat = { identityId: 'i1', address: '8801812345678' } as {
     identityId: string;
@@ -38,7 +39,7 @@ function senderWith({
     assertSendable: vi.fn(async () => {
       if (!sendable)
         throw new AppError('CAMPAIGN_TEMPLATE_NOT_SENDABLE', { status: 409, message: 'no' });
-      return template;
+      return { ...template, headerFormat };
     }),
   } as unknown as CampaignTemplateService;
   const contacts = { findRecipient: async () => ({ name }) } as unknown as ContactsService;
@@ -66,6 +67,23 @@ describe('CampaignWhatsAppSender', () => {
         template: { name: 'eid_offer', language: 'bn', parameters: ['রিনা', 'ঈদে ২০% ছাড়'] },
       },
     });
+  });
+
+  it('sends the header image only to a template that has an image header', async () => {
+    const withImage = {
+      ...campaign,
+      content: { ...campaign.content, imageUrl: 'https://cdn.example.com/offer.jpg' },
+    } as unknown as LockedCampaign;
+
+    const plain = await senderWith().sender.body('store', withImage, recipient);
+    const picture = await senderWith({ headerFormat: 'image' }).sender.body(
+      'store',
+      withImage,
+      recipient,
+    );
+
+    expect(plain?.whatsapp.template.headerImageUrl).toBeUndefined();
+    expect(picture?.whatsapp.template.headerImageUrl).toBe('https://cdn.example.com/offer.jpg');
   });
 
   it('uses the fallback word for a contact with no name', async () => {

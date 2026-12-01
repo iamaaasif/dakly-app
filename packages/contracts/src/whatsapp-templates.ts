@@ -53,6 +53,19 @@ export function bodyOnlyTemplate(template: {
   );
 }
 
+// A campaign also fills the picture of an image header, so that header is allowed.
+export function campaignSendableTemplate(template: {
+  hasMediaHeader: boolean;
+  headerFormat: WhatsAppTemplate['headerFormat'];
+  headerText: string | null;
+  buttons: WhatsAppTemplateButton[];
+}) {
+  return bodyOnlyTemplate({
+    ...template,
+    hasMediaHeader: template.hasMediaHeader && template.headerFormat !== 'image',
+  });
+}
+
 const templateContentShape = {
   category: z.enum(['marketing', 'utility']),
   body: z.string().trim().min(1).max(1024),
@@ -131,6 +144,8 @@ export type WhatsAppTemplate = {
   headerText: string | null;
   // An image, video or document header made in Meta's own tools. Dakly shows it but cannot edit it.
   hasMediaHeader: boolean;
+  // Set when the header is a picture, so a campaign asks for the image it sends.
+  headerFormat: 'image' | 'video' | 'document' | null;
   body: string;
   bodyExamples: string[];
   footer: string | null;

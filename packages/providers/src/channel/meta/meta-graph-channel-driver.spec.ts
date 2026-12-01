@@ -591,6 +591,28 @@ describe('MetaGraphChannelDriver', () => {
       });
     });
 
+    it('puts the header image before the body values', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template.components).toEqual([
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: 'https://cdn.example.com/offer.jpg' } }],
+          },
+          { type: 'body', parameters: [{ type: 'text', text: 'Rina' }] },
+        ]);
+        return Response.json({ messages: [{ id: 'wamid.OUT4' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: {
+          name: 'offer',
+          language: 'en',
+          parameters: ['Rina'],
+          headerImageUrl: 'https://cdn.example.com/offer.jpg',
+        },
+      });
+    });
+
     it.each([
       [131047, 'window_closed'],
       [131026, 'recipient_unreachable'],

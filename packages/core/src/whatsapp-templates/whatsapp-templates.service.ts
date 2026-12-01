@@ -4,6 +4,7 @@ import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import {
   bodyOnlyTemplate,
+  campaignSendableTemplate,
   bodyVariableCount,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
@@ -129,7 +130,12 @@ export class WhatsAppTemplatesService {
           status: result.status,
           rejectionReason: null,
           qualityRating: 'unknown',
-          components: componentsOf({ headerText: null, hasMediaHeader: false, ...input }),
+          components: componentsOf({
+            headerText: null,
+            hasMediaHeader: false,
+            headerFormat: null,
+            ...input,
+          }),
         },
         this.clock.now(),
       );
@@ -163,7 +169,7 @@ export class WhatsAppTemplatesService {
         (template) =>
           template.category === 'marketing' &&
           template.qualityRating !== 'red' &&
-          bodyOnlyTemplate(template),
+          campaignSendableTemplate(template),
       ),
     };
   }
@@ -253,8 +259,8 @@ export class WhatsAppTemplatesService {
 }
 
 function componentsOf(source: TemplateComponents): TemplateComponents {
-  const { headerText, hasMediaHeader, body, bodyExamples, footer, buttons } = source;
-  return { headerText, hasMediaHeader, body, bodyExamples, footer, buttons };
+  const { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons } = source;
+  return { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons };
 }
 
 type TemplateRow = Awaited<ReturnType<WhatsAppTemplatesRepository['list']>>[number];

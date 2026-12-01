@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { bodyOnlyTemplate } from '@dakly/contracts/whatsapp-templates';
+import { campaignSendableTemplate } from '@dakly/contracts/whatsapp-templates';
 
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { campaignError } from './campaigns.errors';
@@ -43,12 +43,28 @@ export class CampaignTemplateService {
       template.qualityRating === 'red'
     )
       throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
-    // The send fills body variables only; a header or link that needs a value of its own would fail at Meta.
-    if (!bodyOnlyTemplate(template)) throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
-    if (template.variableCount === 'invalid') throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
-    const variables = 'variables' in campaign.content ? campaign.content.variables : [];
-    if (variables.length !== template.variableCount)
-      throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
+    assertFilledIn(template, campaign.content);
     return template;
   }
+}
+
+export function headerImageOf(content: Campaign['content']): string | undefined {
+  return 'variables' in content ? content.imageUrl : undefined;
+}
+
+type SendableTemplate = Parameters<typeof campaignSendableTemplate>[0] & {
+  variableCount: number | 'invalid';
+};
+
+// A picture header takes the image the owner linked. Other headers, and a value in a header or
+// link, are not filled by the send, so Meta would refuse them.
+function assertFilledIn(template: SendableTemplate, content: Campaign['content']) {
+  if (!campaignSendableTemplate(template))
+    throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
+  if (template.headerFormat === 'image' && !headerImageOf(content))
+    throw campaignError('CAMPAIGN_TEMPLATE_IMAGE_REQUIRED');
+  if (template.variableCount === 'invalid') throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
+  const variables = 'variables' in content ? content.variables : [];
+  if (variables.length !== template.variableCount)
+    throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
 }

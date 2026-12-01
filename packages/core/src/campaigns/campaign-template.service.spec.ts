@@ -19,6 +19,7 @@ function serviceWith(template: Partial<Template> | null) {
         category: 'marketing',
         qualityRating: 'green',
         hasMediaHeader: false,
+        headerFormat: null,
         headerText: null,
         buttons: [],
         variableCount: 2,
@@ -71,10 +72,28 @@ describe('CampaignTemplateService.assertSendable', () => {
     ).rejects.toMatchObject({ code: 'CAMPAIGN_TEMPLATE_NOT_SENDABLE' });
   });
 
-  it('refuses a template with a media header until a header image can be sent', async () => {
+  it('refuses a template with a video or document header', async () => {
     await expect(
-      serviceWith({ hasMediaHeader: true }).assertSendable('store', campaign),
+      serviceWith({ hasMediaHeader: true, headerFormat: 'video' }).assertSendable(
+        'store',
+        campaign,
+      ),
     ).rejects.toMatchObject({ code: 'CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED' });
+  });
+
+  it('asks for the image of a template with a picture header', async () => {
+    const imageTemplate = { hasMediaHeader: true, headerFormat: 'image' } as const;
+    await expect(
+      serviceWith(imageTemplate).assertSendable('store', campaign),
+    ).rejects.toMatchObject({
+      code: 'CAMPAIGN_TEMPLATE_IMAGE_REQUIRED',
+    });
+    await expect(
+      serviceWith(imageTemplate).assertSendable('store', {
+        ...campaign,
+        content: { ...campaign.content, imageUrl: 'https://cdn.example.com/offer.jpg' },
+      }),
+    ).resolves.toBeDefined();
   });
 
   it('refuses a template whose body numbers its variables with a gap', async () => {

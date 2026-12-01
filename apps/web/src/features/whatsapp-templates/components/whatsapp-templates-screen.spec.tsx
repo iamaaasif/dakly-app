@@ -26,6 +26,7 @@ const template = (overrides: Partial<WhatsAppTemplate>): WhatsAppTemplate => ({
   qualityRating: 'green',
   headerText: null,
   hasMediaHeader: false,
+  headerFormat: null,
   body: 'ঈদ মোবারক {{1}}!',
   bodyExamples: ['রিনা'],
   footer: null,

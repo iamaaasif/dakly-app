@@ -36,6 +36,7 @@ export function WhatsAppTemplateSelect({
             void field.onChange(event);
             // The values belong to the old template, so the next step starts them again.
             setValue('variables', [], { shouldDirty: true });
+            setValue('imageUrl', '', { shouldDirty: true });
           }}
           className={selectClass}
         >
