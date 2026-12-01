@@ -52,6 +52,7 @@ type Choices = {
   focusSms: boolean;
   hasMessengerPage: boolean;
   onChooseSms: () => void;
+  onChooseWhatsApp: () => void;
   onChooseMessenger: () => void;
 };
 
@@ -86,6 +87,7 @@ function ChannelAction({
   focusSms,
   hasMessengerPage,
   onChooseSms,
+  onChooseWhatsApp,
   onChooseMessenger,
 }: Choices & { name: ChannelName }) {
   if (name === 'SMS')
@@ -94,14 +96,20 @@ function ChannelAction({
         Create SMS
       </Button>
     );
+  if (name === 'WhatsApp')
+    return (
+      <Button variant="secondary" onClick={onChooseWhatsApp}>
+        Create WhatsApp message
+      </Button>
+    );
   if (name === 'Facebook Messenger' && hasMessengerPage)
     return (
       <Button variant="secondary" onClick={onChooseMessenger}>
         Create Messenger message
       </Button>
     );
-  // Instagram DM campaigns wait for release 2 (D4); WhatsApp campaigns arrive with CAMP-33.
-  if (name === 'Instagram DM' || name === 'WhatsApp')
+  // Instagram DM campaigns wait for release 2 (D4).
+  if (name === 'Instagram DM')
     return (
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled>

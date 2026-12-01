@@ -260,9 +260,8 @@ export const campaignStatusCountsQuerySchema = z.strictObject({
   channel: z.enum(campaignChannels).optional(),
 });
 
-// Only channels with a send time the shop picks; WhatsApp joins when its campaigns exist.
 export const campaignRecommendedTimeQuerySchema = z.strictObject({
-  channel: z.enum(['sms', 'messenger']),
+  channel: z.enum(campaignChannels),
 });
 
 export const campaignOutcomes = [

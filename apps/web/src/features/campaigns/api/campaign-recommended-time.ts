@@ -5,7 +5,7 @@ import type { CampaignChannel, CampaignRecommendedTimeResponse } from '@dakly/co
 import { campaignKeys } from './campaigns-key';
 import { useStoreRequest } from '@/lib/store-request';
 
-export function useRecommendedTime(channel: Extract<CampaignChannel, 'sms' | 'messenger'>) {
+export function useRecommendedTime(channel: CampaignChannel) {
   const { request, contextTag } = useStoreRequest();
   return useQuery({
     queryKey: campaignKeys.recommendedTime(contextTag, channel),

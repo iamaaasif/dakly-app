@@ -16,5 +16,6 @@ export const campaignKeys = {
   segments: (contextTag: string | undefined) => [...root, contextTag, 'segments'] as const,
   startingText: (contextTag: string | undefined, pieceId: string | undefined) =>
     [...root, contextTag, 'starting-text', pieceId] as const,
+  templates: (contextTag: string | undefined) => [...root, contextTag, 'templates'] as const,
   pages: (contextTag: string | undefined) => [...root, contextTag, 'pages'] as const,
 };

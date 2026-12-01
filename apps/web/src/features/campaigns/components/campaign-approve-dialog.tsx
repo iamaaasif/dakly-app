@@ -14,7 +14,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 import { useApproveCampaign } from '../api/approve-campaign';
 import { useCampaignEstimate } from '../api/campaign-estimate';
 import { useSendCampaignTest } from '../api/send-campaign-test';
-import { campaignChannelLabels } from '../campaign-labels';
+import { campaignChannelLabels, campaignCostLabel } from '../campaign-labels';
 import { formatDateTime } from '@/lib/format-date';
 import { useSmsBalance } from '@/lib/sms-balance';
 
@@ -134,9 +134,7 @@ function Summary({
           {plus}
         </Row>
         <Row label="Channel">{campaignChannelLabels[campaign.channel]}</Row>
-        <Row label="Estimated cost">
-          {campaign.channel === 'sms' ? `${formatCount(data.smsCredits)} SMS credits` : 'Free'}
-        </Row>
+        <Row label="Estimated cost">{campaignCostLabel(campaign.channel, data.smsCredits)}</Row>
       </dl>
       {campaign.channel === 'sms' && (
         <CostCheck estimate={data} balance={balance} costsMore={costsMore} />

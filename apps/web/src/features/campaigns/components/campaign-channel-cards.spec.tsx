@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { CampaignChannelCards } from './campaign-channel-cards';
@@ -7,7 +7,11 @@ import { CampaignChannelCards } from './campaign-channel-cards';
 afterEach(cleanup);
 
 const reach = { whatsapp: 2138, sms: 1840, messenger: 1019, instagram: 597 };
-const handlers = { onChooseSms: vi.fn(), onChooseMessenger: vi.fn() };
+const handlers = {
+  onChooseSms: vi.fn(),
+  onChooseWhatsApp: vi.fn(),
+  onChooseMessenger: vi.fn(),
+};
 
 it('shows how many customers can receive each channel', () => {
   render(<CampaignChannelCards reach={reach} focusSms={false} hasMessengerPage {...handlers} />);
@@ -36,4 +40,10 @@ it('asks to connect a Page before Messenger can be chosen', () => {
   );
   expect(screen.queryByRole('button', { name: 'Create Messenger message' })).toBeNull();
   expect(screen.getByText('Connect first')).toBeTruthy();
+});
+
+it('opens a WhatsApp campaign from its card', () => {
+  render(<CampaignChannelCards reach={reach} focusSms={false} hasMessengerPage {...handlers} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Create WhatsApp message' }));
+  expect(handlers.onChooseWhatsApp).toHaveBeenCalledOnce();
 });
