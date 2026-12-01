@@ -38,9 +38,19 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
     }
     return route.fulfill({ json: { items: [] } });
   });
+  // The browser sends the picture straight to storage, so the stub answers the preflight too.
   await page.route('https://files.example.test/**', (route) => {
-    uploadedBytes = route.request().postDataBuffer()?.byteLength ?? 0;
-    return route.fulfill({ status: 200, body: '' });
+    if (route.request().method() === 'PUT')
+      uploadedBytes = route.request().postDataBuffer()?.byteLength ?? 0;
+    return route.fulfill({
+      status: 200,
+      body: '',
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'PUT, OPTIONS',
+        'access-control-allow-headers': 'content-type',
+      },
+    });
   });
 
   for (const [width, height] of [
