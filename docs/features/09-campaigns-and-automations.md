@@ -359,6 +359,8 @@ A draft takes SMS, Messenger or WhatsApp. SMS content is `{ text }`, up to 1,000
 
 The WhatsApp builder (CAMP-45) reuses the SMS draft frame. The first step, Templates, holds the name, the goal and a select of the shop's approved marketing templates: a template that is pending, rejected, utility, rated red or headed by an image is not offered. Changing the template clears the filled values. The Content step shows one row for each `{{n}}` in the body: a customer's first name with the owner's word for a missing name, or text that is the same for everyone. The preview shows the template with those values in place, its footer and its buttons. The estimate shows the cost as billed by Meta, and skipped contacts without a WhatsApp number read as having no WhatsApp number. The recommended send time takes WhatsApp like the other channels.
 
+A template with a picture header (CAMP-46) takes an image link on the Content step: an https link the shop hosts, saved as `content.imageUrl`. Approval refuses such a draft without a link (`CAMPAIGN_TEMPLATE_IMAGE_REQUIRED`), and the sender puts the link in the template's header component. A template with a video or document header is still refused. Submitting a template with its own header image from Dakly (Meta's upload handle) is not built yet.
+
 ### Estimate and approval (CAMP-2, CAMP-13)
 
 The audience is every contact in any include segment and in no exclude segment, read through `SegmentsService` in pages of 500. Each page goes through `SendPolicyService.checkAudience` as of the send time: `scheduledFor`, or now when it is empty. For a send now, the approval time.

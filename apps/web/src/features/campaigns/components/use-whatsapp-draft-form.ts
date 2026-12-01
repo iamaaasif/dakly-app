@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldNamesMarkedBoolean } from 'react-hook-form';
 import { z } from 'zod';
 
 import {
@@ -21,6 +21,7 @@ const variableSchema = z.object({
 const draftSchema = campaignDetailsSchema.extend(campaignAudienceSchema.shape).extend({
   whatsappTemplateId: z.string(),
   variables: z.array(variableSchema).max(20),
+  imageUrl: z.union([z.literal(''), z.url({ protocol: /^https$/, error: 'Use an https link.' })]),
   schedule: scheduleSchema,
 });
 export type WhatsAppDraftInput = z.input<typeof draftSchema>;
@@ -42,6 +43,7 @@ function valuesOf(campaign: CampaignResponse): WhatsAppDraftInput {
     ...audienceValuesOf(campaign),
     whatsappTemplateId: campaign.whatsappTemplateId ?? '',
     variables: variablesOf(campaign),
+    imageUrl: 'imageUrl' in campaign.content ? (campaign.content.imageUrl ?? '') : '',
     schedule: scheduleValuesOf(campaign.scheduledFor),
   };
 }
@@ -50,6 +52,27 @@ function variablesToSave(variables: WhatsAppDraft['variables']): WhatsappCampaig
   return variables.map(({ kind, value }) =>
     kind === 'first_name' ? { kind, fallback: value } : { kind, text: value },
   );
+}
+
+// Only what the owner changed goes into the save. The template and the image go with the values,
+// because a new template needs values of its own.
+function changedFields(
+  dirty: Partial<Readonly<FieldNamesMarkedBoolean<WhatsAppDraftInput>>>,
+  input: WhatsAppDraft,
+) {
+  const contentChanged = dirty.variables || dirty.imageUrl || dirty.whatsappTemplateId;
+  return {
+    ...(dirty.name && { name: input.name }),
+    ...(dirty.goal && { goal: input.goal }),
+    ...(dirty.whatsappTemplateId && { whatsappTemplateId: input.whatsappTemplateId || null }),
+    ...(contentChanged && {
+      content: {
+        variables: variablesToSave(input.variables),
+        ...(input.imageUrl && { imageUrl: input.imageUrl }),
+      },
+    }),
+    ...(dirty.schedule && { scheduledFor: scheduledForOf(input.schedule) }),
+  };
 }
 
 export function useWhatsAppDraftForm(campaign: CampaignResponse, onSaved?: () => void) {
@@ -67,18 +90,7 @@ export function useWhatsAppDraftForm(campaign: CampaignResponse, onSaved?: () =>
   // Continue saves what changed, then moves on; Save draft saves and stays.
   const saveThen = (afterSave?: () => void) =>
     form.handleSubmit((input) => {
-      const change = {
-        ...(dirtyFields.name && { name: input.name }),
-        ...(dirtyFields.goal && { goal: input.goal }),
-        ...(dirtyFields.whatsappTemplateId && {
-          whatsappTemplateId: input.whatsappTemplateId || null,
-        }),
-        ...((dirtyFields.variables || dirtyFields.whatsappTemplateId) && {
-          content: { variables: variablesToSave(input.variables) },
-        }),
-        ...(dirtyFields.schedule && { scheduledFor: scheduledForOf(input.schedule) }),
-        ...changedAudience(campaign, input),
-      };
+      const change = { ...changedFields(dirtyFields, input), ...changedAudience(campaign, input) };
       if (!Object.keys(change).length) return afterSave?.();
       save.mutate(
         { id: campaign.id, input: change },

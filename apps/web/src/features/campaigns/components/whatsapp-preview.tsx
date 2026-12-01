@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
@@ -16,6 +17,7 @@ function filledBody(body: string, values: (string | undefined)[]): string {
 export function WhatsAppPreview() {
   const { control } = useFormContext<WhatsAppDraftInput>();
   const variables = useWatch({ control, name: 'variables' });
+  const imageUrl = useWatch({ control, name: 'imageUrl' });
   const template = useSelectedTemplate();
   return (
     <aside
@@ -25,6 +27,18 @@ export function WhatsAppPreview() {
       <p className="text-sm font-semibold">What customers will see</p>
       {template ? (
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          {template.headerFormat === 'image' &&
+            imageUrl.startsWith('https://') &&
+            URL.canParse(imageUrl) && (
+              <Image
+                src={imageUrl}
+                alt="Header"
+                width={480}
+                height={320}
+                unoptimized
+                className="max-h-60 w-full object-cover"
+              />
+            )}
           <div className="space-y-2 p-3 text-sm wrap-anywhere whitespace-pre-wrap">
             {template.headerText && <p className="font-semibold">{template.headerText}</p>}
             <p>

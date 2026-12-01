@@ -44,13 +44,24 @@ export function sendWhatsAppTemplate(
   { externalConversationId, template }: TemplateSend,
 ): Promise<SendResult> {
   const parameters = template.bodyParameters.map((text) => ({ type: 'text', text }));
+  const components = [
+    ...(template.headerImageUrl
+      ? [
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: template.headerImageUrl } }],
+          },
+        ]
+      : []),
+    ...(parameters.length ? [{ type: 'body', parameters }] : []),
+  ];
   return sendMessage(credentials, {
     to: externalConversationId,
     type: 'template',
     template: {
       name: template.name,
       language: { code: template.language },
-      components: parameters.length ? [{ type: 'body', parameters }] : [],
+      components,
     },
   });
 }

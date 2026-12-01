@@ -37,11 +37,28 @@ export class CampaignTemplateService {
       template.qualityRating === 'red'
     )
       throw campaignError('CAMPAIGN_TEMPLATE_NOT_SENDABLE');
-    // Sending a picture header needs a hosted image the template does not carry yet.
-    if (template.hasMediaHeader) throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
-    const variables = 'variables' in campaign.content ? campaign.content.variables : [];
-    if (variables.length !== template.variableCount)
-      throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
+    assertFilledIn(template, campaign.content);
     return template;
   }
+}
+
+export function headerImageOf(content: Campaign['content']): string | undefined {
+  return 'variables' in content ? content.imageUrl : undefined;
+}
+
+type SendableTemplate = {
+  hasMediaHeader: boolean;
+  headerFormat: string | null;
+  variableCount: number;
+};
+
+// A picture header takes the image the owner linked; a video or document is not sent yet.
+function assertFilledIn(template: SendableTemplate, content: Campaign['content']) {
+  if (template.hasMediaHeader && template.headerFormat !== 'image')
+    throw campaignError('CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED');
+  if (template.headerFormat === 'image' && !headerImageOf(content))
+    throw campaignError('CAMPAIGN_TEMPLATE_IMAGE_REQUIRED');
+  const variables = 'variables' in content ? content.variables : [];
+  if (variables.length !== template.variableCount)
+    throw campaignError('CAMPAIGN_TEMPLATE_VARIABLES');
 }

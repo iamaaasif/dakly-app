@@ -131,6 +131,11 @@ export const whatsappCampaignVariableSchema = z.discriminatedUnion('kind', [
 ]);
 export const whatsappCampaignContentSchema = z.strictObject({
   variables: z.array(whatsappCampaignVariableSchema).max(20),
+  // The picture of a template with an image header, at an https link the shop hosts.
+  imageUrl: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
 });
 const segmentIdsSchema = z
   .array(z.uuid())

@@ -15,6 +15,7 @@ import { TenantDatabase } from '../platform/database/tenant-database';
 export const templateComponentsSchema = z.object({
   headerText: z.string().nullable(),
   hasMediaHeader: z.boolean(),
+  headerFormat: z.enum(['image', 'video', 'document']).nullable().catch(null),
   body: z.string(),
   bodyExamples: z.array(z.string()),
   footer: z.string().nullable(),

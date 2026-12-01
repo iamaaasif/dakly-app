@@ -95,6 +95,7 @@ describe('WhatsApp templates', () => {
         qualityRating: 'green',
         headerText: null,
         hasMediaHeader: true,
+        headerFormat: 'image',
         body: 'হ্যালো {{1}}',
         bodyExamples: ['রিনা'],
         footer: 'রিনার দোকান',

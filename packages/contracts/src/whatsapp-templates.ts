@@ -112,6 +112,8 @@ export type WhatsAppTemplate = {
   headerText: string | null;
   // An image, video or document header made in Meta's own tools. Dakly shows it but cannot edit it.
   hasMediaHeader: boolean;
+  // Set when the header is a picture, so a campaign asks for the image it sends.
+  headerFormat: 'image' | 'video' | 'document' | null;
   body: string;
   bodyExamples: string[];
   footer: string | null;

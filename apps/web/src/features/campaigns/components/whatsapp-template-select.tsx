@@ -10,13 +10,13 @@ import { selectClass } from './use-messenger-draft-form';
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
 
 // A campaign sends only a marketing template Meta approved and has not rated red. A header made
-// in Meta's own tools is not sent yet.
+// other than a picture is not sent yet.
 function isCampaignTemplate(template: WhatsAppTemplate): boolean {
   return (
     template.status === 'approved' &&
     template.category === 'marketing' &&
     template.qualityRating !== 'red' &&
-    !template.hasMediaHeader
+    (!template.hasMediaHeader || template.headerFormat === 'image')
   );
 }
 

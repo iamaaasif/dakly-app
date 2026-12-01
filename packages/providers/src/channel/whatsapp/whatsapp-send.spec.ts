@@ -52,4 +52,28 @@ describe('sendWhatsAppTemplate', () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     expect(JSON.parse(init.body as string).template.components).toEqual([]);
   });
+
+  it('puts the header image before the body values', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ messages: [{ id: 'wamid.GHI' }] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await sendWhatsAppTemplate(credentials, {
+      externalConversationId: '8801712345678',
+      template: {
+        name: 'offer',
+        language: 'en',
+        bodyParameters: ['Rina'],
+        headerImageUrl: 'https://cdn.example.com/offer.jpg',
+      },
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(JSON.parse(init.body as string).template.components).toEqual([
+      {
+        type: 'header',
+        parameters: [{ type: 'image', image: { link: 'https://cdn.example.com/offer.jpg' } }],
+      },
+      { type: 'body', parameters: [{ type: 'text', text: 'Rina' }] },
+    ]);
+  });
 });

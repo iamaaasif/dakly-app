@@ -28,6 +28,7 @@ const template = (overrides: Partial<WhatsAppTemplate>): WhatsAppTemplate => ({
   qualityRating: 'green',
   headerText: null,
   hasMediaHeader: false,
+  headerFormat: null,
   body: 'Hi {{1}}, take {{2}} off today.',
   bodyExamples: ['Rahim', '20%'],
   footer: 'Reply STOP to opt out',
@@ -39,7 +40,8 @@ const templates = [
   template({}),
   template({ id: 'b', name: 'order_update', category: 'utility' }),
   template({ id: 'c', name: 'pending_offer', status: 'pending' }),
-  template({ id: 'd', name: 'image_offer', hasMediaHeader: true }),
+  template({ id: 'd', name: 'video_offer', hasMediaHeader: true, headerFormat: 'video' }),
+  template({ id: 'f', name: 'image_offer', hasMediaHeader: true, headerFormat: 'image' }),
   template({ id: 'e', name: 'poor_offer', qualityRating: 'red' }),
 ];
 
@@ -76,7 +78,7 @@ const draft: CampaignResponse = {
   updatedAt: '2026-11-01T04:00:00Z',
 };
 
-function show() {
+function show(templateId: string | null = draft.whatsappTemplateId) {
   const patches: unknown[] = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
@@ -111,7 +113,7 @@ function show() {
   } as unknown as SessionContext);
   render(
     <QueryClientProvider client={client}>
-      <CampaignBuilder campaign={draft} />
+      <CampaignBuilder campaign={{ ...draft, whatsappTemplateId: templateId }} />
     </QueryClientProvider>,
   );
   return patches;
@@ -153,6 +155,23 @@ describe('WhatsApp draft', () => {
     const select = await screen.findByLabelText('Message template');
     await waitFor(() => expect(select.querySelectorAll('option').length).toBeGreaterThan(1));
     const names = [...select.querySelectorAll('option')].map((option) => option.textContent);
-    expect(names).toEqual(['Choose a template', 'winter_offer (en)']);
+    expect(names).toEqual(['Choose a template', 'winter_offer (en)', 'image_offer (en)']);
+  });
+
+  it('asks for the header image of a picture template and saves the link', async () => {
+    step = 'content';
+    const patches = show('f');
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByLabelText('Header image link'),
+      'https://cdn.example.com/offer.jpg',
+    );
+    await user.type(await screen.findByLabelText('If we have no name, say'), 'friend');
+    await user.type(await screen.findByLabelText('Text'), '20%');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({
+      content: { imageUrl: 'https://cdn.example.com/offer.jpg' },
+    });
   });
 });

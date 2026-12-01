@@ -64,7 +64,13 @@ export type ChannelReceipt = {
     }
 );
 
-export type WhatsAppTemplateSend = { name: string; language: string; bodyParameters: string[] };
+export type WhatsAppTemplateSend = {
+  name: string;
+  language: string;
+  bodyParameters: string[];
+  // The https link of the picture a template with an image header carries.
+  headerImageUrl?: string;
+};
 
 export type OutboundButton = { title: string; payload: string };
 
@@ -234,6 +240,8 @@ export type WhatsAppTemplate = Omit<WhatsAppTemplateContent, 'category' | 'langu
   qualityRating: 'green' | 'yellow' | 'red' | 'unknown';
   headerText: string | null;
   hasMediaHeader: boolean;
+  // The kind of picture, video or file a template header carries; null for a text or no header.
+  headerFormat: 'image' | 'video' | 'document' | null;
 };
 
 export type WhatsAppTemplateDriver = {

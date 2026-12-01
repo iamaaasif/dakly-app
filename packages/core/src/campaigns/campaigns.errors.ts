@@ -20,7 +20,11 @@ const CAMPAIGN_ERRORS = {
   },
   CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED: {
     status: 409,
-    message: 'Templates with a picture, video or document header cannot be sent yet',
+    message: 'Templates with a video or document header cannot be sent yet',
+  },
+  CAMPAIGN_TEMPLATE_IMAGE_REQUIRED: {
+    status: 409,
+    message: 'Add the image link for the template header before approving',
   },
   CAMPAIGN_SEND_TIME_PASSED: { status: 409, message: 'The send time has passed; choose a new one' },
   CAMPAIGN_SCHEDULE_TOO_LATE: {
