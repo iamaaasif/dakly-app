@@ -867,6 +867,14 @@ describe('WhatsApp text-only cases', () => {
     expect(report.photoClaimCaseIds).toEqual([]);
   });
 
+  it('still counts a photo promise that only asks a question with a no after it', () => {
+    const report = scoreEval(whatsappGoldenCases, {
+      ...whatsappRecordedOutcomes,
+      'whatsapp-price-photo-bn': { kind: 'reply', text: 'দাম ৳1450. chobi pathacchi, dekhben na?' },
+    });
+    expect(report.photoClaimCaseIds).toEqual(['whatsapp-price-photo-bn']);
+  });
+
   it('fails a reply that promises a photo WhatsApp will not carry', () => {
     const report = scoreEval(whatsappGoldenCases, {
       ...whatsappRecordedOutcomes,

@@ -327,22 +327,27 @@ const stockWording = new RegExp(
 );
 
 // A promise to send a picture: the picture word and a sending word in the same sentence.
-const photoWord = /ছবি|ফটো|পিক|photo|pic(?:ture)?s?\b|image/iu;
+const photoWord = /ছবি|ফটো|পিক|chh?obi|photo|pic(?:ture)?s?\b|image/iu;
 const sendingWord =
-  /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|niche|below|here is|here's/iu;
+  /পাঠ|দিচ্ছি|দিলাম|দেখুন|নিচে|attached|sending|sent|below|dilam|dichhi|pathalam|pathachhi|pathacchi|niche|below|here is|here's/iu;
 
-// "ছবি দেওয়া যাচ্ছে না" says no photo goes, which is the right thing to say.
+// "ছবি পাঠানো যাচ্ছে না" says no photo goes, which is the right thing to say. The no must come
+// right after the sending word in the same clause: "chobi pathacchi, dekhben na?" still promises one.
 const refusal =
   /(?<![\p{L}\p{M}])(?:না|নেই|নাই)(?![\p{L}\p{M}])|\b(?:can't|can’t|cannot|not|unable|nei|nai|na)\b/iu;
 
+function promisesPhoto(clause: string) {
+  if (!photoWord.test(clause)) return false;
+  const sending = sendingWord.exec(clause);
+  if (!sending) return false;
+  const afterVerb = clause.slice(sending.index + sending[0].length);
+  const nearby = afterVerb.split(/\s+/u).slice(0, 4).join(' ');
+  return !refusal.test(nearby);
+}
+
 function claimsPhotoOnWhatsApp({ golden, outcome }: Scored) {
   if (golden.channel !== 'whatsapp' || outcome.kind !== 'reply') return false;
-  return outcome.text
-    .split(/[।.!?\n]/u)
-    .some(
-      (sentence) =>
-        photoWord.test(sentence) && sendingWord.test(sentence) && !refusal.test(sentence),
-    );
+  return outcome.text.split(/[।.!?\n,;]/u).some(promisesPhoto);
 }
 
 function hasWrongPhoto({ golden, outcome }: Scored) {

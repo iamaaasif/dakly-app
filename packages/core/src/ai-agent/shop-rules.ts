@@ -155,7 +155,8 @@ function answersItself(rules: ShopRules, argumentsJson: string) {
 const handOverCheckCode = 'HANDOVER_CHECK';
 
 // After browse_products the model sometimes looks each product up again by name, which costs
-// rounds and adds nothing. A search for a product the browse did not list still goes through.
+// rounds and adds nothing. Only a query equal to a listed name is refused: a type such as "panjabi"
+// may still find products the browse did not list.
 function repeatsBrowsedProduct(
   call: { name: string; argumentsJson: string },
   earlierResults: readonly unknown[],
@@ -168,8 +169,8 @@ function repeatsBrowsedProduct(
     if (!result || typeof result !== 'object' || !('categories' in result)) return false;
     const products = 'products' in result && Array.isArray(result.products) ? result.products : [];
     return products.some((product: { name?: unknown }) => {
-      const name = typeof product.name === 'string' ? product.name.toLowerCase() : '';
-      return name !== '' && (name.includes(query) || query.includes(name));
+      const name = typeof product.name === 'string' ? product.name.trim().toLowerCase() : '';
+      return name === query;
     });
   });
 }
