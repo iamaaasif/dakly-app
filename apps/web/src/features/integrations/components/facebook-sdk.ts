@@ -67,15 +67,20 @@ export function readSignupMessage(event: MessageEvent): SignupOutcome | undefine
   return undefined;
 }
 
+// Meta runs its coexistence flow (scan a QR code in the WhatsApp Business app) only when asked by name.
 export function openSignup(
   sdk: FacebookSdk,
-  configId: string,
+  { configId, keepBusinessApp }: { configId: string; keepBusinessApp: boolean },
   onCode: (code: string | undefined) => void,
 ) {
   sdk.login((response) => onCode(response.authResponse?.code), {
     config_id: configId,
     response_type: 'code',
     override_default_response_type: true,
-    extras: { setup: {}, featureType: '', sessionInfoVersion: '3' },
+    extras: {
+      setup: {},
+      featureType: keepBusinessApp ? 'whatsapp_business_app_onboarding' : '',
+      sessionInfoVersion: '3',
+    },
   });
 }
