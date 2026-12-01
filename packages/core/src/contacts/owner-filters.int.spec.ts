@@ -34,11 +34,13 @@ describe('contact filters without RLS assistance', () => {
     expect(await repository.findById(f.a, a!.id)).toMatchObject({ name: 'রিনা' });
     expect(await repository.findById(f.b, b!.id)).toMatchObject({ name: 'করিম' });
     expect(await repository.findById(f.b, a!.id)).toBeUndefined();
-    expect(await recipients.findRecipient(f.a, a!.id)).toEqual({
+    expect(await recipients.findRecipient(f.a, a!.id)).toMatchObject({
       kind: 'customer',
       isBlocked: false,
       isOverPlanLimit: false,
       hasPhone: true,
+      hasWhatsappPhone: false,
+      name: 'রিনা',
     });
     expect(await recipients.findRecipient(f.b, a!.id)).toBeUndefined();
     await repository.changeTag(f.b, a!.id, { tag: 'vip', change: 'add' }, 50);
@@ -54,7 +56,7 @@ describe('contact filters without RLS assistance', () => {
     expect(await repository.findTags(f.a, a!.id)).toEqual(['vip']);
     await repository.changeTag(f.a, a!.id, { tag: 'vip', change: 'remove' }, 50);
     expect(await repository.findTags(f.a, a!.id)).toEqual([]);
-    expect(await recipients.findRecipients(f.b, [a!.id, b!.id])).toEqual([
+    expect(await recipients.findRecipients(f.b, [a!.id, b!.id])).toMatchObject([
       {
         id: b!.id,
         kind: 'customer',
