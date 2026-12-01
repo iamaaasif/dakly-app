@@ -49,6 +49,19 @@ export class WhatsAppTemplatesService {
     return { items: rows.map(toTemplate) };
   }
 
+  // What a campaign needs to judge and send one template.
+  async forCampaign(storeId: string, id: string) {
+    const row = await this.repository.find(storeId, id);
+    if (!row) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+    const template = toTemplate(row);
+    // 'invalid' is kept: a body with gaps in its numbers cannot be filled, so a campaign refuses it.
+    return {
+      ...template,
+      connectionId: row.channelConnectionId,
+      variableCount: bodyVariableCount(template.body),
+    };
+  }
+
   // Meta decides approval, so the screen reads Meta again instead of waiting for a webhook.
   async sync(storeId: string) {
     const { connectionId, result } = await this.callMeta(

@@ -4,6 +4,7 @@ import { UsersService } from '../auth/users.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
 import { SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
+import { campaignText } from './campaign-content';
 import { CampaignSmsService } from './campaign-sms.service';
 import { campaignError } from './campaigns.errors';
 import { CampaignsRepository } from './campaigns.repository';
@@ -29,7 +30,7 @@ export class CampaignTestSendService {
     if (!campaign) throw campaignError('CAMPAIGN_NOT_FOUND');
     if (campaign.channel !== 'sms') throw campaignError('CAMPAIGN_TEST_SMS_ONLY');
     if (campaign.status !== 'draft') throw campaignError('CAMPAIGN_NOT_DRAFT');
-    if (!campaign.content.text) throw campaignError('CAMPAIGN_TEXT_EMPTY');
+    if (!campaignText(campaign.content)) throw campaignError('CAMPAIGN_TEXT_EMPTY');
     const member = await this.users.profile(userId);
     if (!member.phone || !member.isPhoneVerified)
       throw campaignError('CAMPAIGN_TEST_PHONE_REQUIRED');
@@ -37,7 +38,7 @@ export class CampaignTestSendService {
     if (!limit.allowed) throw campaignError('CAMPAIGN_TEST_RATE_LIMITED');
     await this.smsService.send({
       to: member.phone,
-      text: `Test: ${this.sms.sampleBody(campaign.content.text)}`,
+      text: `Test: ${this.sms.sampleBody(campaignText(campaign.content))}`,
       sender: await this.senders.approvedSenderName(storeId),
     });
   }

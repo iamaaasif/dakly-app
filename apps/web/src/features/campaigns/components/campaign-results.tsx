@@ -145,10 +145,12 @@ function CampaignMessage({ campaign }: { campaign: CampaignResponse }) {
             <dd>{campaignGoalLabels[campaign.goal]}</dd>
           </div>
         ) : null}
-        <div>
-          <dt className="text-sm text-text-muted">Text</dt>
-          <dd className="break-words whitespace-pre-wrap">{campaign.content.text}</dd>
-        </div>
+        {'text' in campaign.content && (
+          <div>
+            <dt className="text-sm text-text-muted">Text</dt>
+            <dd className="break-words whitespace-pre-wrap">{campaign.content.text}</dd>
+          </div>
+        )}
       </dl>
     </section>
   );

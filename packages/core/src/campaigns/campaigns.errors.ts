@@ -6,6 +6,22 @@ const CAMPAIGN_ERRORS = {
   CAMPAIGN_NOT_FOUND: { status: 404, message: 'Campaign not found' },
   CAMPAIGN_NOT_DRAFT: { status: 409, message: 'This campaign is no longer a draft' },
   CAMPAIGN_TEXT_EMPTY: { status: 409, message: 'Write the message before approving' },
+  CAMPAIGN_TEMPLATE_REQUIRED: {
+    status: 409,
+    message: 'Choose a WhatsApp template before approving',
+  },
+  CAMPAIGN_TEMPLATE_NOT_SENDABLE: {
+    status: 409,
+    message: 'This template cannot be sent. Use a marketing template that Meta has approved',
+  },
+  CAMPAIGN_TEMPLATE_VARIABLES: {
+    status: 409,
+    message: 'Fill in every variable of the template before approving',
+  },
+  CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED: {
+    status: 409,
+    message: 'Templates with a picture, video or document header cannot be sent yet',
+  },
   CAMPAIGN_SEND_TIME_PASSED: { status: 409, message: 'The send time has passed; choose a new one' },
   CAMPAIGN_SCHEDULE_TOO_LATE: {
     status: 409,

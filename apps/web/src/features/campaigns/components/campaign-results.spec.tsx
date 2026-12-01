@@ -15,6 +15,7 @@ const sent: CampaignResponse = {
   channel: 'sms',
   content: { text: 'Come back this week for our Puja collection.' },
   channelConnectionId: null,
+  whatsappTemplateId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
   audienceAll: false,
