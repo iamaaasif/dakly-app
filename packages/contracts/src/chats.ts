@@ -242,8 +242,6 @@ export const createConversationReplySchema = z
     path: ['body'],
     message: 'Write a reply or attach a photo',
   });
-// After the 24-hour window a WhatsApp chat restarts only with an approved template. Meta refuses a
-// variable with a line break or a run of spaces, so the schema does too.
 // What a message keeps of the template it was sent as.
 export const sentMessageTemplateSchema = z.object({
   templateId: z.uuid(),
@@ -251,6 +249,8 @@ export const sentMessageTemplateSchema = z.object({
   language: z.string(),
   parameters: z.array(z.string()),
 });
+// After the 24-hour window a WhatsApp chat restarts only with an approved template. Meta refuses a
+// variable with a line break or a run of spaces, so the schema does too.
 export const sendConversationTemplateSchema = z.strictObject({
   templateId: z.uuid(),
   parameters: z
