@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-
 import type { CampaignSendResult } from '../messaging/channel-dispatch.service';
 import { MessagingService } from '../messaging/messaging.service';
 import type { OutgoingChannelMessage } from '../messaging/outgoing-channel-message';
