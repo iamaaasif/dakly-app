@@ -6,6 +6,7 @@ const groups = [
     boundary:
       'public website visitor routes: the store comes from the site key or signed visitor token',
     routes: [
+      'GET /public/website-chat/bot-check',
       'OPTIONS /public/website-chat/session',
       'POST /public/website-chat/session',
       'OPTIONS /public/website-chat/messages',
@@ -15,6 +16,8 @@ const groups = [
       'POST /public/website-chat/poll',
       'OPTIONS /public/website-chat/phone',
       'POST /public/website-chat/phone',
+      'OPTIONS /public/website-chat/identify',
+      'POST /public/website-chat/identify',
       'OPTIONS /public/website-chat/callback',
       'POST /public/website-chat/callback',
       'OPTIONS /public/website-chat/uploads',

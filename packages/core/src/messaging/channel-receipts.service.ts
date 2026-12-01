@@ -11,6 +11,12 @@ import { MINUTE_MS } from '../platform/time';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 
+const receiptConnectionKind = {
+  messenger: 'facebook_page',
+  instagram: 'instagram',
+  whatsapp: 'whatsapp',
+} as const;
+
 type ReceiptOutcome =
   'stored' | 'unknown_account' | 'stale_delivery' | 'unmatched_receipt' | 'receipt_pending';
 
@@ -34,7 +40,7 @@ export class ChannelReceiptsService {
   ): Promise<ReceiptOutcome> {
     return this.transaction.runLocked(storeId, async () => {
       const connection = await this.connections.findInbound(storeId, {
-        kind: receipt.channel === 'messenger' ? 'facebook_page' : 'instagram',
+        kind: receiptConnectionKind[receipt.channel],
         externalAccountId: receipt.accountExternalId,
       });
       if (!connection) return 'unknown_account';

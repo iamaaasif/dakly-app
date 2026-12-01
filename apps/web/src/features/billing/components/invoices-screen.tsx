@@ -6,13 +6,17 @@ import Link from 'next/link';
 import type { InvoiceSummary, PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
+import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
+import { Skeleton } from '@dakly/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
 import { useInvoices } from '../api/invoices';
 import { usePlanOverview } from '../api/plan-overview';
+import { cycleLabels } from '../billing-data';
+import { invoicePaymentDetails, invoicePeriod } from './payment-history';
 import { PaymentMethods } from './payment-methods';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -21,6 +25,7 @@ const statusLabels = { paid: 'Paid', open: 'Open', void: 'Void' } as const;
 export function InvoicesScreen() {
   const overview = usePlanOverview();
   const invoices = useInvoices();
+  const rows = invoices.data?.pages.flatMap((page) => page.invoices);
   return (
     <main className="space-y-6 p-4 md:p-8">
       <PageHeader
@@ -28,19 +33,27 @@ export function InvoicesScreen() {
         description="How you pay Dakly and your invoices."
       />
       {overview.data ? <NextPayment overview={overview.data} /> : null}
-      {overview.data ? <PaymentMethods renewalMethod={overview.data.renewalMethod} /> : null}
+      <PaymentMethods />
       <Card className="space-y-4">
         <h2 className="text-lg font-semibold">Invoices</h2>
         {invoices.isError && (
           <QueryError message="Could not load invoices." onRetry={() => void invoices.refetch()} />
         )}
-        {invoices.data?.invoices.length === 0 && (
+        {invoices.isPending && <Skeleton className="h-20 w-full" />}
+        {rows?.length === 0 && (
           <p className="text-sm text-text-muted">
             Your invoices appear here after your first payment.
           </p>
         )}
-        {invoices.data && invoices.data.invoices.length > 0 && (
-          <InvoiceTable invoices={invoices.data.invoices} />
+        {rows && rows.length > 0 && <InvoiceTable invoices={rows} />}
+        {invoices.hasNextPage && (
+          <Button
+            variant="secondary"
+            loading={invoices.isFetchingNextPage}
+            onClick={() => void invoices.fetchNextPage()}
+          >
+            Show more
+          </Button>
         )}
       </Card>
     </main>
@@ -48,7 +61,8 @@ export function InvoicesScreen() {
 }
 
 function NextPayment({ overview }: { overview: PlanOverview }) {
-  const cycle = overview.billingCycle === 'monthly' ? 'monthly' : 'yearly';
+  const cycle = cycleLabels[overview.billingCycle].toLowerCase();
+  const hasScheduledChange = overview.pendingPlanName || overview.pendingBillingCycle;
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4">
@@ -57,8 +71,9 @@ function NextPayment({ overview }: { overview: PlanOverview }) {
         </span>
         <div>
           <p className="font-semibold">
-            Next payment: {formatMoney(overview.nextBillPoisha)} on{' '}
-            {formatLongDate(overview.periodEnd)}
+            {hasScheduledChange
+              ? `Next renewal: ${formatLongDate(overview.periodEnd)}`
+              : `Next payment: ${formatMoney(overview.nextBillPoisha)} on ${formatLongDate(overview.periodEnd)}`}
           </p>
           <p className="text-sm text-text-muted">
             {overview.planName} plan, {cycle}
@@ -76,6 +91,7 @@ function NextPayment({ overview }: { overview: PlanOverview }) {
 }
 
 function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
+  const hasVat = invoices.some(({ vatPoisha }) => vatPoisha > 0);
   return (
     <Table>
       <TableHeader>
@@ -84,7 +100,7 @@ function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
           <TableHead>Date</TableHead>
           <TableHead>Item</TableHead>
           <TableHead className="text-right">Amount</TableHead>
-          <TableHead className="text-right">VAT</TableHead>
+          {hasVat && <TableHead className="text-right">VAT</TableHead>}
           <TableHead>Status</TableHead>
           <TableHead>
             <span className="sr-only">PDF</span>
@@ -96,9 +112,20 @@ function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
           <TableRow key={invoice.id}>
             <TableCell className="font-medium">{invoice.number}</TableCell>
             <TableCell>{formatLongDate(invoice.issuedAt)}</TableCell>
-            <TableCell>{invoice.description}</TableCell>
+            <TableCell>
+              <p>{invoice.description}</p>
+              <p className="text-xs text-text-muted">
+                {[invoicePeriod(invoice), ...invoicePaymentDetails(invoice)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </TableCell>
             <TableCell className="text-right">{formatMoney(invoice.totalPoisha)}</TableCell>
-            <TableCell className="text-right">{formatMoney(invoice.vatPoisha)}</TableCell>
+            {hasVat && (
+              <TableCell className="text-right">
+                {invoice.vatPoisha > 0 ? formatMoney(invoice.vatPoisha) : '—'}
+              </TableCell>
+            )}
             <TableCell>
               <Badge variant={invoice.status === 'paid' ? 'success' : 'neutral'}>
                 {statusLabels[invoice.status]}

@@ -240,11 +240,12 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
     await details.getByRole('button', { name: 'Close', exact: true }).click();
 
     await page.getByRole('tab', { name: /Published/ }).click();
-    await expect(page.getByText('18,240')).toBeVisible();
+    const table = page.getByRole('table', { name: 'Published posts' });
+    await expect(table.getByText('18,240')).toBeVisible();
     await capture(page, 'published');
     await page.getByLabel('Sort published posts').click();
-    await page.getByRole('option', { name: 'Most reach' }).click();
-    await expect(page.getByRole('listitem').first()).toContainText('Pohela Falgun gift boxes');
+    await page.getByRole('option', { name: 'Sort: Most Reach' }).click();
+    await expect(table.getByRole('row').nth(1)).toContainText('Pohela Falgun gift boxes');
 
     await page.getByRole('tab', { name: /Draft/ }).click();
     await expect(

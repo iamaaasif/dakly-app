@@ -23,6 +23,12 @@ header button { background: transparent; color: inherit; width: 36px; height: 36
 .bubble.sending { opacity: .6; }
 .bubble.failed { background: #fee2e2; color: #991b1b; text-align: left; border: 1px solid #fca5a5; }
 .bubble img { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; margin-bottom: 4px; }
+.cards { align-self: flex-start; display: flex; gap: 8px; max-width: 100%; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
+.card { flex: 0 0 220px; scroll-snap-align: start; background: #fff; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; border: 1px solid #e5e7eb; }
+.card img { display: block; width: 100%; height: 140px; object-fit: cover; }
+.card-title { padding: 8px 12px 0; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.card-subtitle { padding: 2px 12px 8px; font-size: 14px; color: #4b5563; overflow-wrap: anywhere; }
+.card-button { display: block; text-align: center; text-decoration: none; background: #fff; color: var(--brand); border-top: 1px solid #e5e7eb; padding: 0 12px; min-height: 44px; line-height: 44px; font-size: 15px; font-weight: 600; }
 .attach { background: transparent; color: #4b5563; width: 44px; min-height: 44px; border-radius: 12px; display: grid; place-items: center; }
 .attach svg { width: 22px; height: 22px; }
 .phone, .callback { background: #fff; border-top: 1px solid #e5e7eb; padding: 10px 12px; font-size: 14px; }

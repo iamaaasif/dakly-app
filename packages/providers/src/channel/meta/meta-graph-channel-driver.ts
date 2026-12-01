@@ -10,21 +10,25 @@ import {
   type MetaPage,
   type MetaTokenHealthDriver,
   type OutboundMessage,
+  type PageOutboundMessage,
   type ProfileDriver,
+  type WhatsAppNumber,
+  type WhatsAppSignupDriver,
+  type WhatsAppTemplateDriver,
 } from '../channel-driver';
+import { isWhatsAppMediaLookupUrl, resolveWhatsAppMediaUrl } from '../whatsapp/whatsapp-media';
+import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
+import { listWhatsAppTemplates, submitWhatsAppTemplate } from '../whatsapp/whatsapp-templates';
+import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
 import { cardContent, imageContent, messageContent, messageKey } from './meta-message-content';
 
-const graph = 'https://graph.facebook.com/v27.0/';
 const login = 'https://www.facebook.com/v27.0/dialog/oauth';
 const requestTimeoutMs = 5000;
 const mediaTimeoutMs = 20_000;
 const pageManagementTasks = ['MANAGE', 'PROFILE_PLUS_MANAGE', 'PROFILE_PLUS_FULL_CONTROL'];
 
 const accessTokenSchema = z.object({ access_token: z.string().min(1) });
-const graphErrorSchema = z.object({
-  error: z.object({ code: z.number(), error_subcode: z.number().optional() }),
-});
 const profileSchema = z.object({
   first_name: z.string().optional(),
   last_name: z.string().optional(),
@@ -51,6 +55,18 @@ const accountsSchema = z.object({
     .optional(),
 });
 
+const whatsappNumbersSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string().min(1),
+      display_phone_number: z.string().min(1),
+      verified_name: z.string().min(1),
+      quality_rating: z.string().nullish(),
+      messaging_limit_tier: z.string().nullish(),
+    }),
+  ),
+});
+
 function selectablePage(
   page: z.infer<typeof accountsSchema>['data'][number],
 ): MetaPage | undefined {
@@ -65,54 +81,21 @@ function selectablePage(
   };
 }
 
-function responseError(status: number, payload: unknown, sending: boolean): MetaRequestError {
-  const error = graphErrorSchema.safeParse(payload).data?.error;
-  const code = error?.code ?? 0;
-  const graphError = error ? { code, subcode: error.error_subcode } : undefined;
-  if (status === 401 || [190, 459].includes(code))
-    return new MetaRequestError('auth_error', graphError);
-  if (sending) return sendResponseError(code, error?.error_subcode, graphError);
-  return new MetaRequestError(permissionDenied(code) ? 'auth_error' : 'unavailable', graphError);
-}
-
-function sendResponseError(
-  code: number,
-  subcode: number | undefined,
-  graphError: { code: number; subcode?: number } | undefined,
-): MetaRequestError {
-  if (
-    (code === 10 && subcode === 2534077) ||
-    (code === 200 && subcode === 2534041) ||
-    (code === 100 && subcode === 2534013)
-  )
-    return new MetaRequestError('auth_error', graphError);
-  if (permissionDenied(code) || [100, 551, 10903, 10904].includes(code))
-    return new MetaRequestError('rejected', graphError, rejectionReason(code, subcode));
-  return new MetaRequestError('unavailable', graphError);
-}
-
-// 2018278: outside the 24 hour window. 2018001 and 551: no such person, or one who cannot be reached.
-function rejectionReason(code: number, subcode?: number) {
-  if (code === 10 && subcode === 2018278) return 'window_closed';
-  if ((code === 100 && subcode === 2018001) || code === 551) return 'recipient_unreachable';
-  return undefined;
-}
-
-function permissionDenied(code: number): boolean {
-  return code === 10 || (code >= 200 && code <= 299);
-}
-
 type MetaApp = {
   appId: string;
   appSecret: string;
   loginConfigId: string;
   redirectUri: string;
+  // Embedded Signup is a separate login configuration; WhatsApp stays off without it.
+  whatsappConfigId?: string;
 };
 
 export class MetaGraphChannelDriver
   implements
     MetaAuthorizationDriver,
     MetaTokenHealthDriver,
+    WhatsAppSignupDriver,
+    WhatsAppTemplateDriver,
     Pick<ChannelDriver, 'send' | 'downloadMedia' | 'showTyping'>,
     ProfileDriver,
     Omit<CommentDriver, 'parseComments'>
@@ -195,6 +178,67 @@ export class MetaGraphChannelDriver
     );
   }
 
+  signupConfiguration() {
+    const configId = this.app.whatsappConfigId;
+    return configId ? { appId: this.app.appId, configId } : null;
+  }
+
+  async exchangeSignupCode(code: string): Promise<string> {
+    // The pop-up's code is bound to no redirect address, so none is sent.
+    const result = await this.request(
+      'oauth/access_token',
+      { client_id: this.app.appId, client_secret: this.app.appSecret, code },
+      accessTokenSchema,
+      { signal: AbortSignal.timeout(requestTimeoutMs) },
+    );
+    return result.access_token;
+  }
+
+  async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {
+    const response = await this.request(
+      `${encodeURIComponent(wabaId)}/phone_numbers`,
+      {
+        fields: 'id,display_phone_number,verified_name,quality_rating,messaging_limit_tier',
+        limit: '100',
+      },
+      whatsappNumbersSchema,
+      { accessToken, signal: AbortSignal.timeout(requestTimeoutMs) },
+    );
+    return response.data.map((number) => ({
+      id: number.id,
+      displayPhoneNumber: number.display_phone_number,
+      verifiedName: number.verified_name,
+      qualityRating: number.quality_rating ?? null,
+      messagingTier: number.messaging_limit_tier ?? null,
+    }));
+  }
+
+  listTemplates = listWhatsAppTemplates;
+  submitTemplate = submitWhatsAppTemplate;
+
+  async subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void> {
+    await this.request(
+      `${encodeURIComponent(wabaId)}/subscribed_apps`,
+      {},
+      z.object({ success: z.literal(true) }),
+      { method: 'POST', signal: AbortSignal.timeout(requestTimeoutMs), accessToken },
+    );
+  }
+
+  async registerNumber(accessToken: string, phoneNumberId: string, pin: string): Promise<void> {
+    await this.request(
+      `${encodeURIComponent(phoneNumberId)}/register`,
+      {},
+      z.object({ success: z.literal(true) }),
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(requestTimeoutMs),
+        accessToken,
+        body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+      },
+    );
+  }
+
   async isTokenValid(accessToken: string): Promise<boolean> {
     const result = await this.request(
       'debug_token',
@@ -209,6 +253,7 @@ export class MetaGraphChannelDriver
   }
 
   async send(credentials: ChannelCredentials, message: OutboundMessage) {
+    if (message.channel === 'whatsapp') return sendWhatsAppText(credentials, message);
     // Messenger cannot put an image and a text with buttons in one message, so the image goes
     // first. Only the text message carries the operation key, so one send echoes one key.
     // A refused image does not stop the text, but an uncertain one does: it may have gone out.
@@ -234,7 +279,7 @@ export class MetaGraphChannelDriver
 
   private async isImageRejected(
     credentials: ChannelCredentials,
-    message: OutboundMessage,
+    message: PageOutboundMessage,
     imageUrl: string,
   ) {
     try {
@@ -248,7 +293,7 @@ export class MetaGraphChannelDriver
 
   private async post(
     { accountExternalId, accessToken }: ChannelCredentials,
-    message: OutboundMessage,
+    message: PageOutboundMessage,
     content: Record<string, unknown>,
   ) {
     const messenger = message.channel === 'messenger';
@@ -360,7 +405,14 @@ export class MetaGraphChannelDriver
     }
   }
 
-  async downloadMedia(accessToken: string, url: string, maxBytes: number): Promise<MediaDownload> {
+  async downloadMedia(
+    accessToken: string,
+    sourceUrl: string,
+    maxBytes: number,
+  ): Promise<MediaDownload> {
+    const url = isWhatsAppMediaLookupUrl(sourceUrl)
+      ? await resolveWhatsAppMediaUrl(accessToken, sourceUrl)
+      : sourceUrl;
     if (!isMetaMediaUrl(url)) throw new MetaRequestError('rejected');
     let response: Response;
     try {
@@ -381,39 +433,7 @@ export class MetaGraphChannelDriver
     return { kind: 'downloaded', bytes, contentType: mediaType(response) };
   }
 
-  private async request<T>(
-    path: string,
-    query: Record<string, string>,
-    schema: z.ZodType<T>,
-    options: {
-      signal: AbortSignal;
-      accessToken?: string;
-      method?: 'POST' | 'DELETE';
-      body?: string;
-    },
-  ): Promise<T> {
-    const url = new URL(path, graph);
-    url.search = new URLSearchParams(query).toString();
-    let response: Response;
-    let payload: unknown;
-    try {
-      response = await fetch(url, {
-        signal: options.signal,
-        method: options.method,
-        redirect: 'error',
-        body: options.body,
-        headers: {
-          ...(options.accessToken && { authorization: `Bearer ${options.accessToken}` }),
-          ...(options.body && { 'content-type': 'application/json' }),
-        },
-      });
-      payload = await response.json();
-    } catch {
-      throw new MetaRequestError('unavailable');
-    }
-    if (!response.ok) throw responseError(response.status, payload, options.body !== undefined);
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) throw new MetaRequestError('invalid_response');
-    return parsed.data;
+  private request<T>(...args: Parameters<typeof graphRequest<T>>) {
+    return graphRequest(...args);
   }
 }

@@ -6,8 +6,10 @@ import { useState } from 'react';
 
 import { cn } from '@dakly/ui/cn';
 
+// The design names the first step Templates. Until WhatsApp lists its templates there, it holds
+// the campaign name and goal.
 const campaignSteps = [
-  { id: 'goal', label: 'Goal' },
+  { id: 'goal', label: 'Templates' },
   { id: 'content', label: 'Content' },
   { id: 'audience', label: 'Audience' },
   { id: 'schedule', label: 'Schedule' },
@@ -27,6 +29,7 @@ export function useCampaignStep() {
     step: campaignSteps[index]!.id,
     previous: campaignSteps[index - 1]?.id,
     next: campaignSteps[index + 1]?.id,
+    nextLabel: campaignSteps[index + 1]?.label,
     hrefFor,
     goTo: (id: CampaignStepId) => router.push(hrefFor(id)),
   };

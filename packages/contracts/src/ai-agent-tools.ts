@@ -223,6 +223,19 @@ export const joinRestockListTool = {
   units: {},
 } satisfies AiToolDefinition;
 
+export const saveCustomerDetailsTool = {
+  name: 'save_customer_details',
+  description:
+    'Save the name and mobile number the customer gave about themselves in a website chat, so the shop knows who it is talking to. Call it in the same turn the customer tells you their name or number, with null for what they did not give. Pass the name as they wrote it, without a title such as “Mr”. Never guess a name, never save a number that is not theirs, and never ask for it twice.',
+  aliases: ['আমার নাম', 'আমি', 'amar nam', 'ami', 'my name is', 'this is', 'call me'],
+  // The model's tool schema may not carry a pattern, so the name is checked by ownNameSchema in the handler.
+  input: z.strictObject({
+    name: z.string().trim().min(2).max(60).nullable(),
+    phone: bdMobileSchema.nullable(),
+  }),
+  units: {},
+} satisfies AiToolDefinition;
+
 export const handOverReasons = handoverReasons.filter(
   (reason) => reason !== 'ai_unavailable' && reason !== 'allowance_used',
 );
@@ -261,6 +274,7 @@ export const salesAgentTools = [
   sendProductCardTool,
   findAlternativesTool,
   joinRestockListTool,
+  saveCustomerDetailsTool,
   draftOrderTool,
   confirmOrderTool,
   handOverTool,

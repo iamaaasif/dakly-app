@@ -27,6 +27,13 @@ function service(limits: Record<string, number> = subscription.limits) {
     { currentSubscription: async () => ({ ...subscription, limits }) } as unknown as BillingService,
     {
       summary: async () => ({ allowance: 2_000, remaining: 580, periodEnd: new Date() }),
+      aiCredits: async (_storeId: string, planResetsAt: Date) => ({
+        total: 1_580,
+        fromPlan: 580,
+        purchased: 1_000,
+        planAllowance: 2_000,
+        planResetsAt: planResetsAt.toISOString(),
+      }),
     } as unknown as UsageService,
     { counts: async () => ({ all: 2_486 }) } as unknown as ContactListService,
     { seatsUsed: async () => 4 } as unknown as MembersService,
@@ -41,6 +48,7 @@ describe('PlanOverviewService', () => {
     expect(overview.usage).toContainEqual({ key: 'customers', used: 2_486, allowance: 10_000 });
     expect(overview.usage).toContainEqual({ key: 'seats', used: 4, allowance: 5 });
     expect(overview.usage).toContainEqual({ key: 'ai_content', used: 1_420, allowance: 2_000 });
+    expect(overview.aiCredits).toMatchObject({ total: 1_580, purchased: 1_000 });
   });
 
   it('shows active automations as unlimited unless the plan sets a limit', async () => {

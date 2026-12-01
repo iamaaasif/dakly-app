@@ -128,25 +128,33 @@ const segmentIdsSchema = z
   .max(10)
   .refine((ids) => new Set(ids).size === ids.length, 'Choose each segment once');
 
-// The segments a draft reaches and leaves out, as the builder's audience step edits them.
+// Customers who ordered within this many days are left out when the owner asks for it.
+export const maxSkipRecentBuyerDays = 90;
+const skipRecentBuyerDaysSchema = z.number().int().min(1).max(maxSkipRecentBuyerDays).nullable();
+
+// Who a draft reaches, as the builder's audience step edits it: every customer, or the segments
+// picked, less the segments left out and, when set, customers who ordered recently.
 export const campaignAudienceSchema = z.object({
+  audienceAll: z.boolean(),
   includeSegmentIds: segmentIdsSchema,
   excludeSegmentIds: segmentIdsSchema,
+  skipRecentBuyerDays: skipRecentBuyerDaysSchema,
 });
 
 const campaignDraftShape = {
   name: z.string().trim().min(1).max(100),
   goal: z.enum(campaignGoals).nullable(),
-  includeSegmentIds: segmentIdsSchema,
-  excludeSegmentIds: segmentIdsSchema,
+  ...campaignAudienceSchema.shape,
   // Null sends on approval.
   scheduledFor: z.iso.datetime().nullable(),
 };
 const newDraftShape = {
   ...campaignDraftShape,
   goal: campaignDraftShape.goal.default(null),
+  audienceAll: campaignAudienceSchema.shape.audienceAll.default(false),
   includeSegmentIds: segmentIdsSchema.default([]),
   excludeSegmentIds: segmentIdsSchema.default([]),
+  skipRecentBuyerDays: skipRecentBuyerDaysSchema.default(null),
   scheduledFor: campaignDraftShape.scheduledFor.default(null),
 };
 
@@ -183,6 +191,32 @@ export const changeCampaignSchema = z
     (input) => Object.values(input).some((value) => value !== undefined),
     'Nothing to change',
   );
+// The audience step asks how many people a pick of segments would reach before it is saved, so
+// the estimate can read segment lists in the query instead of the draft's own.
+const segmentIdsQuery = z
+  .string()
+  .transform((value) => (value ? value.split(',') : []))
+  .pipe(segmentIdsSchema);
+export const campaignEstimateQuerySchema = z
+  .strictObject({
+    audienceAll: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    includeSegmentIds: segmentIdsQuery.optional(),
+    excludeSegmentIds: segmentIdsQuery.optional(),
+    // An empty value is no skip.
+    skipRecentBuyerDays: z
+      .string()
+      .transform((value) => (value ? Number(value) : null))
+      .pipe(skipRecentBuyerDaysSchema)
+      .optional(),
+  })
+  .refine(
+    ({ includeSegmentIds = [], excludeSegmentIds = [] }) =>
+      includeSegmentIds.every((id) => !excludeSegmentIds.includes(id)),
+    { path: ['excludeSegmentIds'], message: 'A segment cannot be both sent to and left out' },
+  );
 export const campaignListQuerySchema = z
   .strictObject({
     cursor: z.uuid().optional(),
@@ -198,6 +232,17 @@ export const campaignListQuerySchema = z
       !createdFrom || !createdThrough || createdFrom <= createdThrough,
     { path: ['createdThrough'], message: 'End date must be on or after the start date' },
   );
+
+// The tab counts follow the search and the channel, never the status.
+export const campaignStatusCountsQuerySchema = z.strictObject({
+  search: searchText.max(100).optional(),
+  channel: z.enum(campaignChannels).optional(),
+});
+
+// Only channels with a send time the shop picks; WhatsApp joins when its campaigns exist.
+export const campaignRecommendedTimeQuerySchema = z.strictObject({
+  channel: z.enum(['sms', 'messenger']),
+});
 
 export const campaignOutcomes = [
   'ordered',
@@ -223,7 +268,17 @@ export type MessengerCampaignContent = z.infer<typeof messengerCampaignContentSc
 export type CampaignContent = SmsCampaignContent | MessengerCampaignContent;
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type ChangeCampaignInput = z.infer<typeof changeCampaignSchema>;
+export type CampaignEstimateQuery = z.infer<typeof campaignEstimateQuerySchema>;
 export type CampaignListQuery = z.infer<typeof campaignListQuerySchema>;
+export type CampaignStatusCountsQuery = z.infer<typeof campaignStatusCountsQuerySchema>;
+export type CampaignStatusCountsResponse = Record<CampaignStatus | 'all', number>;
+export type CampaignRecommendedTimeQuery = z.infer<typeof campaignRecommendedTimeQuerySchema>;
+// The next hour in which this shop's customers got or read past campaigns most, from its own
+// history. Null when there is too little history to say.
+export type CampaignRecommendedTimeResponse = {
+  scheduledFor: string | null;
+  basis: 'read' | 'delivered' | null;
+};
 export type CampaignResponse = {
   id: string;
   name: string;
@@ -232,8 +287,10 @@ export type CampaignResponse = {
   content: CampaignContent;
   // The Facebook Page of a Messenger campaign; null for SMS.
   channelConnectionId: string | null;
+  audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
+  skipRecentBuyerDays: number | null;
   // Set when the audience comes from a finished campaign instead of segments.
   source: { campaignId: string; outcome: CampaignSourceOutcome } | null;
   scheduledFor: string | null;
@@ -246,6 +303,8 @@ export type CampaignResponse = {
   finishedAt: string | null;
   counts: CampaignCounts;
   attribution?: { orders: string; revenuePoisha: string };
+  // The last member who changed the campaign; null if no member has. Only the list fills it.
+  updatedByName?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -288,6 +347,12 @@ export type CampaignResultsResponse = {
   optedOutCount: number;
 };
 export type CampaignListResponse = { items: CampaignResponse[]; nextCursor: string | null };
+// People who agreed to hear from the shop on each channel, before any audience is picked. It is
+// what the channel cards show; the estimate of a saved draft still applies the send checks.
+export type CampaignChannelReachResponse = Record<
+  'whatsapp' | 'sms' | 'messenger' | 'instagram',
+  number
+>;
 // SMS is counted in credits, one per part, and has no poisha rate yet, so costPoisha is 0.
 // The estimate reads at most 20,000 contacts; isComplete is false when the audience is larger, so
 // the counts are a floor. Approval checks the whole audience.

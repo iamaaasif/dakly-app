@@ -29,6 +29,7 @@ import {
 import type { EvalProduct } from './eval-catalog';
 
 const SEARCH_LIMIT = 3;
+const BROWSE_LIMIT = 5;
 type Args = Record<string, unknown>;
 
 function parse(raw: string): Args {
@@ -124,10 +125,30 @@ function searchProducts({ query }: Args, onlyProductIds?: readonly string[]) {
   };
 }
 
+// Mirrors the real tool: the shop's categories and up to five products that can be sold now.
+function browseProducts({ category, maxPriceTaka, sort }: Args) {
+  const lowestPrice = ({ variants }: EvalProduct) =>
+    Math.min(...variants.filter(({ stock }) => stock > 0).map(({ priceTaka }) => priceTaka));
+  const sellable = evalProducts.filter((found) => {
+    const chat = evalChatProducts.find(({ id }) => id === found.productId);
+    return chat !== undefined && !isProductSoldOut(chat);
+  });
+  const wanted = sellable
+    .filter((found) => typeof category !== 'string' || found.category.includes(category))
+    .filter((found) => typeof maxPriceTaka !== 'number' || lowestPrice(found) <= maxPriceTaka);
+  if (sort === 'cheapest') wanted.sort((a, b) => lowestPrice(a) - lowestPrice(b));
+  if (sort === 'priciest') wanted.sort((a, b) => lowestPrice(b) - lowestPrice(a));
+  return {
+    categories: [...new Set(sellable.map((found) => found.category))],
+    products: wanted.slice(0, BROWSE_LIMIT).map(productResult),
+  };
+}
+
 // Answers the way the real tools do for a shop with this catalog, minus orders and knowledge.
 type Handler = (args: Args, onlyProductIds?: readonly string[]) => object;
 const handlers: Record<string, Handler> = {
   search_products: searchProducts,
+  browse_products: browseProducts,
   get_product: (args, onlyProductIds) =>
     onlyProductIds && !onlyProductIds.includes(String(args.productId))
       ? { error: 'NOT_AN_AD_PRODUCT' }
@@ -153,6 +174,7 @@ const handlers: Record<string, Handler> = {
       ? { orderNumber: 1042, stage: 'shipped', courier: 'Pathao', trackingCode: 'PT1042' }
       : { error: 'ORDER_NOT_FOUND' },
   draft_order: () => ({ error: 'NOT_IN_A_CHAT' }),
+  save_customer_details: () => ({ saved: true }),
   hand_over: ({ reason, summary }) => ({ reason, summary }),
 };
 

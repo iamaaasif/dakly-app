@@ -4,6 +4,7 @@ import {
   VISITOR_REPLAY_LIMIT,
   type VisitorServerFrame,
   type WebsiteChatCallbackInput,
+  type WebsiteChatIdentifyInput,
   type WebsiteChatPhoneInput,
   type WebsiteChatPollInput,
   type WebsiteChatUpload,
@@ -37,6 +38,11 @@ const SESSIONS_PER_IP_PER_10_MINUTES = 60;
 
 // A visitor who passed the bot check is not asked again for a month.
 const BOT_CHECK_VALID_SECONDS = 30 * 24 * 60 * 60;
+// Normal chats are never challenged. A visitor who goes past one of these soft limits has to pass
+// the bot check before the next message; the hard limits below still refuse a flood outright.
+const SOFT_MESSAGES_PER_VISITOR_PER_10_SECONDS = 5;
+const SOFT_MESSAGES_PER_IP_PER_MINUTE = 40;
+const SOFT_MESSAGES_PER_CHANNEL_PER_MINUTE = 300;
 const MESSAGES_PER_VISITOR_PER_MINUTE = 20;
 const MESSAGES_PER_IP_PER_MINUTE = 120;
 // A flood from many addresses against one shop.
@@ -97,10 +103,14 @@ export class WebsiteChatService {
     return {
       visitorToken: token,
       expiresAt: expiresAt.toISOString(),
-      botCheckSiteKey: this.botCheck?.siteKey ?? null,
+      botCheckSiteKey: this.botCheckSiteKey(),
       widget: site.widget,
       isAiLive: site.isAiLive,
     };
+  }
+
+  botCheckSiteKey(): string | null {
+    return this.botCheck?.siteKey ?? null;
   }
 
   async sendMessage(
@@ -168,6 +178,18 @@ export class WebsiteChatService {
     await this.messaging.savePhone(identity.storeId, { ...identity, phone: input.phone });
   }
 
+  async saveVisitorDetails(
+    token: string | undefined,
+    origin: string | undefined,
+    input: WebsiteChatIdentifyInput,
+    ip: string,
+  ): Promise<void> {
+    const { identity } = await this.authenticate(token, origin);
+    await this.limit(`website-chat:identify-ip:${ip}`, 60, 3600);
+    await this.limit(`website-chat:identify:${identity.visitorId}`, 10, 3600);
+    await this.messaging.saveDetails(identity.storeId, { ...identity, ...input });
+  }
+
   async startUpload(
     token: string | undefined,
     origin: string | undefined,
@@ -176,7 +198,11 @@ export class WebsiteChatService {
   ): Promise<WebsiteChatUpload> {
     const { identity } = await this.authenticate(token, origin);
     await this.limit(`website-chat:upload-ip:${ip}`, 60, 3600);
-    return this.uploads.presign(identity, input);
+    if (input.botCheckToken) await this.passBotCheck(identity.visitorId, input.botCheckToken, ip);
+    return this.uploads.presign(identity, {
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
+    });
   }
 
   async messages(
@@ -296,15 +322,50 @@ export class WebsiteChatService {
     await this.limit(`website-chat:ip:${ip}`, MESSAGES_PER_IP_PER_MINUTE, 60);
     await this.limit(`website-chat:visitor:${visitorId}`, MESSAGES_PER_VISITOR_PER_MINUTE, 60);
     await this.limit(`website-chat:store:${storeId}`, MESSAGES_PER_STORE_PER_MINUTE, 60);
-    await this.requireBotCheck(visitorId, botCheckToken, ip);
+    await this.requireBotCheckWhenRisky(identity, botCheckToken, ip);
   }
 
-  private async requireBotCheck(visitorId: string, botCheckToken: string | undefined, ip: string) {
+  // The soft limits are counted for every unverified message, so a script cannot stay under them
+  // by alternating visitors, addresses or shops.
+  private async requireBotCheckWhenRisky(
+    { visitorId, channelConnectionId }: VisitorIdentity,
+    botCheckToken: string | undefined,
+    ip: string,
+  ) {
     const key = `website-chat:verified:${visitorId}`;
     if (await this.valkey.connection.exists(key)) return;
+    const within = await Promise.all([
+      this.isWithin(
+        `website-chat:soft-visitor:${visitorId}`,
+        SOFT_MESSAGES_PER_VISITOR_PER_10_SECONDS,
+        10,
+      ),
+      this.isWithin(`website-chat:soft-ip:${ip}`, SOFT_MESSAGES_PER_IP_PER_MINUTE, 60),
+      this.isWithin(
+        `website-chat:soft-channel:${channelConnectionId}`,
+        SOFT_MESSAGES_PER_CHANNEL_PER_MINUTE,
+        60,
+      ),
+    ]);
+    if (within.every(Boolean)) return;
+    // Without a bot check provider there is no way to clear the visitor, so slow them down instead.
+    if (!this.botCheck) throw chatError('WEBSITE_CHAT_RATE_LIMITED');
+    await this.passBotCheck(visitorId, botCheckToken, ip);
+  }
+
+  private async passBotCheck(visitorId: string, botCheckToken: string | undefined, ip: string) {
     if (!this.botCheck || !botCheckToken || !(await this.botCheck.verify(botCheckToken, ip)))
       throw chatError('WEBSITE_CHAT_BOT_CHECK_FAILED');
-    await this.valkey.connection.set(key, '1', 'EX', BOT_CHECK_VALID_SECONDS);
+    await this.valkey.connection.set(
+      `website-chat:verified:${visitorId}`,
+      '1',
+      'EX',
+      BOT_CHECK_VALID_SECONDS,
+    );
+  }
+
+  private async isWithin(key: string, limit: number, windowSeconds: number) {
+    return (await this.limiter.consume(key, limit, windowSeconds)).allowed;
   }
 
   private async limit(key: string, limit: number, windowSeconds: number) {

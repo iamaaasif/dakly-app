@@ -12,6 +12,7 @@ import { KnowledgeIndexModule } from '@dakly/core/ai/knowledge/knowledge-index.m
 import { AiAgentModule } from '@dakly/core/ai-agent/ai-agent.module';
 import { AiCostModule } from '@dakly/core/ai-cost/ai-cost.module';
 import { CheckAiCostCeilingJob } from '@dakly/core/ai-cost/jobs/check-ai-cost-ceiling.job';
+import { AiCreditsJobsModule } from '@dakly/core/ai-credits/ai-credits-jobs.module';
 import { AiEvalModule } from '@dakly/core/ai-eval/ai-eval.module';
 import { AnalyticsModule } from '@dakly/core/analytics/analytics.module';
 import { AnswerSuggestionJobsModule } from '@dakly/core/answer-suggestions/answer-suggestion-jobs.module';
@@ -217,6 +218,7 @@ import { JobSchedulers } from './job-schedulers';
     ContactErasureModule,
     AnalyticsModule,
     BillingJobsModule,
+    AiCreditsJobsModule,
     BillingModule,
     PaymentJobsModule,
     MaintenanceModule,

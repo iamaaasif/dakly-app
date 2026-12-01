@@ -5,7 +5,7 @@ export type ToolScope = {
   // A practice question has no chat, so it can read but cannot take an order.
   chat?: {
     conversationId: string;
-    channel: 'messenger' | 'instagram' | 'website';
+    channel: 'messenger' | 'instagram' | 'whatsapp' | 'website';
     discountAskMessageId?: string | undefined;
     requestedPricePoisha?: number | undefined;
     // Messages of this turn that also tried to change the rules: the model reads them without those sentences.

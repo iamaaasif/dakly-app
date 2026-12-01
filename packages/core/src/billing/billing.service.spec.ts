@@ -46,7 +46,7 @@ describe('BillingService', () => {
     ).toMatchObject({
       billingCycle: 'yearly',
       status: 'trialing',
-      currentPeriodPricePoisha: 3490000,
+      currentPeriodPricePoisha: 3350400,
       trialEndsAt: new Date('2028-03-01T10:00:00Z'),
       currentPeriodEnd: new Date('2028-03-01T10:00:00Z'),
     });
@@ -64,18 +64,19 @@ describe('BillingService', () => {
       ).rejects.toMatchObject({ code: 'PLAN_NOT_FOUND' });
     },
   );
-  it('uses a zero yearly price even when the monthly price is paid', async () => {
+  it('starts a quarterly plan at the quarterly price with a three-month period', async () => {
     expect(
-      await service({ yearlyPricePoisha: 0, trialDays: 0 }).startPlan(
+      await service({ trialDays: 0, monthlyPricePoisha: 0 }).startPlan(
         'store-id',
         'growth',
-        'yearly',
+        'quarterly',
       ),
     ).toMatchObject({
+      billingCycle: 'quarterly',
       status: 'active',
       trialEndsAt: null,
       currentPeriodPricePoisha: 0,
-      currentPeriodEnd: new Date('2029-01-31T10:00:00Z'),
+      currentPeriodEnd: new Date('2028-04-30T10:00:00Z'),
     });
   });
   it('refuses a missing plan', async () => {
@@ -144,11 +145,24 @@ describe('BillingService read-only mode', () => {
   });
 
   describe('schedulePlanChange', () => {
-    function changing(subscription: { planId: string; pendingPlanName: string | null }) {
+    type Current = {
+      planId: string;
+      pendingPlanName: string | null;
+      billingCycle?: 'monthly' | 'quarterly' | 'yearly';
+      pendingBillingCycle?: 'monthly' | 'quarterly' | 'yearly' | null;
+    };
+    function changing(subscription: Current) {
       const updates: object[] = [];
       const repository = {
         findPlan: async () => plan,
-        currentSubscription: async () => ({ id: 'subscription-id', ...subscription }),
+        currentSubscription: async () => ({
+          id: 'subscription-id',
+          billingCycle: 'monthly',
+          pendingBillingCycle: null,
+          pricePoisha: 349000,
+          currentPeriodEnd: new Date('2026-12-10T00:00:00Z'),
+          ...subscription,
+        }),
         updateSubscription: async (_storeId: string, values: object) => {
           updates.push(values);
         },
@@ -164,14 +178,14 @@ describe('BillingService read-only mode', () => {
 
     it('schedules the plan for the next bill without touching the current one', async () => {
       const { service, updates } = changing({ planId: 'other-plan', pendingPlanName: null });
-      await service.schedulePlanChange('store-id', 'user-id', 'growth');
+      await service.schedulePlanChange('store-id', 'user-id', { planCode: 'growth' });
       expect(updates).toEqual([expect.objectContaining({ pendingPlanId: 'plan-id' })]);
     });
 
     it('refuses the plan the shop is already on', async () => {
       const { service } = changing({ planId: 'plan-id', pendingPlanName: null });
       await expect(
-        service.schedulePlanChange('store-id', 'user-id', 'growth'),
+        service.schedulePlanChange('store-id', 'user-id', { planCode: 'growth' }),
       ).rejects.toMatchObject({
         code: 'PLAN_UNCHANGED',
       });
@@ -179,8 +193,50 @@ describe('BillingService read-only mode', () => {
 
     it('removes a waiting change when the current plan is chosen again', async () => {
       const { service, updates } = changing({ planId: 'plan-id', pendingPlanName: 'Pro' });
-      await service.schedulePlanChange('store-id', 'user-id', 'growth');
+      await service.schedulePlanChange('store-id', 'user-id', { planCode: 'growth' });
       expect(updates).toEqual([expect.objectContaining({ pendingPlanId: null })]);
+    });
+
+    it('schedules a cycle change for the next renewal and quotes the quarterly bill with VAT', async () => {
+      const { service, updates } = changing({ planId: 'plan-id', pendingPlanName: null });
+      const result = await service.schedulePlanChange('store-id', 'user-id', {
+        planCode: 'growth',
+        billingCycle: 'quarterly',
+      });
+      expect(updates).toEqual([
+        expect.objectContaining({ pendingPlanId: null, pendingBillingCycle: 'quarterly' }),
+      ]);
+      expect(result).toEqual({
+        pendingPlanCode: null,
+        pendingBillingCycle: 'quarterly',
+        effectiveAt: '2026-12-10T00:00:00.000Z',
+        nextBillPoisha: 1_083_645,
+      });
+    });
+
+    it('keeps a waiting cycle change when only the plan is sent', async () => {
+      const { service, updates } = changing({
+        planId: 'other-plan',
+        pendingPlanName: null,
+        pendingBillingCycle: 'quarterly',
+      });
+      await service.schedulePlanChange('store-id', 'user-id', { planCode: 'growth' });
+      expect(updates).toEqual([
+        expect.objectContaining({ pendingPlanId: 'plan-id', pendingBillingCycle: 'quarterly' }),
+      ]);
+    });
+
+    it('clears a waiting cycle change when the current cycle is chosen again', async () => {
+      const { service, updates } = changing({
+        planId: 'plan-id',
+        pendingPlanName: null,
+        pendingBillingCycle: 'yearly',
+      });
+      await service.schedulePlanChange('store-id', 'user-id', {
+        planCode: 'growth',
+        billingCycle: 'monthly',
+      });
+      expect(updates).toEqual([expect.objectContaining({ pendingBillingCycle: null })]);
     });
   });
 });

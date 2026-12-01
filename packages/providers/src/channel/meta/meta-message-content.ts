@@ -1,12 +1,12 @@
-import type { OutboundCard, OutboundMessage } from '../channel-driver';
+import type { OutboundCard, PageOutboundMessage } from '../channel-driver';
 
 // The message bodies the Send API takes, kept apart from the HTTP calls that post them.
 
 // Instagram has no metadata field, so only Messenger echoes the key.
-export const messageKey = (message: OutboundMessage) =>
+export const messageKey = (message: PageOutboundMessage) =>
   message.channel === 'messenger' ? { metadata: message.operationKey } : {};
 
-export function cardContent(message: OutboundMessage, card: OutboundCard) {
+export function cardContent(message: PageOutboundMessage, card: OutboundCard) {
   const elements = card.elements.map(({ title, subtitle, imageUrl, buttons }) => ({
     title,
     subtitle,
@@ -28,7 +28,7 @@ export const imageContent = (url: string, key = {}) => ({
   ...key,
 });
 
-export function messageContent(message: OutboundMessage) {
+export function messageContent(message: PageOutboundMessage) {
   if (message.channel === 'instagram') return { text: message.text };
   const metadata = message.operationKey;
   if (!message.buttons?.length) return { text: message.text, metadata };

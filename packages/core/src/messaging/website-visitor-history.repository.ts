@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNotNull, notInArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, notInArray, or } from 'drizzle-orm';
 
 import { conversations, messages } from '@dakly/db/schema/chats';
 import { contactIdentities } from '@dakly/db/schema/contacts';
@@ -35,7 +35,7 @@ export class WebsiteVisitorHistoryRepository {
     return row?.visitorId;
   }
 
-  // Only what a visitor may read: their own texts and the shop's and AI's replies. Internal
+  // Only what a visitor may read: their own texts and photos and the shop's and AI's replies. Internal
   // notes and system lines stay out.
   list(
     storeId: string,
@@ -47,6 +47,8 @@ export class WebsiteVisitorHistoryRepository {
           id: messages.id,
           authorType: messages.authorType,
           body: messages.body,
+          attachments: messages.attachments,
+          card: messages.card,
           createdAt: messages.createdAt,
         })
         .from(contactIdentities)
@@ -70,8 +72,9 @@ export class WebsiteVisitorHistoryRepository {
             eq(contactIdentities.storeId, storeId),
             eq(contactIdentities.channelConnectionId, input.channelConnectionId),
             eq(contactIdentities.externalId, input.visitorId),
-            eq(messages.kind, 'text'),
-            isNotNull(messages.body),
+            inArray(messages.kind, ['text', 'image']),
+            // A photo or a card may come without words.
+            or(isNotNull(messages.body), isNotNull(messages.attachments), isNotNull(messages.card)),
             inArray(messages.authorType, ['customer', 'ai', 'user']),
             // A reply the visitor cannot have yet, or one that never went out, stays hidden.
             notInArray(messages.status, ['queued', 'failed']),

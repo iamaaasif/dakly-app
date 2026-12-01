@@ -1,4 +1,4 @@
-import { Calendar, Columns2, List } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Columns2, List } from 'lucide-react';
 import Link from 'next/link';
 
 import { Button } from '@dakly/ui/button';
@@ -17,7 +17,7 @@ import {
 import type { CalendarView } from '../use-my-posts-params';
 import { AccountFilter } from './account-filter';
 import { CalendarGrid } from './calendar-grid';
-import { statusDots } from './post-chip';
+import { statusTones } from './post-chip';
 import { PostListView } from './post-list-view';
 import { formatDayMonth, formatMonthYear } from '@/lib/format-date';
 
@@ -63,12 +63,12 @@ function CalendarToolbar({ accounts, view, date, accountId, setParams }: Toolbar
         Today
       </Button>
       <Button variant="secondary" aria-label="Previous" className="px-2" onClick={() => step(-1)}>
-        ‹
+        <ChevronLeft aria-hidden="true" size={16} strokeWidth={1.75} />
       </Button>
       <Button variant="secondary" aria-label="Next" className="px-2" onClick={() => step(1)}>
-        ›
+        <ChevronRight aria-hidden="true" size={16} strokeWidth={1.75} />
       </Button>
-      <h2 className="mr-auto text-lg font-semibold">{heading(view, date)}</h2>
+      <h2 className="mr-auto text-base font-semibold">{heading(view, date)}</h2>
       <AccountFilter
         accounts={accounts}
         accountId={accountId}
@@ -111,7 +111,7 @@ export function CalendarPanel(props: CalendarPanelProps) {
   } = props;
   const month = date.slice(0, 7);
   return (
-    <section aria-label="Calendar" className="rounded-lg border border-border bg-surface">
+    <section aria-label="Calendar">
       <CalendarToolbar
         accounts={accounts}
         view={view}
@@ -167,7 +167,10 @@ function StatusLegend() {
     <ul aria-label="Colour legend" className="flex flex-wrap gap-4">
       {legend.map((status) => (
         <li key={status} className="flex items-center gap-2">
-          <span aria-hidden="true" className={cn('size-2 rounded-full', statusDots[status])} />
+          <span
+            aria-hidden="true"
+            className={cn('size-3 rounded-sm border', statusTones[status])}
+          />
           {statusLabels[status]}
         </li>
       ))}

@@ -45,6 +45,7 @@ export class CampaignApprovalRepository {
         .update(campaigns)
         .set({
           ...start,
+          updatedByUserId: start.approvedByUserId,
           status: 'approving',
           approvalSegmentIndex: 0,
           approvalCursor: null,

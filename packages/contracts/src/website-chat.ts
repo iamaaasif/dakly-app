@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ownNameSchema } from './contact-name';
 import { bdMobileSchema } from './phone';
 import type { WebsiteChannelSettings } from './website-channel';
 
@@ -59,12 +60,33 @@ export const websiteChatHistoryQuerySchema = z.strictObject({
 
 export type WebsiteChatHistoryQuery = z.infer<typeof websiteChatHistoryQuerySchema>;
 
-export type WebsiteChatMessage = {
-  id: string;
-  from: 'visitor' | 'shop';
-  text: string;
-  createdAt: string;
-};
+// What a visitor sees of a product card. A photo is a short-lived link, never the stored key.
+export const websiteChatCardSchema = z.object({
+  elements: z.array(
+    z.object({
+      title: z.string(),
+      subtitle: z.string(),
+      imageUrl: z.string().optional(),
+      buttons: z.array(
+        z.discriminatedUnion('type', [
+          z.object({ type: z.literal('postback'), title: z.string() }),
+          z.object({ type: z.literal('link'), title: z.string(), url: z.string() }),
+        ]),
+      ),
+    }),
+  ),
+});
+export type WebsiteChatCard = z.infer<typeof websiteChatCardSchema>;
+
+export const websiteChatMessageSchema = z.object({
+  id: z.uuid(),
+  from: z.enum(['visitor', 'shop']),
+  text: z.string(),
+  createdAt: z.string(),
+  imageUrl: z.string().optional(),
+  card: websiteChatCardSchema.optional(),
+});
+export type WebsiteChatMessage = z.infer<typeof websiteChatMessageSchema>;
 
 export type WebsiteChatHistory = { messages: WebsiteChatMessage[] };
 
@@ -82,12 +104,7 @@ export const visitorServerFrameSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('message'),
     id: z.uuid(),
-    data: z.object({
-      id: z.uuid(),
-      from: z.enum(['visitor', 'shop']),
-      text: z.string(),
-      createdAt: z.string(),
-    }),
+    data: websiteChatMessageSchema,
   }),
   z.object({ type: z.literal('typing'), data: z.object({ isTyping: z.boolean() }) }),
   // The shop has read the chat up to this time, so the widget marks earlier messages as seen.
@@ -111,6 +128,8 @@ export type WebsiteChatPollResponse = { frames: VisitorServerFrame[] };
 export const websiteChatUploadInputSchema = z.strictObject({
   contentType: z.enum(WEBSITE_CHAT_PHOTO_TYPES),
   sizeBytes: z.number().int().min(1).max(WEBSITE_CHAT_PHOTO_MAX_BYTES),
+  // Sent on the retry after a refusal that asked for the bot check.
+  botCheckToken: z.string().min(1).max(4096).optional(),
 });
 export type WebsiteChatUploadInput = z.infer<typeof websiteChatUploadInputSchema>;
 export type WebsiteChatUpload = { uploadId: string; uploadUrl: string; expiresInSeconds: number };
@@ -133,3 +152,17 @@ export const websiteChatCallbackInputSchema = z.strictObject({
   botCheckToken: z.string().min(1).max(4096).optional(),
 });
 export type WebsiteChatCallbackInput = z.infer<typeof websiteChatCallbackInputSchema>;
+
+// Details the shop's own page passes for a visitor it knows, such as a logged-in customer. They
+// come from the visitor's browser, so they are never treated as verified: each one fills an empty
+// profile field only, and nothing here is matched or merged by email.
+export const websiteChatIdentifyInputSchema = z
+  .strictObject({
+    name: ownNameSchema.optional(),
+    email: z.email().max(254).optional(),
+    phone: bdMobileSchema.optional(),
+  })
+  .refine(({ name, email, phone }) => Boolean(name ?? email ?? phone), {
+    message: 'Give a name, an email or a phone number',
+  });
+export type WebsiteChatIdentifyInput = z.infer<typeof websiteChatIdentifyInputSchema>;

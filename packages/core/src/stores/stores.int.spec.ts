@@ -47,6 +47,7 @@ function sendingWith(change: object) {
     frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
     onlyOwnersAndAdminsApprove: true,
     sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+    whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
     ...change,
   };
 }
@@ -191,7 +192,7 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
     expect(rows[0]).toMatchObject({
       billingCycle: 'yearly',
       status: 'trialing',
-      currentPeriodPricePoisha: 3490000,
+      currentPeriodPricePoisha: 3350400,
     });
     expect(rows[0]!.trialEndsAt!.getTime() - rows[0]!.currentPeriodStart.getTime()).toBe(
       originalTrialDays * 86400000,
@@ -335,7 +336,8 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
       code: rows[2]!.code,
       name: 'Fixture',
       monthlyPricePoisha: 12300,
-      yearlyPricePoisha: 123000,
+      quarterlyPricePoisha: 33200,
+      yearlyPricePoisha: 118100,
       trialDays: 0,
       limits: { customers: 42 },
     });
@@ -554,12 +556,14 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
       frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
       onlyOwnersAndAdminsApprove: true,
       sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+      whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
     });
     const sending = {
       quietHours: { startHour: 22, endHour: 8 },
       frequencyCap: { perChannelPerDay: 2, perSevenDays: 5 },
       onlyOwnersAndAdminsApprove: false,
       sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+      whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
     };
     const changed = await patch(cookie, { sending });
 

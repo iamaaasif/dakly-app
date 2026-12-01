@@ -21,7 +21,10 @@ import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
+import { toneGoldenCases } from '../golden-set.tone';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
+import { websiteNameGoldenCases } from '../golden-set.website-name';
+import { whatsappGoldenCases } from '../golden-set.whatsapp';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
 import {
@@ -119,8 +122,11 @@ function selectedCases() {
     ...chatGapGoldenCases,
     ...declineQuestionGoldenCases,
     ...greetingGoldenCases,
+    ...toneGoldenCases,
+    ...whatsappGoldenCases,
     ...websiteKnowledgeGoldenCases,
     ...fileKnowledgeGoldenCases,
+    ...websiteNameGoldenCases,
     ...(values['cases-file'] ? readRegressionCases(values['cases-file']) : []),
   ].filter(
     (golden) =>

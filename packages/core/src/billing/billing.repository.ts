@@ -41,6 +41,8 @@ export type SubscriptionUpdate = Partial<
     | 'status'
     | 'currentPeriodPricePoisha'
     | 'pendingPlanId'
+    | 'pendingBillingCycle'
+    | 'billingCycle'
     | 'isCancellationScheduled'
     | 'pendingPricePoisha'
     | 'priceChangeNotifiedAt'
@@ -267,6 +269,8 @@ export class BillingRepository {
           id: subscriptions.id,
           planId: subscriptions.planId,
           pendingPlanName: pendingPlans.name,
+          pendingPlanCode: pendingPlans.code,
+          pendingBillingCycle: subscriptions.pendingBillingCycle,
           planCode: plans.code,
           planName: plans.name,
           limits: plans.limits,
@@ -336,12 +340,15 @@ export class BillingRepository {
           id: subscriptions.id,
           status: subscriptions.status,
           billingCycle: subscriptions.billingCycle,
+          pendingBillingCycle: subscriptions.pendingBillingCycle,
           planId: subscriptions.planId,
           pricePoisha: subscriptions.currentPeriodPricePoisha,
+          plan: {
+            monthlyPricePoisha: plans.monthlyPricePoisha,
+          },
           pendingPlan: {
             id: pendingPlans.id,
             monthlyPricePoisha: pendingPlans.monthlyPricePoisha,
-            yearlyPricePoisha: pendingPlans.yearlyPricePoisha,
           },
           pendingPricePoisha: subscriptions.pendingPricePoisha,
           priceChangeStartsAt: subscriptions.priceChangeStartsAt,
@@ -359,6 +366,7 @@ export class BillingRepository {
           lastPaymentIntentId: subscriptions.lastPaymentIntentId,
         })
         .from(subscriptions)
+        .innerJoin(plans, eq(plans.id, subscriptions.planId))
         .leftJoin(pendingPlans, eq(pendingPlans.id, subscriptions.pendingPlanId))
         .leftJoin(coupons, eq(coupons.id, subscriptions.couponId))
         .where(eq(subscriptions.storeId, storeId))
