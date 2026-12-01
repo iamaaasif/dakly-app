@@ -261,9 +261,12 @@ async function intentEvents({ storeId }: Shop) {
       conversationId: string;
       messageIds: string[];
     };
-  }>("select payload from outbox_events where store_id = $1 and type = 'message.burst_received'", [
-    storeId,
-  ]);
+  }>(
+    // Without an order Postgres returns rows in heap order, which the outbox dispatcher changes
+    // when it marks them published.
+    "select payload from outbox_events where store_id = $1 and type = 'message.burst_received' order by occurred_at, id",
+    [storeId],
+  );
   return Promise.all(
     rows.map(async ({ payload }) => ({
       intent: payload.intent,
