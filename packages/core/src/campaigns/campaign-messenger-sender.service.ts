@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { CampaignSendResult } from '../messaging/channel-dispatch.service';
 import { MessagingService } from '../messaging/messaging.service';
-import type { OutgoingChannelMessage } from '../messaging/outgoing-channel-message';
 import { Clock } from '../platform/clock';
 import { AppError } from '../platform/errors/app-error';
 import type { SkipReason } from '../sending/send-policy.service';
@@ -18,11 +17,12 @@ export type MessengerPayload = {
   imageUrl: string | undefined;
   buttons: { title: string; payload: string }[];
 };
+type ChatMessage = Parameters<MessagingService['sendCampaignMessage']>[1];
 export type WhatsAppPayload = {
   channel: 'whatsapp';
   connectionId: string;
   identityId: string;
-  template: NonNullable<OutgoingChannelMessage['template']>;
+  template: NonNullable<ChatMessage['template']>;
 };
 // What the chat transport needs to send one recipient's message; it stores it in the chat too.
 export type ChatPayload = MessengerPayload | WhatsAppPayload;
