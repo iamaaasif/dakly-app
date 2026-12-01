@@ -6387,6 +6387,27 @@ fixture('POST /conversations/:conversationId/replies', async () => {
   ).toBe(0);
 });
 
+fixture('GET /conversations/reopen-templates', async () => {
+  const { b } = await pair();
+  await enableChats(b);
+  expect((await success(b, 'GET', '/conversations/reopen-templates', 200)).json()).toEqual({
+    items: [],
+  });
+});
+
+fixture('POST /conversations/:conversationId/template-replies', async () => {
+  const { a, b } = await pair();
+  await enableChats(b);
+  const url = (id: string) => `/conversations/${id}/template-replies`;
+  const foreign = await seedConversation(a);
+  const own = await seedConversation(b);
+  const input = () => ({ templateId: randomUUID(), parameters: [], operationKey: randomUUID() });
+  await hidden(b, 'POST', url, foreign, input);
+  await success(b, 'POST', url(own), 400, { ...input(), parameters: ['a\nb'] });
+  // A template restarts WhatsApp chats only; the seeded chat is on Messenger.
+  await success(b, 'POST', url(own), 422, input());
+});
+
 async function addSender(shop: Shop, conversationId: string) {
   const { contact_id: contactId, channel_connection_id: connectionId } = await f.row(
     'conversations',
