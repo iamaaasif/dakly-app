@@ -850,6 +850,133 @@ describe('Meta webhook intake', () => {
     }
   });
 
+  it('stores what the owner typed in the WhatsApp app as a staff message once and asks the AI to step back', async () => {
+    const storeId = randomUUID();
+    const connectionId = randomUUID();
+    const contactId = randomUUID();
+    const identityId = randomUUID();
+    const customer = '8801711112222';
+    const phoneNumberId = `echo-${connectionId}`;
+    const connectedAt = new Date(Date.now() - 3_600_000);
+    const sentAt = Math.floor(Date.now() / 1000) - 30;
+    const echo = (id: string, to: string, at: number) =>
+      JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: '2001001',
+            changes: [
+              {
+                field: 'smb_message_echoes',
+                value: {
+                  metadata: { phone_number_id: phoneNumberId },
+                  message_echoes: [
+                    {
+                      id,
+                      from: '8801700000000',
+                      to,
+                      timestamp: String(at),
+                      type: 'text',
+                      text: { body: 'জি, কালকে পাবেন' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    const handler = app.get(ProcessWebhookEventJob);
+    async function process(body: string) {
+      expect((await post(body)).statusCode).toBe(200);
+      const [received] = await stored(body);
+      await handler.handle({ webhookEventId: received!.id }, true);
+      return (await stored(body))[0];
+    }
+    await admin.pool.query('insert into stores (id, name) values ($1, $2)', [storeId, 'Echo shop']);
+    try {
+      await admin.pool.query(
+        `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+         values ($1, $2, 'whatsapp', $3, 'Echo number', $4)`,
+        [connectionId, storeId, phoneNumberId, connectedAt],
+      );
+      await admin.pool.query(
+        "insert into contacts (id, store_id, source, kind) values ($1, $2, 'whatsapp', 'chat_only')",
+        [contactId, storeId],
+      );
+      await admin.pool.query(
+        `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+         values ($1, $2, $3, $4, 'whatsapp', $5)`,
+        [identityId, storeId, contactId, connectionId, customer],
+      );
+      await admin.pool.query(
+        `insert into conversations (id, store_id, contact_id, channel_connection_id, channel)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp')`,
+        [storeId, contactId, connectionId],
+      );
+
+      const first = echo('wamid.owner-1', customer, sentAt);
+      expect((await process(first))?.status).toBe('processed');
+      // Meta delivers some echoes twice; the repeat adds nothing.
+      expect((await process(first.replace('"8801700000000"', '"8801700000001"')))?.status).toBe(
+        'processed',
+      );
+      const messages = await admin.pool.query(
+        `select direction, author_type, author_user_id, body, status, source_type, external_id, sent_at
+         from messages where store_id = $1`,
+        [storeId],
+      );
+      expect(messages.rows).toEqual([
+        {
+          direction: 'out',
+          author_type: 'user',
+          author_user_id: null,
+          body: 'জি, কালকে পাবেন',
+          status: 'sent',
+          source_type: 'owner_app',
+          external_id: 'wamid.owner-1',
+          sent_at: new Date(sentAt * 1000),
+        },
+      ]);
+      const chat = await admin.pool.query(
+        'select last_message_preview, last_outbound_at from conversations where store_id = $1',
+        [storeId],
+      );
+      expect(chat.rows).toEqual([
+        { last_message_preview: 'জি, কালকে পাবেন', last_outbound_at: new Date(sentAt * 1000) },
+      ]);
+      const events = await admin.pool.query(
+        "select type from outbox_events where store_id = $1 and type in ('message.sent', 'message.owner_replied') order by type",
+        [storeId],
+      );
+      expect(events.rows).toEqual([{ type: 'message.owner_replied' }, { type: 'message.sent' }]);
+
+      // A reply to someone who never wrote, and one from before the number was connected, are not stored.
+      const stranger = await process(echo('wamid.owner-2', '8801733334444', sentAt));
+      expect(stranger?.status).toBe('ignored');
+      const history = await process(
+        echo('wamid.owner-3', customer, Math.floor(connectedAt.getTime() / 1000) - 600),
+      );
+      expect(history?.status).toBe('ignored');
+      const count = await admin.pool.query(
+        'select count(*)::int as n from messages where store_id = $1',
+        [storeId],
+      );
+      expect(count.rows).toEqual([{ n: 1 }]);
+    } finally {
+      for (const table of [
+        'outbox_events',
+        'messages',
+        'conversations',
+        'contact_identities',
+        'contacts',
+        'channel_connections',
+      ])
+        await admin.pool.query(`delete from ${table} where store_id = $1`, [storeId]);
+      await admin.pool.query('delete from stores where id = $1', [storeId]);
+    }
+  });
+
   it('queues the saved row on a retry after enqueue fails', async () => {
     const payload = delivery();
     const enqueue = vi.spyOn(queue, 'add').mockRejectedValueOnce(new Error('Queue unavailable'));

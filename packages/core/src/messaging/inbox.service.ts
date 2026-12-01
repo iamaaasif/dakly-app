@@ -347,8 +347,9 @@ export class InboxService {
   }
 
   // A staff reply puts the chat with people and restarts the return timer, unless staff took over
-  // until they hand back, or a longer take-over timer is already running.
-  async restartReturnAfterStaffReply(storeId: string, messageId: string, minutes: number) {
+  // until they hand back, or a longer take-over timer is already running. With no timer
+  // (`minutes` is null), the chat stays with people until they hand it back.
+  async restartReturnAfterStaffReply(storeId: string, messageId: string, minutes: number | null) {
     await this.transaction.run(storeId, async () => {
       const reply = await this.repository.findStaffReply(storeId, messageId);
       if (!reply) return;
@@ -358,9 +359,12 @@ export class InboxService {
         before.responder === 'human' && !before.aiResumesAt && !before.handoverReason;
       if (untilHandBack) return;
       // Count from when the person replied, so a late job does not push the return back.
-      const restart = new Date(reply.createdAt.getTime() + minutes * MINUTE_MS);
+      const restart =
+        minutes === null ? null : new Date(reply.createdAt.getTime() + minutes * MINUTE_MS);
       const aiResumesAt =
-        before.aiResumesAt && before.aiResumesAt > restart ? before.aiResumesAt : restart;
+        restart && before.aiResumesAt && before.aiResumesAt > restart
+          ? before.aiResumesAt
+          : restart;
       const after = await this.repository.update(
         storeId,
         before.id,

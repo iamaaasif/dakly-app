@@ -6,6 +6,7 @@ import type {
   InboundAttachmentKind,
   InboundMessage,
   InboundReferral,
+  OwnerAppMessage,
 } from '../channel-driver';
 import { whatsAppMediaLookupUrl } from './whatsapp-media';
 
@@ -168,6 +169,49 @@ export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
             recipientExternalId: status.recipient_id,
             externalMessageIds: [status.id],
             occurredAt: new Date(status.timestamp * 1000),
+          },
+        ];
+      });
+    }),
+  );
+}
+
+const echoSchema = z.looseObject({
+  id: z.string().min(1),
+  to: z.string().regex(/^\d{5,20}$/),
+  timestamp: z.coerce.number().int().nonnegative().max(8.64e12),
+  type: z.string(),
+  text: z.object({ body: z.string() }).optional(),
+});
+
+const echoesChangeSchema = z.object({
+  field: z.literal('smb_message_echoes'),
+  value: z.object({
+    metadata: z.object({ phone_number_id: z.string().min(1) }),
+    message_echoes: z.array(z.unknown()).default([]),
+  }),
+});
+
+// With coexistence, what the owner types in the WhatsApp Business app arrives as an echo.
+export function parseWhatsAppOwnerMessages(payload: unknown): OwnerAppMessage[] {
+  const delivery = deliverySchema.safeParse(payload).data;
+  if (!delivery) return [];
+  return delivery.entry.flatMap((entry) =>
+    entry.changes.flatMap((rawChange) => {
+      const change = echoesChangeSchema.safeParse(rawChange).data;
+      if (!change) return [];
+      return change.value.message_echoes.flatMap((rawEcho) => {
+        const echo = echoSchema.safeParse(rawEcho).data;
+        if (!echo) return [];
+        const body = echo.type === 'text' ? echo.text?.body.trim() : undefined;
+        return [
+          {
+            channel: 'whatsapp' as const,
+            accountExternalId: change.value.metadata.phone_number_id,
+            recipientExternalId: echo.to,
+            externalMessageId: echo.id,
+            text: body || null,
+            sentAt: new Date(echo.timestamp * 1000),
           },
         ];
       });

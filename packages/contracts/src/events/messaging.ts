@@ -88,6 +88,14 @@ export const messageSentEventSchema = z.strictObject({
   payload: messagePayloadSchema,
 });
 
+// The owner answered from the WhatsApp Business app; the AI steps back like it does for staff.
+export const messageOwnerRepliedEventSchema = z.strictObject({
+  type: z.literal('message.owner_replied'),
+  storeId: z.uuid(),
+  occurredAt: z.iso.datetime(),
+  payload: messagePayloadSchema,
+});
+
 export const messageDeliveredEventSchema = z.strictObject({
   type: z.literal('message.delivered'),
   storeId: z.uuid(),

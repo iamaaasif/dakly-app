@@ -10,8 +10,13 @@ import type {
   InboundPostback,
   InboundReferral,
   InboundRemoval,
+  OwnerAppMessage,
 } from '../channel-driver';
-import { parseWhatsAppMessages, parseWhatsAppReceipts } from '../whatsapp/whatsapp-webhook';
+import {
+  parseWhatsAppMessages,
+  parseWhatsAppOwnerMessages,
+  parseWhatsAppReceipts,
+} from '../whatsapp/whatsapp-webhook';
 
 const deliverySchema = z.looseObject({
   object: z.string().min(1),
@@ -278,6 +283,10 @@ export function parseMetaPostbacks(payload: unknown): InboundPostback[] {
 
 export function parseMetaReceipts(payload: unknown): ChannelReceipt[] {
   return [...parseDelivery(payload, receipt), ...parseWhatsAppReceipts(payload)];
+}
+
+export function parseMetaOwnerMessages(payload: unknown): OwnerAppMessage[] {
+  return parseWhatsAppOwnerMessages(payload);
 }
 
 export function verifyMetaWebhookSignature(

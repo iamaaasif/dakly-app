@@ -9,12 +9,14 @@ import type {
   InboundMessage,
   InboundPostback,
   InboundRemoval,
+  OwnerAppMessage,
 } from '@dakly/providers/channel/channel-driver';
 
 import { CommentsService } from '../comments/comments.service';
 import { ChannelReceiptsService } from '../messaging/channel-receipts.service';
 import { InboundRemovalService } from '../messaging/inbound-removal.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { OwnerAppMessagesService } from '../messaging/owner-app-messages.service';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { AppError } from '../platform/errors/app-error';
@@ -42,13 +44,14 @@ export class MetaWebhookRoutingService {
     @Inject(META_WEBHOOK_DRIVER)
     private readonly driver: Pick<
       ChannelDriver,
-      'parseWebhook' | 'parseReceipts' | 'parsePostbacks' | 'parseRemovals'
+      'parseWebhook' | 'parseReceipts' | 'parsePostbacks' | 'parseRemovals' | 'parseOwnerMessages'
     > &
       Pick<CommentDriver, 'parseComments'>,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(MessagingService) private readonly messaging: MessagingService,
     @Inject(InboundRemovalService) private readonly removals: InboundRemovalService,
     @Inject(ChannelReceiptsService) private readonly receipts: ChannelReceiptsService,
+    @Inject(OwnerAppMessagesService) private readonly ownerMessages: OwnerAppMessagesService,
     @Inject(CommentsService) private readonly comments: CommentsService,
   ) {}
 
@@ -75,6 +78,7 @@ export class MetaWebhookRoutingService {
       ...messages,
       ...this.driver.parsePostbacks(delivery.payload),
       ...this.driver.parseRemovals(delivery.payload),
+      ...this.driver.parseOwnerMessages(delivery.payload),
       ...this.driver.parseComments(delivery.payload),
       ...receipts.filter(
         (receipt) => receipt.kind === 'echo' && receipt.appExternalId === this.appId,
@@ -124,10 +128,18 @@ export class MetaWebhookRoutingService {
 
   private routeEvent(
     storeId: string,
-    event: InboundMessage | InboundPostback | InboundComment | InboundRemoval | ChannelReceipt,
+    event:
+      | InboundMessage
+      | InboundPostback
+      | InboundComment
+      | InboundRemoval
+      | OwnerAppMessage
+      | ChannelReceipt,
     receivedAt: Date,
     finalAttempt: boolean,
   ) {
+    if ('recipientExternalId' in event && !('kind' in event))
+      return this.ownerMessages.record(storeId, event, receivedAt);
     if ('kind' in event) return this.receipts.record(storeId, event, receivedAt, finalAttempt);
     if ('externalCommentId' in event) return this.routeComment(storeId, event, receivedAt);
     if ('payload' in event) return this.routePostback(storeId, event, receivedAt);

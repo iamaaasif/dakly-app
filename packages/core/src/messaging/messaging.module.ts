@@ -14,6 +14,8 @@ import { VisitorStreamModule } from '../visitor-stream/visitor-stream.module';
 import { ChannelDispatchService } from './channel-dispatch.service';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { ChannelReceiptsService } from './channel-receipts.service';
+import { OwnerAppMessagesRepository } from './owner-app-messages.repository';
+import { OwnerAppMessagesService } from './owner-app-messages.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { InboundRemovalService } from './inbound-removal.service';
 import { MessagingService } from './messaging.service';
@@ -45,6 +47,8 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
     ChannelReceiptsService,
+    OwnerAppMessagesRepository,
+    OwnerAppMessagesService,
     WebsiteVisitorHistoryRepository,
     WebsiteVisitorHistoryService,
     WebsiteVisitorMessagingService,
@@ -56,6 +60,7 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
     WebsiteVisitorMessagingService,
     ChannelDispatchService,
     ChannelReceiptsService,
+    OwnerAppMessagesService,
     WebsiteVisitorHistoryService,
     WebsiteVisitorSignalsService,
   ],
