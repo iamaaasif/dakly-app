@@ -28,11 +28,13 @@ import {
 } from './campaign-receipt-reconciler.service';
 import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignSmsService } from './campaign-sms.service';
+import { CampaignWhatsAppSender, type WhatsAppRoute } from './campaign-whatsapp-sender.service';
 import { CampaignsRepository, type LockedCampaign } from './campaigns.repository';
 
 const BATCH_SIZE = 200;
 export const CAMPAIGN_CLAIM_MS = 5 * MINUTE_MS;
 const SEND_ATTEMPTS = 3;
+const TEMPLATE_WAIT_MS = 15 * MINUTE_MS;
 
 type Submission = {
   kind: 'send';
@@ -43,6 +45,7 @@ type Submission = {
   sender: string | undefined;
   body: string;
   messenger?: MessengerPayload;
+  whatsapp?: WhatsAppRoute;
 };
 type Claim =
   Submission | ReceiptClaim | { kind: 'stop' } | { kind: 'next' } | { kind: 'defer'; until: Date };
@@ -60,6 +63,7 @@ export class CampaignSenderService {
     @Inject(CampaignFundingService) private readonly funding: CampaignFundingService,
     @Inject(CampaignCountsService) private readonly counts: CampaignCountsService,
     @Inject(CampaignMessengerSender) private readonly messengerSender: CampaignMessengerSender,
+    @Inject(CampaignWhatsAppSender) private readonly whatsappSender: CampaignWhatsAppSender,
     @Inject(CampaignReceiptReconciler) private readonly reconciler: CampaignReceiptReconciler,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
@@ -135,7 +139,10 @@ export class CampaignSenderService {
     const resend = recipient.status === 'sending';
     // Channel dispatch also locks store settings before locking the contact.
     const settings = await this.stores.sendingSettings(storeId, 'share');
-    const page = await this.messengerSender.route(storeId, campaign, recipient);
+    const page =
+      campaign.channel === 'messenger'
+        ? await this.messengerSender.route(storeId, campaign, recipient)
+        : undefined;
     const checked = await this.policy.checkForSend(storeId, {
       contactId,
       channel: campaign.channel,
@@ -189,9 +196,10 @@ export class CampaignSenderService {
     },
   ): Promise<Claim> {
     const { recipient, destination, settings, page } = input;
-    const prepared = page
-      ? messengerBody(campaign, recipient)
-      : await this.prepareSms(storeId, campaign, recipient);
+    const prepared = await this.prepareBody(storeId, campaign, recipient, page);
+    // The template cannot be sent now, so the campaign waits a while for Meta or the owner.
+    if (!prepared)
+      return { kind: 'defer', until: new Date(this.clock.now().getTime() + TEMPLATE_WAIT_MS) };
     const { body, optOutLinkCode, redirectLinkCodes, createdLinks } = prepared;
     const decide = await this.policy.prepareMarketingRetryCheck(storeId, {
       contactId: recipient.contactId,
@@ -224,19 +232,29 @@ export class CampaignSenderService {
       destination,
       sender: prepared.sender,
       body,
-      messenger: page && prepared.messenger,
+      messenger: prepared.messenger,
+      whatsapp: prepared.whatsapp,
     };
   }
 
-  private async prepareSms(
+  private async prepareBody(
     storeId: string,
     campaign: LockedCampaign,
     recipient: ClaimableRecipient,
+    page: PageRoute | undefined,
   ) {
+    if (page) {
+      const { chat, ...prepared } = messengerBody(campaign, recipient);
+      return { ...prepared, messenger: chat, whatsapp: undefined };
+    }
+    if (campaign.channel === 'whatsapp') {
+      const prepared = await this.whatsappSender.body(storeId, campaign, recipient);
+      return prepared && { ...prepared, messenger: undefined };
+    }
     const { name: sender } = await this.messaging.prepareSender(storeId);
     // The recipient lock orders code creation with all retries of this submission.
     const prepared = await this.smsText.prepare(storeId, campaign, recipient);
-    return { ...prepared, sender, messenger: undefined };
+    return { ...prepared, sender, messenger: undefined, whatsapp: undefined };
   }
 
   private async claimReceipt(
@@ -281,10 +299,12 @@ export class CampaignSenderService {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
-    const { messenger } = submission;
-    if (!messenger) return this.deliverSms(storeId, submission);
-    if (await this.messengerSender.deliver(storeId, { ...submission, messenger }))
-      await this.recordRefusal(storeId, submission);
+    const { messenger, whatsapp } = submission;
+    if (!messenger && !whatsapp) return this.deliverSms(storeId, submission);
+    const refused = whatsapp
+      ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
+      : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
+    if (refused) await this.recordRefusal(storeId, submission);
     return true;
   }
 

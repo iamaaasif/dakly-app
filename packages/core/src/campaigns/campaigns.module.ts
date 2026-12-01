@@ -50,6 +50,7 @@ import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignSweepService } from './campaign-sweep.service';
 import { CampaignTemplateService } from './campaign-template.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
+import { CampaignWhatsAppSender } from './campaign-whatsapp-sender.service';
 import { CampaignsController } from './campaigns.controller';
 import { CampaignsRepository } from './campaigns.repository';
 import { CampaignsService } from './campaigns.service';
@@ -100,6 +101,7 @@ import { CampaignsService } from './campaigns.service';
     CampaignSourceService,
     CampaignSmsService,
     CampaignTemplateService,
+    CampaignWhatsAppSender,
     CampaignTestSendService,
     CampaignsService,
     CampaignMessengerSender,

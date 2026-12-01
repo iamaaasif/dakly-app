@@ -1,9 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { messageAttachmentsSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
-import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
+import {
+  MetaRequestError,
+  type OutboundCard,
+  type WhatsAppTemplateSend,
+} from '@dakly/providers/channel/channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -37,6 +40,7 @@ export type CampaignMessageContent = {
   imageUrl?: string;
   buttons?: { title: string; payload: string }[];
   card?: OutboundCard;
+  template?: WhatsAppTemplateSend;
 };
 // A refused image does not stop the text, so a sent message can still report it.
 export type CampaignSendResult =
@@ -255,7 +259,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || !isMetaChatChannel(row.channel)) return;
+      if (!row || row.channel === 'website') return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };
