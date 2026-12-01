@@ -40,11 +40,17 @@ function isPooled(unit: UsageUnit): unit is PooledUnit {
   return unit in aiCreditWeights;
 }
 
-// Units of a request the plan cannot cover, and the credits they take from the purchased pool. For a
-// pooled unit, allowance is the units already used plus the units the plan credits still pay for.
-function splitAllowance(unit: UsageUnit, used: number, allowance: number, quantity: number) {
-  const overflowUnits = quantity - Math.min(quantity, Math.max(0, allowance - used));
-  return { overflowUnits, credits: isPooled(unit) ? overflowUnits * aiCreditWeights[unit] : 0 };
+// What a request needs beyond the plan. Pooled units work in credits, so plan credits that cannot
+// cover a whole unit still pay their share and purchased credits cover only the rest. Free reply
+// drafts work in units and never take purchased credits.
+function shortfall(
+  unit: UsageUnit,
+  quantity: number,
+  { allowance, used, creditsLeft }: { allowance: number; used: number; creditsLeft: number },
+) {
+  if (!isPooled(unit)) return { isShort: quantity > Math.max(0, allowance - used), credits: 0 };
+  const credits = Math.max(0, quantity * aiCreditWeights[unit] - creditsLeft);
+  return { isShort: credits > 0, credits };
 }
 // Purchased credits are spent under the same lock as the plan credits they follow.
 const lockNames = (unit: UsageUnit) => (isPooled(unit) ? aiCreditsLimit : unit);
@@ -62,9 +68,8 @@ export class UsageService {
   ) {}
 
   async hasAllowance(storeId: string, unit: UsageUnit, quantity: number): Promise<boolean> {
-    const { allowance, used } = await this.currentUsage(storeId, unit);
-    const { overflowUnits, credits } = splitAllowance(unit, used, allowance, quantity);
-    if (overflowUnits === 0) return true;
+    const { isShort, credits } = shortfall(unit, quantity, await this.currentUsage(storeId, unit));
+    if (!isShort) return true;
     return credits > 0 && (await this.pool.balance(storeId)) >= credits;
   }
 
@@ -79,11 +84,6 @@ export class UsageService {
   }
 
   async aiUsage(storeId: string): Promise<AiUsage> {
-    const credits: AiUsage['credits'] = [];
-    for (const key of creditUnits) {
-      const { allowance, used } = await this.currentUsage(storeId, key);
-      credits.push({ key, used, allowance });
-    }
     const { period, periodEnd } = await this.creditPlan(storeId);
     const aiCredits = await this.aiCredits(storeId, periodEnd);
     const rows = await this.repository.periodTotalsByKind(storeId, period);
@@ -95,7 +95,6 @@ export class UsageService {
     return {
       periodStart: new Date(period).toISOString(),
       periodEnd: periodEnd.toISOString(),
-      credits,
       breakdown: aiUsageTypes.map((type) => ({ type, used: totals.get(type) ?? 0 })),
       aiCredits,
     };
@@ -125,20 +124,20 @@ export class UsageService {
       await this.repository.lockUnit(storeId, lockNames(unit));
       const earlier = await this.repository.findByReference(storeId, unit, reference);
       if (earlier) return earlier;
-      const { allowance, period, used } = await this.currentUsage(storeId, unit);
-      const { overflowUnits, credits } = splitAllowance(unit, used, allowance, quantity);
+      const usage = await this.currentUsage(storeId, unit);
+      const { isShort, credits } = shortfall(unit, quantity, usage);
       // Event and spend are one transaction, and the ledger key repeats the usage reference, so a
       // retry never charges twice and a failed spend leaves no event.
-      if (overflowUnits > 0 && !(await this.spendPurchased(storeId, unit, reference, credits)))
+      if (isShort && !(await this.spendPurchased(storeId, unit, reference, credits)))
         throw usageError('USAGE_ALLOWANCE_EXCEEDED');
       const event = await this.repository.insert(storeId, {
         unit,
         quantity,
-        source: overflowUnits > 0 ? 'top_up' : 'allowance',
+        source: isShort ? 'top_up' : 'allowance',
         reference,
-        periodStart: period,
+        periodStart: usage.period,
       });
-      await this.notifyThresholds(storeId, unit, quantity, period);
+      await this.notifyThresholds(storeId, unit, quantity, usage.period);
       return event;
     });
   }
@@ -158,6 +157,7 @@ export class UsageService {
         period,
         periodEnd,
         used,
+        creditsLeft,
       };
     }
     const { allowance, periodStart, periodEnd } = await this.billing.currentAllowance(
@@ -167,7 +167,7 @@ export class UsageService {
     // Billing counts periods in UTC calendar days, so the UTC date names the period.
     const period = periodStart.toISOString().slice(0, 10);
     const used = await this.repository.periodTotal(storeId, unit, period);
-    return { allowance, period, periodEnd, used };
+    return { allowance, period, periodEnd, used, creditsLeft: 0 };
   }
 
   private async creditPlan(storeId: string) {

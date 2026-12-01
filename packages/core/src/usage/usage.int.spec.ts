@@ -265,13 +265,7 @@ describe('UsageService.consume', () => {
 
     const usage = await service.aiUsage(storeId);
 
-    expect(usage.credits).toEqual([
-      // 13 of 20 credits are used, so 7 are left for each unit to count at its weight.
-      { key: 'ai_conversation', used: 6, allowance: 13 },
-      { key: 'ai_content', used: 1, allowance: 2 },
-      { key: 'ai_ask', used: 1, allowance: 4 },
-      { key: 'ai_scan', used: 0, allowance: 1 },
-    ]);
+    expect(usage.aiCredits).toMatchObject({ planAllowance: 20, fromPlan: 7 });
     expect(Object.fromEntries(usage.breakdown.map(({ type, used }) => [type, used]))).toEqual({
       chat_reply: 2,
       photo: 1,
@@ -308,6 +302,22 @@ describe('UsageService.consume', () => {
 
       // One unit left in the plan, two units at 2 credits each from the purchase.
       expect(await ledgerBalance(storeId)).toEqual({ balance: 6, spends: 1 });
+    });
+
+    it('charges purchased credits only for the part the plan credits cannot pay', async () => {
+      const { storeId } = await shop(3);
+      await grantCredits(storeId, 10);
+
+      const event = await service.consume(storeId, {
+        unit: 'ai_content',
+        quantity: 1,
+        reference: 'draft-1',
+      });
+
+      // The draft takes 5 credits: 3 left in the plan and 2 from the purchase.
+      expect(event).toMatchObject({ source: 'top_up' });
+      expect(await ledgerBalance(storeId)).toEqual({ balance: 8, spends: 1 });
+      expect((await service.aiUsage(storeId)).aiCredits).toMatchObject({ fromPlan: 0 });
     });
 
     it('refuses when the balance is short and charges nothing', async () => {

@@ -12,12 +12,6 @@ import { sessionContextKey } from '@/lib/session-context';
 const usage: AiUsage = {
   periodStart: '2026-11-01T00:00:00Z',
   periodEnd: '2026-12-01T00:00:00Z',
-  credits: [
-    { key: 'ai_conversation', used: 90, allowance: 100 },
-    { key: 'ai_content', used: 4, allowance: 50 },
-    { key: 'ai_ask', used: 0, allowance: 20 },
-    { key: 'ai_scan', used: 0, allowance: 0 },
-  ],
   breakdown: [
     { type: 'chat_reply', used: 70 },
     { type: 'photo', used: 15 },
@@ -28,10 +22,10 @@ const usage: AiUsage = {
     { type: 'other', used: 0 },
   ],
   aiCredits: {
-    total: 0,
-    fromPlan: 0,
+    total: 10,
+    fromPlan: 10,
     purchased: 0,
-    planAllowance: 0,
+    planAllowance: 100,
     planResetsAt: '2026-12-01T00:00:00Z',
   },
 };
@@ -84,7 +78,7 @@ describe('AI usage', () => {
   it('shows credits left and what they went on, with chat activities grouped together', async () => {
     show(usage);
     expect(await screen.findByText('90 of 100')).toBeTruthy();
-    const chatCredits = screen.getByText('AI chat credits').closest('li')!;
+    const chatCredits = screen.getByText('AI credits').closest('li')!;
     expect(within(chatCredits).getByText('Almost at your limit.')).toBeTruthy();
     const chat = screen.getByText('Chat replies').closest('li')!;
     expect(within(chat).getByText('90')).toBeTruthy();

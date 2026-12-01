@@ -69,8 +69,7 @@ export type PlansResponse = {
 export const subscriptionVatBasisPoints = 1500;
 
 export type UsageMeter = {
-  key:
-    'customers' | 'seats' | 'automations' | 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
+  key: 'customers' | 'seats' | 'automations' | 'ai_credits';
   used: number;
   // 0 means the plan does not include the item, unless isUnlimited is set.
   allowance: number;
@@ -89,10 +88,6 @@ export const aiUsageTypes = [
 ] as const;
 export type AiUsageType = (typeof aiUsageTypes)[number];
 
-export type AiUsageCredit = UsageMeter & {
-  key: 'ai_conversation' | 'ai_content' | 'ai_ask' | 'ai_scan';
-};
-
 // One total for the design's single credit pool. Plan figures count each unit at its credit weight.
 export type AiCredits = {
   total: number;
@@ -105,7 +100,6 @@ export type AiCredits = {
 export type AiUsage = {
   periodStart: string;
   periodEnd: string;
-  credits: AiUsageCredit[];
   // What the credits were spent on this period, one row per type in a fixed order.
   breakdown: { type: AiUsageType; used: number }[];
   aiCredits: AiCredits;

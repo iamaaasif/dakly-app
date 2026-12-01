@@ -173,7 +173,7 @@ function PlanCard({
           <li key={key} className="flex items-center gap-2">
             <Check size={16} aria-hidden="true" className="shrink-0 text-success" />
             {formatCount(plan.limits[key] ?? 0)}{' '}
-            {key === 'ai_conversation' ? 'AI credits a month' : label.toLowerCase()}
+            {key === 'ai_credits' ? 'AI credits a month' : label.toLowerCase()}
           </li>
         ))}
       </ul>

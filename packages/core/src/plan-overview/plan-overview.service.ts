@@ -13,8 +13,6 @@ import { ContactListService } from '../contacts/contact-list.service';
 import { MembersService } from '../team/members.service';
 import { UsageService } from '../usage/usage.service';
 
-const aiMeters = ['ai_conversation', 'ai_content', 'ai_ask'] as const;
-
 @Injectable()
 export class PlanOverviewService {
   constructor(
@@ -46,10 +44,6 @@ export class PlanOverviewService {
         isUnlimited: subscription.limits.automations === undefined,
       },
     ];
-    for (const key of aiMeters) {
-      const { allowance, remaining } = await this.usage.summary(storeId, key);
-      meters.push({ key, used: allowance - remaining, allowance });
-    }
     return {
       planCode: subscription.planCode,
       planName: subscription.planName,

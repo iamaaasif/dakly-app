@@ -38,6 +38,10 @@ const categories: Record<AiUsageType | 'campaign' | 'segments', (typeof labels)[
 
 const capacityKeys = new Set<UsageMeter['key']>(['customers', 'seats', 'automations']);
 
+function creditMeter({ planAllowance, fromPlan }: AiUsage['aiCredits']): UsageMeter {
+  return { key: 'ai_credits', used: planAllowance - fromPlan, allowance: planAllowance };
+}
+
 export function UsageScreen() {
   const usage = useAiUsage();
   const overview = usePlanOverview();
@@ -55,7 +59,7 @@ export function UsageScreen() {
           <Card className="space-y-2 p-5 shadow-none">
             <h2 className="text-base font-semibold">This billing period</h2>
             <ul className="divide-y divide-border border-t border-border">
-              {[...usage.data.credits, ...capacity].map((meter) => (
+              {[creditMeter(usage.data.aiCredits), ...capacity].map((meter) => (
                 <Meter key={meter.key} meter={meter} />
               ))}
             </ul>
