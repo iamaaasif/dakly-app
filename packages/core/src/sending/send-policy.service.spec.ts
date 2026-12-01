@@ -28,6 +28,7 @@ type Contact = {
   isBlocked: boolean;
   isOverPlanLimit: boolean;
   hasPhone: boolean;
+  hasWhatsappPhone: boolean;
 };
 
 describe('SendPolicyService', () => {
@@ -43,7 +44,13 @@ describe('SendPolicyService', () => {
   let countedChannels: string[];
 
   beforeEach(() => {
-    contact = { kind: 'customer', isBlocked: false, isOverPlanLimit: false, hasPhone: true };
+    contact = {
+      kind: 'customer',
+      isBlocked: false,
+      isOverPlanLimit: false,
+      hasPhone: true,
+      hasWhatsappPhone: true,
+    };
     isTransactionOpen = true;
     consent = 'granted';
     sends = [];
@@ -58,7 +65,12 @@ describe('SendPolicyService', () => {
       findRecipient: async () => contact,
       findRecipients: async (_storeId: string, ids: string[]) =>
         contact
-          ? ids.map((id) => ({ ...contact!, id, phone: contact!.hasPhone ? '01712345678' : null }))
+          ? ids.map((id) => ({
+              ...contact!,
+              id,
+              phone: contact!.hasPhone ? '01712345678' : null,
+              whatsappPhone: contact!.hasWhatsappPhone ? '01812345678' : null,
+            }))
           : [],
     };
     const consents = {
@@ -160,7 +172,7 @@ describe('SendPolicyService', () => {
     },
   );
 
-  it('lets a WhatsApp template reopen a closed window, but not a Messenger one or a marketing send', async () => {
+  it('lets a WhatsApp template reopen a closed window, but not a Messenger one', async () => {
     const closed = new Date(NOON_DHAKA.getTime() - HOUR);
     const base = { windowClosesAt: closed, sendsTemplate: true };
     const decision = async (
@@ -174,7 +186,15 @@ describe('SendPolicyService', () => {
       action: 'skip',
       reason: 'window_closed',
     });
-    expect(await decision('whatsapp', 'marketing')).toMatchObject({ action: 'skip' });
+    expect(await decision('whatsapp', 'marketing')).toEqual({ action: 'send' });
+  });
+
+  it('never sends free text as WhatsApp marketing', async () => {
+    const decision = await service.checkForSend(STORE_ID, {
+      ...request({ channel: 'whatsapp', category: 'marketing' }),
+      sendsTemplate: false,
+    });
+    expect(decision.decision).toEqual({ action: 'skip', reason: 'window_closed' });
   });
 
   it('keeps SMS eligible without a chat window', async () => {
@@ -228,9 +248,9 @@ describe('SendPolicyService', () => {
       { channel: 'messenger' },
     ],
     [
-      'window_closed',
-      'a WhatsApp marketing message before templates exist',
-      () => {},
+      'no_address',
+      'a WhatsApp template to a contact with no WhatsApp number',
+      () => (contact!.hasWhatsappPhone = false),
       { channel: 'whatsapp', category: 'marketing' },
     ],
     ['frequency_cap', 'a second SMS within 24 hours', () => sends.push(sentBefore(23)), {}],
@@ -241,6 +261,11 @@ describe('SendPolicyService', () => {
       {},
     ],
   ] as const;
+
+  const audiencePhone = (channel: string) => {
+    if (channel === 'whatsapp') return contact?.hasWhatsappPhone ? '01812345678' : null;
+    return contact?.hasPhone ? '01712345678' : null;
+  };
 
   it.each(skipCases)('skips as %s for %s', async (reason, _case, arrange, change) => {
     arrange();
@@ -276,12 +301,28 @@ describe('SendPolicyService', () => {
       expect(audience).toEqual(
         ids.map((contactId) => ({
           contactId,
-          phone: contact?.hasPhone ? '01712345678' : null,
+          phone: audiencePhone(channel),
           decision,
         })),
       );
     },
   );
+
+  it('sends a WhatsApp template without an open window, to the number the shop holds', async () => {
+    const request = {
+      channel: 'whatsapp',
+      category: 'marketing',
+      at: NOON_DHAKA,
+      sendsTemplate: true,
+    } as const;
+
+    expect(await service.check(STORE_ID, { ...request, contactId: CONTACT_ID })).toEqual({
+      action: 'send',
+    });
+    expect(await service.checkAudience(STORE_ID, { ...request, contactIds: [CONTACT_ID] })).toEqual(
+      [{ contactId: CONTACT_ID, phone: '01812345678', decision: { action: 'send' } }],
+    );
+  });
 
   it('checks an audience outside a store transaction', async () => {
     isTransactionOpen = false;

@@ -201,6 +201,49 @@ export class ContactIdentitiesRepository {
     );
   }
 
+  // A contact has one WhatsApp identity on the shop's number: the one it wrote from if it ever
+  // did, else the number the shop holds for it. Nothing is returned when that number already
+  // belongs to another contact, so the message is not sent to the wrong person.
+  async ensureWhatsAppIdentity(
+    storeId: string,
+    {
+      contactId,
+      connectionId,
+      externalId,
+    }: Omit<InboundIdentity, 'channel'> & { contactId: string },
+    now: Date,
+  ) {
+    return this.database.forStore(storeId, async (tx) => {
+      const own = await tx
+        .select({ id: contactIdentities.id, externalId: contactIdentities.externalId })
+        .from(contactIdentities)
+        .where(
+          and(
+            eq(contactIdentities.storeId, storeId),
+            eq(contactIdentities.contactId, contactId),
+            eq(contactIdentities.channelConnectionId, connectionId),
+            notLike(contactIdentities.externalId, 'deleted:%'),
+          ),
+        );
+      if (own[0]) return own[0];
+      const [inserted] = await tx
+        .insert(contactIdentities)
+        .values({
+          storeId,
+          contactId,
+          channelConnectionId: connectionId,
+          channel: 'whatsapp',
+          externalId,
+          createdAt: now,
+        })
+        .onConflictDoNothing({
+          target: [contactIdentities.channelConnectionId, contactIdentities.externalId],
+        })
+        .returning({ id: contactIdentities.id, externalId: contactIdentities.externalId });
+      return inserted;
+    });
+  }
+
   createInboundIdentity(storeId: string, input: InboundIdentity, now: Date) {
     return this.database.forStore(storeId, async (tx) => {
       const contactId = newId();

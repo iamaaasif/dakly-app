@@ -16,6 +16,7 @@ import { ContactListService } from './contact-list.service';
 import { ContactMatchSuggestionsController } from './contact-match-suggestions.controller';
 import { ContactMatchSuggestionsService } from './contact-match-suggestions.service';
 import { ContactPhoneAccessService } from './contact-phone-access.service';
+import { ContactRecipientsRepository } from './contact-recipients.repository';
 import { ContactSearchRepository } from './contact-search.repository';
 import { ContactTagsRepository } from './contact-tags.repository';
 import { ContactTagsService } from './contact-tags.service';
@@ -41,6 +42,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
     ContactExportService,
     ContactExportRepository,
     ContactsRepository,
+    ContactRecipientsRepository,
     ContactIdentitiesRepository,
     ContactIdentitiesService,
     ContactMatchSuggestionsService,
