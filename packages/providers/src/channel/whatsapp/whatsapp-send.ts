@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { MetaRequestError, type ChannelCredentials, type SendResult } from '../channel-driver';
+import {
+  MetaRequestError,
+  type ChannelCredentials,
+  type SendResult,
+  type WhatsAppSendTemplate,
+} from '../channel-driver';
 import { graphRequest } from '../meta/meta-graph-request';
 
 const requestTimeoutMs = 5000;
@@ -8,11 +13,36 @@ const sendResponseSchema = z.object({
   messages: z.array(z.object({ id: z.string().min(1) })).min(1),
 });
 
-type TextReply = { externalConversationId: string; text: string };
+type WhatsAppReply = {
+  externalConversationId: string;
+  text: string;
+  template?: WhatsAppSendTemplate;
+};
 
-export async function sendWhatsAppText(
+function messageContent({ text, template }: Pick<WhatsAppReply, 'text' | 'template'>) {
+  if (!template) return { type: 'text', text: { body: text, preview_url: false } };
+  return {
+    type: 'template',
+    template: {
+      name: template.name,
+      language: { code: template.language },
+      ...(template.parameters.length > 0
+        ? {
+            components: [
+              {
+                type: 'body',
+                parameters: template.parameters.map((value) => ({ type: 'text', text: value })),
+              },
+            ],
+          }
+        : {}),
+    },
+  };
+}
+
+export async function sendWhatsAppMessage(
   { accountExternalId, accessToken }: ChannelCredentials,
-  { externalConversationId, text }: TextReply,
+  { externalConversationId, text, template }: WhatsAppReply,
 ): Promise<SendResult> {
   const response = await graphRequest(
     `${encodeURIComponent(accountExternalId)}/messages`,
@@ -26,8 +56,7 @@ export async function sendWhatsAppText(
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: externalConversationId,
-        type: 'text',
-        text: { body: text, preview_url: false },
+        ...messageContent({ text, template }),
       }),
     },
   );

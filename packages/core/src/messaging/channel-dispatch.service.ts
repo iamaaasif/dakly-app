@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { isMetaChatChannel } from '@dakly/contracts/channels';
-import { messageAttachmentsSchema } from '@dakly/contracts/chats';
+import { messageAttachmentsSchema, sentMessageTemplateSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
@@ -49,6 +49,7 @@ type PendingDispatch = Omit<ChannelMessage, 'channel'> & {
   body: string;
   externalId: string;
   humanAgent: boolean;
+  template: unknown;
   credential: Awaited<ReturnType<ChannelConnectionsService['prepareMetaSend']>>;
 };
 
@@ -178,6 +179,18 @@ export class ChannelDispatchService {
       : undefined;
   }
 
+  // Only the words Meta needs: the name, language and variables of the approved template.
+  private template(stored: unknown) {
+    const parsed = sentMessageTemplateSchema.safeParse(stored);
+    return parsed.success
+      ? {
+          name: parsed.data.name,
+          language: parsed.data.language,
+          parameters: parsed.data.parameters,
+        }
+      : undefined;
+  }
+
   // A card that no longer parses goes out as the plain text it was saved with.
   private outboundCard({ card }: { card: unknown }): OutboundCard | undefined {
     const parsed = productCarouselSchema.safeParse(card);
@@ -217,6 +230,7 @@ export class ChannelDispatchService {
         text: pending.body,
         operationKey: pending.id,
         humanAgent: pending.humanAgent,
+        template: this.template(pending.template),
         ...content,
       });
     } catch (error) {
@@ -334,7 +348,13 @@ export class ChannelDispatchService {
     message: DispatchRow,
     category: OutgoingChannelMessage['category'],
   ) {
-    const request = { channel: message.channel, category, contactId: message.contactId };
+    const request = {
+      channel: message.channel,
+      category,
+      contactId: message.contactId,
+      sendsTemplate:
+        message.channel === 'whatsapp' && this.template(message.template) !== undefined,
+    };
     const deadline = humanAgentDeadline(message) ?? message.windowExpiresAt;
     const initial = await this.sendPolicy.checkForSend(storeId, {
       ...request,

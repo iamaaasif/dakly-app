@@ -33,6 +33,7 @@ export type TemplateToSave = {
 
 const fields = {
   id: whatsappTemplates.id,
+  channelConnectionId: whatsappTemplates.channelConnectionId,
   name: whatsappTemplates.name,
   language: whatsappTemplates.language,
   category: whatsappTemplates.category,
