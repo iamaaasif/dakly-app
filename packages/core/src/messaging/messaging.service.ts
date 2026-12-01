@@ -27,6 +27,8 @@ import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
 
+type MetaChannel = 'messenger' | 'instagram' | 'whatsapp';
+
 export type InboundMessageInput = InboundAttachmentInput & {
   kind: (typeof channelConnectionKinds)[number];
   externalAccountId: string;
@@ -316,8 +318,8 @@ export class MessagingService {
     );
   }
 
-  // A workflow is not tied to a Page or Instagram account: it answers where the contact wrote last.
-  async latestChatRoute(storeId: string, contactId: string, channel: 'messenger' | 'instagram') {
+  // A workflow answers on the Page, account or number where the contact wrote last.
+  async latestChatRoute(storeId: string, contactId: string, channel: MetaChannel) {
     const latest = await this.inbound.findLatestInbound(storeId, contactId, channel);
     if (!latest?.connectionId || !latest.lastInboundAt) return undefined;
     const [identity] = await this.identities.findOnConnection(storeId, latest.connectionId, [
