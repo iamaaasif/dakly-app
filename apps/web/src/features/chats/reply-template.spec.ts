@@ -32,6 +32,12 @@ describe('sendableTemplates', () => {
         template({ id: 'b', status: 'rejected' }),
         template({ id: 'c', category: 'marketing' }),
         template({ id: 'd', body: 'Hi {{2}}' }),
+        template({ id: 'e', hasMediaHeader: true }),
+        template({ id: 'f', headerText: 'Hi {{1}}' }),
+        template({
+          id: 'g',
+          buttons: [{ type: 'url', text: 'Track', url: 'https://shop.example/t/{{1}}' }],
+        }),
       ]),
     ).toEqual([kept]);
   });

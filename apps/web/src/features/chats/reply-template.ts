@@ -1,4 +1,8 @@
-import { bodyVariableCount, type WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
+import {
+  bodyOnlyTemplate,
+  bodyVariableCount,
+  type WhatsAppTemplate,
+} from '@dakly/contracts/whatsapp-templates';
 
 // Only an approved utility template may start a chat again; a marketing one needs a campaign.
 export function sendableTemplates(templates: WhatsAppTemplate[]) {
@@ -6,6 +10,7 @@ export function sendableTemplates(templates: WhatsAppTemplate[]) {
     (template) =>
       template.status === 'approved' &&
       template.category === 'utility' &&
+      bodyOnlyTemplate(template) &&
       bodyVariableCount(template.body) !== 'invalid',
   );
 }

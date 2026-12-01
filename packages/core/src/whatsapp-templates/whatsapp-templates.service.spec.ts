@@ -229,6 +229,21 @@ describe('WhatsAppTemplatesService', () => {
       });
     });
 
+    it.each([
+      ['a media header', { hasMediaHeader: true }],
+      ['a variable in the header', { headerText: 'Hi {{1}}' }],
+    ])('refuses a template with %s, which the send cannot fill', async (_name, components) => {
+      const { service, rows, id } = await approved();
+      rows.set(id, {
+        ...rows.get(id)!,
+        components: { ...rows.get(id)!.components, ...components },
+      });
+      await expect(service.forReopen('store-1', reopen(id, ['রিনা']))).rejects.toMatchObject({
+        code: 'WHATSAPP_TEMPLATE_NOT_SENDABLE',
+      });
+      await expect(service.listSendable('store-1')).resolves.toEqual({ items: [] });
+    });
+
     it('refuses a template of another WhatsApp number', async () => {
       const { service, id } = await approved();
       await expect(
