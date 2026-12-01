@@ -43,6 +43,7 @@ pnpm install
 docker compose up -d                 # Postgres 16 + Valkey 8
 pnpm build                           # builds packages first, then apps
 pnpm --filter @dakly/db db:migrate   # needs DATABASE_ADMIN_URL
+psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql   # months the integration tests need
 pnpm dev                             # api :4000, web :3000, worker
 pnpm test                            # unit tests
 pnpm test:int                        # Postgres tests, needs DATABASE_URL and DATABASE_ADMIN_URL
