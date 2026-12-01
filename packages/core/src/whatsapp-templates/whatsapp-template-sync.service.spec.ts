@@ -3,17 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from '../platform/clock';
 import { AppError } from '../platform/errors/app-error';
 import { WhatsAppTemplateSyncService } from './whatsapp-template-sync.service';
-import type { WhatsAppTemplatesRepository } from './whatsapp-templates.repository';
 import type { WhatsAppTemplatesService } from './whatsapp-templates.service';
 
 function serviceWith(sync: () => Promise<unknown>, pages: string[][] = []) {
   const addBulk = vi.fn(async () => []);
-  const repository = {
+  const templates = {
+    sync,
     storesWithWhatsApp: vi.fn(async () => pages.shift() ?? []),
-  } as unknown as WhatsAppTemplatesRepository;
+  } as unknown as WhatsAppTemplatesService;
   const service = new WhatsAppTemplateSyncService(
-    repository,
-    { sync } as unknown as WhatsAppTemplatesService,
+    templates,
     { now: () => new Date('2026-12-01T12:00:00Z') } as Clock,
     { addBulk } as never,
   );

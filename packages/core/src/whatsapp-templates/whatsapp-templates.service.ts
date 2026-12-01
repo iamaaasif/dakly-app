@@ -62,6 +62,10 @@ export class WhatsAppTemplatesService {
     };
   }
 
+  storesWithWhatsApp(after: string | null) {
+    return this.repository.storesWithWhatsApp(after);
+  }
+
   storeForAccount(accountId: string) {
     return this.repository.storeForAccount(accountId);
   }

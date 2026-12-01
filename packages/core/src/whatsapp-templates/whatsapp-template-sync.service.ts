@@ -6,7 +6,6 @@ import { Clock } from '../platform/clock';
 import { AppError } from '../platform/errors/app-error';
 import { QUEUES } from '../platform/queue/queues';
 import { HOUR_MS } from '../platform/time';
-import { WhatsAppTemplatesRepository } from './whatsapp-templates.repository';
 import { WhatsAppTemplatesService } from './whatsapp-templates.service';
 
 export const SYNC_WHATSAPP_TEMPLATES = 'sync-whatsapp-templates';
@@ -19,7 +18,6 @@ export class WhatsAppTemplateSyncService {
   private readonly logger = new Logger(WhatsAppTemplateSyncService.name);
 
   constructor(
-    @Inject(WhatsAppTemplatesRepository) private readonly repository: WhatsAppTemplatesRepository,
     @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
     @Inject(Clock) private readonly clock: Clock,
     @InjectQueue(QUEUES.sync) private readonly queue: Queue,
@@ -29,7 +27,7 @@ export class WhatsAppTemplateSyncService {
     const slot = Math.floor(this.clock.now().getTime() / SYNC_EVERY_MS);
     let after: string | null = null;
     for (;;) {
-      const storeIds = await this.repository.storesWithWhatsApp(after);
+      const storeIds = await this.templates.storesWithWhatsApp(after);
       const last = storeIds.at(-1);
       if (!last) return;
       await this.queue.addBulk(
