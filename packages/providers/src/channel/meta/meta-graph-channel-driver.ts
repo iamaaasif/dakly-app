@@ -17,7 +17,7 @@ import {
   type WhatsAppTemplateDriver,
 } from '../channel-driver';
 import { isWhatsAppMediaLookupUrl, resolveWhatsAppMediaUrl } from '../whatsapp/whatsapp-media';
-import { sendWhatsAppText } from '../whatsapp/whatsapp-send';
+import { sendWhatsAppMessage } from '../whatsapp/whatsapp-send';
 import * as whatsAppTemplates from '../whatsapp/whatsapp-templates';
 import { graphRequest } from './meta-graph-request';
 import { failedMediaResult, isMetaMediaUrl, mediaType, readCapped } from './meta-media';
@@ -254,7 +254,7 @@ export class MetaGraphChannelDriver
   }
 
   async send(credentials: ChannelCredentials, message: OutboundMessage) {
-    if (message.channel === 'whatsapp') return sendWhatsAppText(credentials, message);
+    if (message.channel === 'whatsapp') return sendWhatsAppMessage(credentials, message);
     // Messenger cannot put an image and a text with buttons in one message, so the image goes
     // first. Only the text message carries the operation key, so one send echoes one key.
     // A refused image does not stop the text, but an uncertain one does: it may have gone out.

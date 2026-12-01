@@ -55,6 +55,7 @@ const messageFields = {
   sentAt: messages.sentAt,
   errorCode: messages.errorCode,
   removedAt: messages.removedAt,
+  templateName: sql<string | null>`${messages.template}->>'name'`,
 };
 
 type ConversationChange = UpdateConversationInput & {

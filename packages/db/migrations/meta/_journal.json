@@ -1130,9 +1130,16 @@
       "breakpoints": true
     },
     {
+      "idx": 161,
+      "version": "7",
+      "when": 1796127511991,
+      "tag": "0161_message_template",
+      "breakpoints": true
+    },
+    {
       "idx": 162,
       "version": "7",
-      "when": 1796127524238,
+      "when": 1796132619563,
       "tag": "0162_whatsapp_owner_messages",
       "breakpoints": true
     }

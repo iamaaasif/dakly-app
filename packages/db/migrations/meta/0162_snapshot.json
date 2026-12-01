@@ -1,6 +1,6 @@
 {
-  "id": "db4a50cf-7e61-43e2-9548-b75866db94a0",
-  "prevId": "318ecf4f-ec29-4862-9a22-c057109e8740",
+  "id": "e58842d2-608b-42e9-9fe8-3380ded79464",
+  "prevId": "2e642e12-f93d-4a76-b761-10a901605eb8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12314,6 +12314,12 @@
         },
         "card": {
           "name": "card",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "template": {
+          "name": "template",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

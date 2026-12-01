@@ -23,6 +23,8 @@ export type SendRequest = {
   channel: SendChannel;
   category: SendCategory;
   at: Date;
+  // An approved WhatsApp template may open a chat whose 24-hour window is closed.
+  sendsTemplate?: boolean;
 };
 
 export type SendDecision =
@@ -197,6 +199,7 @@ export class SendPolicyService {
       at,
       windowClosesAt,
       windowClosesAtOf,
+      sendsTemplate,
     }: AudienceRequest & SendWindow,
     capRead?: CapReadOptions,
   ): Promise<AudienceDecision[]> {
@@ -221,6 +224,7 @@ export class SendPolicyService {
         category,
         at,
         windowClosesAt: windowClosesAtOf?.get(contactId) ?? windowClosesAt,
+        sendsTemplate,
       };
       const reason = recipientSkip(contact, consentOf.get(contactId), request);
       const decision = reason ? skip(reason) : (limits?.(contactId) ?? SEND);
@@ -307,7 +311,8 @@ function recipientSkip(
     category,
     at,
     windowClosesAt,
-  }: Pick<SendRequest, 'channel' | 'category' | 'at'> & SendWindow,
+    sendsTemplate,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'> & SendWindow,
 ): SkipReason | undefined {
   if (!contact) return 'no_address';
   if (contact.isBlocked) return 'blocked';
@@ -317,20 +322,25 @@ function recipientSkip(
     if (consent !== 'granted') return 'no_consent';
   }
   if (channel === 'sms' && !contact.hasPhone) return 'no_address';
-  if (!windowAllowsSend(channel, category, at, windowClosesAt)) return 'window_closed';
+  if (!windowAllowsSend({ channel, category, at, sendsTemplate }, windowClosesAt))
+    return 'window_closed';
   return undefined;
 }
 
 // A WhatsApp marketing message needs an approved template (CAMP-1), so only replies inside the
 // 24-hour window go out on WhatsApp for now.
 function windowAllowsSend(
-  channel: SendChannel,
-  category: SendRequest['category'],
-  at: Date,
+  {
+    channel,
+    category,
+    at,
+    sendsTemplate,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'>,
   closesAt?: Date | null,
 ): boolean {
   if (channel === 'sms') return true;
   if (channel === 'whatsapp' && category === 'marketing') return false;
+  if (channel === 'whatsapp' && sendsTemplate) return true;
   return !!closesAt && at < closesAt;
 }
 

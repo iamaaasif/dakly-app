@@ -30,10 +30,18 @@ describe('reply window', () => {
     ).toBe('closed');
   });
 
-  it('closes a chat that never had a customer message and does not send to WhatsApp', () => {
+  it('closes a Messenger chat that never had a customer message', () => {
     expect(replyWindow({ channel: 'messenger', windowExpiresAt: null }, now).state).toBe('closed');
-    expect(replyWindow({ channel: 'whatsapp', windowExpiresAt: hoursFromNow(5) }, now).state).toBe(
-      'unsupported',
-    );
+  });
+
+  it('lets WhatsApp reply inside 24 hours and asks for a template after, with no human-agent days', () => {
+    expect(replyWindow({ channel: 'whatsapp', windowExpiresAt: hoursFromNow(5) }, now)).toEqual({
+      state: 'open',
+      label: 'Reply within 5 h',
+    });
+    for (const windowExpiresAt of [hoursFromNow(-1), hoursFromNow(-30), null])
+      expect(replyWindow({ channel: 'whatsapp', windowExpiresAt }, now).state).toBe(
+        'template-only',
+      );
   });
 });
