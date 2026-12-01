@@ -30,7 +30,7 @@ Found in `packages/providers/src/channel/meta/`, `packages/providers/src/channel
 | `pages_manage_posts`           | Publishes Facebook posts from Social                                                                                                        | Yes                 | Yes                                  |
 | `instagram_basic`              | Reads the linked Instagram account, name and follower count                                                                                 | Yes                 | Yes                                  |
 | `instagram_manage_messages`    | Instagram direct messages in and out                                                                                                        | Yes                 | Yes                                  |
-| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                       | Yes                 | No: G13                              |
+| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                       | Yes                 | Yes                                  |
 | `business_management`          | Dependency of `pages_messaging`, `pages_show_list` and `instagram_manage_messages`; lists Pages owned by a Meta business                    | Yes                 | Yes                                  |
 | `public_profile`, `email`      | Sign in with Facebook (`facebook-graph-driver.ts`)                                                                                          | No, standard access | Yes                                  |
 | `whatsapp_business_management` | Embedded Signup: lists the account's numbers, subscribes the app to the business account, registers the number, reads and submits templates | Yes                 | Connect yes; template screen is #889 |
@@ -108,7 +108,7 @@ Dakly reads the linked Instagram professional account's id, username and followe
 
 Dakly receives direct messages sent to the shop's Instagram professional account and shows them in the same Chats inbox. Staff reply from the inbox and the AI assistant can reply with the shop's catalogue answers, as for Messenger. Custom inbox: yes; Dakly does not delete messages. To test, send a direct message to the test Instagram account from any Instagram account, open Chats, then read and reply. Unsent messages: when a customer unsends a message, Dakly clears its text in the chat, shows it as removed, and does not use it for AI answers. Human Agent: staff can reply within 7 days after the customer's last message, by hand only.
 
-### instagram_content_publish (submit later, G13)
+### instagram_content_publish
 
 Shops publish approved photo posts and a first comment to their linked Instagram account from Social. Dakly creates the media container, waits for it to finish and publishes it, then shows the permalink in My posts.
 
@@ -160,12 +160,14 @@ Covers `pages_manage_engagement` and the comment part of `pages_read_engagement`
 
 ### Recording D: publishing
 
-Covers `pages_manage_posts` and the Facebook insights reads. `instagram_content_publish` is not recorded until G13 is built.
+Covers `pages_manage_posts`, `instagram_content_publish` and the Facebook insights reads.
 
 1. Open Social, then Create post.
 2. Go through the Create a Facebook post wizard: pick a product photo, write a caption, choose the Facebook Page, and publish.
 3. Open My posts. Show the Published tab with the post and the result numbers.
 4. Open the Facebook Page and show the live post.
+5. Create another post. On the Publish step choose the Instagram account, type a first comment and publish.
+6. Open My posts, then View on Instagram. Show the live post with the caption and the first comment.
 
 ### Recording E: WhatsApp management
 
@@ -227,13 +229,13 @@ Status as of 1 December 2026.
 - **G9, open:** the Instagram comment and insights permission test calls have not been run. Run them with the Page token and add what Meta asks for to the login configuration and to the table.
 - **G10, closed (#879):** the seed creates three-day-old chats for Human Agent. It supports Messenger, Instagram and WhatsApp customers; the WhatsApp one shows the 24-hour block, not Human Agent.
 - **G11, open:** no inbound "stop" or opt-out handling in chats. The pack no longer claims it. Build it if you want to tell Meta customers can opt out of messages.
-- **G13, open:** the Social post wizard (#912) publishes to Facebook Pages only. The Instagram target and first comment are not in the UI, so `instagram_content_publish` cannot be recorded. Submit it later.
+- **G13, closed:** the Social post wizard Publish step lists the shop's Instagram accounts beside its Pages and has an Instagram first comment field, so `instagram_content_publish` can be recorded in D. The photo must be a JPEG, which the AI picture step makes.
 - **G12, open:** WhatsApp coexistence is off and owner echoes are unread (CHN-14). Not needed for review; do not mention coexistence in the form.
 
 ## Rollout order
 
-1. Finish G1, merge #889, run the G9 test calls, and build G13 if Instagram publishing should be in this submission. Verify the business.
+1. Finish G1, merge #889 and run the G9 test calls. Verify the business.
 2. Make the six recordings.
-3. Submit all permissions except `instagram_content_publish` in one submission, and add that one after G13. If Meta splits it, messaging goes first, then publishing, then WhatsApp.
+3. Submit all permissions in one submission. If Meta splits it, messaging goes first, then publishing, then WhatsApp.
 
 Open items for the owner are in [open questions](../product/open-questions.md) once a number is assigned: who owns the Meta business, and which legal entity name goes on the privacy policy.

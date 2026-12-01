@@ -5,6 +5,7 @@ import type { CreatePostInput } from '@dakly/contracts/social';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
+import { Label } from '@dakly/ui/label';
 
 import type { SocialAccount } from '../../api/get-social-accounts';
 import { accountTypeLabels } from '../../social-labels';
@@ -22,21 +23,20 @@ export function PublishStep({ accounts, publishTime }: PublishStepProps) {
           Post to
         </h2>
         <ul className="space-y-3">
-          {accounts
-            .filter(({ kind }) => kind === 'facebook_page')
-            .map((account) => (
-              <li key={account.id}>
-                <PageChoice account={account} />
-              </li>
-            ))}
+          {accounts.map((account) => (
+            <li key={account.id}>
+              <AccountChoice account={account} />
+            </li>
+          ))}
         </ul>
       </section>
+      <FirstComment accounts={accounts} />
       <WhenChoice publishTime={publishTime} />
     </div>
   );
 }
 
-function PageChoice({ account }: { account: SocialAccount }) {
+function AccountChoice({ account }: { account: SocialAccount }) {
   const { watch, setValue } = useFormContext<CreatePostInput>();
   const targets = watch('targets');
   const checked = targets.some(({ channelConnectionId }) => channelConnectionId === account.id);
@@ -74,6 +74,33 @@ function PageChoice({ account }: { account: SocialAccount }) {
         </span>
       </span>
     </label>
+  );
+}
+
+// Only Instagram has a first comment, so the field shows once an Instagram account is chosen.
+function FirstComment({ accounts }: { accounts: SocialAccount[] }) {
+  const { watch, register } = useFormContext<CreatePostInput>();
+  const targets = watch('targets');
+  const hasInstagram = accounts.some(
+    ({ id, kind }) =>
+      kind === 'instagram' && targets.some(({ channelConnectionId }) => channelConnectionId === id),
+  );
+  if (!hasInstagram) return null;
+  return (
+    <section className="space-y-2">
+      <Label htmlFor="post-first-comment" className="text-sm font-semibold">
+        Instagram first comment <span className="font-normal text-text-muted">Optional</span>
+      </Label>
+      <Input
+        id="post-first-comment"
+        maxLength={2200}
+        className="min-h-12"
+        {...register('firstComment', {
+          setValueAs: (value: string | null) => value?.trim() || null,
+        })}
+      />
+      <p className="text-xs text-text-muted">Posted under your picture right after it goes live.</p>
+    </section>
   );
 }
 

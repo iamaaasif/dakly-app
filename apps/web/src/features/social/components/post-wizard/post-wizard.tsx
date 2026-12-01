@@ -65,13 +65,9 @@ export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostW
             preview={preview}
             publishTime={publishTime}
             needPage={wizard.needPage}
+            needPicture={wizard.needPicture}
           />
-          <WizardPreview
-            pageName={preview.accountName('facebook_page')}
-            text={preview.caption('facebook_page')}
-            photo={preview.photos[0]}
-            whenLabel="Just now"
-          />
+          <WizardPreview preview={preview} firstComment={form.watch('firstComment')} />
         </div>
       </main>
     </FormProvider>
@@ -82,9 +78,10 @@ type StepBodyProps = WizardStepProps & {
   id: WizardStepId;
   publishTime: PublishTime;
   needPage: boolean;
+  needPicture: boolean;
 };
 
-function StepBody({ id, accounts, preview, publishTime, needPage }: StepBodyProps) {
+function StepBody({ id, accounts, preview, publishTime, needPage, needPicture }: StepBodyProps) {
   return (
     <div className="space-y-3">
       {id === 'type' && <TypeStep />}
@@ -93,7 +90,12 @@ function StepBody({ id, accounts, preview, publishTime, needPage }: StepBodyProp
       {id === 'publish' && <PublishStep accounts={accounts} publishTime={publishTime} />}
       {id === 'publish' && needPage && (
         <p role="alert" className="text-sm text-danger">
-          Pick at least one Page to post to.
+          Pick at least one account to post to.
+        </p>
+      )}
+      {id === 'publish' && needPicture && (
+        <p role="alert" className="text-sm text-danger">
+          Instagram needs a picture. Go back to Picture and add one.
         </p>
       )}
     </div>

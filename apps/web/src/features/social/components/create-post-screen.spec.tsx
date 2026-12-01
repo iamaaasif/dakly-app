@@ -58,15 +58,23 @@ const account = {
   disconnectedAt: null,
   isAiLive: false,
 };
+const instagramId = '22222222-2222-4222-8222-222222222222';
+const instagram = {
+  ...account,
+  id: instagramId,
+  kind: 'instagram',
+  displayName: 'urbantrend.bd',
+  externalAccountId: '2002',
+};
 const requests: { method: string; url: string; body?: unknown }[] = [];
 
-function show() {
+function show(accounts: unknown[] = [account]) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     requests.push({ method: init.method ?? 'GET', url, body });
     if (url.includes('/channel-connections'))
-      return Response.json({ items: [account], nextCursor: null }, { headers });
+      return Response.json({ items: accounts, nextCursor: null }, { headers });
     if (url.includes('/queue-slots'))
       return Response.json({ items: [], nextCursor: null }, { headers });
     if (url.includes('/content-pieces/generate'))
@@ -170,4 +178,23 @@ it('posts now to the chosen Page and says it is on its way', async () => {
       'It goes out on Urban Trend within a minute. You can check it in the calendar.',
     ),
   ).toBeTruthy();
+});
+
+async function openPublish(user: ReturnType<typeof userEvent.setup>) {
+  await openContent(user);
+  await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
+  await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
+}
+
+it('offers Instagram, shows its preview and asks for a picture before posting', async () => {
+  const user = userEvent.setup();
+  show([account, instagram]);
+  await openPublish(user);
+  expect(screen.queryByLabelText('Instagram first comment Optional')).toBeNull();
+  await user.click(await screen.findByRole('checkbox', { name: 'Post to urbantrend.bd' }));
+  await user.type(screen.getByLabelText(/Instagram first comment/), 'Order in DM');
+  expect(screen.getByRole('article', { name: 'Instagram preview' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Post Now' }));
+  expect(await screen.findByText(/Instagram needs a picture/)).toBeTruthy();
+  expect(requests.some(({ url }) => url.endsWith('/posts'))).toBe(false);
 });

@@ -20,6 +20,13 @@ type Options = {
   onSubmit: WizardSubmit;
 };
 
+function hasInstagramTarget(accounts: SocialAccount[], { targets }: CreatePostInput) {
+  return accounts.some(
+    ({ id, kind }) =>
+      kind === 'instagram' && targets.some(({ channelConnectionId }) => channelConnectionId === id),
+  );
+}
+
 // Holds the one form every step edits, which step is showing and what the owner chose to publish.
 export function usePostWizard({ accounts, initial, onSubmit }: Options) {
   const pages = accounts.filter(({ kind }) => kind === 'facebook_page');
@@ -34,11 +41,12 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
   const [step, setStep] = useState(0);
   const [result, setResult] = useState<PostResult | null>(null);
   const [needPage, setNeedPage] = useState(false);
+  const [needPicture, setNeedPicture] = useState(false);
   const publishTime = usePublishTime();
 
   const submit = (when: WizardWhen) => {
     const chosen = form.getValues('targets');
-    const pageNames = pages
+    const pageNames = accounts
       .filter(({ id }) => chosen.some(({ channelConnectionId }) => channelConnectionId === id))
       .map(({ displayName }) => displayName)
       .join(' and ');
@@ -52,8 +60,12 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
   };
   const publish = () => {
     const none = form.getValues('targets').length === 0;
+    // Instagram has no text-only posts, so a missing picture is caught before the API says so.
+    const instagramWithoutPicture =
+      form.getValues('mediaFileIds').length === 0 && hasInstagramTarget(accounts, form.getValues());
     setNeedPage(none);
-    if (none) return;
+    setNeedPicture(instagramWithoutPicture);
+    if (none || instagramWithoutPicture) return;
     if (publishTime.mode === 'now') return submit({ mode: 'now' });
     const scheduledFor = publishTime.scheduledFor();
     if (scheduledFor) submit({ mode: 'time', scheduledFor });
@@ -64,5 +76,16 @@ export function usePostWizard({ accounts, initial, onSubmit }: Options) {
     setStep(0);
     setResult(null);
   };
-  return { form, step, setStep, result, needPage, publishTime, submit, publish, restart };
+  return {
+    form,
+    step,
+    setStep,
+    result,
+    needPage,
+    needPicture,
+    publishTime,
+    submit,
+    publish,
+    restart,
+  };
 }
