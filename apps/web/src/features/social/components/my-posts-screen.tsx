@@ -1,9 +1,9 @@
 'use client';
-import { Clock, Inbox, Plus } from 'lucide-react';
+import { Inbox, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { Button, buttonVariants } from '@dakly/ui/button';
+import { buttonVariants } from '@dakly/ui/button';
 import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 
@@ -17,6 +17,7 @@ import { CalendarPanel } from './calendar-panel';
 import { DraftsCard } from './drafts-card';
 import { HubDialogs, type HubDialog } from './hub-dialogs';
 import { HubNotice } from './hub-notice';
+import { MyPostsEmpty } from './my-posts-empty';
 import { MyPostsTabs } from './my-posts-tabs';
 import { PostDetailsDialog } from './post-details-dialog';
 import { PublishedList } from './published-list';
@@ -65,11 +66,7 @@ function MyPosts({ accounts, posts, drafts }: MyPostsProps) {
   const notice = url.tab === 'draft' ? draftNotice : moveNotice;
   return (
     <main className="space-y-6 p-4 md:p-8">
-      <MyPostsHeader
-        hasAccounts={accounts.length > 0}
-        canEdit={canEdit}
-        onSchedule={() => setDialog({ type: 'schedule' })}
-      />
+      <MyPostsHeader hasAccounts={accounts.length > 0} canEdit={canEdit} />
       <ReconnectBanners
         accounts={accounts}
         entries={all}
@@ -107,9 +104,9 @@ function MyPosts({ accounts, posts, drafts }: MyPostsProps) {
   );
 }
 
-type HeaderProps = { hasAccounts: boolean; canEdit: boolean; onSchedule: () => void };
+type HeaderProps = { hasAccounts: boolean; canEdit: boolean };
 
-function MyPostsHeader({ hasAccounts, canEdit, onSchedule }: HeaderProps) {
+function MyPostsHeader({ hasAccounts, canEdit }: HeaderProps) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
@@ -118,17 +115,10 @@ function MyPostsHeader({ hasAccounts, canEdit, onSchedule }: HeaderProps) {
           Plan upcoming posts on the calendar and see how published posts did, all in one place.
         </p>
       </div>
-      {hasAccounts && (
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={onSchedule}>
-            <Clock aria-hidden="true" size={16} strokeWidth={1.75} /> Posting schedule
-          </Button>
-          {canEdit && (
-            <Link href="/social/posts/new" data-shortcut="new" className={buttonVariants()}>
-              <Plus aria-hidden="true" size={16} strokeWidth={1.75} /> Create post
-            </Link>
-          )}
-        </div>
+      {hasAccounts && canEdit && (
+        <Link href="/social/posts/new" data-shortcut="new" className={buttonVariants()}>
+          <Plus aria-hidden="true" size={16} strokeWidth={1.75} /> Create Post
+        </Link>
       )}
     </header>
   );
@@ -197,29 +187,22 @@ function MyPostsBody({
   onMove,
 }: BodyProps) {
   if (accounts.length === 0) return <ConnectFirst />;
+  if (posts.length === 0 && drafts.length === 0) return <MyPostsEmpty canEdit={canEdit} />;
   const all = buildEntries(posts, accounts, null);
   const shown = buildEntries(posts, accounts, url.accountId);
-  const published = all.filter(({ status }) => status === 'published').length;
-  const counts = {
-    calendar: all.length - published,
-    published,
-    draft: drafts.length,
-  };
+  const counts = tabCounts(all, drafts.length);
   return (
-    <>
+    <div className="overflow-hidden rounded-lg border border-border bg-surface">
       <MyPostsTabs
         tab={url.tab}
         counts={counts}
         onTab={(tab) => url.setParams({ tab: tab === 'calendar' ? null : tab })}
       />
       {url.tab === 'published' && (
-        <PublishedList
+        <PublishedTab
           accounts={accounts}
-          accountId={url.accountId}
-          onAccount={(account) => url.setParams({ account })}
+          url={url}
           entries={shown.filter(({ status }) => status === 'published')}
-          sort={url.sort}
-          onSort={(sort) => url.setParams({ sort: sort === 'newest' ? null : sort })}
           onOpen={onOpen}
         />
       )}
@@ -243,6 +226,35 @@ function MyPostsBody({
           onMove={onMove}
         />
       )}
-    </>
+    </div>
+  );
+}
+
+function tabCounts(entries: CalendarEntry[], drafts: number) {
+  const published = entries.filter(({ status }) => status === 'published').length;
+  return { calendar: entries.length - published, published, draft: drafts };
+}
+
+type PublishedTabProps = Pick<BodyProps, 'accounts' | 'url' | 'onOpen'> & {
+  entries: CalendarEntry[];
+};
+
+function PublishedTab({ accounts, url, entries, onOpen }: PublishedTabProps) {
+  return (
+    <PublishedList
+      accounts={accounts}
+      entries={entries}
+      onOpen={onOpen}
+      accountId={url.accountId}
+      onAccount={(account) => url.setParams({ account, page: null })}
+      sort={url.sort}
+      onSort={(sort) => url.setParams({ sort: sort === 'newest' ? null : sort, page: null })}
+      search={url.search}
+      columns={url.columns}
+      onColumns={(columns) => url.setParams({ columns })}
+      onSearch={(search) => url.setParams({ q: search || null, page: null })}
+      page={url.page}
+      onPage={(page) => url.setParams({ page: page > 1 ? String(page) : null })}
+    />
   );
 }

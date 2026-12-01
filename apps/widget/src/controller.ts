@@ -1,5 +1,6 @@
 import type {
   VisitorServerFrame,
+  WebsiteChatIdentifyInput,
   WebsiteChatSession,
   WebsiteChatUploadInput,
 } from '@dakly/contracts/website-chat';
@@ -53,6 +54,8 @@ export class Controller {
   private callbackId?: string;
   // Photos still waiting to go, so a failed one can be tried again without picking it again.
   private readonly photos = new Map<string, Blob>();
+  // Details from the shop's page, held until the visitor has a chat for them to go to.
+  private details?: WebsiteChatIdentifyInput;
 
   constructor(private readonly deps: ControllerDeps) {}
 
@@ -76,6 +79,7 @@ export class Controller {
     if (!this.session) return this.setBanner('ended');
     await this.loadHistory();
     this.startTransport();
+    await this.sendDetails();
   }
 
   close() {
@@ -107,6 +111,26 @@ export class Controller {
     this.chat.addOwn(clientId, text, new Date(this.deps.now()));
     this.emit();
     await this.deliver(clientId, text);
+  }
+
+  // The shop's page knows who the visitor is. The server has no profile before the first message,
+  // so the details wait until the chat has one.
+  async identify(details: WebsiteChatIdentifyInput) {
+    this.details = details;
+    await this.sendDetails();
+  }
+
+  private async sendDetails() {
+    const details = this.details;
+    if (!details || !this.chat.messages.some(({ status }) => status === 'sent')) return;
+    const key = JSON.stringify(details);
+    this.details = undefined;
+    if (this.deps.storage.lastIdentity() === key) return;
+    const result = await this.deps.api.identify(details);
+    if (result.ok) this.deps.storage.markIdentity(key);
+    // A refusal for the shape or the page will not change on a retry; a dropped connection may.
+    else if (result.failure.kind !== 'invalid' && result.failure.kind !== 'forbidden')
+      this.details ??= details;
   }
 
   // A photo the visitor chose. A wrong type or size is refused here with a message, before any
@@ -215,7 +239,8 @@ export class Controller {
       this.photos.delete(clientId);
       this.chat.mark(clientId, 'sent');
       if (this.banner === 'bot_check' || this.banner === 'rate_limited') this.banner = 'none';
-      return this.emit();
+      this.emit();
+      return this.sendDetails();
     }
     return this.onSendFailure(clientId, text, result.failure, botCheckToken);
   }

@@ -50,6 +50,27 @@ describe('WhatsApp webhook messages', () => {
     ]);
   });
 
+  it('reads a picture, a voice note and a file as attachments with their captions', () => {
+    const [picture, voice, file, silent] = parseWhatsAppMessages(
+      delivery([
+        { ...text, id: 'wamid.M1', type: 'image', image: { id: '1001', caption: 'এই শাড়ি আছে?' } },
+        { ...text, id: 'wamid.M2', type: 'audio', audio: { id: '1002', voice: true } },
+        { ...text, id: 'wamid.M3', type: 'document', document: { id: '1003', filename: 'a.pdf' } },
+        { ...text, id: 'wamid.M4', type: 'sticker', sticker: { id: '1004' } },
+      ]),
+    );
+    expect(picture).toMatchObject({
+      text: 'এই শাড়ি আছে?',
+      attachments: [{ kind: 'image', url: 'https://graph.facebook.com/v27.0/1001' }],
+    });
+    expect(voice).toMatchObject({
+      text: null,
+      attachments: [{ kind: 'voice', url: 'https://graph.facebook.com/v27.0/1002' }],
+    });
+    expect(file).toMatchObject({ attachments: [{ kind: 'file' }] });
+    expect(silent).toBeUndefined();
+  });
+
   it('reads the title of a tapped button or list row', () => {
     const messages = parseWhatsAppMessages(
       delivery([

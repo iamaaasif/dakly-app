@@ -84,4 +84,31 @@ export class WebsiteVisitorMessagingService {
       phone: input.phone,
     });
   }
+
+  // Details the shop's page passed for this visitor. Each fills an empty profile field only; the
+  // phone follows the same rule as the visitor's own number. No profile yet means no message yet,
+  // and the widget sends them again after the first one.
+  async saveDetails(
+    storeId: string,
+    input: {
+      channelConnectionId: string;
+      visitorId: string;
+      name?: string;
+      email?: string;
+      phone?: string;
+    },
+  ): Promise<void> {
+    const identity = await this.identities.findActiveChannelIdentity(storeId, {
+      connectionId: input.channelConnectionId,
+      externalId: input.visitorId,
+      channel: 'website',
+    });
+    if (!identity) return;
+    const { contactId } = identity;
+    if (input.name) await this.identities.recordOwnName(storeId, contactId, input.name);
+    if (input.email)
+      await this.identities.recordOwnEmail(storeId, contactId, input.email.toLowerCase());
+    if (input.phone)
+      await this.matchSuggestions.captureOwnPhone(storeId, { contactId, phone: input.phone });
+  }
 }

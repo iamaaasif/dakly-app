@@ -695,6 +695,32 @@ describe('MetaGraphChannelDriver', () => {
       });
     });
 
+    it('looks up a WhatsApp media id first, then downloads the link it returns', async () => {
+      const calls: string[] = [];
+      vi.stubGlobal('fetch', async (target: URL | string, init: RequestInit) => {
+        calls.push(String(target));
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer business-credential');
+        if (calls.length === 1)
+          return Response.json({ url: 'https://lookaside.fbsbx.com/whatsapp_business/media/1' });
+        return new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'audio/ogg' } });
+      });
+      await expect(
+        driver.downloadMedia('business-credential', 'https://graph.facebook.com/v27.0/5551', 10),
+      ).resolves.toEqual({
+        kind: 'downloaded',
+        bytes: Buffer.from([1, 2]),
+        contentType: 'audio/ogg',
+      });
+      expect(calls[0]).toBe('https://graph.facebook.com/v27.0/5551');
+    });
+
+    it('does not follow a lookup answer that points outside Meta', async () => {
+      vi.stubGlobal('fetch', async () => Response.json({ url: 'https://evil.example.test/x' }));
+      await expect(
+        driver.downloadMedia('t', 'https://graph.facebook.com/v27.0/5551', 10),
+      ).rejects.toMatchObject({ code: 'rejected' });
+    });
+
     it('never sends the credential to a host Meta does not own', async () => {
       const fetchSpy = vi.fn();
       vi.stubGlobal('fetch', fetchSpy);

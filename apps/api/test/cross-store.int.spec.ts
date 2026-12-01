@@ -3195,6 +3195,20 @@ fixture('GET /campaigns', async () => {
   expect(ids).toEqual([bId]);
   expect((await success(a, 'GET', '/campaigns', 200)).json().items[0].id).toBe(aId);
 });
+fixture('GET /campaigns/status-counts', async () => {
+  const { a, b } = await pair();
+  await campaign(a);
+  await campaign(a);
+  await campaign(b);
+  expect((await success(a, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 2,
+    draft: 2,
+  });
+  expect((await success(b, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 1,
+    draft: 1,
+  });
+});
 fixture('POST /campaigns', async () => {
   const { a, b } = await pair(),
     id = await campaign(a),
@@ -3259,6 +3273,51 @@ async function approvableCampaign(shop: Shop) {
   };
   return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
 }
+fixture('GET /campaigns/recommended-time', async () => {
+  const { a, b } = await pair();
+  const campaign = randomUUID();
+  await f.admin.pool.query(
+    "insert into campaigns(id,store_id,name,channel,content,started_at) values($1,$2,'অফার','sms','{}',now())",
+    [campaign, a.id],
+  );
+  // Thirty delivered messages are the least history that gives a suggestion.
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) select gen_random_uuid(),$1,'গ্রাহক','manual','customer' from generate_series(1,30)",
+    [a.id],
+  );
+  await f.admin.pool.query(
+    `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,delivered_at)
+     select gen_random_uuid(),$1,$2,id,'sent',now() from contacts where store_id=$1`,
+    [a.id, campaign],
+  );
+  const own = (await success(a, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json();
+  expect(own).toMatchObject({ basis: 'delivered' });
+  expect(typeof own.scheduledFor).toBe('string');
+  expect((await success(b, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json()).toEqual({
+    scheduledFor: null,
+    basis: null,
+  });
+});
+fixture('GET /campaigns/channel-reach', async () => {
+  const { a, b } = await pair();
+  const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
+  for (const [shop, people] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    for (let index = 0; index < people; index++)
+      await success(shop, 'POST', `/contacts/${await contact(shop)}/consents`, 201, answer);
+  for (const [shop, expected] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    expect((await success(shop, 'GET', '/campaigns/channel-reach', 200)).json()).toEqual({
+      whatsapp: 0,
+      sms: expected,
+      messenger: 0,
+      instagram: 0,
+    });
+});
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
@@ -7169,6 +7228,30 @@ fixture('POST /content-pieces/weekly-plan', async () => {
     await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
     model.mockRestore();
   }
+});
+
+fixture('POST /post-pictures', async () => {
+  const { a, b } = await pair();
+  const url = '/post-pictures';
+  const request = (productId: string) => ({
+    productId,
+    style: 'clean',
+    language: 'english',
+    discountPercent: null,
+    instructions: [],
+  });
+  const own = await product(b);
+  // A product with no photo stops before any AI call is made or any credit is taken.
+  const noPhoto = await f.request(b.owner, 'POST', url, request(own));
+  expect(noPhoto.statusCode, noPhoto.body).toBe(409);
+  expect(noPhoto.json().error.code).toBe('POST_PICTURE_NO_PHOTO');
+  // The other shop's product is not found, not even as a refusal that names it.
+  const foreign = await f.request(b.owner, 'POST', url, request(await product(a)));
+  expect(foreign.statusCode, foreign.body).toBe(404);
+  expect((await f.request(b.member, 'POST', url, request(own))).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', url, { ...request(own), style: 'neon' })).statusCode,
+  ).toBe(400);
 });
 
 fixture('POST /content-pieces/generate', async () => {

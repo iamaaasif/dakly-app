@@ -46,6 +46,10 @@ export class ContactListService {
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.id : null, total };
   }
 
+  consentedCounts(storeId: string) {
+    return this.repository.consentedCounts(storeId);
+  }
+
   counts(storeId: string, hasOrdered = false): Promise<ContactCountsResponse> {
     return this.repository.counts(storeId, hasOrdered);
   }

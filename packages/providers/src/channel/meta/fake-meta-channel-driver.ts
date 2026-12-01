@@ -251,7 +251,7 @@ export class FakeMetaChannelDriver
 
   // Development has no Meta CDN: a link containing "expired" behaves like an old one.
   async downloadMedia(accessToken: string, url: string, maxBytes: number): Promise<MediaDownload> {
-    if (!pages.some((page) => page.accessToken === accessToken))
+    if (accessToken !== businessToken && !pages.some((page) => page.accessToken === accessToken))
       throw new MetaRequestError('auth_error');
     if (url.includes('expired')) return { kind: 'expired' };
     const bytes = new TextEncoder().encode('fake media');

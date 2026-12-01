@@ -145,6 +145,7 @@ export class SalesAgentService {
         earlierCustomerTexts: composed.earlierCustomerTexts,
         offerQuotes: composed.offerQuotes,
         matchCustomerScript: input.rules.replyLanguage === 'match_customer',
+        photoSent: composed.cards.some(({ image, element }) => image || element?.imageObjectKey),
       },
       input.customerTexts,
     );

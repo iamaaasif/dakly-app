@@ -124,11 +124,10 @@ test('writes options, saves one to the library and opens it in Create post', asy
     await expect(first.getByRole('button', { name: 'Saved' })).toBeVisible();
     await first.getByRole('button', { name: 'Schedule post' }).click();
     await expect(page).toHaveURL(/\/social\/posts\/new\?piece=/);
-    await expect(page.getByRole('textbox', { name: 'Caption', exact: true })).toHaveValue(
-      /New winter kurtis/,
-    );
+    await page.getByRole('button', { name: /Write my Post/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Post text' })).toHaveValue(/New winter kurtis/);
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page).toHaveURL(/\/social\/posts$/);
+    await expect(page).toHaveURL(/\/social\/posts\?tab=draft$/);
     const posts = await database.pool.query<{ is_ai_written: boolean }>(
       'select is_ai_written from posts where store_id=$1',
       [storeId],

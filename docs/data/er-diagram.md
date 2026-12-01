@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0154_snapshot.json`: **124 tables, 1599 columns, 479 explicit indexes and 377 foreign keys**.
+Built from `packages/db/migrations/meta/0158_snapshot.json`: **124 tables, 1603 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1616,6 +1616,7 @@ erDiagram
     whatsapp_templates |o..o{ campaigns : "whatsapp_template_id"
     users |o..o{ campaigns : "approved_by_user_id"
     users |o..o{ campaigns : "created_by_user_id"
+    users |o..o{ campaigns : "updated_by_user_id"
     channel_connections |o..o{ campaigns : "store_id, channel_connection_id"
     whatsapp_templates |o..o{ campaigns : "store_id, whatsapp_template_id"
     campaigns |o..o{ campaigns : "store_id, source_campaign_id"
@@ -1692,6 +1693,7 @@ erDiagram
         uuid__ media_file_ids "NOT NULL; uuid[]"
         text link_url "NULL; text"
         text first_comment "NULL; text"
+        jsonb brief "NULL; jsonb"
         boolean is_ai_written "NOT NULL; boolean"
         uuid ai_run_id "NULL; uuid"
         uuid created_by_user_id FK "NULL; uuid"
@@ -1760,8 +1762,10 @@ erDiagram
         text category "NOT NULL; text"
         uuid whatsapp_template_id FK "NULL; uuid"
         jsonb content "NOT NULL; jsonb"
+        boolean audience_all "NOT NULL; boolean"
         uuid__ include_segment_ids "NOT NULL; uuid[]"
         uuid__ exclude_segment_ids "NOT NULL; uuid[]"
+        integer skip_recent_buyer_days "NULL; integer"
         uuid source_campaign_id FK "NULL; uuid"
         text source_outcome "NULL; text"
         text status "NOT NULL; text"
@@ -1794,6 +1798,7 @@ erDiagram
         integer failed_count "NOT NULL; integer"
         timestamp_with_time_zone counts_at "NULL; timestamp with time zone"
         uuid created_by_user_id FK "NULL; uuid"
+        uuid updated_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -2418,6 +2423,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `campaigns_whatsapp_template_id_whatsapp_templates_id_fk`            | `campaigns(whatsapp_template_id)`                         | `whatsapp_templates(id)`                    | no action |
 | `campaigns_approved_by_user_id_users_id_fk`                          | `campaigns(approved_by_user_id)`                          | `users(id)`                                 | no action |
 | `campaigns_created_by_user_id_users_id_fk`                           | `campaigns(created_by_user_id)`                           | `users(id)`                                 | no action |
+| `campaigns_updated_by_user_id_users_id_fk`                           | `campaigns(updated_by_user_id)`                           | `users(id)`                                 | no action |
 | `campaigns_channel_connection_id_store_fk`                           | `campaigns(store_id, channel_connection_id)`              | `channel_connections(store_id, id)`         | no action |
 | `campaigns_whatsapp_template_id_store_fk`                            | `campaigns(store_id, whatsapp_template_id)`               | `whatsapp_templates(store_id, id)`          | no action |
 | `campaigns_source_campaign_id_store_fk`                              | `campaigns(store_id, source_campaign_id)`                 | `campaigns(store_id, id)`                   | no action |

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ZodType } from 'zod';
 
+import type { ImageDriver, ImageRequest, ImageResult } from '@dakly/providers/image/image-driver';
 import {
   LlmError,
   type LlmDriver,
@@ -16,7 +17,7 @@ import { AiRateService } from '../ai-rate/ai-rate.service';
 import { Clock } from '../platform/clock';
 import { AiGate } from './ai-gate';
 import { AiRunsRepository, type AiRun } from './ai-runs.repository';
-import { LLM_DRIVER, type AiConfig } from './ai.config';
+import { IMAGE_DRIVER, LLM_DRIVER, type AiConfig } from './ai.config';
 
 type Attempt<T> = Omit<LlmRequest, 'output'> & { output: ZodType<T> };
 type ToolCalls = Extract<LlmResult, { kind: 'tool_calls' }>['toolCalls'];
@@ -50,6 +51,7 @@ export class AiRunsService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AiGate) private readonly gate: AiGate,
     @Inject(AiRateService) private readonly rate: AiRateService,
+    @Inject(IMAGE_DRIVER) private readonly imageDriver: ImageDriver,
   ) {}
 
   countTokens(model: string, text: string) {
@@ -137,6 +139,34 @@ export class AiRunsService {
       if (!(error instanceof LlmError)) throw error;
       if (providerFailures.has(error.code)) await this.gate.recordFailure();
       await this.record(storeId, context, {
+        model: request.model,
+        startedAt,
+        usage: error.usage ?? emptyUsage,
+        code: error.code,
+      });
+      return { kind: 'failure', code: error.code };
+    }
+  }
+
+  // A refused or failed picture is not an error here; the caller gets the code and decides.
+  async generateImage(
+    storeId: string,
+    request: ImageRequest,
+    context: { promptVersion: string; price: Price | undefined },
+  ): Promise<
+    | { kind: 'output'; image: ImageResult['image']; aiRunId: string }
+    | { kind: 'failure'; code: LlmErrorCode }
+  > {
+    const startedAt = this.clock.now();
+    const runContext: RunContext = { tier: 'image', purpose: 'generate_image', ...context };
+    try {
+      const result = await this.imageDriver.generate(request);
+      const aiRunId = await this.record(storeId, runContext, { ...result, startedAt });
+      return { kind: 'output', image: result.image, aiRunId };
+    } catch (error) {
+      if (!(error instanceof LlmError)) throw error;
+      if (providerFailures.has(error.code)) await this.gate.recordFailure();
+      await this.record(storeId, runContext, {
         model: request.model,
         startedAt,
         usage: error.usage ?? emptyUsage,

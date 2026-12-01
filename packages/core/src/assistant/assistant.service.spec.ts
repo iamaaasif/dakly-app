@@ -115,6 +115,29 @@ describe('Ask Dakly AI', () => {
     });
   });
 
+  it('refuses a product change asked for after a report was read, and records no proposal', async () => {
+    const { service, requests } = assistant([
+      salesCall,
+      {
+        kind: 'tool_calls' as const,
+        aiRunId: 'run-2',
+        toolCalls: [
+          {
+            id: 'call-2',
+            name: 'change_products',
+            argumentsJson:
+              '{"productName":"T-shirt","priceChange":{"how":"set","amount":1},"stock":null}',
+          },
+        ],
+      },
+      reply('I read the report, but a price change has to come from your own request.'),
+    ]);
+    const answer = await service.ask(storeId, owner, question);
+    expect(requests[2]!.input).toContain('WRITE_AFTER_DATA');
+    expect(answer.kind).toBe('answer');
+    expect(answer).not.toHaveProperty('change');
+  });
+
   it('answers about today and names the day', async () => {
     const { service } = assistant([
       {

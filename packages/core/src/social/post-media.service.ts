@@ -35,6 +35,28 @@ export class PostMediaService {
     };
   }
 
+  // A picture the AI made: the bytes are written first, then the file row, so a row never points
+  // at a missing object.
+  async saveGenerated(
+    storeId: string,
+    userId: string,
+    bytes: Uint8Array,
+  ): Promise<PostPhotoResponse> {
+    const fileId = newId();
+    const objectKey = objectKeyOf(storeId, fileId);
+    await this.storage.writeBytes(objectKey, bytes, 'image/jpeg');
+    const file = await this.repository.insertPostMedia(storeId, {
+      fileId,
+      contentType: 'image/jpeg',
+      sizeBytes: bytes.byteLength,
+      objectKey,
+      uploadedByUserId: userId,
+      createdAt: this.clock.now(),
+    });
+    if (!file) throw socialError('POST_MEDIA_ALREADY_ADDED');
+    return { id: file.id, url: this.storage.createDownloadUrl(file.objectKey, 15 * 60) };
+  }
+
   // The file row is written only after the stored object matches what the browser said it sent.
   async confirm(
     storeId: string,

@@ -109,4 +109,38 @@ describe('refuseToolCall', () => {
     expect(refuseToolCall(noOrders, call('confirm_order'))?.kind).toBe('handover');
     expect(refuseToolCall(defaultShopRules, call('draft_order'))).toBeUndefined();
   });
+
+  it('lets a generic product-type search through when the browse listed one product of that type', () => {
+    const browsed = [
+      {
+        tool: 'browse_products',
+        result: { categories: ['Cloth'], products: [{ name: 'Red Panjabi' }] },
+      },
+    ];
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'panjabi' }), browsed),
+    ).toBeUndefined();
+    expect(
+      refuseToolCall(
+        defaultShopRules,
+        call('search_products', { query: ' red panjabi ' }),
+        browsed,
+      ),
+    ).toMatchObject({ result: { error: 'ALREADY_BROWSED' } });
+  });
+
+  it('refuses a search for a product browse_products just listed, and lets a new product through', () => {
+    const browsed = [
+      { tool: 'browse_products', result: { categories: ['Cloth'], products: [{ name: 'কুর্তি' }] } },
+    ];
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'কুর্তি' }), browsed),
+    ).toMatchObject({ kind: 'error', result: { error: 'ALREADY_BROWSED' } });
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'শাড়ি' }), browsed),
+    ).toBeUndefined();
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'কুর্তি' })),
+    ).toBeUndefined();
+  });
 });

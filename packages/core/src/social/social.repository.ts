@@ -33,6 +33,7 @@ const postFields = {
   mediaFileIds: posts.mediaFileIds,
   linkUrl: posts.linkUrl,
   firstComment: posts.firstComment,
+  brief: posts.brief,
   isAiWritten: posts.isAiWritten,
   createdByUserId: posts.createdByUserId,
   approvedByUserId: posts.approvedByUserId,
