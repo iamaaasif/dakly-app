@@ -32,6 +32,13 @@ const PHOTO_LINK_SECONDS = 15 * 60;
 const NOTES_LIMIT = 100;
 const DEFAULT_CONSENT_NOTE = 'Changed on the customer profile';
 const preferenceChannels = ['whatsapp', 'sms', 'email'] as const satisfies ConsentChannel[];
+const chatPreferenceChannels = [
+  'whatsapp',
+  'sms',
+  'messenger',
+  'instagram',
+  'email',
+] as const satisfies ConsentChannel[];
 
 @Injectable()
 export class CustomerProfileService {
@@ -224,19 +231,24 @@ export class CustomerProfileService {
     return this.readPreferences(storeId, contactId);
   }
 
+  // WhatsApp, SMS and email always show. Messenger and Instagram show once the customer has
+  // answered there, for example by replying STOP, and staff cannot switch them from here.
   private async readPreferences(storeId: string, contactId: string) {
-    return Promise.all(
-      preferenceChannels.map(async (channel): Promise<MarketingPreferenceResponse> => {
+    const rows = await Promise.all(
+      chatPreferenceChannels.map(async (channel): Promise<MarketingPreferenceResponse | null> => {
         const [current] = await this.consents.current(storeId, [contactId], channel);
+        const alwaysShown = preferenceChannels.some((shown) => shown === channel);
+        if (!current && !alwaysShown) return null;
         return {
-          channel: channel as MarketingPreferenceResponse['channel'],
+          channel,
           status: current?.status ?? 'not_answered',
           source: current?.source ?? null,
           changedAt: current?.capturedAt.toISOString() ?? null,
-          canSwitch: channel !== 'email',
+          canSwitch: channel === 'whatsapp' || channel === 'sms',
         };
       }),
     );
+    return rows.filter((row) => row !== null);
   }
 }
 
