@@ -13,6 +13,7 @@ Start the normal PostgreSQL 16, Valkey 8 and Mailpit services. Use a dedicated l
 psql "$DATABASE_ADMIN_URL" -f packages/db/local-init.sql
 pnpm exec turbo run build --filter=@dakly/db
 pnpm --filter @dakly/db db:migrate
+psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql
 pnpm test:e2e
 ```
 

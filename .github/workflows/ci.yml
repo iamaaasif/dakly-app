@@ -100,6 +100,8 @@ jobs:
         run: |
           psql "$DATABASE_ADMIN_URL" -f packages/db/local-init.sql
           pnpm --filter @dakly/db db:migrate
+          # A fresh database only has partitions from the month it was migrated; see the file.
+          psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql
       # A service container cannot take SeaweedFS's command flags, so it runs from the compose file.
       - run: docker compose up -d --wait seaweedfs
       - run: pnpm test:int
@@ -154,6 +156,8 @@ jobs:
         run: |
           psql "$DATABASE_ADMIN_URL" -f packages/db/local-init.sql
           pnpm --filter @dakly/db db:migrate
+          # A fresh database only has partitions from the month it was migrated; see the file.
+          psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql
       - name: Install Chromium
         run: pnpm --filter @dakly/web exec playwright install --with-deps chromium
       - run: docker compose up -d --wait seaweedfs
