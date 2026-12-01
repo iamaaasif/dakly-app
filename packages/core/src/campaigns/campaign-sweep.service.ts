@@ -44,6 +44,7 @@ export class CampaignSweepService {
     for (const storeId of stores) {
       try {
         await this.repository.startDueInStore(storeId, now);
+        await this.repository.resumeTemplatePaused(storeId, now);
         if (await this.hasWork(storeId, before)) batches.push({ storeId });
       } catch (error) {
         this.logger.error({ storeId }, 'Campaign starts failed for store');

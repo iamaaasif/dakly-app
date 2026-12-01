@@ -73,7 +73,7 @@ function CampaignMenu({ campaign }: { campaign: CampaignResponse }) {
   return (
     <>
       <RowActionsMenu label={`Actions for ${campaign.name}`}>
-        {status === 'paused' ? (
+        {status === 'paused' && campaign.pauseReason === 'manual' ? (
           <DropdownMenuItem onSelect={() => run('resume')}>
             <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Resume
           </DropdownMenuItem>

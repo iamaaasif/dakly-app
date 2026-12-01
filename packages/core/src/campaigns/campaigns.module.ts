@@ -48,6 +48,7 @@ import { CampaignSourceService } from './campaign-source.service';
 import { CampaignStatusCountsRepository } from './campaign-status-counts.repository';
 import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignSweepService } from './campaign-sweep.service';
+import { CampaignTemplatePauseService } from './campaign-template-pause.service';
 import { CampaignTemplateService } from './campaign-template.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
 import { CampaignWhatsAppSender } from './campaign-whatsapp-sender.service';
@@ -101,6 +102,7 @@ import { CampaignsService } from './campaigns.service';
     CampaignSourceService,
     CampaignSmsService,
     CampaignTemplateService,
+    CampaignTemplatePauseService,
     CampaignWhatsAppSender,
     CampaignTestSendService,
     CampaignsService,
