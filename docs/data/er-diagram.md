@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0163_snapshot.json`: **124 tables, 1604 columns, 480 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0163_snapshot.json`: **124 tables, 1605 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -791,6 +791,7 @@ erDiagram
         text body "NULL; text"
         jsonb attachments "NULL; jsonb"
         jsonb card "NULL; jsonb"
+        jsonb template "NULL; jsonb"
         text media_text "NULL; text"
         text external_id "NULL; text"
         text idempotency_key "NULL; text"

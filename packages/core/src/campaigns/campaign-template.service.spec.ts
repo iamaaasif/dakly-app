@@ -19,6 +19,8 @@ function serviceWith(template: Partial<Template> | null) {
         category: 'marketing',
         qualityRating: 'green',
         hasMediaHeader: false,
+        headerText: null,
+        buttons: [],
         variableCount: 2,
         ...template,
       } as Template);

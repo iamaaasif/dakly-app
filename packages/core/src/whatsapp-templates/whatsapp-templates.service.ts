@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import {
+  bodyOnlyTemplate,
   bodyVariableCount,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
@@ -142,6 +143,46 @@ export class WhatsAppTemplatesService {
       return saved;
     });
     return toTemplate(template);
+  }
+
+  // What a chat agent may pick to restart a chat; they need no access to the template screen.
+  async listSendable(storeId: string) {
+    const { items } = await this.list(storeId, 'approved');
+    return {
+      items: items.filter(
+        (template) => template.category === 'utility' && bodyOnlyTemplate(template),
+      ),
+    };
+  }
+
+  // A template that restarts a chat must be approved and utility: marketing templates need consent
+  // and a campaign. The words Meta will show are returned so the chat keeps the same text.
+  async forReopen(
+    storeId: string,
+    input: { templateId: string; connectionId: string; parameters: string[] },
+  ) {
+    const template = await this.repository.find(storeId, input.templateId);
+    if (!template || template.channelConnectionId !== input.connectionId)
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+    if (template.status !== 'approved' || template.category !== 'utility')
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_SENDABLE');
+    const components = templateComponentsSchema.parse(template.components);
+    if (!bodyOnlyTemplate(components))
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_SENDABLE');
+    const { body } = components;
+    const count = bodyVariableCount(body);
+    if (count === 'invalid' || count !== input.parameters.length)
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_VARIABLES_INVALID');
+    return {
+      templateId: template.id,
+      name: template.name,
+      language: template.language,
+      parameters: input.parameters,
+      text: body.replace(
+        /\{\{(\d+)\}\}/g,
+        (_, number: string) => input.parameters[Number(number) - 1] ?? '',
+      ),
+    };
   }
 
   async fix(storeId: string, actor: Actor, id: string, input: FixWhatsAppTemplateInput) {

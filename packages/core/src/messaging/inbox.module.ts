@@ -11,6 +11,7 @@ import { ProductsModule } from '../products/products.module';
 import { SendingModule } from '../sending/sending.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
+import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
 import { ConversationIntentRepository } from './conversation-intent.repository';
 import { ConversationIntentService } from './conversation-intent.service';
 import { ConversationOrdersService } from './conversation-orders.service';
@@ -40,6 +41,7 @@ import { StaffReplyRepository } from './staff-reply.repository';
     StoresModule,
     TeamModule,
     UsersModule,
+    WhatsAppTemplatesModule,
   ],
   controllers: [InboxController, OrderInquiriesController],
   providers: [

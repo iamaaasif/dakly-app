@@ -169,6 +169,9 @@ export const messages = pgTable(
     attachments: jsonb('attachments'),
     // A product card or carousel sent as a Meta template; body holds the same facts as plain text.
     card: jsonb('card'),
+    // The approved WhatsApp template this message was sent as, which is the only way to message a
+    // customer after the 24-hour window; body holds the same words as plain text.
+    template: jsonb('template'),
     // Voice transcript or image description, so staff and the AI read the same text.
     mediaText: text('media_text'),
     externalId: text('external_id'),
