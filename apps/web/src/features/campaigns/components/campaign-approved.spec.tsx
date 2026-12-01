@@ -17,6 +17,7 @@ const base: CampaignResponse = {
   channel: 'sms',
   content: { text: 'Winter sale today' },
   channelConnectionId: null,
+  whatsappTemplateId: null,
   audienceAll: false,
   skipRecentBuyerDays: null,
   includeSegmentIds: [],

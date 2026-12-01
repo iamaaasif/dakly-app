@@ -28,6 +28,7 @@ const sent: CampaignResponse = {
   channel: 'messenger',
   content: { text: 'Winter sale is on.' },
   channelConnectionId: null,
+  whatsappTemplateId: null,
   includeSegmentIds: ['a', 'b'],
   excludeSegmentIds: [],
   audienceAll: false,

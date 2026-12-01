@@ -45,13 +45,17 @@ export class CampaignSourceService {
       this.clock.now().getTime() < source.finishedAt.getTime() + RESEND_AFTER_MS
     )
       throw campaignError('CAMPAIGN_RESEND_TOO_EARLY');
-    if (source.channelConnectionId)
-      await this.channels.requireFacebookPage(storeId, source.channelConnectionId);
+    const channelConnectionId = await this.channels.requireForCampaign(
+      storeId,
+      source.channel,
+      source.channelConnectionId,
+    );
     const draft = await this.repository.insert(storeId, {
       name: `${NAME_PREFIX[outcome]}${source.name}`.slice(0, MAX_NAME_LENGTH),
       goal: source.goal,
       channel: source.channel,
-      channelConnectionId: source.channelConnectionId,
+      channelConnectionId,
+      whatsappTemplateId: source.whatsappTemplateId,
       content: source.content,
       audienceAll: false,
       includeSegmentIds: [],

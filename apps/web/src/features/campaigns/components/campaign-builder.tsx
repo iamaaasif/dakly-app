@@ -280,7 +280,7 @@ function CampaignSummary({ campaign }: { campaign: CampaignResponse }) {
             </dd>
           </div>
         )}
-        {campaign.content.text && (
+        {'text' in campaign.content && campaign.content.text && (
           <div>
             <dt className="text-sm text-text-muted">Message</dt>
             <dd className="break-words whitespace-pre-wrap">{campaign.content.text}</dd>

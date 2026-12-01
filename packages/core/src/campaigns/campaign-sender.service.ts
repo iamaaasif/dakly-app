@@ -10,6 +10,7 @@ import { MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
 import { SmsService } from '../sms/sms.service';
 import { type StoreSendingSettings, StoresService } from '../stores/stores.service';
+import { campaignText } from './campaign-content';
 import { CampaignCountsService } from './campaign-counts.service';
 import { CampaignFundingService } from './campaign-funding.service';
 import {
@@ -119,8 +120,10 @@ export class CampaignSenderService {
   // Only SMS costs credits.
   private estimateCredits(campaign: LockedCampaign): number | null {
     if (campaign.channel !== 'sms') return null;
-    return this.smsText.estimate(campaign.content.text, campaign.shortLinkBase ?? undefined)
-      .smsParts;
+    return this.smsText.estimate(
+      campaignText(campaign.content),
+      campaign.shortLinkBase ?? undefined,
+    ).smsParts;
   }
 
   private async claimForSubmission(

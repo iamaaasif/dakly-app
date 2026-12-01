@@ -1,10 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
-import {
-  messengerCampaignContentSchema,
-  smsCampaignContentSchema,
-} from '@dakly/contracts/campaigns';
 import type {
   CampaignChannel,
   CampaignEstimateQuery,
@@ -35,9 +31,11 @@ import {
   CampaignAudienceService,
   MESSENGER_CAMPAIGN_WINDOW_MS,
 } from './campaign-audience.service';
+import { campaignText, changeFitsChannel } from './campaign-content';
 import { CampaignMessageTotalsRepository } from './campaign-message-totals.repository';
 import { toCampaignResponse, toEstimate } from './campaign-response';
 import { CampaignSmsService } from './campaign-sms.service';
+import { CampaignTemplateService } from './campaign-template.service';
 import { campaignError, type CampaignErrorCode } from './campaigns.errors';
 import {
   type Campaign,
@@ -97,6 +95,7 @@ export class CampaignsService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
     @Inject(ChannelConnectionsService) private readonly channels: ChannelConnectionsService,
+    @Inject(CampaignTemplateService) private readonly templates: CampaignTemplateService,
   ) {}
 
   async list(storeId: string, query: CampaignListQuery): Promise<CampaignListResponse> {
@@ -135,12 +134,19 @@ export class CampaignsService {
     input: CreateCampaignInput,
     actor: Actor,
   ): Promise<CampaignResponse> {
-    const channelConnectionId = input.channel === 'messenger' ? input.channelConnectionId : null;
-    if (channelConnectionId) await this.channels.requireFacebookPage(storeId, channelConnectionId);
+    const channelConnectionId = await this.channels.requireForCampaign(
+      storeId,
+      input.channel,
+      input.channel === 'messenger' ? input.channelConnectionId : null,
+    );
+    const whatsappTemplateId = input.channel === 'whatsapp' ? input.whatsappTemplateId : null;
+    if (whatsappTemplateId)
+      await this.templates.assertOnConnection(storeId, whatsappTemplateId, channelConnectionId!);
     await this.segments.assertNotArchived(storeId, input);
     const campaign = await this.repository.insert(storeId, {
       ...input,
       channelConnectionId,
+      whatsappTemplateId,
       scheduledFor: input.scheduledFor === null ? null : new Date(input.scheduledFor),
       createdByUserId: actor.kind === 'user' ? actor.userId : null,
     });
@@ -173,17 +179,18 @@ export class CampaignsService {
     campaignId: string,
     change: ChangeCampaignInput,
   ) {
-    const { content, channelConnectionId } = change;
-    const { channel, sourceCampaignId } = await this.find(storeId, campaignId);
+    const { channelConnectionId, whatsappTemplateId } = change;
+    const campaign = await this.find(storeId, campaignId);
+    const { channel, sourceCampaignId } = campaign;
     if (sourceCampaignId && changesAudience(change)) throw campaignError('CAMPAIGN_AUDIENCE_FIXED');
-    const messenger = channel === 'messenger';
-    const contentFits =
-      content === undefined ||
-      (messenger ? messengerCampaignContentSchema : smsCampaignContentSchema).safeParse(content)
-        .success;
-    if (!contentFits || (channelConnectionId !== undefined && !messenger))
-      throw campaignError('CAMPAIGN_CHANGE_NOT_FOR_CHANNEL');
+    if (!changeFitsChannel(channel, change)) throw campaignError('CAMPAIGN_CHANGE_NOT_FOR_CHANNEL');
     if (channelConnectionId) await this.channels.requireFacebookPage(storeId, channelConnectionId);
+    if (whatsappTemplateId && campaign.channelConnectionId)
+      await this.templates.assertOnConnection(
+        storeId,
+        whatsappTemplateId,
+        campaign.channelConnectionId,
+      );
   }
 
   async removeDraft(storeId: string, campaignId: string, _actor: Actor): Promise<void> {
@@ -198,7 +205,7 @@ export class CampaignsService {
     if (campaign.status !== 'draft') throw campaignError('CAMPAIGN_NOT_DRAFT');
     const { recipients, isComplete } = await this.sampleAudience(storeId, { ...campaign, ...pick });
     const smsParts =
-      campaign.channel === 'sms' ? this.sms.estimate(campaign.content.text).smsParts : 0;
+      campaign.channel === 'sms' ? this.sms.estimate(campaignText(campaign.content)).smsParts : 0;
     return toEstimate(recipients, smsParts, isComplete);
   }
 
@@ -215,7 +222,8 @@ export class CampaignsService {
     return this.transaction.run(storeId, async () => {
       const campaign = await this.repository.lockDraft(storeId, campaignId);
       if (!campaign) throw await this.refusal(storeId, campaignId, 'CAMPAIGN_NOT_DRAFT');
-      if (!campaign.content.text) throw campaignError('CAMPAIGN_TEXT_EMPTY');
+      if (campaign.channel === 'whatsapp') await this.templates.assertSendable(storeId, campaign);
+      else if (!campaignText(campaign.content)) throw campaignError('CAMPAIGN_TEXT_EMPTY');
       const now = this.clock.now();
       assertSendTime(campaign, now);
       const estimatedTotal = await this.audience.estimatedSize(storeId, campaign);

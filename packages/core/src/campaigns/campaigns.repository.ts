@@ -25,6 +25,7 @@ export type Campaign = {
   channel: CampaignChannel;
   content: CampaignContent;
   channelConnectionId: string | null;
+  whatsappTemplateId: string | null;
   audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
@@ -55,6 +56,7 @@ export type CampaignDraft = Pick<
   | 'goal'
   | 'content'
   | 'channelConnectionId'
+  | 'whatsappTemplateId'
   | 'audienceAll'
   | 'includeSegmentIds'
   | 'excludeSegmentIds'
@@ -112,6 +114,7 @@ export const campaignColumns = {
   channel: campaigns.channel,
   content: campaigns.content,
   channelConnectionId: campaigns.channelConnectionId,
+  whatsappTemplateId: campaigns.whatsappTemplateId,
   audienceAll: campaigns.audienceAll,
   includeSegmentIds: campaigns.includeSegmentIds,
   excludeSegmentIds: campaigns.excludeSegmentIds,

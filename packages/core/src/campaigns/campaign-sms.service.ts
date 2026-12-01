@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { LinksService, type NewTrackedLink } from '../links/links.service';
+import { campaignText } from './campaign-content';
 import type { ClaimableRecipient } from './campaign-sending.repository';
 import { campaignSmsUrls, replaceCampaignSmsUrls } from './campaign-sms-urls';
 import type { LockedCampaign } from './campaigns.repository';
@@ -39,7 +40,7 @@ export class CampaignSmsService {
   }
 
   async prepare(storeId: string, campaign: SmsCampaign, recipient: RecipientCodes) {
-    const { text } = campaign.content;
+    const text = campaignText(campaign.content);
     const base = campaign.shortLinkBase ?? this.links.shortLinkBase();
     const urls = campaignSmsUrls(text);
     const { optOutLinkCode, redirectLinkCodes, createdLinks } = await this.prepareCodes(
