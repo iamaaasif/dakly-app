@@ -63,3 +63,5 @@ if (!checked.isSafe) return this.handOver(storeId, conversationId, 'out_of_scope
 - The golden set (200 anonymised Bangla, Banglish and English chats) runs nightly and on every prompt or model change. Wrong prices must be 0; hand-overs at least 90% correct.
 - Ask Dakly AI has its own question set: at least 100 questions asked the way owners ask them, in Bangla, Banglish and English, each labelled with the tool and arguments it should pick. Correct tool choice must be at least 95%, and an answer whose numbers differ from the report must be 0.
 - A PR that changes a prompt, a tool, a tool description or the tier map attaches the eval result.
+- While you change a prompt, run only the cases it touches (`--only`, one `--jobs` value, one `--models` value). Run the full set once, on the shipped models, just before the PR is ready, and attach that result.
+- `eval:models` stops a run at `--max-usd` (default $4) and all runs on one machine at `--max-usd-per-day` (default $10 per UTC day, kept in `~/.dakly-eval-spend.json`). Raising the daily limit needs the owner's say. Also set a monthly budget on the OpenAI project that holds the eval key.
