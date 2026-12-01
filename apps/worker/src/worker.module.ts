@@ -39,6 +39,7 @@ import { BillingModule } from '@dakly/core/billing/billing.module';
 import { CampaignsModule } from '@dakly/core/campaigns/campaigns.module';
 import { BuildCampaignAudienceJob } from '@dakly/core/campaigns/jobs/build-campaign-audience.job';
 import { QueueAudienceBuildOnApprovalStarted } from '@dakly/core/campaigns/jobs/queue-audience-build-on-approval-started.job';
+import { RecordCampaignSendFailureJob } from '@dakly/core/campaigns/jobs/record-campaign-send-failure.job';
 import { RecordCampaignTapJob } from '@dakly/core/campaigns/jobs/record-campaign-tap.job';
 import { ResumeCampaignsOnWalletCredited } from '@dakly/core/campaigns/jobs/resume-campaigns-on-wallet-credited.job';
 import { SendCampaignBatchJob } from '@dakly/core/campaigns/jobs/send-campaign-batch.job';
@@ -47,6 +48,8 @@ import { ChannelTokenHealthModule } from '@dakly/core/channels/channel-token-hea
 import { MetaPageReconciliationModule } from '@dakly/core/channels/meta-page-reconciliation.module';
 import { MetaWebhookMaintenanceModule } from '@dakly/core/channels/meta-webhook-maintenance.module';
 import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-routing.module';
+import { ConsentsModule } from '@dakly/core/consents/consents.module';
+import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
 import { ContactErasureModule } from '@dakly/core/contacts/contact-erasure.module';
 import { ContactStatsRepairModule } from '@dakly/core/contacts/contact-stats-repair.module';
@@ -167,6 +170,8 @@ import { JobSchedulers } from './job-schedulers';
     StartDueCampaignsJob,
     SendCampaignBatchJob,
     ResumeCampaignsOnWalletCredited,
+    RecordCampaignSendFailureJob,
+    WithdrawWhatsappMarketingOnMessageFailedJob,
     RecordCampaignTapJob,
     ContinueAutomationRunJob,
     SendBakiNoticeOnDueAdded,
@@ -210,6 +215,7 @@ import { JobSchedulers } from './job-schedulers';
     AutomationRunsModule,
     AutomationsModule,
     CampaignsModule.forWorker(),
+    ConsentsModule,
     ClockModule,
     DueBookModule,
     ImportsModule,

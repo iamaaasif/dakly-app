@@ -95,6 +95,22 @@ export class CampaignCountsService {
       await this.counts.markPending(storeId, campaign.id);
   }
 
+  // A recipient whose message Meta accepted and then could not deliver, such as 131049.
+  async recordSendFailure(
+    storeId: string,
+    failure: { providerMessageId: string; errorCode: string; at: Date },
+  ): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const campaignId = await this.sending.failAccepted(
+        storeId,
+        failure.providerMessageId,
+        failure.errorCode,
+        failure.at,
+      );
+      if (campaignId) await this.counts.markPending(storeId, campaignId);
+    });
+  }
+
   async recordTap(
     storeId: string,
     tap: { campaignId: string; contactId: string; at: Date },

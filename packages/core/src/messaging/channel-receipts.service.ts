@@ -113,6 +113,25 @@ export class ChannelReceiptsService {
       read: 'message.read',
     } as const;
     const occurredAt = this.clock.now().toISOString();
+    if (receipt.kind === 'failed') {
+      // The campaign that sent the message learns of the failure from the event.
+      await this.outbox.publishAll(
+        messages.map(({ id }) => ({
+          type: 'message.failed' as const,
+          storeId,
+          occurredAt,
+          payload: {
+            messageId: id,
+            conversationId: thread.conversationId,
+            contactId: thread.contactId,
+            channel: receipt.channel,
+            externalMessageId: receipt.externalMessageIds[0],
+            errorCode: failureOf(receipt.failureCode),
+          },
+        })),
+      );
+      return;
+    }
     await this.outbox.publishAll(
       messages.map(({ id }) => ({
         type: type[receipt.kind],
@@ -133,6 +152,8 @@ export class ChannelReceiptsService {
     thread: { conversationId: string; identityId: string },
     receipt: ChannelReceipt,
   ) {
+    if (receipt.kind === 'failed')
+      return this.repository.failSent(storeId, thread, receipt, failureOf(receipt.failureCode));
     if (receipt.kind !== 'echo') return this.repository.applyReceipt(storeId, thread, receipt);
     const message = await this.repository.acceptEcho(storeId, thread, receipt);
     if (!message) return [];
@@ -142,4 +163,14 @@ export class ChannelReceiptsService {
     });
     return [message];
   }
+}
+
+// Meta's codes for a message it took and could not deliver. The codes are the campaign
+// results' words too, so an unknown one keeps its number for support to look up.
+function failureOf(code: number): string {
+  if (code === 131049) return 'meta_user_limit';
+  if (code === 131050) return 'recipient_opted_out';
+  if (code === 131026) return 'recipient_unreachable';
+  if (code === 131047) return 'window_closed';
+  return `whatsapp_${code}`;
 }

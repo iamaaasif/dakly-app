@@ -155,10 +155,7 @@ export class CampaignSenderService {
     const resend = recipient.status === 'sending';
     // Channel dispatch also locks store settings before locking the contact.
     const settings = await this.stores.sendingSettings(storeId, 'share');
-    const page =
-      campaign.channel === 'messenger'
-        ? await this.messengerSender.route(storeId, campaign, recipient)
-        : undefined;
+    const page = await this.messengerSender.route(storeId, campaign, recipient);
     const checked = await this.policy.checkForSend(storeId, {
       contactId,
       channel: campaign.channel,
@@ -176,6 +173,8 @@ export class CampaignSenderService {
         recipient,
         reason: decision.action === 'skip' ? skipReasonFor(decision.reason, page) : 'no_address',
       });
+    if (await this.whatsappSender.isLimitedByMeta(storeId, campaign, contactId))
+      return this.skipSubmission(storeId, campaign, { recipient, reason: 'meta_user_limit' });
     return this.saveSubmission(storeId, campaign, { recipient, destination, settings, page });
   }
 

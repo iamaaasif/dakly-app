@@ -8,7 +8,9 @@ import { TenantDatabase } from '../platform/database/tenant-database';
 import { SEND_UNCONFIRMED } from './outbound-messaging.repository';
 
 type Thread = { conversationId: string; identityId: string };
-type Receipt = Extract<ChannelReceipt, { kind: 'delivered' | 'read' }>;
+type Receipt = Exclude<ChannelReceipt, { kind: 'echo' }>;
+type Delivery = Extract<Receipt, { kind: 'delivered' | 'read' }>;
+type Failure = Extract<Receipt, { kind: 'failed' }>;
 type Echo = Extract<ChannelReceipt, { kind: 'echo' }>;
 
 function addressedTo(storeId: string, thread: Thread) {
@@ -58,7 +60,7 @@ export class ChannelReceiptsRepository {
     return pending !== undefined;
   }
 
-  applyReceipt(storeId: string, thread: Thread, receipt: Receipt) {
+  applyReceipt(storeId: string, thread: Thread, receipt: Delivery) {
     const read = receipt.kind === 'read';
     return this.database.forStore(storeId, (tx) =>
       tx
@@ -78,6 +80,24 @@ export class ChannelReceiptsRepository {
             read
               ? inArray(messages.status, ['sent', 'delivered'])
               : and(inArray(messages.status, ['sent', 'read']), isNull(messages.deliveredAt)),
+          ),
+        )
+        .returning({ id: messages.id }),
+    );
+  }
+
+  // Meta took the message and then could not deliver it; the message was sent, so it is the
+  // receipt that turns it into a failure.
+  failSent(storeId: string, thread: Thread, receipt: Failure, errorCode: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .update(messages)
+        .set({ status: 'failed', errorCode })
+        .where(
+          and(
+            addressedTo(storeId, thread),
+            receiptMatch(receipt),
+            inArray(messages.status, ['sent', 'delivered']),
           ),
         )
         .returning({ id: messages.id }),

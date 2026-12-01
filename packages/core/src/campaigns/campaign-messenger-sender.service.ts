@@ -58,7 +58,7 @@ export class CampaignMessengerSender {
     campaign: LockedCampaign,
     recipient: ClaimableRecipient,
   ): Promise<PageRoute | undefined> {
-    if (!campaign.channelConnectionId) return undefined;
+    if (campaign.channel !== 'messenger' || !campaign.channelConnectionId) return undefined;
     const current = (
       await this.messaging.pageAudience(storeId, campaign.channelConnectionId, [
         recipient.contactId,
@@ -69,9 +69,7 @@ export class CampaignMessengerSender {
       connectionId: campaign.channelConnectionId,
       identityId: frozen?.identityId ?? null,
       address: frozen?.address ?? null,
-      windowClosesAt: frozen?.lastInboundAt
-        ? new Date(frozen.lastInboundAt.getTime() + MESSENGER_CAMPAIGN_WINDOW_MS)
-        : null,
+      windowClosesAt: windowEnd(frozen?.lastInboundAt),
     };
   }
 
@@ -156,4 +154,8 @@ export function messengerBody(campaign: LockedCampaign, recipient: ClaimableReci
       })),
     },
   };
+}
+
+function windowEnd(lastInboundAt: Date | null | undefined): Date | null {
+  return lastInboundAt ? new Date(lastInboundAt.getTime() + MESSENGER_CAMPAIGN_WINDOW_MS) : null;
 }

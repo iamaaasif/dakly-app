@@ -4,10 +4,11 @@ import { renderTemplateBody } from '@dakly/contracts/whatsapp-templates';
 
 import { ContactsService } from '../contacts/contacts.service';
 import { WhatsAppChatService } from '../messaging/whatsapp-chat.service';
+import { Clock } from '../platform/clock';
 import { AppError } from '../platform/errors/app-error';
-import { MINUTE_MS } from '../platform/time';
+import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { CampaignMessengerSender, type WhatsAppPayload } from './campaign-messenger-sender.service';
-import type { ClaimableRecipient } from './campaign-sending.repository';
+import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignTemplateService, headerImageOf } from './campaign-template.service';
 import { bodyParameters, toWhatsAppId } from './campaign-whatsapp-text';
 import type { LockedCampaign } from './campaigns.repository';
@@ -35,7 +36,16 @@ export class CampaignWhatsAppSender {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(WhatsAppChatService) private readonly whatsappChats: WhatsAppChatService,
     @Inject(CampaignMessengerSender) private readonly chatSender: CampaignMessengerSender,
+    @Inject(CampaignSendingRepository) private readonly repository: CampaignSendingRepository,
+    @Inject(Clock) private readonly clock: Clock,
   ) {}
+
+  // Meta refused marketing to this person within the last day (131049); asking again fails again.
+  isLimitedByMeta(storeId: string, campaign: LockedCampaign, contactId: string) {
+    if (campaign.channel !== 'whatsapp') return false;
+    const since = new Date(this.clock.now().getTime() - DAY_MS);
+    return this.repository.hasRecentMarketingLimit(storeId, contactId, since);
+  }
 
   // Meta can pause or reject a template after approval, so it is judged again for every send.
   // Nothing comes back when it can no longer be sent; pauseReason says whether to stop or wait.

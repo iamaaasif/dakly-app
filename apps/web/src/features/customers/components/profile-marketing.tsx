@@ -27,6 +27,7 @@ const sourceLabels: Record<ConsentSource, string> = {
   store_sync: 'from the store',
   opt_out_link: 'with the opt-out link',
   stop_keyword: 'by replying STOP',
+  meta_opt_out: 'by stopping marketing messages in WhatsApp',
   page_blocked: 'by blocking the page',
 };
 
