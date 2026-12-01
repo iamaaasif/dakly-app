@@ -2,9 +2,9 @@
 
 import { useFormContext, useWatch } from 'react-hook-form';
 
-import { fillTemplateBody } from '@/lib/fill-template-body';
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
 import { useSelectedTemplate } from './whatsapp-content-fields';
+import { fillTemplateBody } from '@/lib/fill-template-body';
 
 export function WhatsAppPreview() {
   const { control } = useFormContext<WhatsAppDraftInput>();
