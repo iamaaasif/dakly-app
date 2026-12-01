@@ -6,7 +6,7 @@ import { MessagingService, type SentMessage } from '../messaging/messaging.servi
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
-import { MINUTE_MS } from '../platform/time';
+import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
 import { SmsService } from '../sms/sms.service';
 import { type StoreSendingSettings, StoresService } from '../stores/stores.service';
@@ -139,10 +139,7 @@ export class CampaignSenderService {
     const resend = recipient.status === 'sending';
     // Channel dispatch also locks store settings before locking the contact.
     const settings = await this.stores.sendingSettings(storeId, 'share');
-    const page =
-      campaign.channel === 'messenger'
-        ? await this.messengerSender.route(storeId, campaign, recipient)
-        : undefined;
+    const page = await this.pageRoute(storeId, campaign, recipient);
     const checked = await this.policy.checkForSend(storeId, {
       contactId,
       channel: campaign.channel,
@@ -160,7 +157,22 @@ export class CampaignSenderService {
         recipient,
         reason: decision.action === 'skip' ? skipReasonFor(decision.reason, page) : 'no_address',
       });
+    if (await this.isLimitedByMeta(storeId, campaign, contactId))
+      return this.skipSubmission(storeId, campaign, { recipient, reason: 'meta_user_limit' });
     return this.saveSubmission(storeId, campaign, { recipient, destination, settings, page });
+  }
+
+  private pageRoute(storeId: string, campaign: LockedCampaign, recipient: ClaimableRecipient) {
+    return campaign.channel === 'messenger'
+      ? this.messengerSender.route(storeId, campaign, recipient)
+      : undefined;
+  }
+
+  // Meta refused marketing to this person within the last day (131049); asking again fails again.
+  private isLimitedByMeta(storeId: string, campaign: LockedCampaign, contactId: string) {
+    if (campaign.channel !== 'whatsapp') return false;
+    const since = new Date(this.clock.now().getTime() - DAY_MS);
+    return this.repository.hasRecentMarketingLimit(storeId, contactId, since);
   }
 
   private async skipSubmission(

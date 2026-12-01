@@ -6,9 +6,20 @@ const failureLabels: Record<string, string> = {
   provider_confirmed_not_sent: 'The provider did not send it',
   outcome_unknown: 'The provider did not confirm the result',
   send_attempts_exhausted: 'Still failing after several tries',
-  recipient_unreachable: 'The customer could not be reached',
+  recipient_unreachable: 'The customer could not be reached on WhatsApp',
+  meta_user_limit: 'Meta limits marketing messages to this customer for now',
+  recipient_opted_out: 'The customer stopped marketing messages on WhatsApp',
+  window_closed: 'The customer’s message window was closed',
   unknown: 'No reason given',
 };
+
+// Meta's own error number, for a failure that has no plain words yet.
+function failureLabel(code: string) {
+  const meta = /^whatsapp_(\d+)$/.exec(code);
+  return (
+    failureLabels[code] ?? (meta ? `WhatsApp could not deliver it (Meta code ${meta[1]})` : code)
+  );
+}
 
 export function CampaignFailures({ results }: { results: CampaignResultsResponse }) {
   if (results.failureReasons.length === 0) return null;
@@ -20,7 +31,7 @@ export function CampaignFailures({ results }: { results: CampaignResultsResponse
       <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
         {results.failureReasons.map(({ code, count }) => (
           <li key={code} className="flex items-center justify-between gap-3 p-3">
-            <span className="break-words">{failureLabels[code] ?? code}</span>
+            <span className="break-words">{failureLabel(code)}</span>
             <span className="font-semibold tabular-nums">{formatCount(count)}</span>
           </li>
         ))}

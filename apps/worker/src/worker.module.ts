@@ -39,6 +39,7 @@ import { BillingModule } from '@dakly/core/billing/billing.module';
 import { CampaignsModule } from '@dakly/core/campaigns/campaigns.module';
 import { BuildCampaignAudienceJob } from '@dakly/core/campaigns/jobs/build-campaign-audience.job';
 import { QueueAudienceBuildOnApprovalStarted } from '@dakly/core/campaigns/jobs/queue-audience-build-on-approval-started.job';
+import { RecordCampaignSendFailureJob } from '@dakly/core/campaigns/jobs/record-campaign-send-failure.job';
 import { RecordCampaignTapJob } from '@dakly/core/campaigns/jobs/record-campaign-tap.job';
 import { ResumeCampaignsOnWalletCredited } from '@dakly/core/campaigns/jobs/resume-campaigns-on-wallet-credited.job';
 import { SendCampaignBatchJob } from '@dakly/core/campaigns/jobs/send-campaign-batch.job';
@@ -167,6 +168,7 @@ import { JobSchedulers } from './job-schedulers';
     StartDueCampaignsJob,
     SendCampaignBatchJob,
     ResumeCampaignsOnWalletCredited,
+    RecordCampaignSendFailureJob,
     RecordCampaignTapJob,
     ContinueAutomationRunJob,
     SendBakiNoticeOnDueAdded,
