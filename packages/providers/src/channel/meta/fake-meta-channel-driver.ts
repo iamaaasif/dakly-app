@@ -84,7 +84,7 @@ export class FakeMetaChannelDriver
   async submitTemplate(
     accessToken: string,
     wabaId: string,
-    template: WhatsAppTemplateContent & { name: string },
+    template: WhatsAppTemplateContent & { name: string; headerHandle?: string },
   ) {
     if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
     const existing = this.templates.get(wabaId) ?? [];
@@ -95,20 +95,26 @@ export class FakeMetaChannelDriver
     )
       throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
     const externalId = `fake-template-${existing.length + 1}`;
+    const { headerHandle, ...content } = template;
     this.templates.set(wabaId, [
       ...existing,
       {
-        ...template,
+        ...content,
         externalId,
         status: 'pending',
         rejectionReason: null,
         qualityRating: 'unknown',
         headerText: null,
-        hasMediaHeader: false,
-        headerFormat: null,
+        hasMediaHeader: headerHandle !== undefined,
+        headerFormat: headerHandle === undefined ? null : 'image',
       },
     ]);
     return { externalId, status: 'pending' as const };
+  }
+
+  async uploadTemplateExample(accessToken: string) {
+    if (accessToken !== businessToken) throw new MetaRequestError('auth_error');
+    return `4::fake-header-handle`;
   }
 
   async editTemplate(

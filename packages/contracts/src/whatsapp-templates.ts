@@ -108,6 +108,20 @@ function checkTemplateContent(input: TemplateContent, context: z.RefinementCtx) 
     });
 }
 
+// Meta takes a JPEG or PNG header example up to 5 MB.
+export const templateHeaderImageSchema = z.strictObject({
+  contentType: z.enum(['image/jpeg', 'image/png']),
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(5 * 1024 * 1024),
+});
+export type TemplateHeaderImageUploadInput = z.infer<typeof templateHeaderImageSchema>;
+export type TemplateHeaderImageUploadResponse = { fileId: string; uploadUrl: string };
+
+const confirmedHeaderImageSchema = templateHeaderImageSchema.extend({ fileId: z.uuid() });
+
 export const submitWhatsAppTemplateSchema = z
   .strictObject({
     name: z
@@ -116,6 +130,8 @@ export const submitWhatsAppTemplateSchema = z
       .max(100)
       .regex(/^[a-z0-9_]+$/, 'Use lowercase letters, digits and underscores'),
     language: z.enum(whatsappTemplateLanguages),
+    // The picture of an image header, uploaded first; Meta keeps it as the template's example.
+    headerImage: confirmedHeaderImageSchema.optional(),
     ...templateContentShape,
   })
   .superRefine(checkTemplateContent);

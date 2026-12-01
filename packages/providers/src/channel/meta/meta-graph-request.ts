@@ -62,7 +62,9 @@ export async function graphRequest<T>(
     signal: AbortSignal;
     accessToken?: string;
     method?: 'POST' | 'DELETE';
-    body?: string;
+    body?: string | Uint8Array;
+    // Replaces the default headers, for a call that sends file bytes instead of JSON.
+    headers?: Record<string, string>;
   },
 ): Promise<T> {
   const url = new URL(path, graph);
@@ -75,7 +77,7 @@ export async function graphRequest<T>(
       method: options.method,
       redirect: 'error',
       body: options.body,
-      headers: {
+      headers: options.headers ?? {
         ...(options.accessToken && { authorization: `Bearer ${options.accessToken}` }),
         ...(options.body && { 'content-type': 'application/json' }),
       },

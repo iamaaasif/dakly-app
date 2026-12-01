@@ -18,6 +18,10 @@ const WHATSAPP_TEMPLATE_ERRORS = {
     status: 409,
     message: 'A template with this name and language already exists',
   },
+  WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID: {
+    status: 422,
+    message: 'The header picture did not upload. Choose a JPEG or PNG up to 5 MB and try again',
+  },
   WHATSAPP_TEMPLATE_REFUSED: {
     status: 422,
     message: 'Meta did not accept this template. Check the message and try again',

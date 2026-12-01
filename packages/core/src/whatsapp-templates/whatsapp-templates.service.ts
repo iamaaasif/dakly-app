@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
@@ -8,6 +8,8 @@ import {
   bodyVariableCount,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
+  type TemplateHeaderImageUploadInput,
+  type TemplateHeaderImageUploadResponse,
   type WhatsAppTemplate,
 } from '@dakly/contracts/whatsapp-templates';
 import {
@@ -15,11 +17,14 @@ import {
   type WhatsAppTemplateDriver,
   type WhatsAppTemplateEvent,
 } from '@dakly/providers/channel/channel-driver';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { AuditService } from '../audit/audit.service';
 import { WhatsAppAccountService } from '../channels/whatsapp-account.service';
 import { Clock } from '../platform/clock';
+import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
+import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { plainRejectionReason } from './rejection-reasons';
 import { whatsappTemplateError } from './whatsapp-templates.errors';
 import {
@@ -35,15 +40,21 @@ type TemplateStatus = (typeof templateStatuses)[number];
 const editableStatuses: TemplateStatus[] = ['approved', 'paused', 'rejected'];
 // Graph error 100 with this subcode means the name and language are already used.
 const duplicateNameSubcode = 2388024;
+const maxHeaderImageBytes = 5 * 1024 * 1024;
+const headerImageKey = (storeId: string, fileId: string) =>
+  `stores/${storeId}/whatsapp_template_headers/${fileId}`;
 
 @Injectable()
 export class WhatsAppTemplatesService {
+  private readonly logger = new Logger(WhatsAppTemplatesService.name);
+
   constructor(
     @Inject(WhatsAppTemplatesRepository) private readonly repository: WhatsAppTemplatesRepository,
     @Inject(WhatsAppAccountService) private readonly account: WhatsAppAccountService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
   ) {}
 
   async list(storeId: string, status?: TemplateStatus) {
@@ -112,11 +123,31 @@ export class WhatsAppTemplatesService {
     return this.list(storeId);
   }
 
+  // The browser sends the picture to storage; Dakly reads it back when the template is submitted.
+  requestHeaderImageUpload(
+    storeId: string,
+    input: TemplateHeaderImageUploadInput,
+  ): TemplateHeaderImageUploadResponse {
+    const fileId = newId();
+    return {
+      fileId,
+      uploadUrl: this.storage.createUploadUrl(headerImageKey(storeId, fileId), 300, input),
+    };
+  }
+
   async submit(storeId: string, actor: Actor, input: SubmitWhatsAppTemplateInput) {
+    const { headerImage, ...content } = input;
+    const image = headerImage ? await this.readHeaderImage(storeId, headerImage) : null;
     const { connectionId, result } = await this.callMeta(
       storeId,
       'whatsapp_template_submit',
-      (driver, token, wabaId) => driver.submitTemplate(token, wabaId, input),
+      async (driver, token, wabaId) => {
+        const headerHandle = image ? await driver.uploadTemplateExample(token, image) : undefined;
+        return driver.submitTemplate(token, wabaId, {
+          ...content,
+          ...(headerHandle && { headerHandle }),
+        });
+      },
     );
     const template = await this.transaction.run(storeId, async () => {
       const saved = await this.repository.save(
@@ -132,9 +163,9 @@ export class WhatsAppTemplatesService {
           qualityRating: 'unknown',
           components: componentsOf({
             headerText: null,
-            hasMediaHeader: false,
-            headerFormat: null,
-            ...input,
+            hasMediaHeader: image !== null,
+            headerFormat: image ? 'image' : null,
+            ...content,
           }),
         },
         this.clock.now(),
@@ -148,6 +179,10 @@ export class WhatsAppTemplatesService {
       });
       return saved;
     });
+    if (headerImage)
+      await this.storage
+        .deleteObject(headerImageKey(storeId, headerImage.fileId))
+        .catch(() => this.logger.warn('Template header image could not be removed from storage'));
     return toTemplate(template);
   }
 
@@ -238,6 +273,22 @@ export class WhatsAppTemplatesService {
       return updated;
     });
     return toTemplate(template);
+  }
+
+  // The stored object must be the one the browser described, so a wrong size or type is refused
+  // before anything goes to Meta.
+  private async readHeaderImage(
+    storeId: string,
+    { fileId, contentType, sizeBytes }: NonNullable<SubmitWhatsAppTemplateInput['headerImage']>,
+  ) {
+    const key = headerImageKey(storeId, fileId);
+    const metadata = await this.storage.getObjectMetadata(key);
+    if (metadata?.contentType !== contentType || metadata.sizeBytes !== sizeBytes)
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID');
+    const file = await this.storage.readBytes(key, maxHeaderImageBytes);
+    if (file.kind !== 'found')
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID');
+    return { bytes: file.bytes, contentType };
   }
 
   private async callMeta<Result>(

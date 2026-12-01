@@ -11,6 +11,7 @@ import { graphRequest } from '../meta/meta-graph-request';
 const requestTimeoutMs = 10_000;
 const pageLimit = '100';
 const maxPages = 20;
+const uploadTimeoutMs = 30_000;
 
 const componentSchema = z.looseObject({
   type: z.string(),
@@ -162,8 +163,14 @@ type SubmittedContent = Pick<
   'body' | 'bodyExamples' | 'footer' | 'buttons'
 >;
 
-function toMetaComponents({ body, bodyExamples, footer, buttons }: SubmittedContent) {
+function toMetaComponents(
+  { body, bodyExamples, footer, buttons }: SubmittedContent,
+  headerHandle?: string,
+) {
   return [
+    ...(headerHandle
+      ? [{ type: 'HEADER', format: 'IMAGE', example: { header_handle: [headerHandle] } }]
+      : []),
     {
       type: 'BODY',
       text: body,
@@ -188,7 +195,7 @@ function toMetaComponents({ body, bodyExamples, footer, buttons }: SubmittedCont
 export async function submitWhatsAppTemplate(
   accessToken: string,
   wabaId: string,
-  template: WhatsAppTemplateContent & { name: string },
+  template: WhatsAppTemplateContent & { name: string; headerHandle?: string },
 ): Promise<{ externalId: string; status: WhatsAppTemplate['status'] }> {
   const response = await graphRequest(
     `${encodeURIComponent(wabaId)}/message_templates`,
@@ -202,11 +209,41 @@ export async function submitWhatsAppTemplate(
         name: template.name,
         language: template.language,
         category: template.category.toUpperCase(),
-        components: toMetaComponents(template),
+        components: toMetaComponents(template, template.headerHandle),
       }),
     },
   );
   return { externalId: response.id, status: templateStatus(response.status) };
+}
+
+const uploadSessionSchema = z.object({ id: z.string().min(1) });
+const uploadedFileSchema = z.object({ h: z.string().min(1) });
+
+type UploadedExample = { bytes: Uint8Array; contentType: 'image/jpeg' | 'image/png' };
+
+export async function uploadWhatsAppTemplateExample(
+  appId: string,
+  accessToken: string,
+  file: UploadedExample,
+): Promise<string> {
+  const session = await graphRequest(
+    `${encodeURIComponent(appId)}/uploads`,
+    {
+      file_length: String(file.bytes.byteLength),
+      file_type: file.contentType,
+      file_name: file.contentType === 'image/png' ? 'header.png' : 'header.jpg',
+    },
+    uploadSessionSchema,
+    { method: 'POST', accessToken, signal: AbortSignal.timeout(requestTimeoutMs) },
+  );
+  // The bytes go to the session id with Meta's older OAuth header; one call sends the whole file.
+  const uploaded = await graphRequest(encodeURIComponent(session.id), {}, uploadedFileSchema, {
+    method: 'POST',
+    signal: AbortSignal.timeout(uploadTimeoutMs),
+    body: file.bytes,
+    headers: { authorization: `OAuth ${accessToken}`, file_offset: '0' },
+  });
+  return uploaded.h;
 }
 
 export async function editWhatsAppTemplate(

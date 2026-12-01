@@ -117,13 +117,13 @@ export class MetaGraphChannelDriver
   async exchangeAuthorizationCode(code: string): Promise<string> {
     const app = { client_id: this.app.appId, client_secret: this.app.appSecret };
     const options = { signal: AbortSignal.timeout(requestTimeoutMs) };
-    const short = await this.request(
+    const short = await graphRequest(
       'oauth/access_token',
       { ...app, code, redirect_uri: this.app.redirectUri },
       accessTokenSchema,
       options,
     );
-    const long = await this.request(
+    const long = await graphRequest(
       'oauth/access_token',
       { ...app, grant_type: 'fb_exchange_token', fb_exchange_token: short.access_token },
       accessTokenSchema,
@@ -139,7 +139,7 @@ export class MetaGraphChannelDriver
     const params = { fields: 'id,name,tasks,access_token,instagram_business_account{id,username}' };
     let after: string | undefined;
     for (;;) {
-      const response = await this.request(
+      const response = await graphRequest(
         'me/accounts',
         { ...params, ...(after && { after }) },
         accountsSchema,
@@ -158,7 +158,7 @@ export class MetaGraphChannelDriver
   }
 
   async subscribePage(pageId: string, accessToken: string): Promise<void> {
-    await this.request(
+    await graphRequest(
       `${encodeURIComponent(pageId)}/subscribed_apps`,
       {
         subscribed_fields:
@@ -170,7 +170,7 @@ export class MetaGraphChannelDriver
   }
 
   async unsubscribePage(pageId: string, accessToken: string): Promise<void> {
-    await this.request(
+    await graphRequest(
       `${encodeURIComponent(pageId)}/subscribed_apps`,
       {},
       z.object({ success: z.literal(true) }),
@@ -185,7 +185,7 @@ export class MetaGraphChannelDriver
 
   async exchangeSignupCode(code: string): Promise<string> {
     // The pop-up's code is bound to no redirect address, so none is sent.
-    const result = await this.request(
+    const result = await graphRequest(
       'oauth/access_token',
       { client_id: this.app.appId, client_secret: this.app.appSecret, code },
       accessTokenSchema,
@@ -195,7 +195,7 @@ export class MetaGraphChannelDriver
   }
 
   async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {
-    const response = await this.request(
+    const response = await graphRequest(
       `${encodeURIComponent(wabaId)}/phone_numbers`,
       {
         fields: 'id,display_phone_number,verified_name,quality_rating,messaging_limit_tier',
@@ -216,9 +216,11 @@ export class MetaGraphChannelDriver
   listTemplates = whatsAppTemplates.listWhatsAppTemplates;
   submitTemplate = whatsAppTemplates.submitWhatsAppTemplate;
   editTemplate = whatsAppTemplates.editWhatsAppTemplate;
+  uploadTemplateExample: WhatsAppTemplateDriver['uploadTemplateExample'] = (token, file) =>
+    whatsAppTemplates.uploadWhatsAppTemplateExample(this.app.appId, token, file);
 
   async subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void> {
-    await this.request(
+    await graphRequest(
       `${encodeURIComponent(wabaId)}/subscribed_apps`,
       {},
       z.object({ success: z.literal(true) }),
@@ -227,7 +229,7 @@ export class MetaGraphChannelDriver
   }
 
   async registerNumber(accessToken: string, phoneNumberId: string, pin: string): Promise<void> {
-    await this.request(
+    await graphRequest(
       `${encodeURIComponent(phoneNumberId)}/register`,
       {},
       z.object({ success: z.literal(true) }),
@@ -241,7 +243,7 @@ export class MetaGraphChannelDriver
   }
 
   async isTokenValid(accessToken: string): Promise<boolean> {
-    const result = await this.request(
+    const result = await graphRequest(
       'debug_token',
       { input_token: accessToken },
       z.object({ data: z.object({ is_valid: z.boolean() }) }),
@@ -307,7 +309,7 @@ export class MetaGraphChannelDriver
       ...delivery,
     });
     const endpoint = messenger ? encodeURIComponent(accountExternalId) : 'me';
-    const response = await this.request(
+    const response = await graphRequest(
       `${endpoint}/messages`,
       {},
       z.object({ message_id: z.string().min(1) }),
@@ -321,7 +323,7 @@ export class MetaGraphChannelDriver
     { channel, recipientExternalId }: Parameters<ChannelDriver['showTyping']>[1],
   ) {
     const endpoint = channel === 'messenger' ? encodeURIComponent(accountExternalId) : 'me';
-    await this.request(`${endpoint}/messages`, {}, z.object({ recipient_id: z.string().min(1) }), {
+    await graphRequest(`${endpoint}/messages`, {}, z.object({ recipient_id: z.string().min(1) }), {
       method: 'POST',
       accessToken,
       signal: AbortSignal.timeout(requestTimeoutMs),
@@ -334,7 +336,7 @@ export class MetaGraphChannelDriver
     comment: Parameters<CommentDriver['replyToComment']>[1],
   ) {
     const edge = comment.channel === 'messenger' ? 'comments' : 'replies';
-    const response = await this.request(
+    const response = await graphRequest(
       `${encodeURIComponent(comment.externalCommentId)}/${edge}`,
       {},
       z.object({ id: z.string().min(1) }),
@@ -353,7 +355,7 @@ export class MetaGraphChannelDriver
     comment: Parameters<CommentDriver['sendPrivateReply']>[1],
   ) {
     const endpoint = comment.channel === 'messenger' ? encodeURIComponent(accountExternalId) : 'me';
-    const response = await this.request(
+    const response = await graphRequest(
       `${endpoint}/messages`,
       {},
       z.object({ message_id: z.string().min(1), recipient_id: z.string().min(1) }),
@@ -375,7 +377,7 @@ export class MetaGraphChannelDriver
     comment: Parameters<CommentDriver['setCommentHidden']>[1],
   ) {
     const flag = comment.channel === 'messenger' ? 'is_hidden' : 'hide';
-    await this.request(
+    await graphRequest(
       encodeURIComponent(comment.externalCommentId),
       {},
       z.object({ success: z.literal(true) }),
@@ -392,7 +394,7 @@ export class MetaGraphChannelDriver
     // Messenger returns first and last name; Instagram returns a name and a username.
     const fields = target.channel === 'messenger' ? 'first_name,last_name' : 'name,username';
     try {
-      const profile = await this.request(
+      const profile = await graphRequest(
         encodeURIComponent(target.externalId),
         { fields },
         profileSchema,
@@ -432,9 +434,5 @@ export class MetaGraphChannelDriver
     const bytes = await readCapped(response, maxBytes);
     if (!bytes) return { kind: 'too_large' };
     return { kind: 'downloaded', bytes, contentType: mediaType(response) };
-  }
-
-  private request<T>(...args: Parameters<typeof graphRequest<T>>) {
-    return graphRequest(...args);
   }
 }
