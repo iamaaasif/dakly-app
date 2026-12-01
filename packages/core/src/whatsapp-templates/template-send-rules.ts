@@ -10,10 +10,6 @@ type SendableTemplateRow = {
   components: TemplateComponents;
 };
 
-export function renderTemplateBody(body: string, values: string[]): string {
-  return body.replace(/\{\{(\d+)\}\}/g, (_, number: string) => values[Number(number) - 1] ?? '');
-}
-
 // Why a workflow cannot send this template, in words the shop owner can act on; undefined when
 // it can. Authentication templates carry one-time codes and are not for workflows.
 export function templateSendProblem(

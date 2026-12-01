@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { renderTemplateBody, templateSendProblem } from './template-send-rules';
+import { renderTemplateBody } from '@dakly/contracts/whatsapp-templates';
+
+import { templateSendProblem } from './template-send-rules';
 import {
   templateComponentsSchema,
   WhatsAppTemplatesRepository,
