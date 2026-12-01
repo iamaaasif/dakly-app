@@ -48,6 +48,8 @@ import { ChannelTokenHealthModule } from '@dakly/core/channels/channel-token-hea
 import { MetaPageReconciliationModule } from '@dakly/core/channels/meta-page-reconciliation.module';
 import { MetaWebhookMaintenanceModule } from '@dakly/core/channels/meta-webhook-maintenance.module';
 import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-routing.module';
+import { ConsentsModule } from '@dakly/core/consents/consents.module';
+import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
 import { ContactErasureModule } from '@dakly/core/contacts/contact-erasure.module';
 import { ContactStatsRepairModule } from '@dakly/core/contacts/contact-stats-repair.module';
@@ -169,6 +171,7 @@ import { JobSchedulers } from './job-schedulers';
     SendCampaignBatchJob,
     ResumeCampaignsOnWalletCredited,
     RecordCampaignSendFailureJob,
+    WithdrawWhatsappMarketingOnMessageFailedJob,
     RecordCampaignTapJob,
     ContinueAutomationRunJob,
     SendBakiNoticeOnDueAdded,
@@ -212,6 +215,7 @@ import { JobSchedulers } from './job-schedulers';
     AutomationRunsModule,
     AutomationsModule,
     CampaignsModule.forWorker(),
+    ConsentsModule,
     ClockModule,
     DueBookModule,
     ImportsModule,

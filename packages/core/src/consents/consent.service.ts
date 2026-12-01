@@ -58,6 +58,26 @@ export class ConsentService {
     });
   }
 
+  // Meta told us the person stopped marketing messages from this number (131050). Same record as
+  // a "stop" typed in the chat, so every marketing send already skips them. A repeat adds nothing.
+  async withdrawWhatsappMarketing(storeId: string, contactId: string): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const [current] = await this.repository.listCurrent(storeId, [contactId], 'whatsapp');
+      if (current?.status === 'withdrawn') return;
+      await this.record(
+        storeId,
+        {
+          contactId,
+          channel: 'whatsapp',
+          status: 'withdrawn',
+          source: 'stop_keyword',
+          evidence: 'Meta reported 131050: the person stopped marketing messages',
+        },
+        { kind: 'system' },
+      );
+    });
+  }
+
   // A customer's own "stop" or "start" in a chat. Stop always writes a withdrawal. Start writes a
   // grant only to undo a withdrawal on the same channel, so a stray "start" never opts anyone in.
   // Returns what changed, or nothing when the text is not a keyword or changed nothing.
