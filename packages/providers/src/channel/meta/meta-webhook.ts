@@ -10,7 +10,9 @@ import type {
   InboundPostback,
   InboundReferral,
   InboundRemoval,
+  WhatsAppTemplateEvent,
 } from '../channel-driver';
+import { parseWhatsAppTemplateEvents } from '../whatsapp/whatsapp-template-events';
 import { parseWhatsAppMessages, parseWhatsAppReceipts } from '../whatsapp/whatsapp-webhook';
 
 const deliverySchema = z.looseObject({
@@ -274,6 +276,10 @@ export function parseMetaRemovals(payload: unknown): InboundRemoval[] {
 
 export function parseMetaPostbacks(payload: unknown): InboundPostback[] {
   return parseDelivery(payload, inboundPostback);
+}
+
+export function parseMetaTemplateEvents(payload: unknown): WhatsAppTemplateEvent[] {
+  return parseWhatsAppTemplateEvents(payload);
 }
 
 export function parseMetaReceipts(payload: unknown): ChannelReceipt[] {

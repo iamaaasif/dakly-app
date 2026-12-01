@@ -11,6 +11,7 @@ import {
 import {
   MetaRequestError,
   type WhatsAppTemplateDriver,
+  type WhatsAppTemplateEvent,
 } from '@dakly/providers/channel/channel-driver';
 
 import { AuditService } from '../audit/audit.service';
@@ -59,6 +60,25 @@ export class WhatsAppTemplatesService {
       connectionId: row.channelConnectionId,
       variableCount: variableCount === 'invalid' ? 0 : variableCount,
     };
+  }
+
+  storeForAccount(accountId: string) {
+    return this.repository.storeForAccount(accountId);
+  }
+
+  // A review result or a new rating from Meta's webhook. A template Dakly does not know yet
+  // arrives with the next sync.
+  async applyMetaEvent(storeId: string, event: WhatsAppTemplateEvent) {
+    const values =
+      'status' in event
+        ? { status: event.status, rejectionReason: event.rejectionReason }
+        : { qualityRating: event.qualityRating };
+    return this.repository.updateFromMeta(
+      storeId,
+      event.externalTemplateId,
+      values,
+      this.clock.now(),
+    );
   }
 
   // Meta decides approval, so the screen reads Meta again instead of waiting for a webhook.

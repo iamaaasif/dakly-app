@@ -108,6 +108,7 @@ import { StartProductPhotoTagBackfillJob } from '@dakly/core/products/jobs/start
 import { TagProductPhotoJob } from '@dakly/core/products/jobs/tag-product-photo.job';
 import { ProductPhotoTagsModule } from '@dakly/core/products/product-photo-tags.module';
 import { SocialPublishingModule } from '@dakly/core/social/social-publishing.module';
+import { WhatsAppTemplateSyncModule } from '@dakly/core/whatsapp-templates/whatsapp-template-sync.module';
 
 import { JobSchedulers } from './job-schedulers';
 
@@ -202,6 +203,7 @@ import { JobSchedulers } from './job-schedulers';
     ContactProfileModule,
     ErasedContactFilesModule,
     ChannelTokenHealthModule,
+    WhatsAppTemplateSyncModule,
     MetaPageReconciliationModule,
     ContactMemoryModule,
     ConversationReturnsModule,

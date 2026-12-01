@@ -1128,6 +1128,13 @@
       "when": 1796103647636,
       "tag": "0160_instagram_photo_positions",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1796129526723,
+      "tag": "0163_whatsapp_template_sync",
+      "breakpoints": true
     }
   ]
 }

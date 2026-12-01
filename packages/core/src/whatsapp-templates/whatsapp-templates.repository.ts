@@ -4,8 +4,10 @@ import { z } from 'zod';
 
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import { whatsappTemplateButtonSchema } from '@dakly/contracts/whatsapp-templates';
+import type { Database } from '@dakly/db/client';
 import { campaigns, whatsappTemplates } from '@dakly/db/schema/campaigns';
 
+import { DATABASE } from '../platform/database/database.tokens';
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
 
@@ -19,6 +21,9 @@ export const templateComponentsSchema = z.object({
   buttons: z.array(whatsappTemplateButtonSchema),
 });
 export type TemplateComponents = z.infer<typeof templateComponentsSchema>;
+
+type TemplateStatus = (typeof templateStatuses)[number];
+type Rating = TemplateToSave['qualityRating'];
 
 export type TemplateToSave = {
   metaTemplateId: string;
@@ -48,7 +53,46 @@ const fields = {
 
 @Injectable()
 export class WhatsAppTemplatesRepository {
-  constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+  constructor(
+    @Inject(TenantDatabase) private readonly database: TenantDatabase,
+    @Inject(DATABASE) private readonly globalDatabase: Database,
+  ) {}
+
+  async storeForAccount(accountId: string) {
+    const result = await this.globalDatabase.execute<{ storeId: string | null }>(
+      sql`select store_id_for_whatsapp_account(${accountId}) as "storeId"`,
+    );
+    return result.rows[0]?.storeId ?? undefined;
+  }
+
+  // One page of stores that have a connected number, for the scheduled sync.
+  async storesWithWhatsApp(after: string | null) {
+    const result = await this.globalDatabase.execute<{ storeId: string }>(sql`
+      select store_id as "storeId" from whatsapp_template_stores(${after}::uuid) order by store_id
+    `);
+    return result.rows.map(({ storeId }) => storeId);
+  }
+
+  async updateFromMeta(
+    storeId: string,
+    metaTemplateId: string,
+    values: { status?: TemplateStatus; rejectionReason?: string | null; qualityRating?: Rating },
+    now: Date,
+  ) {
+    const updated = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(whatsappTemplates)
+        .set({ ...values, updatedAt: now })
+        .where(
+          and(
+            eq(whatsappTemplates.storeId, storeId),
+            eq(whatsappTemplates.metaTemplateId, metaTemplateId),
+          ),
+        )
+        .returning({ id: whatsappTemplates.id }),
+    );
+    return updated.length > 0;
+  }
 
   list(storeId: string, status?: (typeof templateStatuses)[number]) {
     return this.database.forStore(storeId, (tx) =>
