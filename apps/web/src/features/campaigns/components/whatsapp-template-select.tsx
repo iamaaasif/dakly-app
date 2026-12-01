@@ -2,21 +2,21 @@
 
 import { useFormContext } from 'react-hook-form';
 
-import type { WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
+import { bodyOnlyTemplate, type WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
 import { FormField } from '@dakly/ui/form-field';
 
 import type { useCampaignTemplates } from '../api/campaign-templates';
 import { selectClass } from './use-messenger-draft-form';
 import type { WhatsAppDraftInput } from './use-whatsapp-draft-form';
 
-// A campaign sends only a marketing template Meta approved and has not rated red. A header made
-// in Meta's own tools is not sent yet.
+// A campaign sends only a marketing template Meta approved and has not rated red, and the send
+// fills body values only.
 function isCampaignTemplate(template: WhatsAppTemplate): boolean {
   return (
     template.status === 'approved' &&
     template.category === 'marketing' &&
     template.qualityRating !== 'red' &&
-    !template.hasMediaHeader
+    bodyOnlyTemplate(template)
   );
 }
 
