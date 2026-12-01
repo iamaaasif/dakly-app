@@ -25,6 +25,8 @@ export type SendRequest = {
   at: Date;
   // An approved WhatsApp template may open a chat whose 24-hour window is closed.
   sendsTemplate?: boolean;
+  // A campaign sends to the number saved in whatsapp_phone; a workflow step sends to the chat.
+  toWhatsappPhone?: boolean;
 };
 
 export type SendDecision =
@@ -200,6 +202,7 @@ export class SendPolicyService {
       windowClosesAt,
       windowClosesAtOf,
       sendsTemplate,
+      toWhatsappPhone,
     }: AudienceRequest & SendWindow,
     capRead?: CapReadOptions,
   ): Promise<AudienceDecision[]> {
@@ -225,6 +228,7 @@ export class SendPolicyService {
         at,
         windowClosesAt: windowClosesAtOf?.get(contactId) ?? windowClosesAt,
         sendsTemplate,
+        toWhatsappPhone,
       };
       const reason = recipientSkip(contact, consentOf.get(contactId), request);
       const decision = reason ? skip(reason) : (limits?.(contactId) ?? SEND);
@@ -319,7 +323,9 @@ function recipientSkip(
     at,
     windowClosesAt,
     sendsTemplate,
-  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'> & SendWindow,
+    toWhatsappPhone,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate' | 'toWhatsappPhone'> &
+    SendWindow,
 ): SkipReason | undefined {
   if (!contact) return 'no_address';
   if (contact.isBlocked) return 'blocked';
@@ -328,21 +334,19 @@ function recipientSkip(
     if (contact.isOverPlanLimit) return 'over_plan_limit';
     if (consent !== 'granted') return 'no_consent';
   }
-  if (!hasAddress(contact, channel, category)) return 'no_address';
+  if (!hasAddress(contact, channel, toWhatsappPhone)) return 'no_address';
   if (!windowAllowsSend({ channel, category, at, sendsTemplate }, windowClosesAt))
     return 'window_closed';
   return undefined;
 }
 
-// A template goes to the number the contact gave for WhatsApp; a reply inside the window goes
-// to the chat's own address.
 function hasAddress(
   contact: { hasPhone: boolean; hasWhatsappPhone: boolean },
   channel: SendChannel,
-  category: SendRequest['category'],
+  toWhatsappPhone: boolean | undefined,
 ): boolean {
   if (channel === 'sms') return contact.hasPhone;
-  return channel !== 'whatsapp' || category !== 'marketing' || contact.hasWhatsappPhone;
+  return channel !== 'whatsapp' || !toWhatsappPhone || contact.hasWhatsappPhone;
 }
 
 // A WhatsApp marketing message is an approved template, which reaches a person at any time. A
