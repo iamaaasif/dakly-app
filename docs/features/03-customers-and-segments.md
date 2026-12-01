@@ -146,7 +146,9 @@ with `400 CONSENT_CONTACTS_TOO_MANY`.
   Messenger or Instagram opt-in has to come from the customer, so `granted` there fails with
   `400 CONSENT_OPT_IN_NEEDS_CUSTOMER`. A withdrawal is accepted on every channel except email. Email is not accepted (D20). A contact that is
   missing or in another store returns `404 CONTACT_NOT_FOUND`.
-- An inbound `STOP` or `বন্ধ` on WhatsApp or Messenger writes a withdrawal through `ConsentService.record` in the same transaction as the message. A repeated delivery leaves the consent history unchanged.
+- An inbound message that is only a stop word (`STOP`, `unsubscribe`, `বন্ধ`, `আর মেসেজ দিবেন না`, `bondho koro` and the other phrases in `consent-keywords.ts`) on WhatsApp, Messenger or Instagram writes a withdrawal through `ConsentService.applyChatKeyword` in the same transaction as the message, and queues a one-line confirmation in Bangla or English as a transactional message. A longer sentence that only contains the word, such as "stop the order", is not an opt-out. A customer who is already withdrawn gets no second row and no second confirmation. A repeated delivery leaves the consent history unchanged.
+- `START`, `subscribe`, `শুরু করুন` or `chalu` from a customer who is withdrawn on that channel writes a grant with source `chat_opt_in` and gets a confirmation. From anyone else it does nothing, so a stray "start" never opts a customer in.
+- Campaigns and automations skip a withdrawn contact as `no_consent` through `SendPolicyService`. The customer profile lists Messenger and Instagram next to WhatsApp, SMS and email once the customer has answered there, with the source ("by replying STOP") and the date; staff cannot switch those two.
 
 The web app has two customer screens.
 
@@ -492,7 +494,7 @@ A saved own phone is self-reported, not proof of ownership. It does not trigger 
 
 **Consent**
 
-Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify checkout, Sep 12, 2026"). Sources: store checkout checkbox, chat opt-in button, manual entry with the owner's confirmation, import with the owner's confirmation, POS checkbox. Replying STOP (or বন্ধ) on WhatsApp or Messenger, tapping the opt-out link in an SMS, or blocking the Page sets that channel to no immediately. Bangladesh A2P SMS cannot receive replies, so SMS opt-out is by link only. Transactional messages (order confirmation, delivery updates, receipts, due reminders) do not need marketing consent but do respect "blocked".
+Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify checkout, Sep 12, 2026"). Sources: store checkout checkbox, chat opt-in button, manual entry with the owner's confirmation, import with the owner's confirmation, POS checkbox. Replying STOP (or বন্ধ) on WhatsApp, Messenger or Instagram, tapping the opt-out link in an SMS, or blocking the Page sets that channel to no immediately. Bangladesh A2P SMS cannot receive replies, so SMS opt-out is by link only. Transactional messages (order confirmation, delivery updates, receipts, due reminders) do not need marketing consent but do respect "blocked".
 
 **Voice add**
 
@@ -717,7 +719,7 @@ Consent
 
 1. Consent is append-only per contact and channel; the latest row wins.
 2. Sending reads only the current-consent view.
-3. "STOP" or "বন্ধ" on WhatsApp or Messenger, or the SMS opt-out link, writes a withdrawal at once.
+3. "STOP" or "বন্ধ" on WhatsApp, Messenger or Instagram, or the SMS opt-out link, writes a withdrawal at once.
 
 Stats: one `contact_stats` row per contact holds the non-cancelled order count, delivered count, returned count, net spend, first and last order, usual gap and lifecycle stage. Net spend uses the kept items after discount on paid deliveries. A late return removes that order's spend. Return risk is read from orders by delivery phone (D26), and lead temperature lives on the conversation.
 
