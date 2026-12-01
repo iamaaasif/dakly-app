@@ -64,6 +64,9 @@ export type ChannelReceipt = {
     }
 );
 
+// An approved template with its body variables, sent when the 24-hour window is closed.
+export type WhatsAppSendTemplate = { name: string; language: string; parameters: string[] };
+
 export type OutboundButton = { title: string; payload: string };
 
 // A product card or a swipeable row of up to 10, sent as a Meta generic template.
@@ -91,15 +94,8 @@ export type OutboundMessage = {
   | { channel: 'instagram'; imageUrl?: string; card?: OutboundCard }
   | { channel: 'messenger'; imageUrl?: string; buttons?: OutboundButton[]; card?: OutboundCard }
   // WhatsApp has no Human Agent tag: a reply goes out inside the 24-hour window or as a template.
-  | { channel: 'whatsapp'; template?: WhatsAppTemplateSend }
+  | { channel: 'whatsapp'; template?: WhatsAppSendTemplate }
 );
-
-// An approved template to send, with the text of each {{n}} in its body.
-export type WhatsAppTemplateSend = {
-  name: string;
-  language: string;
-  bodyParameters: string[];
-};
 
 // An expired link is a final answer; an outage is not, so the driver throws for that.
 export type MediaDownload =

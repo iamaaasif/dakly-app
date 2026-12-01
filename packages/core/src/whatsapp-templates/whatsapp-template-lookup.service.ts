@@ -7,6 +7,7 @@ import {
 } from './whatsapp-templates.repository';
 
 export type TemplateForSend = {
+  templateId: string;
   name: string;
   language: string;
   // The body with its variables filled in, which is what the chat history shows.
@@ -24,10 +25,15 @@ export class WhatsAppTemplateLookupService {
   async check(
     storeId: string,
     templateId: string,
-    step: { category: 'transactional' | 'marketing'; variableCount: number },
+    step: {
+      category: 'transactional' | 'marketing';
+      variableCount: number;
+      connectionId?: string;
+    },
   ): Promise<{ problem: string } | { template: TemplateForSend }> {
     const row = await this.repository.find(storeId, templateId);
-    if (!row) return { problem: 'The WhatsApp template was deleted' };
+    if (!row || (step.connectionId && row.channelConnectionId !== step.connectionId))
+      return { problem: 'The WhatsApp template is not on this WhatsApp number' };
     const components = templateComponentsSchema.parse(row.components);
     const problem = templateSendProblem(
       { ...row, components },
@@ -36,6 +42,7 @@ export class WhatsAppTemplateLookupService {
     if (problem) return { problem };
     return {
       template: {
+        templateId: row.id,
         name: row.name,
         language: row.language,
         renderBody: (values) => renderTemplateBody(components.body, values),

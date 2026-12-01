@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  countTemplateVariables,
-  renderTemplateBody,
-  templateSendProblem,
-} from './template-send-rules';
+import { renderTemplateBody, templateSendProblem } from './template-send-rules';
 
 const template = {
   name: 'order_ready',
@@ -23,9 +19,7 @@ const template = {
 const step = { stepCategory: 'transactional' as const, variableCount: 2 };
 
 describe('WhatsApp template send rules', () => {
-  it('counts the highest variable number and fills each one', () => {
-    expect(countTemplateVariables(template.components.body)).toBe(2);
-    expect(countTemplateVariables('কোনো ভেরিয়েবল নেই')).toBe(0);
+  it('fills each variable', () => {
     expect(renderTemplateBody(template.components.body, ['রিনা', '#1042'])).toBe(
       'হ্যালো রিনা, আপনার অর্ডার #1042 প্রস্তুত।',
     );

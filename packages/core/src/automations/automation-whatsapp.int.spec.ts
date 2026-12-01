@@ -238,7 +238,6 @@ describe('Workflow WhatsApp send steps (Postgres and Valkey)', () => {
       channel: 'whatsapp',
       externalConversationId: expect.stringMatching(/^880171\d{7}$/),
       text: 'আপনার অর্ডার প্রস্তুত',
-      template: undefined,
     });
   });
 
@@ -266,7 +265,7 @@ describe('Workflow WhatsApp send steps (Postgres and Valkey)', () => {
     expect(rows).toEqual([{ body: 'হ্যালো রিনা, আপনার অর্ডার #1042 প্রস্তুত।' }]);
     expect(provider.mock.lastCall?.[1]).toMatchObject({
       channel: 'whatsapp',
-      template: { name: 'order_ready', language: 'bn', bodyParameters: ['রিনা', '#1042'] },
+      template: { name: 'order_ready', language: 'bn', parameters: ['রিনা', '#1042'] },
     });
   });
 

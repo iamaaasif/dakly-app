@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
-import type { WhatsAppTemplateSend } from '@dakly/providers/channel/channel-driver';
 
 import type { TagChange } from '../contacts/contacts.service';
 import type { PreparedSmsSender } from '../messaging/messaging.service';
@@ -55,7 +54,7 @@ export type ChatSend = {
   identityId: string;
   stepId: string;
   // Set when the message goes out as an approved WhatsApp template.
-  template?: WhatsAppTemplateSend;
+  template?: { templateId: string; name: string; language: string; parameters: string[] };
 };
 export function isChatChannel(channel: string | null): channel is ChatChannel {
   return channel === 'messenger' || channel === 'instagram' || channel === 'whatsapp';

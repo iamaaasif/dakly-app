@@ -87,7 +87,7 @@ export class AutomationMessengerSendService {
         channel,
         category: step.category,
         windowClosesAt: route && new Date(route.lastInboundAt.getTime() + MESSENGER_WINDOW_MS),
-        viaTemplate,
+        sendsTemplate: viaTemplate,
       },
       lockedContactExists,
     );
@@ -110,7 +110,7 @@ export class AutomationMessengerSendService {
     times: { sentAt: Date; firstTriedAt: Date },
   ): Promise<GateResult> {
     if (!route) return { decision: skipped('no_address') };
-    const planned = await this.plan(storeId, { orderId, step, channel });
+    const planned = await this.plan(storeId, { orderId, step, channel, route });
     if ('problem' in planned) return { outcome: 'template_unavailable', problem: planned.problem };
     const { body, template } = planned;
     const stepId = newId();
@@ -144,7 +144,12 @@ export class AutomationMessengerSendService {
   // template's variables take the same order fields as the text.
   private async plan(
     storeId: string,
-    { orderId, step, channel }: { orderId: string | null; step: SendStep; channel: ChatChannel },
+    {
+      orderId,
+      step,
+      channel,
+      route,
+    }: { orderId: string | null; step: SendStep; channel: ChatChannel; route: Route },
   ) {
     const render = async (text: string) =>
       (await (await this.orderText.prepare(storeId, orderId, text))?.render()) ?? text;
@@ -159,16 +164,17 @@ export class AutomationMessengerSendService {
     const found = await this.templates.check(storeId, wanted.templateId, {
       category: step.category,
       variableCount: wanted.variables.length,
+      connectionId: route.connectionId,
     });
     if ('problem' in found) return found;
     // Meta refuses a variable with a line break, a tab or a run of spaces.
     const values: string[] = [];
     for (const variable of wanted.variables)
       values.push((await render(variable)).replace(/\s+/g, ' ').trim());
-    const { name, language, renderBody } = found.template;
+    const { templateId, name, language, renderBody } = found.template;
     return {
       body: renderBody(values),
-      template: { name, language, bodyParameters: values },
+      template: { templateId, name, language, parameters: values },
     };
   }
 
@@ -186,7 +192,7 @@ export class AutomationMessengerSendService {
         content: body,
         category: step.category,
         operationKey: operationKey(claim),
-        whatsappTemplate: template,
+        template,
         // The Instagram driver sends text and cards only, so a reply button is a Messenger feature.
         buttons:
           channel === 'messenger'

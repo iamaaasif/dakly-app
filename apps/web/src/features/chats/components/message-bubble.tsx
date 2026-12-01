@@ -81,6 +81,7 @@ function MessageMeta({ message }: { message: ConversationMessageResponse }) {
   return (
     <div className="flex items-center gap-2 px-1 text-xs text-text-muted">
       {message.authorType === 'ai' ? <Badge variant="inverse">AI</Badge> : null}
+      {message.templateName ? <Badge variant="neutral">Template</Badge> : null}
       <time dateTime={message.createdAt}>{messageTime(message.createdAt)}</time>
       {delivery ? (
         <span>

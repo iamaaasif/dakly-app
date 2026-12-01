@@ -1,3 +1,5 @@
+import { bodyOnlyTemplate, bodyVariableCount } from '@dakly/contracts/whatsapp-templates';
+
 import type { TemplateComponents } from './whatsapp-templates.repository';
 
 type SendableTemplateRow = {
@@ -8,24 +10,8 @@ type SendableTemplateRow = {
   components: TemplateComponents;
 };
 
-// Meta numbers a body's variables {{1}}, {{2}} and so on, so the highest number is the count.
-export function countTemplateVariables(text: string): number {
-  return Math.max(0, ...[...text.matchAll(/\{\{(\d+)\}\}/g)].map(([, number]) => Number(number)));
-}
-
 export function renderTemplateBody(body: string, values: string[]): string {
-  return body.replace(
-    /\{\{(\d+)\}\}/g,
-    (field, number: string) => values[Number(number) - 1] ?? field,
-  );
-}
-
-function hasUnfillableParts({ components }: SendableTemplateRow): boolean {
-  return (
-    components.hasMediaHeader ||
-    countTemplateVariables(components.headerText ?? '') > 0 ||
-    components.buttons.some((button) => button.type === 'url' && button.url.includes('{{'))
-  );
+  return body.replace(/\{\{(\d+)\}\}/g, (_, number: string) => values[Number(number) - 1] ?? '');
 }
 
 // Why a workflow cannot send this template, in words the shop owner can act on; undefined when
@@ -45,10 +31,10 @@ export function templateSendProblem(
   // A marketing template under a transactional step would skip the consent check.
   if (template.category === 'marketing' && stepCategory !== 'marketing')
     return `The WhatsApp template ${name} is a marketing template, so the step must be marketing too`;
-  if (hasUnfillableParts(template))
+  if (!bodyOnlyTemplate(components))
     return `The WhatsApp template ${name} has an image header or a link with a variable, which workflows cannot fill yet`;
-  const needed = countTemplateVariables(components.body);
-  if (needed !== variableCount)
-    return `The WhatsApp template ${name} needs ${needed} variables and the step gives ${variableCount}`;
+  const needed = bodyVariableCount(components.body);
+  if (needed === 'invalid' || needed !== variableCount)
+    return `The WhatsApp template ${name} needs ${needed === 'invalid' ? 'numbered' : needed} variables and the step gives ${variableCount}`;
   return undefined;
 }

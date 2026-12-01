@@ -4,7 +4,7 @@ import {
   MetaRequestError,
   type ChannelCredentials,
   type SendResult,
-  type WhatsAppTemplateSend,
+  type WhatsAppSendTemplate,
 } from '../channel-driver';
 import { graphRequest } from '../meta/meta-graph-request';
 
@@ -16,11 +16,30 @@ const sendResponseSchema = z.object({
 type WhatsAppReply = {
   externalConversationId: string;
   text: string;
-  template?: WhatsAppTemplateSend;
+  template?: WhatsAppSendTemplate;
 };
 
-// A template goes out as Meta's template message, which is the only kind allowed after the
-// customer's 24-hour window has closed. The text is then only what the chat history shows.
+function messageContent({ text, template }: Pick<WhatsAppReply, 'text' | 'template'>) {
+  if (!template) return { type: 'text', text: { body: text, preview_url: false } };
+  return {
+    type: 'template',
+    template: {
+      name: template.name,
+      language: { code: template.language },
+      ...(template.parameters.length > 0
+        ? {
+            components: [
+              {
+                type: 'body',
+                parameters: template.parameters.map((value) => ({ type: 'text', text: value })),
+              },
+            ],
+          }
+        : {}),
+    },
+  };
+}
+
 export async function sendWhatsAppMessage(
   { accountExternalId, accessToken }: ChannelCredentials,
   { externalConversationId, text, template }: WhatsAppReply,
@@ -37,26 +56,7 @@ export async function sendWhatsAppMessage(
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: externalConversationId,
-        ...(template
-          ? {
-              type: 'template',
-              template: {
-                name: template.name,
-                language: { code: template.language },
-                components: template.bodyParameters.length
-                  ? [
-                      {
-                        type: 'body',
-                        parameters: template.bodyParameters.map((value) => ({
-                          type: 'text',
-                          text: value,
-                        })),
-                      },
-                    ]
-                  : [],
-              },
-            }
-          : { type: 'text', text: { body: text, preview_url: false } }),
+        ...messageContent({ text, template }),
       }),
     },
   );
