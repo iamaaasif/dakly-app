@@ -230,6 +230,9 @@ function answerToolCalls({
 }) {
   const { rules, golden } = shop;
   const answered: { name: string; result: object }[] = [];
+  note(
+    `tools ${calls.map(({ name, argumentsJson }) => `${name}${argumentsJson.length < 80 ? argumentsJson : ''}`).join(' ')}`,
+  );
   for (const call of calls) {
     const refusal = refuseToolCall(rules, call, toolResults);
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
@@ -395,7 +398,10 @@ async function composeOnce(
         timeoutMs: TIMEOUT_MS,
       },
     ).catch((error: unknown) => {
-      if (error instanceof LlmError) return undefined;
+      if (error instanceof LlmError) {
+        note(`model error: ${error.message}`);
+        return undefined;
+      }
       throw error;
     });
     if (!result) return ended({ kind: 'handover', reason: 'ai_unavailable' });
