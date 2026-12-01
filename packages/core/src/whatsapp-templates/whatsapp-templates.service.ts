@@ -127,7 +127,8 @@ export class WhatsAppTemplatesService {
         (row) =>
           row.channelConnectionId === connectionId &&
           row.category === 'utility' &&
-          bodyVariableCount(templateComponentsSchema.parse(row.components).body) === 0,
+          bodyVariableCount(templateComponentsSchema.parse(row.components).body) === 0 &&
+          bodyOnlyTemplate(templateComponentsSchema.parse(row.components)),
       )
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
     return fixed && this.forReopen(storeId, { templateId: fixed.id, connectionId, parameters: [] });

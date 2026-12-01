@@ -214,6 +214,19 @@ describe('WhatsAppTemplatesService', () => {
       });
     });
 
+    it('skips a fixed template whose media header the send cannot fill', async () => {
+      const { service, rows } = build();
+      const id = await approve(service, rows, 'with_photo', {
+        body: 'উত্তর দিতে প্রস্তুত।',
+        bodyExamples: [],
+      });
+      rows.set(id, {
+        ...rows.get(id)!,
+        components: { ...rows.get(id)!.components, hasMediaHeader: true },
+      });
+      await expect(service.restartTemplate('store-1', 'connection-1')).resolves.toBeUndefined();
+    });
+
     it('finds nothing when the shop has none, or only one for another number', async () => {
       const { service, rows } = build();
       await approve(service, rows, 'with_name', {});
