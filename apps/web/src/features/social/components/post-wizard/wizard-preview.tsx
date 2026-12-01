@@ -52,12 +52,17 @@ export function WizardPreview({ preview, firstComment }: WizardPreviewProps) {
         )}
       </div>
       <p className="mt-5 text-center text-xs text-text-muted">
-        {hasInstagram && !hasFacebook
-          ? 'Exactly how it will look on your Instagram account. Every change updates here.'
-          : 'Exactly how it will look on your Page. Every change updates here.'}
+        {previewNote(hasFacebook, hasInstagram)}
       </p>
     </aside>
   );
+}
+
+function previewNote(facebook: boolean, instagram: boolean) {
+  const where = [facebook && 'your Page', instagram && 'your Instagram account']
+    .filter(Boolean)
+    .join(' and ');
+  return `Exactly how it will look on ${where}. Every change updates here.`;
 }
 
 type FacebookCardProps = { pageName: string; text: string; photo: Photo; whenLabel: string };
