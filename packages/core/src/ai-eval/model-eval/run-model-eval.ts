@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { OpenAiLlmDriver } from '@dakly/providers/llm/openai/openai-llm-driver';
@@ -25,6 +27,7 @@ import { toneGoldenCases } from '../golden-set.tone';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
 import { websiteNameGoldenCases } from '../golden-set.website-name';
 import { whatsappGoldenCases } from '../golden-set.whatsapp';
+import { addSpent, limitForRun, parseUsdLimit, readSpentToday } from './daily-spend-ledger';
 import { EvalMeter } from './eval-meter';
 import { say } from './eval-output';
 import {
@@ -90,6 +93,9 @@ const { values } = parseArgs({
     jobs: { type: 'string' },
     models: { type: 'string' },
     'max-usd': { type: 'string', default: '4' },
+    // Shared by the runs that use the same home folder in one UTC day. A fresh cloud session has
+    // its own home folder and starts at zero, so this does not replace the OpenAI project budget.
+    'max-usd-per-day': { type: 'string', default: '10' },
     // Skips the cases of tasks that are not built yet, such as "AI-12".
     pending: { type: 'string', default: '' },
     // Runs only the cases whose id matches this regular expression.
@@ -137,7 +143,17 @@ function selectedCases() {
 async function main() {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set');
-  const meter = new EvalMeter(Number(values['max-usd']) * 1e6);
+  const ledgerPath = join(homedir(), '.dakly-eval-spend.json');
+  const now = new Date();
+  const meter = new EvalMeter(
+    limitForRun(
+      parseUsdLimit('--max-usd', values['max-usd']) * 1e6,
+      parseUsdLimit('--max-usd-per-day', values['max-usd-per-day']) * 1e6,
+      readSpentToday(ledgerPath, now),
+    ),
+    // Written per call, so a Ctrl-C or a kill does not lose the spend.
+    (microUsd) => addSpent(ledgerPath, now, microUsd),
+  );
   const context: JobContext = {
     driver: new OpenAiLlmDriver(apiKey),
     meter,
