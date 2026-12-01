@@ -27,6 +27,7 @@ import { ChatClassifierService } from './chat-classifier.service';
 import { CommentAutoReplyService } from './comment-auto-reply.service';
 import { AnswerCardTap } from './jobs/answer-card-tap.job';
 import { DraftSuggestedReply } from './jobs/draft-suggested-reply.job';
+import { HandOverOnOwnerReply } from './jobs/hand-over-on-owner-reply.job';
 import { ReplyToCustomerJob } from './jobs/reply-to-customer.job';
 import { ReplyToFacebookCommentJob } from './jobs/reply-to-facebook-comment.job';
 import { RestartReturnOnStaffReply } from './jobs/restart-return-on-staff-reply.job';
@@ -73,6 +74,7 @@ import { UnreadBurstService } from './unread-burst.service';
     ReplyToCustomerJob,
     ReplyToFacebookCommentJob,
     RestartReturnOnStaffReply,
+    HandOverOnOwnerReply,
     ScheduleAiReplyOnMessage,
     SuggestedReplyService,
     UnreadBurstService,

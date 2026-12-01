@@ -47,6 +47,18 @@ export type InboundRemoval = {
   occurredAt: Date;
 };
 
+// A message the shop owner typed in the WhatsApp Business app on the phone that shares the number
+// (coexistence). Meta sends it as an echo; it was not sent through Dakly.
+export type OwnerAppMessage = {
+  channel: 'whatsapp';
+  accountExternalId: string;
+  recipientExternalId: string;
+  externalMessageId: string;
+  // Null for a picture, voice note or other media: only text is stored.
+  text: string | null;
+  sentAt: Date;
+};
+
 export type ChannelReceipt = {
   accountExternalId: string;
   recipientExternalId: string;
@@ -162,6 +174,7 @@ export type ChannelDriver = {
   parseReceipts(payload: unknown): ChannelReceipt[];
   parsePostbacks(payload: unknown): InboundPostback[];
   parseRemovals(payload: unknown): InboundRemoval[];
+  parseOwnerMessages(payload: unknown): OwnerAppMessage[];
   send(credentials: ChannelCredentials, message: OutboundMessage): Promise<SendResult>;
   // Shows "typing" to the customer for up to 20 seconds, or until the next message arrives.
   showTyping(

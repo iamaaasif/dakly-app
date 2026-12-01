@@ -1185,6 +1185,40 @@ it("returns the chat to the AI 30 minutes after a person's last reply, without c
   expect(await conversationTimer(permanent)).toEqual({ responder: 'human', minutes: null });
 });
 
+async function ownerAppReply(active: Shop, conversationId: string, identityId: string) {
+  const { rows } = await admin.pool.query(
+    `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body, status,
+        source_type, send_category, recipient_identity_id, external_id)
+     values (gen_random_uuid(), $1, $2, 'out', 'user', 'text', 'Ji, kalkei pabo', 'sent',
+        'owner_app', 'staff_reply', $3, $4)
+     returning id`,
+    [active.storeId, conversationId, identityId, randomUUID()],
+  );
+  return rows[0].id as string;
+}
+
+it('hands the chat to people when the owner answers from the WhatsApp app, so the AI stays quiet', async () => {
+  const timed = await shop();
+  const first = await receive(timed, 'Hello');
+  await agent.handOverAfterOwnerReply(
+    timed.storeId,
+    await ownerAppReply(timed, first.conversation_id, first.sender_identity_id),
+  );
+  expect(await conversationTimer(timed)).toEqual({ responder: 'human', minutes: 30 });
+
+  const untimed = await shop();
+  await admin.pool.query(
+    'update ai_agent_settings set return_to_ai_minutes = null where store_id = $1',
+    [untimed.storeId],
+  );
+  const second = await receive(untimed, 'Hello');
+  await agent.handOverAfterOwnerReply(
+    untimed.storeId,
+    await ownerAppReply(untimed, second.conversation_id, second.sender_identity_id),
+  );
+  expect(await conversationTimer(untimed)).toEqual({ responder: 'human', minutes: null });
+});
+
 it.each(['catalogue photo', 'caption', 'conflicting post', 'conflicting hidden photo'] as const)(
   'handles a Facebook price comment using %s and respects the comment switch',
   async (match) => {

@@ -157,7 +157,14 @@ export const messageStatuses = [
   'read',
   'failed',
 ] as const;
-export const messageSourceTypes = ['chat', 'campaign', 'automation', 'transactional'] as const;
+// owner_app is a reply the owner typed in the WhatsApp Business app, not in Dakly.
+export const messageSourceTypes = [
+  'chat',
+  'campaign',
+  'automation',
+  'transactional',
+  'owner_app',
+] as const;
 export const messageSendCategories = ['staff_reply', 'transactional', 'marketing'] as const;
 export const aiRatings = ['good', 'bad'] as const;
 export const commentClassifications = ['question', 'positive', 'negative', 'spam'] as const;
