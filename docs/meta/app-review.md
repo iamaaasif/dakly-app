@@ -20,28 +20,29 @@ Sources: [Messenger overview](https://developers.facebook.com/documentation/busi
 
 Found in `packages/providers/src/channel/meta/`, `packages/providers/src/channel/whatsapp/`, `packages/providers/src/social/meta/`, `packages/providers/src/facebook/` and [feature 02](../features/02-channel-connections.md). Graph version is v27.0. Messenger and Instagram connect through Facebook Login for Business with one configuration (`META_LOGIN_CONFIG_ID`). WhatsApp connects through Embedded Signup with its own configuration (`META_WHATSAPP_CONFIG_ID`) and talks to the Cloud API directly, with no BSP (D44).
 
-| Permission                     | Where the code uses it                                                                                                                      | Review needed       | Demonstrable today |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------ |
-| `pages_show_list`              | Lists the Pages the member manages (`/me/accounts`)                                                                                         | Yes                 | Yes                |
-| `pages_manage_metadata`        | Subscribes the Page to webhooks (`subscribed_apps`)                                                                                         | Yes                 | Yes                |
-| `pages_messaging`              | Sends Messenger replies, including `HUMAN_AGENT` tag sends                                                                                  | Yes                 | Yes                |
-| `pages_read_engagement`        | Reads Page data, comments and post insights                                                                                                 | Yes                 | Yes                |
-| `pages_manage_engagement`      | Public replies to Facebook comments                                                                                                         | Yes                 | Yes                |
-| `pages_manage_posts`           | Publishes Facebook posts from Social                                                                                                        | Yes                 | Yes                |
-| `instagram_basic`              | Reads the linked Instagram account, name and follower count                                                                                 | Yes                 | Yes                |
-| `instagram_manage_messages`    | Instagram direct messages in and out                                                                                                        | Yes                 | Yes                |
-| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                       | Yes                 | Yes                |
-| `business_management`          | Dependency of `pages_messaging`, `pages_show_list` and `instagram_manage_messages`; lists Pages owned by a Meta business                    | Yes                 | Yes                |
-| `public_profile`, `email`      | Sign in with Facebook (`facebook-graph-driver.ts`)                                                                                          | No, standard access | Yes                |
-| `whatsapp_business_management` | Embedded Signup: lists the account's numbers, subscribes the app to the business account, registers the number, reads and submits templates | Yes                 | Yes                |
-| `whatsapp_business_messaging`  | Receives WhatsApp messages and media, sends replies, reads delivery and read receipts                                                       | Yes                 | Yes                |
+| Permission                     | Where the code uses it                                                                                                                                                                                                                                   | Review needed       | Demonstrable today |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------ |
+| `pages_show_list`              | Lists the Pages the member manages (`/me/accounts`)                                                                                                                                                                                                      | Yes                 | Yes                |
+| `pages_manage_metadata`        | Subscribes the Page to webhooks (`subscribed_apps`)                                                                                                                                                                                                      | Yes                 | Yes                |
+| `pages_messaging`              | Sends Messenger replies, including `HUMAN_AGENT` tag sends                                                                                                                                                                                               | Yes                 | Yes                |
+| `pages_read_engagement`        | Reads Page data, comments and post insights                                                                                                                                                                                                              | Yes                 | Yes                |
+| `pages_manage_engagement`      | Public replies to Facebook comments                                                                                                                                                                                                                      | Yes                 | Yes                |
+| `pages_manage_posts`           | Publishes Facebook posts from Social                                                                                                                                                                                                                     | Yes                 | Yes                |
+| `instagram_basic`              | Reads the linked Instagram account, name and follower count                                                                                                                                                                                              | Yes                 | Yes                |
+| `instagram_manage_messages`    | Instagram direct messages in and out                                                                                                                                                                                                                     | Yes                 | Yes                |
+| `instagram_content_publish`    | Publishes Instagram posts from Social                                                                                                                                                                                                                    | Yes                 | Yes                |
+| `business_management`          | Dependency of `pages_messaging`, `pages_show_list` and `instagram_manage_messages`; lists Pages owned by a Meta business                                                                                                                                 | Yes                 | Yes                |
+| `public_profile`, `email`      | Sign in with Facebook (`facebook-graph-driver.ts`)                                                                                                                                                                                                       | No, standard access | Yes                |
+| `whatsapp_business_management` | Embedded Signup: lists the account's numbers, subscribes the app to the business account, registers the number, reads, submits and syncs templates, reads template status and quality updates, and signs up a WhatsApp Business app number (coexistence) | Yes                 | Yes                |
+| `whatsapp_business_messaging`  | Receives WhatsApp messages and media, sends replies, reads delivery and read receipts, reads owner replies from the Business app, sends template restarts, automation and campaign templates, honours stop and start                                     | Yes                 | Yes                |
 
 Code facts to keep the submission honest:
 
 - Instagram comment replies and an Instagram first comment may need `instagram_manage_comments`; the code replies to Instagram comments through the `replies` edge, so confirm with a test call and add the permission to the list if Meta returns error 200 (item G9). Insights reads may need `instagram_manage_insights` and `read_insights`; the code reads like counts and follower counts, so confirm the same way (G9).
-- WhatsApp has no Human Agent extension. Free text goes out only inside 24 hours of the customer's last message. The AI sends text only on WhatsApp, with no product cards.
-- WhatsApp coexistence is offered in the connect dialog and owner echoes (`smb_message_echoes`) are read. Turn on the `smb_message_echoes` webhook field and enable coexistence in the Embedded Signup configuration before testing it.
-- Dakly has no inbound "stop" handling in chats. The earlier draft of this pack said it did. It is removed from the text below (G11).
+- WhatsApp has no Human Agent extension. Free text goes out only inside 24 hours of the customer's last message. After that, staff restart the chat with an approved utility template (CHN-15, #926). The AI sends text only on WhatsApp, with no product cards, and does not restart a closed window.
+- WhatsApp coexistence is built: the connect dialog offers a new number or the shop's WhatsApp Business app number (#937), and replies the owner types in that app arrive as `smb_message_echoes` and are saved as staff messages (#927). Turn on the `smb_message_echoes` webhook field and enable coexistence in the Embedded Signup configuration before testing it. Dakly does not ask for the phone's contact or chat history sync.
+- Stop and start opt-out is built (#933). A message that is only a stop word (English, Bangla or Banglish) withdraws consent on WhatsApp, Messenger and Instagram and gets a one-line confirmation. `start` or `শুরু করুন` re-subscribes only a withdrawn customer. Campaigns and automations skip withdrawn contacts.
+- WhatsApp templates are sent from three places: staff restart (utility only), automation send steps (#928, utility or marketing under the matching step type) and WhatsApp campaigns (#938, #943, #944). A campaign template may have an image header, sent with the campaign's image. Marketing templates need granted WhatsApp consent. Template status and quality updates arrive on `message_template_status_update` and `message_template_quality_update` (#939), with a sync every 6 hours as backup.
 
 Ask for the smallest set. One submission can hold all of them; if Meta asks to split, send messaging first, then publishing, then WhatsApp.
 
@@ -114,11 +115,11 @@ Shops publish approved photo posts and a first comment to their linked Instagram
 
 ### whatsapp_business_management
 
-A shop owner connects their own WhatsApp number to Dakly with Meta's Embedded Signup from Integrations. Dakly trades the sign-up code for the shop's business token, lists the numbers on the shop's WhatsApp Business Account to check that the number the browser reports really belongs to it, subscribes Dakly's app to that account so messages reach the webhook, and registers the number for the Cloud API. Dakly then shows the number's name, display number, quality rating and daily limit. The shop also creates and submits message templates from the template manager (name, language, category, body with example values, buttons), reads their approval status and Meta's rejection reason, and fixes a rejected one. Dakly only touches the business account the owner selected in the Meta pop-up. The owner can disconnect the number at any time, which clears the saved token.
+A shop owner connects their own WhatsApp number to Dakly with Meta's Embedded Signup from Integrations. Dakly trades the sign-up code for the shop's business token, lists the numbers on the shop's WhatsApp Business Account to check that the number the browser reports really belongs to it, subscribes Dakly's app to that account so messages reach the webhook, and registers the number for the Cloud API. A shop that keeps its number on the WhatsApp Business app can choose that number instead (coexistence), so the app and Dakly share it. Dakly then shows the number's name, display number, quality rating and daily limit. The shop also creates and submits message templates from the template manager (name, language, category, body with example values, buttons), reads their approval status and Meta's rejection reason, and fixes a rejected one. Dakly keeps the status current from Meta's template status and quality webhook updates and from a sync every 6 hours, and holds a campaign that uses a template Meta has rejected or paused. Dakly only touches the business account the owner selected in the Meta pop-up. The owner can disconnect the number at any time, which clears the saved token.
 
 ### whatsapp_business_messaging
 
-Customers message a shop's WhatsApp number and the messages, pictures, voice notes and files show in Chats beside Messenger and Instagram. Staff reply from the inbox, and an AI assistant the owner turns on answers questions about products, price, stock and delivery from the shop's own catalogue, in text only. Dakly sends free text only within 24 hours of the customer's last message. When the AI cannot answer, it hands the chat to a person and tells the customer. Dakly reads delivery and read receipts to show the state of each reply. To test, send a WhatsApp message to the review number, open Chats, read it and reply; the reply arrives in the WhatsApp app.
+Customers message a shop's WhatsApp number and the messages, pictures, voice notes and files show in Chats beside Messenger and Instagram. Staff reply from the inbox, and an AI assistant the owner turns on answers questions about products, price, stock and delivery from the shop's own catalogue, in text only. Dakly sends free text only within 24 hours of the customer's last message. When the AI cannot answer, it hands the chat to a person and tells the customer. After 24 hours, staff restart the chat by picking an approved utility template and filling its variables; the customer's answer opens a new 24-hour window. Shops that keep the number on the WhatsApp Business app also see the owner's replies from that app in the chat, and the AI steps back when the owner replies. Shops send approved templates to customers who agreed to hear from them, from a campaign (with an optional header image) and from automation steps such as an order confirmation, and Dakly skips anyone who has withdrawn. A customer who sends only "stop" is unsubscribed at once and told so in one line; "start" subscribes them again. Dakly reads delivery and read receipts to show the state of each reply. To test, send a WhatsApp message to the review number, open Chats, read it and reply; the reply arrives in the WhatsApp app.
 
 ## Screencast scripts
 
@@ -179,6 +180,9 @@ Covers `whatsapp_business_management` only. Business verification must be comple
 4. On the WhatsApp card press Message templates. The list loads from Meta when it opens; press Refresh from Meta and show the statuses.
 5. Create a template: lowercase name, language, category Utility, a body with one variable and its example, one quick-reply button. Submit it. Show it listed as In review.
 6. Show a rejected template with Meta's reason in plain words, press Fix and send again, change the text and send it. Show it back as In review. Use a template Meta really rejected, or skip this step.
+7. Template status webhook: submit a template, wait for Meta to decide, and show the card changing from In review to Approved (or Rejected with the reason) without pressing Refresh. Use the Meta dashboard webhook test if approval is slow, and say so in a caption.
+8. Coexistence: on the Integrations page disconnect the number, press Connect WhatsApp again, choose "My WhatsApp Business app number", and show Meta's QR code step. Scan it with the phone that has the WhatsApp Business app and finish. Show the card connected again.
+9. Campaign builder: open Campaigns, New campaign, choose WhatsApp. Show the template gallery with the approval status of each template, the variable rows and the live preview. This shows templates are read and used only after Meta approves them.
 
 ### Recording F: WhatsApp messaging
 
@@ -190,7 +194,12 @@ Covers `whatsapp_business_messaging` only.
 4. Send a photo from the phone. Show it in the chat.
 5. Turn on AI auto-reply and Go live. Send "dam koto?" from the phone. Show the text reply with a catalogue price arriving on the phone.
 6. Send "ami manager er sathe kotha bolbo". Show the hand-over.
-7. Open a chat whose last customer message is more than 24 hours old (the seeded one). Show that free text is blocked after 24 hours with the reason shown.
+7. Open a chat whose last customer message is more than 24 hours old (the seeded one). Show "Window over" and that the text box is replaced by a template picker.
+8. Restart: pick an approved utility template, fill its variables, show the preview and send. Show it arriving on the phone and the Template badge in Dakly. Answer from the phone and show the composer return to free text.
+9. Owner reply from the app: on a coexistence number, type a reply in the WhatsApp Business app. Show it in the Dakly chat marked as sent from the app, and show the AI not answering over it.
+10. Stop and start: from the phone send "stop". Show the one-line confirmation on the phone and the customer profile showing WhatsApp withdrawn with the date. Send "start" and show consent restored. Then send "stop" again and show that a campaign to this customer skips them.
+11. Automation: publish an order confirmation workflow with a WhatsApp send step and an approved template. Place a test order for the phone's number and show the template arriving on the phone with the order number filled in.
+12. Campaign: create a WhatsApp campaign with an approved template that has an image header, a small audience of the test phone with consent, and the header image. Show the preview, approve it and show the message with the image arriving on the phone. Show the results page counting it as delivered.
 
 ## Pre-flight checklist
 
@@ -204,13 +213,15 @@ Do these before pressing Submit. Items marked "you" are in the Meta dashboard or
 - [ ] You: set Privacy Policy URL to the live `/privacy` page, Terms of Service URL to `/terms`, and User data deletion to the `/data-deletion` instructions URL (all built in #876). Open each in a private window first.
 - [ ] You: Platform is Website with the sign-in URL. Domain is listed in App Domains.
 - [ ] You: Facebook Login for Business configuration holds exactly the Messenger and Instagram permissions in this pack and no more. Production redirect URI `/integrations/meta` is allowed.
+- [ ] You: in the Embedded Signup configuration turn on coexistence (WhatsApp Business app onboarding) so the connect dialog's second choice works. Check it with one real sign-up.
 - [ ] You: add the WhatsApp product to the app. Create the Embedded Signup configuration with `whatsapp_business_management` and `whatsapp_business_messaging`, and set its id as `META_WHATSAPP_CONFIG_ID` in production. Add the Dakly web domain to the allowed domains for the JavaScript SDK and for Embedded Signup.
-- [ ] You: webhook is verified at `GET /webhooks/meta`, with `META_WEBHOOK_VERIFY_TOKEN` set. Page fields subscribed: `messages`, `messaging_postbacks`, `feed`, `message_deliveries`, `message_reads`, `message_echoes`. Instagram fields: `messages`, `messaging_seen`. WhatsApp Business Account object: same callback URL and token, field `messages`. Meta keeps one callback per object, so set it for each.
+- [ ] You: webhook is verified at `GET /webhooks/meta`, with `META_WEBHOOK_VERIFY_TOKEN` set. Page fields subscribed: `messages`, `messaging_postbacks`, `feed`, `message_deliveries`, `message_reads`, `message_echoes`. Instagram fields: `messages`, `messaging_seen`. WhatsApp Business Account object: same callback URL and token, fields `messages`, `smb_message_echoes`, `message_template_status_update` and `message_template_quality_update`. Meta keeps one callback per object, so set it for each.
 - [ ] You: `POST /webhooks/meta` is checked against `META_APP_SECRET` and answers inside 20 seconds. Test from the Meta dashboard.
-- [ ] You: one successful live API call per permission within 30 days before submitting. For WhatsApp: connect the test number, receive a message, send a reply, submit a template.
+- [ ] You: one successful live API call per permission within 30 days before submitting. For WhatsApp: connect the test number, receive a message, send a reply, submit a template, send one template message (restart, automation or campaign) and receive one template status webhook.
 - [ ] You: the test Page is published, the test Instagram account is professional and linked, Allow Access to Messages is on, and the WhatsApp test number is connected to the review shop.
 - [ ] You: run the review seed after all channels are connected, and check you can sign in with the credentials you will paste into the form, from a browser you have never used for Dakly.
 - [ ] You: complete Meta's data handling questions after verification, and accept the Platform Onboarding Terms. If Meta asks for Tech Provider onboarding for Embedded Signup, finish it first.
+- [ ] You: at least three approved templates on the test number: one utility without an image header (restart and automation), one marketing with an image header (campaign), one rejected (for the fix step, optional).
 - [ ] Production runs with `META_CHANNEL_DRIVER=graph`, not the fake driver, and with the WhatsApp driver on.
 - [ ] Recordings are 1080p, no audio, cursor enlarged, and each permission names its recording. WhatsApp has one video per permission.
 
@@ -223,14 +234,82 @@ Status as of 1 December 2026.
 - **G3, closed (#876):** `/data-deletion` tells a person how to ask for deletion. There is no automatic callback; set the instructions URL in the Meta app. Add a signed-request callback later if Meta insists.
 - **G4, closed (#879):** the review shop has a fixed owner login and no sign-up steps. Sign in from outside your own network once to confirm.
 - **G5, closed (#877):** Instagram unsent messages are cleared and skipped by the AI.
-- **G6, closed:** WhatsApp connect, receive, send, media, AI text replies and the template manager (list, sync, create, fix and send again) are merged (#878 to #885, #886, #889, #914). Header images, the template status webhook and a scheduled sync are not built; the pack does not use them.
+- **G6, closed:** WhatsApp connect, receive, send, media, AI text replies and the template manager (list, sync, create, fix and send again) are merged (#878 to #885, #886, #889, #914). Since then #926 (staff template restart), #928 (automation send steps), #938, #943 and #944 (campaigns and header image) and #939 (template status webhook and 6 hourly sync) are merged and are covered in recordings E and F.
 - **G7, closed (#643):** the Human Agent window label is merged. The task tracker still says In review; confirm the label on the live inbox before recording B step 9.
 - **G8, answered in text:** Dakly has no "delete a message" action. The use-case text says so.
 - **G9, open:** the Instagram comment and insights permission test calls have not been run. Run them with the Page token and add what Meta asks for to the login configuration and to the table.
 - **G10, closed (#879):** the seed creates three-day-old chats for Human Agent. It supports Messenger, Instagram and WhatsApp customers; the WhatsApp one shows the 24-hour block, not Human Agent.
-- **G11, open:** no inbound "stop" or opt-out handling in chats. The pack no longer claims it. Build it if you want to tell Meta customers can opt out of messages.
+- **G11, closed (#933):** a message that is only a stop word withdraws consent on WhatsApp, Messenger and Instagram, with a confirmation, and `start` brings it back. Shown in recording F step 10.
 - **G13, closed:** the Social post wizard Publish step lists the shop's Instagram accounts beside its Pages and has an Instagram first comment field, so `instagram_content_publish` can be recorded in D. The photo must be a JPEG, which the AI picture step makes.
-- **G12:** WhatsApp coexistence is built (CHN-14). Needs the `smb_message_echoes` webhook field and a coexistence-enabled Embedded Signup configuration in the Meta app before a real test.
+- **G12, open (ops):** WhatsApp coexistence is built (#927, #937). Needs the `smb_message_echoes` webhook field and a coexistence-enabled Embedded Signup configuration in the Meta app before a real test.
+- **G14, open:** the AI does not restart a closed WhatsApp window (CHN-16). Do not show it. Charging the WhatsApp balance for template sends (PAY-8) is not built, so costs shown in the builder are estimates.
+
+## Manual test on a real number
+
+Run this before recording, with one real WhatsApp number on the WhatsApp Business app (for coexistence) and a second phone as the customer. Tick each line; any failure goes into the gaps list before you submit. Times are in Dhaka time.
+
+### Meta dashboard first
+
+- [ ] WhatsApp product added; webhook callback URL and verify token set on the WhatsApp Business Account object.
+- [ ] Webhook fields on: `messages`, `smb_message_echoes`, `message_template_status_update`, `message_template_quality_update`.
+- [ ] Embedded Signup configuration has coexistence on and both WhatsApp permissions; its id is `META_WHATSAPP_CONFIG_ID`.
+- [ ] Your Facebook account has a role on the app (an unreviewed app only works for role holders).
+- [ ] Practice mode is off in the test shop only when a step says so.
+
+### Connect and receive
+
+1. [ ] Integrations, WhatsApp, Connect, choose the Business app number, scan the QR code. The card shows name, number, quality and daily limit.
+2. [ ] From the customer phone send "Panjabi ta ase?". The chat appears in Chats within seconds with the customer's name.
+3. [ ] Reply from Dakly. The phone gets it; the ticks go to delivered, then read when you open it.
+4. [ ] Send a photo and a voice note from the phone. Both show in the chat.
+
+### Owner echo
+
+5. [ ] Reply from the WhatsApp Business app on the shop phone. The reply shows in the Dakly chat as sent from the app within a minute.
+6. [ ] With AI auto-reply on and the chat open, send "dam koto?" from the customer phone, then reply by hand in the app first. The AI does not answer over you and the chat is with people.
+
+### Templates
+
+7. [ ] Message templates, Refresh from Meta. Statuses match Meta Business Manager.
+8. [ ] Create a utility template with one variable. It shows In review, then Approved without pressing Refresh (webhook). If Meta is slow, press Refresh and record that the webhook did not arrive.
+9. [ ] Create a template with a bad example or a banned word. When Meta rejects it the reason shows; Fix and send again works.
+10. [ ] Quality or pause change (if Meta sends one) shows on the template card.
+
+### Restart after 24 hours
+
+11. [ ] Open the seeded chat or a chat idle for more than 24 hours. The composer says "Window over" and shows a template picker.
+12. [ ] Only approved utility templates are listed. A marketing template is not.
+13. [ ] Pick one, fill the variable, send. The phone gets it; the thread shows the Template badge.
+14. [ ] Reply from the phone. The composer goes back to free text.
+
+### Stop and start
+
+15. [ ] Send "stop" from the phone. One line of confirmation arrives; the customer profile shows WhatsApp withdrawn with a date.
+16. [ ] Send "stop" again. No second confirmation.
+17. [ ] Send "please stop the order". Nothing is withdrawn.
+18. [ ] Build a campaign aimed at this customer. The audience count excludes them.
+19. [ ] Send "start". Confirmation arrives; profile shows consent granted again.
+20. [ ] Repeat steps 15 and 19 once on Messenger and once on Instagram if connected.
+
+### Automation
+
+21. [ ] Publish a workflow with a WhatsApp send step and an approved utility template; fill the variables (`{order_number}`, `{order_total}`).
+22. [ ] Trigger it for the test customer. The template arrives with real values.
+23. [ ] Pause or delete the template in Meta, trigger again. The step fails with the reason and nothing is sent.
+24. [ ] Trigger it for a contact who never wrote on WhatsApp. The step is skipped as no address.
+
+### Campaign
+
+25. [ ] Campaigns, New campaign, WhatsApp. Pick a marketing template with an image header; the builder asks for an image link and shows it in the preview.
+26. [ ] Pick a template with no image header. The image field clears.
+27. [ ] Audience: the test customer with granted WhatsApp consent. Approve and send. The phone gets the template with the image.
+28. [ ] The results page counts it sent and then delivered.
+29. [ ] Make a campaign with a template still In review. It stays scheduled and sends only after approval; a rejected template holds it.
+
+### Finish
+
+30. [ ] Each permission has one successful call in Meta's App Review dashboard (allow up to 2 days to appear).
+31. [ ] Re-run the review seed, then record E and F from the scripts above.
 
 ## Rollout order
 
