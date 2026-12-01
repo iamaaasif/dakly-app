@@ -255,6 +255,7 @@ export const sentMessageTemplateSchema = z.object({
   name: z.string(),
   language: z.string(),
   parameters: z.array(z.string()),
+  headerImageUrl: z.url({ protocol: /^https$/ }).optional(),
 });
 // After the 24-hour window a WhatsApp chat restarts only with an approved template. Meta refuses a
 // variable with a line break or a run of spaces, so the schema does too.
