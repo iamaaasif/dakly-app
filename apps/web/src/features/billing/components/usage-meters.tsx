@@ -13,7 +13,7 @@ const meterDescriptions: Partial<Record<UsageMeter['key'], string>> = {
   customers: 'Saved customers and leads',
   seats: 'People who can sign in',
   automations: 'Running follow-ups',
-  ai_credits: 'Chat replies, posts, Ask Dakly answers and Khata pages',
+  ai_credits: 'Replies, posts, Ask Dakly answers and Khata pages',
 };
 
 export function UsageBar({
