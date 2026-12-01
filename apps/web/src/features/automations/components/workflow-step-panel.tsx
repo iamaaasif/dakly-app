@@ -18,6 +18,7 @@ import { channelLabels } from '../automation-labels';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
+import { WhatsAppTemplateFields } from './workflow-whatsapp-template-fields';
 
 type Props = {
   step: AutomationStep;
@@ -226,6 +227,9 @@ function SendFields({
           }
         />
       </Field>
+      {step.channels.includes('whatsapp') && (
+        <WhatsAppTemplateFields step={step} onChange={onChange} />
+      )}
       <ChannelOrder step={step} onChange={onChange} />
     </>
   );

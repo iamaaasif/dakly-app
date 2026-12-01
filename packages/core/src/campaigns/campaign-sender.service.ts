@@ -148,6 +148,8 @@ export class CampaignSenderService {
       channel: campaign.channel,
       category: 'marketing',
       windowClosesAt: page?.windowClosesAt,
+      sendsTemplate: campaign.channel === 'whatsapp',
+      toWhatsappPhone: campaign.channel === 'whatsapp',
       excludeCampaignRecipientId: resend ? id : undefined,
     });
     const { decision } = checked;

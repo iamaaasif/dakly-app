@@ -30,6 +30,7 @@ import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
+import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
 import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { automationError } from './automations.errors';
@@ -78,6 +79,8 @@ export class AutomationsService {
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
     @Inject(AutomationStepStatsRepository)
     private readonly stepResults: AutomationStepStatsRepository,
+    @Inject(WhatsAppTemplateLookupService)
+    private readonly templates: WhatsAppTemplateLookupService,
   ) {}
 
   messageTotals(storeId: string, range: { from: string; through: string; timeZone: string }) {
@@ -211,6 +214,7 @@ export class AutomationsService {
       // the checks run on the graph that is published. A refusal rolls the status back.
       const locked = await this.move(storeId, automationId, 'publish');
       checkPublishable(locked.graph);
+      await this.checkTemplates(storeId, locked.graph);
       const now = this.clock.now();
       const version = await this.repository.insertVersion(storeId, automationId, {
         graph: locked.graph,
@@ -224,6 +228,22 @@ export class AutomationsService {
       );
       return toAutomationResponse(published!);
     });
+  }
+
+  // A template is checked again at every send, because Meta can pause one after this check.
+  private async checkTemplates(storeId: string, graph: AutomationGraph) {
+    for (const [key, step] of Object.entries(graph.steps)) {
+      const wanted = step.kind === 'send' ? step.message.whatsappTemplate : undefined;
+      if (step.kind !== 'send' || !wanted) continue;
+      const checked = await this.templates.check(storeId, wanted.templateId, {
+        category: step.category,
+        variableCount: wanted.variables.length,
+      });
+      if ('problem' in checked)
+        throw automationError('AUTOMATION_TEMPLATE_UNUSABLE', [
+          { path: `steps.${key}`, message: checked.problem },
+        ]);
+    }
   }
 
   async enable(

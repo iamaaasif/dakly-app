@@ -111,6 +111,7 @@ export class CampaignAudienceService {
           windowClosesAtOf,
           // A WhatsApp campaign is always sent as an approved template.
           sendsTemplate: campaign.channel === 'whatsapp',
+          toWhatsappPhone: campaign.channel === 'whatsapp',
         })
       : [];
     const next = read.isEnd

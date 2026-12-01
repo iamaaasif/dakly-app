@@ -209,7 +209,11 @@ export class InboundMessagingRepository {
   }
 
   // The Page where the contact wrote last, for a message that is not tied to one Page.
-  async findLatestInbound(storeId: string, contactId: string, channel: 'messenger' | 'instagram') {
+  async findLatestInbound(
+    storeId: string,
+    contactId: string,
+    channel: 'messenger' | 'instagram' | 'whatsapp',
+  ) {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
