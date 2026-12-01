@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { channelConnectionKinds, chatChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
+import type { WhatsAppTemplateSend } from '@dakly/providers/channel/channel-driver';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { ConsentService } from '../consents/consent.service';
@@ -311,7 +312,11 @@ export class MessagingService {
   }
 
   // A workflow is not tied to a Page or Instagram account: it answers where the contact wrote last.
-  async latestChatRoute(storeId: string, contactId: string, channel: 'messenger' | 'instagram') {
+  async latestChatRoute(
+    storeId: string,
+    contactId: string,
+    channel: 'messenger' | 'instagram' | 'whatsapp',
+  ) {
     const latest = await this.inbound.findLatestInbound(storeId, contactId, channel);
     if (!latest?.connectionId || !latest.lastInboundAt) return undefined;
     const [identity] = await this.identities.findOnConnection(storeId, latest.connectionId, [
@@ -343,15 +348,16 @@ export class MessagingService {
       category?: OutgoingChannelMessage['category'];
       imageUrl?: string;
       buttons?: { title: string; payload: string }[];
+      whatsappTemplate?: WhatsAppTemplateSend;
     },
   ) {
-    const { imageUrl, buttons, category = 'marketing', ...message } = input;
+    const { imageUrl, buttons, whatsappTemplate, category = 'marketing', ...message } = input;
     const { messageId } = await this.queueMessage(
       storeId,
       { ...message, category, actor: { kind: 'system' } },
       false,
     );
-    const content: CampaignMessageContent = { imageUrl, buttons };
+    const content: CampaignMessageContent = { imageUrl, buttons, whatsappTemplate };
     return this.dispatch.sendCampaignMessage(storeId, messageId, content);
   }
 

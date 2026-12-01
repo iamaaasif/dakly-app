@@ -275,8 +275,9 @@ export function isTriggerAvailable(key: TriggerKey): boolean {
   return readyBeforeChannels || orderTriggerKeys.includes(key) || chatTriggerKeys.includes(key);
 }
 
-// SMS and Messenger send (CAMP-7), Instagram DM (AUTO-5); WhatsApp comes with Q2.
-const sendableChannels: readonly string[] = ['sms', 'messenger', 'instagram'];
+// SMS and Messenger send (CAMP-7), Instagram DM (AUTO-5), WhatsApp inside the 24-hour window or
+// as an approved template (AUTO-7).
+const sendableChannels: readonly string[] = ['sms', 'messenger', 'instagram', 'whatsapp'];
 
 export function isChannelSendable(channel: string): boolean {
   return sendableChannels.includes(channel);

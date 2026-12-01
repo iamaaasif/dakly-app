@@ -160,6 +160,41 @@ describe('SendPolicyService', () => {
     },
   );
 
+  describe('WhatsApp marketing', () => {
+    const whatsapp = { channel: 'whatsapp', category: 'marketing' } as const;
+    const open = new Date(NOON_DHAKA.getTime() + HOUR);
+
+    it('sends free text inside the window and refuses it after', async () => {
+      expect(
+        (await service.checkForSend(STORE_ID, { ...request(whatsapp), windowClosesAt: open }))
+          .decision,
+      ).toEqual({ action: 'send' });
+      expect(
+        (
+          await service.checkForSend(STORE_ID, {
+            ...request(whatsapp),
+            windowClosesAt: new Date(NOON_DHAKA.getTime() - HOUR),
+          })
+        ).decision,
+      ).toEqual({ action: 'skip', reason: 'window_closed' });
+    });
+
+    it('sends an approved template with no window at all', async () => {
+      expect(
+        (await service.checkForSend(STORE_ID, { ...request(whatsapp), viaTemplate: true }))
+          .decision,
+      ).toEqual({ action: 'send' });
+    });
+
+    it('still needs consent for a template', async () => {
+      consent = 'withdrawn';
+      expect(
+        (await service.checkForSend(STORE_ID, { ...request(whatsapp), viaTemplate: true }))
+          .decision,
+      ).toEqual({ action: 'skip', reason: 'no_consent' });
+    });
+  });
+
   it('keeps SMS eligible without a chat window', async () => {
     expect((await service.checkForSend(STORE_ID, request())).decision).toEqual({ action: 'send' });
   });

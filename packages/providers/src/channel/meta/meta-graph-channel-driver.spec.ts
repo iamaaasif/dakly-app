@@ -554,6 +554,41 @@ describe('MetaGraphChannelDriver', () => {
       });
     });
 
+    it('sends an approved template with its body parameters', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(await new Request('https://meta.test', init).json()).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'template',
+          template: {
+            name: 'order_confirmation',
+            language: { code: 'bn' },
+            components: [
+              {
+                type: 'body',
+                parameters: [
+                  { type: 'text', text: 'রিনা' },
+                  { type: 'text', text: '#1042' },
+                ],
+              },
+            ],
+          },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT2' }] });
+      });
+      await expect(
+        driver.send(credentials, {
+          ...reply,
+          template: {
+            name: 'order_confirmation',
+            language: 'bn',
+            bodyParameters: ['রিনা', '#1042'],
+          },
+        }),
+      ).resolves.toEqual({ externalMessageId: 'wamid.OUT2' });
+    });
+
     it.each([
       [131047, 'window_closed'],
       [131026, 'recipient_unreachable'],

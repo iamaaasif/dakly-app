@@ -9,6 +9,7 @@ import {
   type CommentDriver,
   type OutboundMessage,
   type ProfileDriver,
+  type WhatsAppTemplateSend,
 } from '@dakly/providers/channel/channel-driver';
 
 import { NotificationsService } from '../notifications/notifications.service';
@@ -45,13 +46,15 @@ const sendConnectionKind = {
 } as const satisfies Record<OutboundMessage['channel'], string>;
 
 // Buttons are Messenger only; Instagram gets the text, the image and a product card.
-type MetaMessage = Omit<Extract<OutboundMessage, { channel: 'messenger' }>, 'channel'>;
+type MetaMessage = Omit<Extract<OutboundMessage, { channel: 'messenger' }>, 'channel'> & {
+  template?: WhatsAppTemplateSend;
+};
 
 function toOutbound(channel: OutboundMessage['channel'], message: MetaMessage): OutboundMessage {
   if (channel === 'messenger') return { ...message, channel };
   if (channel === 'whatsapp') {
-    const { externalConversationId, text, operationKey } = message;
-    return { channel, externalConversationId, text, operationKey };
+    const { externalConversationId, text, operationKey, template } = message;
+    return { channel, externalConversationId, text, operationKey, template };
   }
   const { externalConversationId, text, operationKey, humanAgent, imageUrl, card } = message;
   return { channel, externalConversationId, text, operationKey, humanAgent, imageUrl, card };

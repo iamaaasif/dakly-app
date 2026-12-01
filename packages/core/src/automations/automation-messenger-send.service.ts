@@ -4,6 +4,7 @@ import { MessagingService } from '../messaging/messaging.service';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
+import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
 import { AutomationRunsRepository, type RunClaim } from './automation-runs.repository';
 import {
@@ -18,12 +19,16 @@ import {
 } from './automation-step-rules';
 
 type Route = NonNullable<Awaited<ReturnType<MessagingService['latestChatRoute']>>>;
-const CHAT_CHANNELS: readonly ChatChannel[] = ['messenger', 'instagram'];
-const CHANNEL_NAMES = { messenger: 'Messenger', instagram: 'Instagram' } as const;
+const CHAT_CHANNELS: readonly ChatChannel[] = ['whatsapp', 'messenger', 'instagram'];
+const CHANNEL_NAMES = {
+  whatsapp: 'WhatsApp',
+  messenger: 'Messenger',
+  instagram: 'Instagram',
+} as const;
 
-// A workflow send step on Messenger or Instagram: it goes through the chat transport while the
-// contact's 24-hour window is open. It never retries, because a second try could send the text
-// twice.
+// A workflow send step on WhatsApp, Messenger or Instagram: it goes through the chat transport
+// while the contact's 24-hour window is open, and on WhatsApp also as an approved template after
+// it. It never retries, because a second try could send the text twice.
 @Injectable()
 export class AutomationMessengerSendService {
   constructor(
@@ -31,10 +36,12 @@ export class AutomationMessengerSendService {
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
     @Inject(AutomationOrderTextService) private readonly orderText: AutomationOrderTextService,
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
+    @Inject(WhatsAppTemplateLookupService)
+    private readonly templates: WhatsAppTemplateLookupService,
   ) {}
 
-  // The channels are tried in this order: Messenger, Instagram, then SMS. Undefined when the step
-  // lists none of them.
+  // The channels are tried in this order: WhatsApp, Messenger, Instagram, then SMS. A chat channel
+  // with no fallback after it answers last, so SMS is the only one left at the end.
   async checkChannels(
     storeId: string,
     step: SendStep,
@@ -51,7 +58,6 @@ export class AutomationMessengerSendService {
       );
       if (checked) return checked;
     }
-    if (!step.channels.includes('sms')) return undefined;
     const checked = await this.sendPolicy.checkForSend(
       storeId,
       { contactId, channel: 'sms', category: step.category },
@@ -73,6 +79,7 @@ export class AutomationMessengerSendService {
     lockedContactExists: boolean | undefined,
   ) {
     const route = await this.messaging.latestChatRoute(storeId, contactId, channel);
+    const viaTemplate = channel === 'whatsapp' && !!step.message.whatsappTemplate;
     const policy = await this.sendPolicy.checkForSend(
       storeId,
       {
@@ -80,13 +87,17 @@ export class AutomationMessengerSendService {
         channel,
         category: step.category,
         windowClosesAt: route && new Date(route.lastInboundAt.getTime() + MESSENGER_WINDOW_MS),
+        viaTemplate,
       },
       lockedContactExists,
     );
     // With no chat on any Page the contact has no address here; the window check would say
-    // window_closed first.
+    // window_closed first, and a template needs no window, so it would say send.
     const { decision } = policy;
-    const noChat = !route && decision.action === 'skip' && decision.reason === 'window_closed';
+    const noChat =
+      !route &&
+      ((decision.action === 'skip' && decision.reason === 'window_closed') ||
+        (viaTemplate && decision.action === 'send'));
     const checked = noChat ? { ...policy, decision: skipped('no_address') } : policy;
     if (checked.decision.action === 'skip' && hasFallback) return undefined;
     return { ...checked, channel, route };
@@ -99,9 +110,9 @@ export class AutomationMessengerSendService {
     times: { sentAt: Date; firstTriedAt: Date },
   ): Promise<GateResult> {
     if (!route) return { decision: skipped('no_address') };
-    const text = step.message.messengerText ?? step.message.text;
-    const prepared = await this.orderText.prepare(storeId, orderId, text);
-    const body = (await prepared?.render()) ?? text;
+    const planned = await this.plan(storeId, { orderId, step, channel });
+    if ('problem' in planned) return { outcome: 'template_unavailable', problem: planned.problem };
+    const { body, template } = planned;
     const stepId = newId();
     await this.repository.insertStep(storeId, claim.runId, contactId, {
       stepKey: claim.stepKey,
@@ -119,7 +130,45 @@ export class AutomationMessengerSendService {
       destination: route.address,
       at: times.sentAt,
       firstTriedAt: times.firstTriedAt,
-      chat: { channel, connectionId: route.connectionId, identityId: route.identityId, stepId },
+      chat: {
+        channel,
+        connectionId: route.connectionId,
+        identityId: route.identityId,
+        stepId,
+        template,
+      },
+    };
+  }
+
+  // The words the customer gets. WhatsApp has no short limit, so it keeps the full text; a
+  // template's variables take the same order fields as the text.
+  private async plan(
+    storeId: string,
+    { orderId, step, channel }: { orderId: string | null; step: SendStep; channel: ChatChannel },
+  ) {
+    const render = async (text: string) =>
+      (await (await this.orderText.prepare(storeId, orderId, text))?.render()) ?? text;
+    const wanted = channel === 'whatsapp' ? step.message.whatsappTemplate : undefined;
+    if (!wanted) {
+      const text =
+        channel === 'whatsapp'
+          ? step.message.text
+          : (step.message.messengerText ?? step.message.text);
+      return { body: await render(text), template: undefined };
+    }
+    const found = await this.templates.check(storeId, wanted.templateId, {
+      category: step.category,
+      variableCount: wanted.variables.length,
+    });
+    if ('problem' in found) return found;
+    // Meta refuses a variable with a line break, a tab or a run of spaces.
+    const values: string[] = [];
+    for (const variable of wanted.variables)
+      values.push((await render(variable)).replace(/\s+/g, ' ').trim());
+    const { name, language, renderBody } = found.template;
+    return {
+      body: renderBody(values),
+      template: { name, language, bodyParameters: values },
     };
   }
 
@@ -127,7 +176,7 @@ export class AutomationMessengerSendService {
     { storeId, contactId, step }: { storeId: string; contactId: string; step: SendStep },
     { claim, at, body, chat }: PlannedSend,
   ): Promise<StepResult> {
-    const { channel, connectionId, identityId, stepId } = chat;
+    const { channel, connectionId, identityId, stepId, template } = chat;
     const result = await this.messaging
       .sendCampaignMessage(storeId, {
         channel,
@@ -137,6 +186,7 @@ export class AutomationMessengerSendService {
         content: body,
         category: step.category,
         operationKey: operationKey(claim),
+        whatsappTemplate: template,
         // The Instagram driver sends text and cards only, so a reply button is a Messenger feature.
         buttons:
           channel === 'messenger'

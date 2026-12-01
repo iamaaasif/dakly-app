@@ -7,6 +7,10 @@ import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { WorkflowStepPanel } from './workflow-step-panel';
 
+vi.mock('../../whatsapp-templates/api/whatsapp-templates', () => ({
+  useWhatsAppTemplates: () => ({ data: { items: [] } }),
+}));
+
 afterEach(cleanup);
 
 function open(step: AutomationStep) {

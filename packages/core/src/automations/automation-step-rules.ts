@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
+import type { WhatsAppTemplateSend } from '@dakly/providers/channel/channel-driver';
 
 import type { TagChange } from '../contacts/contacts.service';
 import type { PreparedSmsSender } from '../messaging/messaging.service';
@@ -45,17 +46,19 @@ export type RunFacts = {
   commentId?: string | null;
   enteredAt: Date;
 };
-// A Messenger or Instagram send is routed to the Page or account where the contact wrote last; its
-// buttons name the step row so a tap can be matched to it.
-export type ChatChannel = 'messenger' | 'instagram';
+// A Messenger, Instagram or WhatsApp send is routed to the Page, account or number where the
+// contact wrote last; its buttons name the step row so a tap can be matched to it.
+export type ChatChannel = 'messenger' | 'instagram' | 'whatsapp';
 export type ChatSend = {
   channel: ChatChannel;
   connectionId: string;
   identityId: string;
   stepId: string;
+  // Set when the message goes out as an approved WhatsApp template.
+  template?: WhatsAppTemplateSend;
 };
 export function isChatChannel(channel: string | null): channel is ChatChannel {
-  return channel === 'messenger' || channel === 'instagram';
+  return channel === 'messenger' || channel === 'instagram' || channel === 'whatsapp';
 }
 // Meta's window (Messenger and Instagram) is 24 hours from the contact's last message; the hour is the margin for the gap
 // before Meta accepts the send (D24), the same as for campaigns.
@@ -77,6 +80,7 @@ export type GateResult =
   | 'balance_paused'
   | { outcome: 'late'; balanceResumedAt: Date | null }
   | { outcome: 'destination_changed' }
+  | { outcome: 'template_unavailable'; problem: string }
   | { exitReason: AutomationExitReason; at: Date }
   | { decision: Exclude<SendDecision, { action: 'send' }> }
   | {
@@ -158,6 +162,8 @@ export function firstSendStop(
   if ('outcome' in started) {
     if (started.outcome === 'late')
       return { ...lateSend(step, claim.stepKey, { ...started, wakeAt }, at), claim };
+    if (started.outcome === 'template_unavailable')
+      return { ...failed(started.problem, at), claim, step: { ...row, outcome: 'failed' } };
     return {
       ...failed("The contact's phone changed during SMS preparation", at),
       claim,
