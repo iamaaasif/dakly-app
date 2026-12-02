@@ -7,8 +7,8 @@ import { NestFactory } from '@nestjs/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createCampaignSchema } from '@dakly/contracts/campaigns';
-import type { StoreAccess } from '@dakly/contracts/team';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
+import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 
 import { runApprovalJob } from '../../test/approve-campaign';

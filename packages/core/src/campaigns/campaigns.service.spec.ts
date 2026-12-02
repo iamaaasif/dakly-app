@@ -19,7 +19,6 @@ import type {
   SendDecision,
   SendPolicyService,
 } from '../sending/send-policy.service';
-import * as smsAvailability from '../sms/sms.service';
 import type { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import type { WalletService } from '../wallets/wallet.service';
@@ -44,6 +43,20 @@ import type {
   FrozenRecipient,
 } from './campaigns.repository';
 import { CampaignsService } from './campaigns.service';
+
+const messaging = vi.hoisted(() => ({ smsAvailable: true }));
+
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    get releaseOneMessagingChannels() {
+      return messaging.smsAvailable
+        ? [...channels.releaseOneMessagingChannels, 'sms']
+        : channels.releaseOneMessagingChannels;
+    },
+  };
+});
 
 const STORE_ID = '7f1d3a52-4c55-4a8e-9a43-2a1f0c7d9b10';
 const actor = { kind: 'user', userId: 'c5a0f0e4-0b55-4b7e-8d0e-6f3c3b7f1e21' } as const;
@@ -320,6 +333,7 @@ describe('CampaignsService', () => {
   let events: DaklyEvent[];
 
   beforeEach(() => {
+    messaging.smsAvailable = true;
     repository = new FakeCampaignsRepository();
     members = new Map();
     archivedSegments = new Set();
@@ -450,23 +464,9 @@ describe('CampaignsService', () => {
     );
   });
 
-  async function requestApprovalWithSmsAvailable(campaignId: string, access: StoreAccess) {
-    const availability = vi
-      .spyOn(smsAvailability, 'requireSmsAvailable')
-      .mockImplementation(() => {});
-    try {
-      return await service.approve(STORE_ID, campaignId, { access, actor });
-    } finally {
-      availability.mockRestore();
-    }
-  }
-
   // The request, then the job to its end: the batch loop yields when its time is up.
   async function approve(campaignId: string, access: StoreAccess = admin) {
-    const started =
-      repository.rows.get(campaignId)?.channel === 'sms'
-        ? await requestApprovalWithSmsAvailable(campaignId, access)
-        : await service.approve(STORE_ID, campaignId, { access, actor });
+    const started = await service.approve(STORE_ID, campaignId, { access, actor });
     expect(started.status).toBe('approving');
     const key = { id: campaignId, approvedAt: repository.rows.get(campaignId)!.approvedAt! };
     while (await approvals.build(STORE_ID, key));
@@ -489,6 +489,7 @@ describe('CampaignsService', () => {
   }
 
   it('refuses to create an SMS campaign in release 1', async () => {
+    messaging.smsAvailable = false;
     const draft = createCampaignSchema.parse({ name: 'ঈদের অফার', channel: 'sms' });
 
     await expect(service.create(STORE_ID, draft, actor)).rejects.toMatchObject({
@@ -499,6 +500,7 @@ describe('CampaignsService', () => {
   });
 
   it('refuses to approve a saved SMS draft in release 1', async () => {
+    messaging.smsAvailable = false;
     const { campaign } = audienceDraft(2);
 
     await expect(
@@ -748,7 +750,7 @@ describe('CampaignsService', () => {
   it('returns the draft with the reason when the send time passes while the job runs', async () => {
     const { campaign } = audienceDraft(2);
     campaign.scheduledFor = new Date(now.getTime() + 60_000);
-    await requestApprovalWithSmsAvailable(campaign.id, admin);
+    await service.approve(STORE_ID, campaign.id, { access: admin, actor });
     clockNow = new Date(now.getTime() + 2 * 60_000);
 
     await approvals.build(STORE_ID, { id: campaign.id, approvedAt: now });

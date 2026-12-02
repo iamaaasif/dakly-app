@@ -51,21 +51,25 @@ describe('WorkflowStepPanel', () => {
     expect(screen.getByRole('alert').textContent).toBe('Write the message.');
   });
 
-  it('edits the COD Messenger text separately from the SMS link', () => {
+  it('edits the COD Messenger message and keeps its confirmation buttons', () => {
     const step = automationTemplates.cod_order_confirmation.graph.steps.ask!;
     const onChange = open(step);
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Fallback message').value).toContain(
-      '{confirm_link}',
-    );
-    fireEvent.change(screen.getByLabelText('Messenger message'), {
+    expect(screen.queryByLabelText('Fallback message')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Message'), {
       target: { value: 'Your order is ready to confirm.' },
     });
+
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: expect.objectContaining({
-          text: expect.stringContaining('{confirm_link}'),
-          messengerText: 'Your order is ready to confirm.',
-        }),
+        channels: ['messenger'],
+        message: {
+          text: 'Your order is ready to confirm.',
+          buttons: [
+            { key: 'confirm', label: 'Confirm order' },
+            { key: 'cancel', label: 'Cancel order' },
+          ],
+        },
       }),
     );
   });
