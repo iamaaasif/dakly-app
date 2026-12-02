@@ -23,6 +23,11 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
   await context.addCookies([
     { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
   ]);
+  const seen: string[] = [];
+  page.on('requestfailed', (request) =>
+    seen.push(`failed ${request.method()} ${request.url()} ${request.failure()?.errorText}`),
+  );
+  page.on('console', (message) => seen.push(`console ${message.type()} ${message.text()}`));
   let submitted: Record<string, unknown> | null = null;
   let uploadedBytes = 0;
   await page.route('**/api/whatsapp-templates**', async (route) => {
@@ -80,7 +85,14 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
       animations: 'disabled',
     });
     await dialog.getByRole('button', { name: 'Send to Meta for review' }).click();
-    await expect.poll(() => submitted).not.toBeNull();
+    await expect
+      .poll(() => submitted, { timeout: 8000 })
+      .not.toBeNull()
+      .catch(async (error: unknown) => {
+        throw new Error(
+          `${String(error)}\ndialog: ${await dialog.innerText()}\n${seen.join('\n')}`,
+        );
+      });
     expect(submitted).toMatchObject({
       name: 'eid_offer',
       headerImage: { fileId, contentType: 'image/png', sizeBytes: png.byteLength },
