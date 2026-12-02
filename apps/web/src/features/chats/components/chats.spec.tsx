@@ -519,6 +519,24 @@ describe('Conversation', () => {
     expect(posts[0]!.body).toMatchObject({ body: 'Ji, 1300 taka' });
   });
 
+  it('quotes a customer message into the reply and preserves both drafts', async () => {
+    respondToThread(new Date(Date.now() + 3_600_000).toISOString());
+    show(chatScreenQuerySchema.parse({ chat: chatId }));
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Write a reply'), 'I can help.');
+    await user.click(screen.getByRole('tab', { name: 'Internal note' }));
+    await user.type(screen.getByLabelText('Write an internal note'), 'Private details');
+    await user.click(screen.getByRole('button', { name: 'Quote customer message' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Write a reply').value).toBe(
+      '> Price koto?\n\nI can help.',
+    );
+    expect(posts).toEqual([]);
+    await user.click(screen.getByRole('tab', { name: 'Internal note' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Write an internal note').value).toBe(
+      'Private details',
+    );
+  });
+
   it('keeps private note drafts out of replies and restores each draft when switching tabs', async () => {
     respondToThread(new Date(Date.now() + 3_600_000).toISOString());
     show(chatScreenQuerySchema.parse({ chat: chatId }));
