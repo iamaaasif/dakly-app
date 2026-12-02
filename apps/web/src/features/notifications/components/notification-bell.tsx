@@ -17,7 +17,7 @@ export function NotificationBell() {
 function StoreNotificationBell() {
   useEventStream();
   const unread = useUnreadNotifications();
-  const [tab, changeTab] = useNotificationTab();
+  const { tab, changeTab, view, changeView } = useNotificationTab();
   const count = unread.data
     ? `${unread.data.items.length}${unread.data.nextCursor ? '+' : ''}`
     : null;
@@ -34,14 +34,21 @@ function StoreNotificationBell() {
         {count && count !== '0' ? (
           <span
             aria-hidden="true"
-            className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-[0.6875rem] leading-5 font-semibold text-on-primary tabular-nums"
+            className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-xs leading-5 font-semibold text-on-primary tabular-nums"
           >
             {count}
           </span>
         ) : null}
       </Button>
       {tab ? (
-        <NotificationSheet tab={tab} onTab={changeTab} onClose={() => changeTab(null)} />
+        <NotificationSheet
+          tab={tab}
+          onTab={changeTab}
+          view={view}
+          onView={changeView}
+          unread={count}
+          onClose={() => changeTab(null)}
+        />
       ) : null}
     </>
   );
