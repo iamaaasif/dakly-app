@@ -29,4 +29,4 @@ This plan covers the gaps from the Figma review. Keep each review on a feature b
 - [x] Run the new tests against the original contract and confirm the website update fails.
 - [x] Update `packages/contracts/src/stores.ts` using `websiteUrlSchema.nullable().optional()`. The repository already writes the parsed fields to the current store. The column and response already exist.
 - [x] Run the store integration tests and update the account and team feature doc and the ACC-20 tracker row.
-- [ ] Run repository checks and prepare the website update for review.
+- [x] Run repository checks and open [ACC-20 for review](https://github.com/iamaaasif/dakly-app/pull/956).
