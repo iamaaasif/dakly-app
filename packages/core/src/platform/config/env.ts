@@ -224,6 +224,9 @@ function assertGoogleEnv(env: z.infer<typeof envSchema>): void {
 function assertFacebookEnv(env: z.infer<typeof envSchema>): void {
   if (env.NODE_ENV === 'production' && env.FACEBOOK_IDENTITY_DRIVER === 'fake')
     throw new Error('Fake Facebook identity is not allowed in production');
+  // A login app id with the channels app's secret would fail at Meta with a confusing error.
+  if (Boolean(env.META_LOGIN_APP_ID) !== Boolean(env.META_LOGIN_APP_SECRET))
+    throw new Error('Set META_LOGIN_APP_ID and META_LOGIN_APP_SECRET together');
   if (
     env.FACEBOOK_IDENTITY_DRIVER === 'facebook' &&
     !(

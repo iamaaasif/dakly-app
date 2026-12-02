@@ -25,6 +25,17 @@ describe('createFacebookIdentityDriver', () => {
     expect(clientId(createFacebookIdentityDriver(env)!.authorizeUrl('state'))).toBe('login-app');
   });
 
+  it('refuses a login app id without its secret', () => {
+    expect(() =>
+      loadEnv({
+        ...base,
+        META_APP_ID: 'channels-app',
+        META_APP_SECRET: 'channels-secret',
+        META_LOGIN_APP_ID: 'login-app',
+      }),
+    ).toThrow('Set META_LOGIN_APP_ID and META_LOGIN_APP_SECRET together');
+  });
+
   it('falls back to the channels app when no login app is set', () => {
     const env = loadEnv({
       ...base,
