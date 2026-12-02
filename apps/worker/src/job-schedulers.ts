@@ -4,6 +4,7 @@ import type { Queue } from 'bullmq';
 
 import { STAFF_ALERT_RELAY } from '@dakly/core/admin/jobs/staff-alert-relay.job';
 import { STAFF_AUDIT_MAINTENANCE } from '@dakly/core/admin/jobs/staff-audit-maintenance.job';
+import { SEND_LATER_LEAD_FOLLOW_UPS } from '@dakly/core/ai-agent/jobs/send-later-lead-follow-ups.job';
 import { CHECK_AI_COST_CEILING } from '@dakly/core/ai-cost/jobs/check-ai-cost-ceiling.job';
 import { RUN_GOLDEN_EVAL } from '@dakly/core/ai-eval/jobs/run-golden-eval.job';
 import { SWEEP_ANALYTICS } from '@dakly/core/analytics/jobs/sweep-analytics.job';
@@ -64,6 +65,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
   async onApplicationBootstrap() {
     await Promise.all([
       scheduleJob(this.transactional, SEND_DUE_SECURITY_NOTICES),
+      scheduleJob(this.transactional, SEND_LATER_LEAD_FOLLOW_UPS, MINUTE_MS),
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),
       scheduleJob(this.transactional, RELAY_OUTBOX, RELAY_OUTBOX_INTERVAL_MS),
       scheduleJob(this.transactional, WAKE_SNOOZED_NOTIFICATIONS),

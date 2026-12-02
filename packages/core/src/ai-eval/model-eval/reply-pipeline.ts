@@ -10,7 +10,7 @@ import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-mem
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
-import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
+import { classifyChat } from '../../ai-agent/prompts/classify-chat.v5';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
 import {
   checkReplyFacts,

@@ -33,6 +33,8 @@ import { ReplyToCustomerJob } from './jobs/reply-to-customer.job';
 import { ReplyToFacebookCommentJob } from './jobs/reply-to-facebook-comment.job';
 import { RestartReturnOnStaffReply } from './jobs/restart-return-on-staff-reply.job';
 import { ScheduleAiReplyOnMessage } from './jobs/schedule-ai-reply-on-message.job';
+import { SendLaterLeadFollowUpsJob } from './jobs/send-later-lead-follow-ups.job';
+import { LaterLeadFollowUpService } from './later-lead-follow-up.service';
 import { ReplyAllowanceService } from './reply-allowance.service';
 import { ReplyEligibilityService } from './reply-eligibility.service';
 import { SalesAgentModule } from './sales-agent.module';
@@ -67,6 +69,8 @@ import { WhatsAppRestartService } from './whatsapp-restart.service';
   providers: [
     AiAgentSettingsRepository,
     AiAgentService,
+    LaterLeadFollowUpService,
+    SendLaterLeadFollowUpsJob,
     WhatsAppRestartService,
     CardTapRepliesService,
     CommentAutoReplyService,

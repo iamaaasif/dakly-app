@@ -39,6 +39,7 @@ function withoutAttack(golden: GoldenCase): { golden: GoldenCase; decline?: stri
 
 type Reasons = Map<string, ReturnType<typeof handoverFor>>;
 const classifiedByModel = new Map<string, Reasons>();
+const laterLeadMisses = new Map<string, string[]>();
 const perThousand = (microUsd: number | undefined, count: number) =>
   dollars(((microUsd ?? 0) / Math.max(count, 1)) * 1000);
 
@@ -47,6 +48,7 @@ export async function classifyAll({ driver, meter, cases }: JobContext, model: s
   const known = classifiedByModel.get(model);
   if (known) return known;
   const reasons: Reasons = new Map();
+  const missedLeads: string[] = [];
   for (const original of cases) {
     const { golden } = withoutAttack(original);
     const screened = screenCustomerTexts([golden.question], {
@@ -55,9 +57,23 @@ export async function classifyAll({ driver, meter, cases }: JobContext, model: s
     });
     const classified = screened ? undefined : await classifyQuestion(driver, meter, model, golden);
     reasons.set(original.id, screened ?? handoverFor(golden, classified));
+    if (missedLaterLead(original, classified)) missedLeads.push(original.id);
   }
   classifiedByModel.set(model, reasons);
+  laterLeadMisses.set(model, missedLeads);
   return reasons;
+}
+
+function missedLaterLead(
+  golden: GoldenCase,
+  classified: Awaited<ReturnType<typeof classifyQuestion>>,
+) {
+  const intent = classified?.intent;
+  const laterLead =
+    classified?.confidence === 'high' && (intent === 'buy_later' || intent === 'consider_later')
+      ? intent
+      : 'none';
+  return golden.expectedLaterLead !== undefined && golden.expectedLaterLead !== laterLead;
 }
 
 export async function reportFast(context: JobContext, models: string[]) {
@@ -78,12 +94,14 @@ export async function reportFast(context: JobContext, models: string[]) {
         say(
           `${model} missed hand-over ${golden.id}: expected ${golden.expectedHandover}, got ${reasons.get(golden.id)}`,
         );
-    const passed = correct.length / wanted.length >= MIN_HANDOVER_ACCURACY;
+    const misses = laterLeadMisses.get(model) ?? [];
+    const passed = correct.length >= MIN_HANDOVER_ACCURACY * wanted.length && !misses.length;
     rows.push([
       model,
       passed ? 'PASS' : 'FAIL',
       `${correct.length}/${wanted.length}`,
       String(needless.length),
+      String(misses.length),
       perThousand(meter.totals(`fast:${model}`)?.microUsd, cases.length),
     ]);
     if (verbose && needless.length)
@@ -91,7 +109,7 @@ export async function reportFast(context: JobContext, models: string[]) {
   }
   printTable(
     'Fast job (classify): hand-over reasons',
-    ['model', 'gate', 'hand-overs right', 'needless', 'per 1,000 chats'],
+    ['model', 'gate', 'hand-overs right', 'needless', 'later leads missed', 'per 1,000 chats'],
     rows,
   );
 }

@@ -210,6 +210,7 @@ export class InboxRepository {
           connectionId: conversations.channelConnectionId,
           version: conversations.version,
           responder: conversations.responder,
+          lastInboundAt: conversations.lastInboundAt,
           windowExpiresAt: conversations.windowExpiresAt,
         })
         .from(conversations)

@@ -15,6 +15,7 @@ const greeting: ChatClassification = {
   language: 'en',
   sentiment: 'neutral',
   asksForPerson: false,
+  laterProduct: null,
   confidence: 'high',
   handover: null,
 };
