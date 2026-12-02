@@ -1054,6 +1054,10 @@ entered during mobile signup does not prove mailbox ownership. The screen direct
 such recipients to account Security, then to reopen the original notice; existing
 verified-email recipients can sign in and accept immediately. Account Security now provides add/verify/change-email management through fresh proof and a separate mailbox code. The same account can then reopen the original invitation notice and explicitly accept it. Typed contact matching never merges identities.
 
+## Account display name (ACC-22)
+
+`PATCH /me` accepts a display name of 1 to 120 characters from the signed-in account. The API trims surrounding whitespace, rejects control characters, and returns the same profile fields as `GET /me`. The account can update its own name without an active shop. The next `GET /me/context` returns the new name.
+
 ## Store settings and account Security web screens (ACC-8, final slice)
 
 `/settings?tab=store|extensions` reads the current shop through scoped transport.

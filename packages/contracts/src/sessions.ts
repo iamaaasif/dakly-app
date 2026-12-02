@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { signUpSchema } from './auth';
+
 export const activeStoreSchema = z.strictObject({ storeId: z.uuid() });
 export type ActiveStoreInput = z.infer<typeof activeStoreSchema>;
 export type Session = {
@@ -23,6 +25,11 @@ export type UserStorePage = { items: UserStore[]; nextCursor: string | null };
 export const sessionListSchema = z.strictObject({ before: z.uuid().optional() });
 export type SessionListQuery = z.infer<typeof sessionListSchema>;
 export const sessionIdSchema = z.uuid();
+
+export const changeAccountProfileSchema = z.strictObject({
+  name: signUpSchema.shape.name.refine((name) => !/\p{Cc}/u.test(name), 'Enter a valid name'),
+});
+export type ChangeAccountProfileInput = z.infer<typeof changeAccountProfileSchema>;
 
 export type AccountProfile = UserProfile & {
   hasPassword: boolean;

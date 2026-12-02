@@ -25,6 +25,17 @@ type NewUser = {
   facebook?: FacebookIdentity;
 };
 
+const accountProfileColumns = {
+  id: users.id,
+  name: users.name,
+  phone: users.phone,
+  email: users.email,
+  hasPassword: sql<boolean>`${users.passwordHash} is not null`,
+  isPhoneVerified: sql<boolean>`${users.phoneVerifiedAt} is not null`,
+  isEmailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
+  isTotpEnabled: sql<boolean>`${users.totpEnabledAt} is not null`,
+};
+
 @Injectable()
 export class UsersRepository {
   constructor(
@@ -376,22 +387,24 @@ export class UsersRepository {
     );
   }
 
+  async changeName(
+    userId: string,
+    name: string,
+    updatedAt: Date,
+  ): Promise<AccountProfile | undefined> {
+    const [profile] = await this.database.forUser(userId, (tx) =>
+      tx
+        .update(users)
+        .set({ name, updatedAt })
+        .where(and(eq(users.id, userId), eq(users.isDisabled, false)))
+        .returning(accountProfileColumns),
+    );
+    return profile;
+  }
+
   async findProfile(userId: string): Promise<AccountProfile | undefined> {
     const rows = await this.database.forUser(userId, (tx) =>
-      tx
-        .select({
-          id: users.id,
-          name: users.name,
-          phone: users.phone,
-          email: users.email,
-          hasPassword: sql<boolean>`${users.passwordHash} is not null`,
-          isPhoneVerified: sql<boolean>`${users.phoneVerifiedAt} is not null`,
-          isEmailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
-          isTotpEnabled: sql<boolean>`${users.totpEnabledAt} is not null`,
-        })
-        .from(users)
-        .where(eq(users.id, userId))
-        .limit(1),
+      tx.select(accountProfileColumns).from(users).where(eq(users.id, userId)).limit(1),
     );
     return rows[0];
   }
