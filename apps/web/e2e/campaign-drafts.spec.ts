@@ -90,11 +90,23 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     );
 
     await page.goto('/campaigns/new');
-    await expect(page.getByRole('heading', { name: 'New campaign' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
     for (const channel of ['WhatsApp', 'SMS', 'Facebook Messenger', 'Instagram DM']) {
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Connect first', { exact: true })).toHaveCount(3);
+    await expect(page.getByText('Connect first', { exact: true })).toHaveCount(1);
+    // Instagram DM waits for release 2.
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Create WhatsApp message' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Create Instagram DM' })).toBeDisabled();
+    // The three seeded customers agreed to SMS, so the SMS card counts at least them.
+    const smsReach = page
+      .getByRole('heading', { name: 'SMS', exact: true })
+      .locator('xpath=..')
+      .getByText(/customers can receive/);
+    await expect
+      .poll(async () => Number.parseInt((await smsReach.textContent())!.replace(/,/g, ''), 10))
+      .toBeGreaterThanOrEqual(3);
     await expect(page.getByLabel('Campaign name')).toBeHidden();
     await capture(page, 'new');
     await page.getByRole('button', { name: 'Create SMS', exact: true }).click();
@@ -161,7 +173,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
     await expect(saveDraft).toBeDisabled();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Winter Kurti collection' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
     await expect(name).toHaveValue('Winter Kurti collection');
     const goal = page.getByRole('radio', { name: 'Seasonal campaign' });
     await expect(page.getByRole('radio', { name: 'Promote a new collection' })).toBeChecked();
@@ -198,7 +210,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     const longName = 'W'.repeat(100);
     await name.fill(longName);
     await saveDraft.click();
-    await expect(page.getByRole('heading', { name: longName })).toBeVisible();
+    await expect(name).toHaveValue(longName);
     await expect(goal).toBeChecked();
     await page.setViewportSize({ width: 360, height: 800 });
     await expect
@@ -207,7 +219,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await name.fill('Winter Kurti collection');
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue to Content' }).click();
     await expect(page).toHaveURL(/step=content$/);
     await page
       .getByLabel('Message', { exact: true })
@@ -232,7 +244,17 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     const estimateCard = page.getByRole('region', { name: 'Estimate' });
     await expect(estimateCard).toContainText('3 SMS credits');
     await expect(estimateCard).toContainText('1 have not agreed to messages');
+    const breakdown = page.getByRole('region', { name: 'Who gets this campaign' });
+    await expect(breakdown).toContainText('will get it on SMS');
+    await expect(breakdown).toContainText('No SMS consent');
     await capture(page, 'sms-audience-step', true);
+    await page.getByRole('radio', { name: /All customers/ }).check();
+    await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).check();
+    await expect(breakdown).toContainText('All customers');
+    await capture(page, 'sms-audience-all-customers', true);
+    await page.getByRole('radio', { name: /Manual selection/ }).check();
+    await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).uncheck();
+    await page.getByRole('group', { name: 'Send to' }).getByLabel('Dhaka customers').click();
 
     await page.getByRole('link', { name: '4. Schedule' }).click();
     await expect(page.getByRole('heading', { name: 'When should it go out?' })).toBeVisible();
@@ -320,8 +342,8 @@ test('campaign routes update permissions after switching shops', async ({
     expect(changed.rowCount).toBe(1);
 
     for (const [path, heading] of [
-      ['/campaigns/new', 'New campaign'],
-      [`/campaigns/${campaignId}`, 'Owner shop draft'],
+      ['/campaigns/new', 'Choose campaign type'],
+      [`/campaigns/${campaignId}`, 'Choose campaign type'],
     ]) {
       expect((await post('/me/active-store', { storeId: supportStore })).status()).toBe(204);
       await page.goto(path!);

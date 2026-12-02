@@ -4,6 +4,9 @@ import type { AuditEntry } from '@dakly/contracts/audit';
 import type {
   AreaListQuery,
   AreaListResponse,
+  AreaSearchQuery,
+  AreaSearchResult,
+  AreaSearchResponse,
   ChangeDeliveryZoneInput,
   CreateDeliveryZoneInput,
   DeliveryChargeResponse,
@@ -109,7 +112,43 @@ export class DeliveryService {
     return { items, nextCursor: areas.length > query.limit ? items.at(-1)!.id : null };
   }
 
+  async searchAreas(storeId: string, query: AreaSearchQuery): Promise<AreaSearchResponse> {
+    return { items: await this.repository.searchAreas(storeId, query.search, query.limit) };
+  }
+
+  // The area with its district, for a form that shows "Mirpur, Dhaka" from a saved id.
+  async describeArea(storeId: string, id: number): Promise<AreaSearchResult | undefined> {
+    const [area, ...parents] = await this.repository.findAreaPath(storeId, id);
+    const district =
+      area?.kind === 'district' ? area : parents.find(({ kind }) => kind === 'district');
+    if (!area || area.kind === 'division' || !district) return undefined;
+    const [full] = await this.repository.findAreas(storeId, [id]);
+    return full && { ...full, districtId: district.id, districtName: district.name };
+  }
+
+  async listDistricts(storeId: string): Promise<AreaListResponse> {
+    return { items: await this.repository.listDistricts(storeId), nextCursor: null };
+  }
+
   async calculateDeliveryCharge(storeId: string, areaId: number): Promise<DeliveryChargeResponse> {
+    const { district, zone } = await this.findAreaZone(storeId, areaId);
+    if (!zone) throw deliveryError('DELIVERY_DEFAULT_REQUIRED');
+    return { deliveryZoneId: zone.id, chargePoisha: zone.chargePoisha, district };
+  }
+
+  // Couriers are not connected yet, so staff type the charge. A typed charge needs no zone;
+  // without one the order is saved with no zone and the charge marked as overridden.
+  async quoteOrderDelivery(storeId: string, areaId: number, typedChargePoisha?: number) {
+    const { district, zone } = await this.findAreaZone(storeId, areaId);
+    if (typedChargePoisha === undefined && !zone) throw deliveryError('DELIVERY_DEFAULT_REQUIRED');
+    return {
+      district,
+      deliveryZoneId: zone?.id ?? null,
+      chargePoisha: typedChargePoisha ?? zone?.chargePoisha ?? 0,
+    };
+  }
+
+  private async findAreaZone(storeId: string, areaId: number) {
     const path = await this.repository.findAreaPath(storeId, areaId);
     const district = path.find((area) => area.kind === 'district');
     if (!district) throw deliveryError('DELIVERY_AREA_INVALID');
@@ -121,8 +160,7 @@ export class DeliveryService {
       path
         .map((area) => zones.find((candidate) => candidate.bdAreaIds.includes(area.id)))
         .find(Boolean) ?? zones.find((candidate) => candidate.isDefault);
-    if (!zone) throw deliveryError('DELIVERY_DEFAULT_REQUIRED');
-    return { deliveryZoneId: zone.id, chargePoisha: zone.chargePoisha, district: district.name };
+    return { district: district.name, zone };
   }
 
   // Same zone rule as calculateDeliveryCharge, for every district in two queries.

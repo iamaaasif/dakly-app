@@ -12,6 +12,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
 import { WalletService } from '../wallets/wallet.service';
+import { AutomationActionsService } from './automation-actions.service';
 import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
@@ -32,16 +33,15 @@ import {
   type Delivery,
   endWithUnknownOutcome,
   exited,
-  failed,
   firstSendStop,
   type GateResult,
   goOn,
+  isChatChannel,
   holdOrEnd,
   holdsClaim,
   isLateSend,
   messageBody,
-  randomPath,
-  runAction,
+  runRandomSplit,
   scheduleWait,
   sendLateness,
   shouldPrepareSender,
@@ -80,6 +80,7 @@ export class AutomationRunsService {
     private readonly messengerSend: AutomationMessengerSendService,
     @Inject(AutomationConditionsService) private readonly conditions: AutomationConditionsService,
     @Inject(AutomationsService) private readonly automations: AutomationsService,
+    @Inject(AutomationActionsService) private readonly actions: AutomationActionsService,
   ) {}
 
   attributionSources(storeId: string, contactId: string, ids: string[]) {
@@ -141,19 +142,17 @@ export class AutomationRunsService {
     const held = holdOrEnd(run, now);
     if (held) return started ? endWithUnknownOutcome(held) : held;
     const facts: RunFacts = {
+      ...run,
       storeId,
-      graph: run.graph,
-      automationId: run.automationId,
       runId: claim.runId,
-      contactId: run.contactId,
       tags: await this.contacts.findTags(storeId, run.contactId),
       tappedStepKeys: await this.repository.listTappedStepKeys(storeId, claim.runId),
-      wakeAt: run.wakeAt,
       orderId: run.triggerOrderId,
+      commentId: run.triggerCommentId,
     };
     if (step.kind === 'send' && started)
-      return started.channel === 'messenger'
-        ? this.messengerSend.interrupted(now)
+      return isChatChannel(started.channel)
+        ? this.messengerSend.interrupted(now, started.channel)
         : this.resend(claim, step, facts, started);
     const exitReason = await this.conditions.exitReason(run.graph, facts, now);
     if (exitReason) return exited(exitReason, now);
@@ -187,20 +186,15 @@ export class AutomationRunsService {
           step: { stepKey, kind: 'condition', outcome: choice.outcome },
         };
       }
-      case 'random_split': {
-        const choice = randomPath(claim.runId, stepKey, step.paths);
-        return {
-          ...goOn(choice.next, now),
-          step: { stepKey, kind: 'random_split', outcome: choice.outcome },
-        };
-      }
+      case 'random_split':
+        return runRandomSplit(claim.runId, stepKey, step, now);
       case 'send':
-        // Versions published before the guard still fail instead of sending without review.
-        if (step.reviewBeforeSending)
-          return failed('Review before sending is not available yet', now);
+        // The run waits with no wake time until a person approves or cancels it.
+        if (step.reviewBeforeSending && facts.reviewApprovedStepKey !== stepKey)
+          return { run: { status: 'waiting', wakeAt: null, heldForReviewAt: now } };
         return this.startSend(claim, step, facts);
       case 'action':
-        return runAction(stepKey, step, now);
+        return this.actions.run(stepKey, step, facts, now);
       case 'exit':
         return {
           run: { status: 'done', finishedAt: now },
@@ -220,10 +214,10 @@ export class AutomationRunsService {
     const preparedPhone = shouldPrepare ? (prepared?.to ?? null) : undefined;
     const planned = await this.authorizeFirstSend(claim, step, facts, preparedPhone);
     if ('stop' in planned) return planned.stop;
-    if (planned.messenger)
+    if (planned.chat)
       return this.messengerSend.deliver(
         { storeId: facts.storeId, contactId: facts.contactId, step },
-        { ...planned, messenger: planned.messenger },
+        { ...planned, chat: planned.chat },
       );
     if (prepared)
       return this.smsDelivery.deliver(
@@ -265,7 +259,7 @@ export class AutomationRunsService {
         body: started.body,
         at: started.at,
         firstTriedAt: started.firstTriedAt,
-        messenger: started.messenger,
+        chat: started.chat,
       };
     return { stop: firstSendStop(renewed, step, started, facts.wakeAt) };
   }
@@ -285,12 +279,6 @@ export class AutomationRunsService {
       contactId,
       lockedContactExists,
     );
-    // WhatsApp sends with CHN-3.
-    if (!checked) {
-      const checkedAt = await this.repository.schedulerTime(storeId);
-      const late = await this.readLateGateResult(facts, checkedAt);
-      return late ?? { decision: { action: 'skip', reason: 'window_closed' } };
-    }
     const { decision, destination, at } = checked;
     const exitReason = await this.conditions.refreshExitReason(facts, step, at);
     if (exitReason) return { exitReason, at };
@@ -300,9 +288,9 @@ export class AutomationRunsService {
     if (firstTriedAt.getTime() - claim.claimedAt.getTime() >= WORKFLOW_LEASE_MS)
       return { decision: { action: 'defer', until: facts.wakeAt ?? firstTriedAt } };
     if (decision.action !== 'send') return { decision };
-    if (checked.channel === 'messenger')
+    if (checked.channel !== 'sms')
       return this.messengerSend.reserve(
-        { storeId, claim, contactId, orderId: facts.orderId, step },
+        { storeId, claim, contactId, orderId: facts.orderId, step, channel: checked.channel },
         checked.route,
         { sentAt: at, firstTriedAt },
       );
@@ -319,12 +307,10 @@ export class AutomationRunsService {
     { storeId, contactId }: RunFacts,
     step: SendStep,
   ): Promise<boolean | undefined> {
-    let contactExists = false;
     if (step.channels.includes('sms'))
       await this.wallets.lockForReservation(storeId, 'sms_credits');
     // Entry locks the contact before the workflow, so use the same order for dispatch.
-    if (step.channels.some((channel) => channel === 'sms' || channel === 'messenger'))
-      contactExists = await this.sendPolicy.lockForDispatch(storeId, contactId);
+    const contactExists = await this.sendPolicy.lockForDispatch(storeId, contactId);
     const held = await this.repository.moveRunIfLive(
       storeId,
       claim,

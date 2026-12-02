@@ -70,8 +70,9 @@ export class InboundMediaReadingService {
   ): Promise<Reading> {
     if (attachment.kind !== 'voice' && attachment.kind !== 'image') return { kind: 'failed' };
     // One unit per file. Without allowance the file stays unread: the AI is paused anyway and
-    // a retry would find the same empty allowance.
-    const usageReference = `media:${messageId}:${index}`;
+    // a retry would find the same empty allowance. The prefix tells the usage page a photo from
+    // a voice note.
+    const usageReference = `${attachment.kind === 'voice' ? 'voice' : 'photo'}:${messageId}:${index}`;
     if (
       !(await this.usage.isConsumed(storeId, 'ai_conversation', usageReference)) &&
       !(await this.usage.hasAllowance(storeId, 'ai_conversation', 1))

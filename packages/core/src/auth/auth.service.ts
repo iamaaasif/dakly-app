@@ -74,7 +74,10 @@ export class AuthService {
           ip: request.ip,
         });
       await this.users.signedIn(user.id, this.clock.now());
-      return this.sessions.create(user.id, request);
+      return this.sessions.create(user.id, {
+        ...request,
+        selectStore: request.selectFirstStore ? 'first' : 'last_used',
+      });
     });
     if (!result) {
       await this.challenges.release(secondFactor!.challengeId, secondFactor!.grant.attemptId);
@@ -163,6 +166,9 @@ export class AuthService {
         input: user.registration,
         now: this.clock.now(),
         passwordHash: user.registrationPasswordHash,
+        emailVerified: Boolean(
+          user.deliveryEmail && user.deliveryEmail === user.registration.email,
+        ),
         google: user.google?.identity,
         facebook: user.facebook?.identity,
       }))

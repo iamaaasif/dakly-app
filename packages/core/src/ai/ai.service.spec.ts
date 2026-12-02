@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { Database } from '@dakly/db/client';
+import { FakeImageDriver } from '@dakly/providers/image/fake-image-driver';
+import type { ImageResult } from '@dakly/providers/image/image-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import {
   LlmError,
@@ -41,9 +43,17 @@ const billedRequest: AiRequest<z.infer<typeof schema>> = {
 const config: AiConfig = {
   embeddingModel: 'test-embedding',
   transcribeModel: 'test-transcribe',
-  models: { reply: model, writer: model, vision: model, handwriting: model, fast: 'gpt-6-luna' },
+  models: {
+    reply: model,
+    writer: model,
+    vision: model,
+    handwriting: model,
+    fast: 'gpt-6-luna',
+    image: 'gpt-image-1.5',
+  },
   prices: {
     [model]: { input: 2_000_000, cachedInput: 250_000, output: 8_000_000 },
+    'gpt-image-1.5': { input: 8_000_000, cachedInput: 2_000_000, output: 32_000_000 },
     'test-embedding': { input: 20_000, cachedInput: 0, output: 0 },
   },
 };
@@ -146,6 +156,32 @@ describe('AiService', () => {
     expect(runs.map((run) => run.outcome)).toEqual(['timeout']);
   });
 
+  it('tries again after a failed vendor request, stops after two waits and counts it once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const recovered = fixture([new LlmError('LLM_REQUEST_FAILED'), reply]);
+      const pending = recovered.service.run(storeId, request);
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(pending).resolves.toMatchObject({ kind: 'output' });
+      expect(recovered.runs.map((run) => run.outcome)).toEqual(['failed', 'completed']);
+
+      const broken = fixture([
+        new LlmError('LLM_REQUEST_FAILED'),
+        new LlmError('LLM_REQUEST_FAILED'),
+        new LlmError('LLM_REQUEST_FAILED'),
+        reply,
+      ]);
+      const failing = broken.service.run(storeId, request);
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(failing).resolves.toMatchObject({ kind: 'failure', code: 'LLM_REQUEST_FAILED' });
+      expect(broken.runs).toHaveLength(3);
+      // The retries of one request count as one provider failure, so the AI is not paused.
+      await expect(broken.service.run(storeId, request)).resolves.toMatchObject({ kind: 'output' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uses the billing unit for the result purpose', async () => {
     const { service, used } = fixture([reply, reply]);
 
@@ -192,7 +228,7 @@ describe('AiService', () => {
       ...request,
       tier: 'vision',
       purpose: 'describe_image',
-      usageReference: 'media:m:0',
+      usageReference: 'photo:m:0',
     } as const;
 
     await service.run(storeId, photo);
@@ -200,14 +236,50 @@ describe('AiService', () => {
     await service.transcribe(storeId, {
       audio: { contentType: 'audio/ogg', bytes: new Uint8Array([1]) },
       hint: 'Bangla',
-      usageReference: 'media:m:1',
+      usageReference: 'voice:m:1',
     });
 
     expect(charges.map(({ unit, quantity, reference }) => [unit, quantity, reference])).toEqual([
-      ['ai_conversation', 1, 'media:m:0'],
-      ['ai_conversation', 1, 'media:m:0'],
-      ['ai_conversation', 1, 'media:m:1'],
+      ['ai_conversation', 1, 'photo:m:0'],
+      ['ai_conversation', 1, 'photo:m:0'],
+      ['ai_conversation', 1, 'voice:m:1'],
     ]);
+  });
+
+  it('records a picture run with its measured cost and leaves the billing to the caller', async () => {
+    const picture = {
+      model: 'gpt-image-1',
+      image: { contentType: 'image/png', bytes: new Uint8Array([1]) },
+      usage: { inputTokens: 1_000, cachedInputTokens: 0, outputTokens: 1_000 },
+    } as const;
+    const { service, runs, charges } = fixture([], { images: [picture] });
+
+    const result = await service.generateImage(storeId, {
+      prompt: 'Warm background',
+      promptVersion: 'post-picture.v1',
+    });
+
+    expect(result.kind).toBe('output');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      tier: 'image',
+      purpose: 'generate_image',
+      outcome: 'completed',
+    });
+    expect(runs[0]?.costMicroUsd).toBe(40_000);
+    expect(charges).toEqual([]);
+  });
+
+  it('returns the code of a failed picture and records the failed run', async () => {
+    const { service, runs } = fixture([], { images: [new LlmError('LLM_RATE_LIMITED')] });
+
+    const result = await service.generateImage(storeId, {
+      prompt: 'Warm background',
+      promptVersion: 'post-picture.v1',
+    });
+
+    expect(result).toEqual({ kind: 'failure', code: 'LLM_RATE_LIMITED' });
+    expect(runs[0]).toMatchObject({ outcome: 'failed', errorCode: 'LLM_RATE_LIMITED' });
   });
 
   it('records chat calls without consuming a conversation unit', async () => {
@@ -266,6 +338,7 @@ function fixture(
     failWrites?: boolean;
     embeddings?: (LlmEmbedding | Error)[];
     transcriptions?: LlmTranscription[];
+    images?: (ImageResult | Error)[];
   } = {},
 ) {
   let failures = 0;
@@ -299,14 +372,22 @@ function fixture(
   } as unknown as AiGate;
   const clock = { now: () => new Date('2026-11-18T15:00:00Z') };
   const driver = new FakeLlmDriver(script, options.embeddings, options.transcriptions);
+  const imageDriver = new FakeImageDriver(options.images);
   const service = new AiService(
-    new AiRunsService(driver, repo, clock, gate, {
-      toPoisha: async (micro: number) => Math.round(micro * 0.0122),
-    } as unknown as AiRateService),
+    new AiRunsService(
+      driver,
+      repo,
+      clock,
+      gate,
+      {
+        toPoisha: async (micro: number) => Math.round(micro * 0.0122),
+      } as unknown as AiRateService,
+      imageDriver,
+    ),
     gate,
     usageService,
     config,
     clock,
   );
-  return { service, runs, used, charges };
+  return { service, runs, used, charges, imageDriver };
 }

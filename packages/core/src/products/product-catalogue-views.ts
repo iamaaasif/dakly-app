@@ -1,8 +1,12 @@
 import type { OrderCatalogueProduct } from '@dakly/contracts/orders';
-import type { ProductResponse } from '@dakly/contracts/products';
+import type { ProductReadiness, ProductResponse } from '@dakly/contracts/products';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
-import type { CatalogueProduct, CatalogueVariant } from './products.repository';
+import type {
+  CatalogueProduct,
+  CatalogueVariant,
+  EditableCatalogueProduct,
+} from './products.repository';
 
 type OrderCatalogueVariant = OrderCatalogueProduct['variants'][number];
 type ChatPhoto = {
@@ -45,6 +49,17 @@ function effectivePhoto(product: CatalogueProduct, variant: CatalogueVariant) {
   return variant.photos[0] ?? product.photos[0];
 }
 
+function catalogueVariantPrices(
+  product: Pick<CatalogueProduct, 'pricePoisha' | 'compareAtPricePoisha'>,
+  variant: Pick<CatalogueVariant, 'priceOverridePoisha' | 'salePricePoisha'>,
+) {
+  const regular = variant.priceOverridePoisha;
+  if (variant.salePricePoisha != null)
+    return { pricePoisha: variant.salePricePoisha, compareAtPricePoisha: regular };
+  if (regular !== null) return { pricePoisha: regular, compareAtPricePoisha: null };
+  return { pricePoisha: product.pricePoisha, compareAtPricePoisha: product.compareAtPricePoisha };
+}
+
 function orderCatalogueVariant(
   product: CatalogueProduct,
   variant: CatalogueVariant,
@@ -55,7 +70,7 @@ function orderCatalogueVariant(
     id: variant.id,
     title: variant.title,
     isDefault: variant.isDefault,
-    pricePoisha: variant.priceOverridePoisha ?? product.pricePoisha,
+    ...catalogueVariantPrices(product, variant),
     available: variant.onHand - variant.reserved,
     photoUrl: photo ? storage.createDownloadUrl(photo.objectKey, 15 * 60) : null,
   };
@@ -69,6 +84,65 @@ export function orderCatalogueProduct(
     id: product.id,
     name: product.name,
     isStockTracked: product.isStockTracked,
+    stockStatus: product.stockStatus,
     variants: product.variants.map((variant) => orderCatalogueVariant(product, variant, storage)),
   };
+}
+
+export function productResponse(
+  {
+    negotiationOpeningPoisha,
+    negotiationFloorPoisha,
+    variants: rows,
+    ...product
+  }: EditableCatalogueProduct,
+  lowStockThreshold: number,
+  storage: FileStorageDriver,
+  showNegotiationPrices: boolean,
+): ProductResponse {
+  const variants = rows.map(({ productId: _productId, ...variant }) => ({
+    ...variant,
+    imageFileId: variant.imageFileIds[0] ?? null,
+    photos: variant.photos.map((photo) => ({
+      id: photo.id,
+      url: storage.createDownloadUrl(photo.objectKey, 15 * 60),
+    })),
+    ...catalogueVariantPrices(product, variant),
+    available: variant.onHand - variant.reserved,
+  }));
+  const readiness: ProductReadiness[] = [];
+  if (variants.some((variant) => variant.pricePoisha === 0)) readiness.push('needs_price');
+  if (!product.imageFileIds.length) readiness.push('needs_photo');
+  if (product.status === 'hidden') readiness.push('hidden');
+  if (
+    product.isStockTracked
+      ? variants.length && variants.every((variant) => variant.available <= 0)
+      : product.stockStatus === 'out_of_stock'
+  )
+    readiness.push('out_of_stock');
+  else if (
+    product.isStockTracked &&
+    variants.some(
+      (variant) => variant.available <= (variant.lowStockThreshold ?? lowStockThreshold),
+    )
+  )
+    readiness.push('running_low');
+  return {
+    ...product,
+    code: productCode(variants),
+    ...(showNegotiationPrices ? { negotiationOpeningPoisha, negotiationFloorPoisha } : {}),
+    status: product.status,
+    photos: product.photos.map((photo) => ({
+      id: photo.id,
+      url: storage.createDownloadUrl(photo.objectKey, 15 * 60),
+    })),
+    variants,
+    readiness,
+    createdAt: product.createdAt.toISOString(),
+    updatedAt: product.updatedAt.toISOString(),
+  };
+}
+
+function productCode(variants: { sku: string | null }[]): string | null {
+  return variants.find((variant) => variant.sku)?.sku ?? null;
 }

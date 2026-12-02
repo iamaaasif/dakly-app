@@ -12,6 +12,7 @@ import { ContactsService } from '../contacts/contacts.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { detectConsentKeyword } from './consent-keywords';
 import {
   consentError,
   MAX_AUDIENCE_CONSENT_CONTACTS,
@@ -54,6 +55,65 @@ export class ConsentService {
       });
       await this.outbox.publish(consentChangedEvent(storeId, consent));
       return toConsentResponse(consent);
+    });
+  }
+
+  // Meta told us the person stopped marketing messages from this number (131050). Same effect as
+  // a "stop" typed in the chat, so every marketing send already skips them. A repeat adds nothing.
+  async withdrawWhatsappMarketing(storeId: string, contactId: string): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const [current] = await this.repository.listCurrent(storeId, [contactId], 'whatsapp');
+      if (current?.status === 'withdrawn') return;
+      await this.record(
+        storeId,
+        {
+          contactId,
+          channel: 'whatsapp',
+          status: 'withdrawn',
+          source: 'meta_opt_out',
+          evidence: 'Meta reported 131050: the person stopped marketing messages',
+        },
+        { kind: 'system' },
+      );
+    });
+  }
+
+  // A customer's own "stop" or "start" in a chat. Stop always writes a withdrawal. Start writes a
+  // grant only to undo a withdrawal on the same channel, so a stray "start" never opts anyone in.
+  // Returns what changed, or nothing when the text is not a keyword or changed nothing.
+  async applyChatKeyword(
+    storeId: string,
+    contactId: string,
+    channel: ConsentChannel,
+    text: string,
+  ): Promise<{ change: 'withdrawn' | 'granted'; language: 'bangla' | 'english' } | undefined> {
+    const keyword = detectConsentKeyword(text);
+    if (!keyword) return undefined;
+    return this.transaction.run(storeId, async () => {
+      const [current] = await this.repository.listCurrent(storeId, [contactId], channel);
+      if (keyword.intent === 'stop') {
+        // Already withdrawn: keep the history as it is and do not confirm a second time.
+        if (current?.status === 'withdrawn') return undefined;
+        await this.record(
+          storeId,
+          {
+            contactId,
+            channel,
+            status: 'withdrawn',
+            source: 'stop_keyword',
+            evidence: text.trim(),
+          },
+          { kind: 'system' },
+        );
+        return { change: 'withdrawn', language: keyword.language };
+      }
+      if (current?.status !== 'withdrawn') return undefined;
+      await this.record(
+        storeId,
+        { contactId, channel, status: 'granted', source: 'chat_opt_in', evidence: text.trim() },
+        { kind: 'system' },
+      );
+      return { change: 'granted', language: keyword.language };
     });
   }
 

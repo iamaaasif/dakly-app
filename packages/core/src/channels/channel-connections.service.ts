@@ -38,11 +38,22 @@ type PreparedMetaSend = {
   externalAccountId: string;
 };
 
+const sendConnectionKind = {
+  messenger: 'facebook_page',
+  instagram: 'instagram',
+  whatsapp: 'whatsapp',
+} as const satisfies Record<OutboundMessage['channel'], string>;
+
 // Buttons are Messenger only; Instagram gets the text, the image and a product card.
-type MetaMessage = Omit<Extract<OutboundMessage, { channel: 'messenger' }>, 'channel'>;
+type MetaMessage = Omit<Extract<OutboundMessage, { channel: 'messenger' }>, 'channel'> &
+  Pick<Extract<OutboundMessage, { channel: 'whatsapp' }>, 'template'>;
 
 function toOutbound(channel: OutboundMessage['channel'], message: MetaMessage): OutboundMessage {
   if (channel === 'messenger') return { ...message, channel };
+  if (channel === 'whatsapp') {
+    const { externalConversationId, text, operationKey, template } = message;
+    return { channel, externalConversationId, text, operationKey, template };
+  }
   const { externalConversationId, text, operationKey, humanAgent, imageUrl, card } = message;
   return { channel, externalConversationId, text, operationKey, humanAgent, imageUrl, card };
 }
@@ -77,17 +88,27 @@ export class ChannelConnectionsService {
     const page = rows.slice(0, query.limit);
     return {
       nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
-      items: page.map((row) => ({
-        ...row,
-        tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
-        connectedAt: row.connectedAt.toISOString(),
-        disconnectedAt: row.disconnectedAt?.toISOString() ?? null,
-      })),
+      items: page.map(
+        ({ displayPhoneNumber, whatsappQualityRating, whatsappMessagingTier, ...row }) => ({
+          ...row,
+          whatsapp:
+            row.kind === 'whatsapp'
+              ? {
+                  displayPhoneNumber,
+                  qualityRating: whatsappQualityRating,
+                  messagingTier: whatsappMessagingTier,
+                }
+              : null,
+          tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
+          connectedAt: row.connectedAt.toISOString(),
+          disconnectedAt: row.disconnectedAt?.toISOString() ?? null,
+        }),
+      ),
     };
   }
 
-  hasActive(storeId: string, kind: ChannelConnection['kind']): Promise<boolean> {
-    return this.repository.hasActive(storeId, kind);
+  hasActive(storeId: string): Promise<boolean> {
+    return this.repository.hasActive(storeId);
   }
 
   async isAiLive(storeId: string, id: string) {
@@ -106,6 +127,24 @@ export class ChannelConnectionsService {
     await this.requireActive(storeId, id);
     if ((await this.repository.kindOf(storeId, id)) !== 'facebook_page')
       throw connectionError('CHANNEL_CONNECTION_NOT_FOUND');
+  }
+
+  // The connection a campaign goes out from: a Facebook Page for Messenger, the shop's one
+  // connected number for WhatsApp, none for SMS. A copy of a WhatsApp campaign uses the number
+  // connected now.
+  async requireForCampaign(
+    storeId: string,
+    channel: 'sms' | 'messenger' | 'whatsapp',
+    connectionId: string | null,
+  ): Promise<string | null> {
+    if (channel === 'whatsapp') {
+      const account = await this.repository.activeWhatsAppAccount(storeId);
+      if (!account) throw connectionError('CHANNEL_NOT_CONNECTED');
+      return account.id;
+    }
+    if (channel === 'messenger' && connectionId)
+      await this.requireFacebookPage(storeId, connectionId);
+    return channel === 'messenger' ? connectionId : null;
   }
 
   // The caller checks the store's tests first; this only moves the channel out of practice.
@@ -140,9 +179,24 @@ export class ChannelConnectionsService {
     lookup: Parameters<ChannelConnectionsRepository['findInbound']>[1],
   ) {
     const connection = await this.repository.findInbound(storeId, lookup);
-    if (!connection) return null;
+    // Website visitors enter through their own service, not the Meta webhook path.
+    if (!connection || connection.kind === 'website') return null;
     const channel = connection.kind === 'facebook_page' ? 'messenger' : connection.kind;
     return { id: connection.id, channel, connectedAt: connection.connectedAt } as const;
+  }
+
+  async storesWithPostingConnections(after: string | null) {
+    const rows = await this.repository.storesWithPostingConnections(after);
+    return rows.map((row) => row.storeId);
+  }
+
+  async activePostingConnectionIds(storeId: string) {
+    const rows = await this.repository.activePostingConnectionIds(storeId);
+    return rows.map((row) => row.id);
+  }
+
+  recordFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    return this.repository.saveFollowerCount(storeId, id, followerCount, now);
   }
 
   async postingCredential(storeId: string, channelConnectionId: string) {
@@ -160,7 +214,7 @@ export class ChannelConnectionsService {
   ): Promise<PreparedMetaSend> {
     if (!this.driver) throw connectionError('META_CHANNEL_NOT_CONFIGURED');
     const credential = await this.repository.activeMetaToken(storeId, connectionId);
-    const kind = channel === 'messenger' ? 'facebook_page' : 'instagram';
+    const kind = sendConnectionKind[channel];
     if (!credential?.ciphertext || credential.keyVersion === null || credential.kind !== kind)
       throw connectionError('CHANNEL_NOT_CONNECTED');
     const { ciphertext, externalAccountId, keyVersion } = credential;
@@ -201,6 +255,8 @@ export class ChannelConnectionsService {
     },
   ) {
     const { connectionId, channel, recipientExternalId } = target;
+    // WhatsApp has no typing sign.
+    if (channel === 'whatsapp') return;
     try {
       const prepared = await this.prepareMetaSend(storeId, connectionId, channel);
       await this.useMetaToken(prepared, 'meta_typing', (driver, credentials) =>
@@ -270,6 +326,8 @@ export class ChannelConnectionsService {
     if (hasDatabaseTransactionScope()) throw connectionError('CHANNEL_SEND_INSIDE_TRANSACTION');
     if (!this.driver) throw connectionError('META_CHANNEL_NOT_CONFIGURED');
     const { storeId, ciphertext, keyVersion, channel } = prepared;
+    // WhatsApp gives no profile lookup; the sender's number is the identity.
+    if (channel === 'whatsapp') return null;
     const token = this.encryption.decrypt(
       { owner: 'store', storeId, purpose: 'channel-access-token' },
       { ciphertext, keyVersion },

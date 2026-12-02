@@ -7,7 +7,10 @@ import { FormField } from '@/components/form-field';
 import { initialsOf } from '@/lib/initials';
 
 type StoreField = {
-  name: Exclude<keyof ChangeStoreSettingsInput, 'sending' | 'stock' | 'dueBook'>;
+  name: Exclude<
+    keyof ChangeStoreSettingsInput,
+    'sending' | 'stock' | 'dueBook' | 'productCardButtons'
+  >;
   label: string;
   type?: 'text' | 'email' | 'tel';
   wide?: boolean;

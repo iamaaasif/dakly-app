@@ -143,6 +143,107 @@ export class ContactIdentitiesRepository {
     });
   }
 
+  // A name the customer gave about themselves fills an empty profile only, so it never replaces a
+  // name staff typed or one Meta verified.
+  async recordOwnName(storeId: string, contactId: string, name: string, now: Date) {
+    const saved = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ name, updatedAt: now })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.name),
+            isNull(contacts.deletedAt),
+          ),
+        )
+        .returning({ id: contacts.id }),
+    );
+    return saved.length > 0;
+  }
+
+  // Same rule as the name: an address the customer gave about themselves fills an empty profile
+  // only. It proves nothing about who owns it, so it is never used to match or merge profiles.
+  async recordOwnEmail(storeId: string, contactId: string, email: string, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ email, updatedAt: now })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.email),
+            isNull(contacts.deletedAt),
+          ),
+        ),
+    );
+  }
+
+  // The page of the visitor's latest message. Call inside the transaction that stored it.
+  recordVisitorPage(
+    storeId: string,
+    { connectionId, externalId }: InboundIdentity,
+    pageUrl: string,
+  ) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contactIdentities)
+        .set({ lastPageUrl: pageUrl })
+        .where(
+          and(
+            eq(contactIdentities.storeId, storeId),
+            eq(contactIdentities.channelConnectionId, connectionId),
+            eq(contactIdentities.externalId, externalId),
+          ),
+        ),
+    );
+  }
+
+  // A contact has one WhatsApp identity on the shop's number: the one it wrote from if it ever
+  // did, else the number the shop holds for it. Nothing is returned when that number already
+  // belongs to another contact, so the message is not sent to the wrong person.
+  async ensureWhatsAppIdentity(
+    storeId: string,
+    {
+      contactId,
+      connectionId,
+      externalId,
+    }: Omit<InboundIdentity, 'channel'> & { contactId: string },
+    now: Date,
+  ) {
+    return this.database.forStore(storeId, async (tx) => {
+      const own = await tx
+        .select({ id: contactIdentities.id, externalId: contactIdentities.externalId })
+        .from(contactIdentities)
+        .where(
+          and(
+            eq(contactIdentities.storeId, storeId),
+            eq(contactIdentities.contactId, contactId),
+            eq(contactIdentities.channelConnectionId, connectionId),
+            notLike(contactIdentities.externalId, 'deleted:%'),
+          ),
+        );
+      if (own[0]) return own[0];
+      const [inserted] = await tx
+        .insert(contactIdentities)
+        .values({
+          storeId,
+          contactId,
+          channelConnectionId: connectionId,
+          channel: 'whatsapp',
+          externalId,
+          createdAt: now,
+        })
+        .onConflictDoNothing({
+          target: [contactIdentities.channelConnectionId, contactIdentities.externalId],
+        })
+        .returning({ id: contactIdentities.id, externalId: contactIdentities.externalId });
+      return inserted;
+    });
+  }
+
   createInboundIdentity(storeId: string, input: InboundIdentity, now: Date) {
     return this.database.forStore(storeId, async (tx) => {
       const contactId = newId();

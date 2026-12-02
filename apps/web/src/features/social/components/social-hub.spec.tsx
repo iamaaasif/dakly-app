@@ -18,6 +18,7 @@ const page: ChannelConnection = {
   status: 'active',
   tokenExpiresAt: null,
   isAiLive: false,
+  followerCount: null,
   connectedAt: '2026-11-01T06:00:00.000Z',
   disconnectedAt: null,
 };
@@ -38,6 +39,7 @@ const draft = (overrides: Partial<PostResponse>): PostResponse => ({
   linkUrl: null,
   firstComment: null,
   isAiWritten: false,
+  brief: null,
   createdByUserId: 'user-1',
   approvedByUserId: null,
   approvedAt: null,
@@ -52,6 +54,7 @@ const draft = (overrides: Partial<PostResponse>): PostResponse => ({
       scheduledFor: null,
       publishedAt: null,
       externalPostId: null,
+      permalink: null,
       errorCode: null,
       errorMessage: null,
       reach: null,
@@ -70,7 +73,7 @@ function show({
   canEdit = true,
   rejectCopy = false,
 } = {}) {
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+  const hubFetch = async (url: string, init: RequestInit) => {
     requests.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined });
     const headers = { 'x-session-context': 'verified' };
     if (init.method === 'DELETE') return new Response(null, { status: 204, headers });
@@ -100,7 +103,14 @@ function show({
       );
     if (init.method === 'POST') return Response.json(draft({ id: 'copy' }), { headers });
     return Response.json({ items: drafts, nextCursor: null }, { headers });
-  });
+  };
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url.includes('platform-interests')
+      ? Promise.resolve(
+          Response.json({ platforms: [] }, { headers: { 'x-session-context': 'verified' } }),
+        )
+      : hubFetch(url, init),
+  );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     contextTag: 'verified',
@@ -124,6 +134,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it('shows the follower count once Meta has given one', async () => {
+  show({
+    connections: [
+      { ...page, followerCount: 12400 },
+      { ...instagram, followerCount: 1 },
+    ],
+  });
+  const channels = await screen.findByRole('region', { name: 'Connected channels' });
+  expect(within(channels).getByText('Facebook Page · 12,400 followers')).toBeTruthy();
+  expect(within(channels).getByText('Instagram · 1 follower')).toBeTruthy();
 });
 
 it('lists each account with its status, TikTok as coming soon and a reconnect banner', async () => {
@@ -201,14 +223,17 @@ it('deletes a draft only after confirmation', async () => {
   expect(await screen.findByText('Draft deleted.')).toBeTruthy();
 });
 
-it('copies a draft with its accounts and caption', async () => {
+it('copies a draft with its accounts, caption and photo framing', async () => {
   const user = userEvent.setup();
-  show();
+  const photoId = '77777777-7777-4777-8777-777777777777';
+  const instagramPhotoPositions = { [photoId]: 80 };
+  show({ drafts: [draft({ mediaFileIds: [photoId], instagramPhotoPositions })] });
   await user.click(await screen.findByRole('button', { name: /^Duplicate draft:/ }));
   await waitFor(() => expect(requests.some(({ method }) => method === 'POST')).toBe(true));
   const post = requests.find(({ method }) => method === 'POST');
   expect(JSON.parse(post!.body!)).toMatchObject({
     caption: 'Mustard silk scarves are back in stock.',
+    instagramPhotoPositions,
     targets: [{ channelConnectionId: page.id, captionOverride: null }],
   });
   expect(await screen.findByText('Draft duplicated.')).toBeTruthy();

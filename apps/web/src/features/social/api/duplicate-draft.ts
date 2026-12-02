@@ -14,9 +14,11 @@ export function useDuplicateDraft() {
         kind: draft.kind,
         caption: draft.caption,
         mediaFileIds: draft.mediaFileIds,
+        instagramPhotoPositions: draft.instagramPhotoPositions,
         linkUrl: draft.linkUrl,
         firstComment: draft.firstComment,
         isAiWritten: draft.isAiWritten,
+        brief: draft.brief,
         targets: draft.targets.map(({ channelConnectionId, captionOverride }) => ({
           channelConnectionId,
           captionOverride,

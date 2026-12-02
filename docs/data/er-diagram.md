@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0105_snapshot.json`: **110 tables, 1446 columns, 438 explicit indexes and 340 foreign keys**.
+Built from `packages/db/migrations/meta/0165_snapshot.json`: **124 tables, 1605 columns, 480 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -85,6 +85,7 @@ erDiagram
         text status "NOT NULL; text"
         text suspended_reason "NULL; text"
         timestamp_with_time_zone delete_after "NULL; timestamp with time zone"
+        timestamp_with_time_zone purged_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -397,7 +398,7 @@ erDiagram
 
 ## Channels, customers and chats
 
-Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `due-book.ts`.
+Schema files: `areas.ts`, `channels.ts`, `contacts.ts`, `imports.ts`, `contact-memory.ts`, `contact-notes.ts`, `contact-addresses.ts`, `customer-insights.ts`, `chats.ts`, `ad-links.ts`, `ai-regression-cases.ts`, `due-book.ts`.
 
 ```mermaid
 erDiagram
@@ -453,6 +454,12 @@ erDiagram
     stores ||..o{ contact_memories : "store_id"
     users |o..o{ contact_memories : "edited_by_user_id"
     contacts ||..o| contact_memories : "store_id, contact_id"
+    stores ||..o{ contact_notes : "store_id"
+    users |o..o{ contact_notes : "author_user_id"
+    contacts ||..o{ contact_notes : "store_id, contact_id"
+    stores ||..o{ contact_addresses : "store_id"
+    bd_areas |o..o{ contact_addresses : "bd_area_id"
+    contacts ||..o{ contact_addresses : "store_id, contact_id"
     stores ||..o{ customer_insights : "store_id"
     users |o..o{ customer_insights : "hidden_by_user_id"
     stores ||..o{ conversations : "store_id"
@@ -490,6 +497,8 @@ erDiagram
     stores ||..o{ ad_sources : "store_id"
     stores ||..o{ ad_product_suggestions : "store_id"
     products ||..o{ ad_product_suggestions : "store_id, product_id"
+    stores ||..o{ ai_regression_cases : "store_id"
+    users |o..o{ ai_regression_cases : "decided_by_user_id"
     stores ||..o{ due_entries : "store_id"
     users |o..o{ due_entries : "recorded_by_user_id"
     contacts ||..o{ due_entries : "store_id, contact_id"
@@ -516,9 +525,12 @@ erDiagram
         timestamp_with_time_zone token_expires_at "NULL; timestamp with time zone"
         text status "NOT NULL; text"
         boolean is_ai_live "NOT NULL; boolean"
+        integer follower_count "NULL; integer"
+        timestamp_with_time_zone follower_count_at "NULL; timestamp with time zone"
         text whatsapp_quality_rating "NULL; text"
         text whatsapp_messaging_tier "NULL; text"
         jsonb settings "NOT NULL; jsonb"
+        timestamp_with_time_zone widget_seen_at "NULL; timestamp with time zone"
         uuid connected_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone connected_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone disconnected_at "NULL; timestamp with time zone"
@@ -613,6 +625,7 @@ erDiagram
         text channel "NOT NULL; text"
         text external_id "NOT NULL; text"
         text profile_name "NULL; text"
+        text last_page_url "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     consents {
@@ -649,6 +662,8 @@ erDiagram
         jsonb rules "NOT NULL; jsonb"
         text ai_prompt "NULL; text"
         uuid created_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone archived_at "NULL; timestamp with time zone"
+        boolean one_off "NOT NULL; boolean"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -693,6 +708,26 @@ erDiagram
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
+    contact_notes {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid contact_id FK "NOT NULL; uuid"
+        text body "NOT NULL; text"
+        uuid author_user_id FK "NULL; uuid"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    contact_addresses {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid contact_id FK "NOT NULL; uuid"
+        text label "NOT NULL; text"
+        text address_line "NOT NULL; text"
+        text district "NULL; text"
+        integer bd_area_id FK "NULL; integer"
+        boolean is_default "NOT NULL; boolean"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
     customer_insights {
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
@@ -719,6 +754,8 @@ erDiagram
         text responder "NOT NULL; text"
         uuid assignee_user_id FK "NULL; uuid"
         text handover_reason "NULL; text"
+        text handover_summary "NULL; text"
+        text suggested_reply "NULL; text"
         timestamp_with_time_zone handed_over_at "NULL; timestamp with time zone"
         timestamp_with_time_zone ai_resumes_at "NULL; timestamp with time zone"
         text intent_tag "NULL; text"
@@ -754,6 +791,7 @@ erDiagram
         text body "NULL; text"
         jsonb attachments "NULL; jsonb"
         jsonb card "NULL; jsonb"
+        jsonb template "NULL; jsonb"
         text media_text "NULL; text"
         text external_id "NULL; text"
         text idempotency_key "NULL; text"
@@ -774,6 +812,7 @@ erDiagram
         timestamp_with_time_zone sent_at "NULL; timestamp with time zone"
         timestamp_with_time_zone delivered_at "NULL; timestamp with time zone"
         timestamp_with_time_zone read_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone removed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     social_comments {
@@ -785,9 +824,11 @@ erDiagram
         text external_comment_id "NOT NULL; text"
         text parent_external_comment_id "NULL; text"
         uuid contact_id FK "NULL; uuid"
+        text author_external_id "NULL; text"
         text author_name "NULL; text"
         text body "NULL; text"
         text classification "NULL; text"
+        timestamp_with_time_zone automation_claimed_at "NULL; timestamp with time zone"
         text status "NOT NULL; text"
         text public_reply_external_id "NULL; text"
         timestamp_with_time_zone private_replied_at "NULL; timestamp with time zone"
@@ -859,6 +900,21 @@ erDiagram
         smallint position "NOT NULL; smallint"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
+    ai_regression_cases {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid message_id "NOT NULL; uuid"
+        text status "NOT NULL; text"
+        text question "NOT NULL; text"
+        text language "NOT NULL; text"
+        text expected_handover "NULL; text"
+        jsonb allowed_amounts_taka "NOT NULL; jsonb"
+        text rating_reason "NOT NULL; text"
+        uuid decided_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
     due_entries {
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
@@ -891,7 +947,7 @@ erDiagram
 
 ## Products, orders and payments
 
-Schema files: `products.ts`, `orders.ts`, `payments.ts`.
+Schema files: `products.ts`, `product-tags.ts`, `product-collections.ts`, `orders.ts`, `payments.ts`.
 
 ```mermaid
 erDiagram
@@ -901,6 +957,10 @@ erDiagram
     stores ||..o{ products : "store_id"
     product_categories |o..o{ products : "store_id, category_id"
     product_brands |o..o{ products : "store_id, brand_id"
+    stores ||..o{ price_offers : "store_id"
+    conversations ||..o{ price_offers : "store_id, conversation_id"
+    contacts ||..o{ price_offers : "store_id, contact_id"
+    products ||..o{ price_offers : "store_id, product_id"
     stores ||..o{ product_variants : "store_id"
     products ||..o{ product_variants : "product_id"
     products ||..o{ product_variants : "store_id, product_id"
@@ -917,6 +977,14 @@ erDiagram
     conversations |o..o{ restock_requests : "store_id, conversation_id"
     stores ||..o{ product_bulk_edits : "store_id"
     users |o..o{ product_bulk_edits : "actor_user_id"
+    stores ||..o{ product_tags : "store_id"
+    stores ||..o{ product_tag_links : "store_id"
+    products ||..o{ product_tag_links : "store_id, product_id"
+    product_tags ||..o{ product_tag_links : "store_id, tag_id"
+    stores ||..o{ product_collections : "store_id"
+    stores ||..o{ product_collection_links : "store_id"
+    products ||..o{ product_collection_links : "store_id, product_id"
+    product_collections ||..o{ product_collection_links : "store_id, collection_id"
     stores ||..o{ delivery_zones : "store_id"
     stores ||..o{ discount_codes : "store_id"
     contacts |o..o{ discount_codes : "contact_id"
@@ -985,26 +1053,42 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         text name "NOT NULL; text"
         text description "NULL; text"
+        text barcode "NULL; text"
         uuid category_id FK "NULL; uuid"
         uuid brand_id FK "NULL; uuid"
         integer weight_grams "NULL; integer"
         text__ aliases "NOT NULL; text[]"
         bigint price_poisha "NOT NULL; bigint"
         bigint compare_at_price_poisha "NULL; bigint"
+        boolean negotiation_enabled "NOT NULL; boolean"
+        bigint negotiation_opening_poisha "NULL; bigint"
+        bigint negotiation_floor_poisha "NULL; bigint"
         uuid__ image_file_ids "NOT NULL; uuid[]"
         jsonb options "NOT NULL; jsonb"
         boolean is_stock_tracked "NOT NULL; boolean"
-        boolean is_visible_in_chats "NOT NULL; boolean"
-        boolean is_visible_in_order_link "NOT NULL; boolean"
+        text stock_status "NOT NULL; text"
         text status "NOT NULL; text"
+        text source "NOT NULL; text"
         integer ask_count "NOT NULL; integer"
         vector_512_ search_embedding "NULL; vector(512)"
         vector_512_ image_embedding "NULL; vector(512)"
         text embedding_model "NULL; text"
         text search_text_hash "NULL; text"
         text external_ref "NULL; text"
+        integer version "NOT NULL; integer"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    price_offers {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid conversation_id FK "NOT NULL; uuid"
+        uuid contact_id FK "NOT NULL; uuid"
+        uuid product_id FK "NOT NULL; uuid"
+        uuid customer_message_id "NOT NULL; uuid"
+        bigint offered_price_poisha "NOT NULL; bigint"
+        text step "NOT NULL; text"
+        timestamp_with_time_zone expires_at "NOT NULL; timestamp with time zone"
     }
     product_variants {
         uuid id PK "NOT NULL; uuid"
@@ -1013,7 +1097,9 @@ erDiagram
         text title "NOT NULL; text"
         jsonb option_values "NOT NULL; jsonb"
         text sku "NULL; text"
+        text barcode "NULL; text"
         bigint price_override_poisha "NULL; bigint"
+        bigint sale_price_poisha "NULL; bigint"
         bigint cost_poisha "NULL; bigint"
         integer on_hand "NOT NULL; integer"
         integer reserved "NOT NULL; integer"
@@ -1060,6 +1146,28 @@ erDiagram
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone undo_until "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone undone_at "NULL; timestamp with time zone"
+    }
+    product_tags {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text name "NOT NULL; text"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    product_tag_links {
+        uuid store_id FK "NOT NULL; uuid"
+        uuid product_id PK,FK "NOT NULL; uuid"
+        uuid tag_id PK,FK "NOT NULL; uuid"
+    }
+    product_collections {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text name "NOT NULL; text"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    product_collection_links {
+        uuid store_id FK "NOT NULL; uuid"
+        uuid product_id PK,FK "NOT NULL; uuid"
+        uuid collection_id PK,FK "NOT NULL; uuid"
     }
     delivery_zones {
         uuid id PK "NOT NULL; uuid"
@@ -1114,6 +1222,7 @@ erDiagram
         date follow_up_on "NULL; date"
         text cancel_reason "NULL; text"
         text return_reason "NULL; text"
+        boolean is_return_damaged "NOT NULL; boolean"
         text payment_status "NOT NULL; text"
         bigint items_subtotal_poisha "NOT NULL; bigint"
         bigint order_discount_poisha "NOT NULL; bigint"
@@ -1147,6 +1256,7 @@ erDiagram
         smallint attributed_window_days "NULL; smallint"
         uuid possible_duplicate_of_order_id FK "NULL; uuid"
         text note "NULL; text"
+        text team_note "NULL; text"
         text external_ref "NULL; text"
         text idempotency_key "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
@@ -1293,6 +1403,12 @@ erDiagram
     stores ||..o{ ai_runs : "store_id"
     stores ||..o{ assistant_messages : "store_id"
     users ||..o{ assistant_messages : "user_id"
+    stores ||..o{ answer_suggestions : "store_id"
+    users |o..o{ answer_suggestions : "decided_by_user_id"
+    conversations ||..o{ answer_suggestions : "store_id, conversation_id"
+    knowledge_items |o..o{ answer_suggestions : "store_id, knowledge_item_id"
+    stores ||..o{ ai_unanswered_questions : "store_id"
+    knowledge_items |o..o{ ai_unanswered_questions : "knowledge_item_id"
     stores ||..o{ khata_pages : "store_id"
     users |o..o{ khata_pages : "created_by_user_id"
     files |o..o{ khata_pages : "store_id, file_id"
@@ -1327,6 +1443,7 @@ erDiagram
         uuid id PK "NOT NULL; uuid"
         uuid store_id FK "NOT NULL; uuid"
         text kind "NOT NULL; text"
+        text title "NULL; text"
         text question "NULL; text"
         text answer "NULL; text"
         text__ keywords "NOT NULL; text[]"
@@ -1344,6 +1461,7 @@ erDiagram
         uuid store_id FK "NOT NULL; uuid"
         uuid knowledge_item_id FK "NOT NULL; uuid"
         text content "NOT NULL; text"
+        text search_keys "NULL; text"
         vector_512_ embedding "NOT NULL; vector(512)"
         text embedding_model "NOT NULL; text"
         integer token_count "NOT NULL; integer"
@@ -1392,6 +1510,36 @@ erDiagram
         jsonb data_used "NULL; jsonb"
         uuid ai_run_id "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    answer_suggestions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid conversation_id FK "NOT NULL; uuid"
+        text status "NOT NULL; text"
+        uuid staff_message_id UK "NULL; uuid"
+        text question "NULL; text"
+        text answer "NULL; text"
+        text__ keywords "NOT NULL; text[]"
+        uuid knowledge_item_id FK "NULL; uuid"
+        uuid decided_by_user_id FK "NULL; uuid"
+        timestamp_with_time_zone decided_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    ai_unanswered_questions {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text question "NOT NULL; text"
+        vector_512_ embedding "NOT NULL; vector(512)"
+        text embedding_model "NOT NULL; text"
+        text cause "NOT NULL; text"
+        text status "NOT NULL; text"
+        integer times_asked "NOT NULL; integer"
+        timestamp_with_time_zone first_asked_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone last_asked_at "NOT NULL; timestamp with time zone"
+        uuid knowledge_item_id FK "NULL; uuid"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
     khata_pages {
         uuid id PK "NOT NULL; uuid"
@@ -1459,6 +1607,8 @@ erDiagram
     channel_connections ||..o{ post_targets : "channel_connection_id"
     posts ||..o{ post_targets : "store_id, post_id"
     channel_connections ||..o{ post_targets : "store_id, channel_connection_id"
+    stores ||..o{ platform_interests : "store_id"
+    users ||..o{ platform_interests : "user_id"
     stores ||..o{ whatsapp_templates : "store_id"
     channel_connections ||..o{ whatsapp_templates : "channel_connection_id"
     channel_connections ||..o{ whatsapp_templates : "store_id, channel_connection_id"
@@ -1467,6 +1617,7 @@ erDiagram
     whatsapp_templates |o..o{ campaigns : "whatsapp_template_id"
     users |o..o{ campaigns : "approved_by_user_id"
     users |o..o{ campaigns : "created_by_user_id"
+    users |o..o{ campaigns : "updated_by_user_id"
     channel_connections |o..o{ campaigns : "store_id, channel_connection_id"
     whatsapp_templates |o..o{ campaigns : "store_id, whatsapp_template_id"
     campaigns |o..o{ campaigns : "store_id, source_campaign_id"
@@ -1499,6 +1650,7 @@ erDiagram
     automation_versions ||..o{ automation_runs : "version_id"
     contacts ||..o{ automation_runs : "contact_id"
     orders |o..o{ automation_runs : "trigger_order_id"
+    social_comments |o..o{ automation_runs : "trigger_comment_id"
     automations ||..o{ automation_runs : "store_id, automation_id"
     automation_versions ||..o{ automation_runs : "store_id, version_id"
     contacts ||..o{ automation_runs : "store_id, contact_id"
@@ -1540,8 +1692,10 @@ erDiagram
         text kind "NOT NULL; text"
         text caption "NULL; text"
         uuid__ media_file_ids "NOT NULL; uuid[]"
+        jsonb instagram_photo_positions "NULL; jsonb"
         text link_url "NULL; text"
         text first_comment "NULL; text"
+        jsonb brief "NULL; jsonb"
         boolean is_ai_written "NOT NULL; boolean"
         uuid ai_run_id "NULL; uuid"
         uuid created_by_user_id FK "NULL; uuid"
@@ -1562,6 +1716,7 @@ erDiagram
         timestamp_with_time_zone scheduled_for "NULL; timestamp with time zone"
         text container_id "NULL; text"
         text external_post_id "NULL; text"
+        text permalink "NULL; text"
         timestamp_with_time_zone published_at "NULL; timestamp with time zone"
         smallint attempts "NOT NULL; smallint"
         text error_code "NULL; text"
@@ -1575,6 +1730,13 @@ erDiagram
         timestamp_with_time_zone next_metrics_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    platform_interests {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid user_id FK "NOT NULL; uuid"
+        text platform "NOT NULL; text"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     whatsapp_templates {
         uuid id PK "NOT NULL; uuid"
@@ -1602,8 +1764,10 @@ erDiagram
         text category "NOT NULL; text"
         uuid whatsapp_template_id FK "NULL; uuid"
         jsonb content "NOT NULL; jsonb"
+        boolean audience_all "NOT NULL; boolean"
         uuid__ include_segment_ids "NOT NULL; uuid[]"
         uuid__ exclude_segment_ids "NOT NULL; uuid[]"
+        integer skip_recent_buyer_days "NULL; integer"
         uuid source_campaign_id FK "NULL; uuid"
         text source_outcome "NULL; text"
         text status "NOT NULL; text"
@@ -1636,6 +1800,7 @@ erDiagram
         integer failed_count "NOT NULL; integer"
         timestamp_with_time_zone counts_at "NULL; timestamp with time zone"
         uuid created_by_user_id FK "NULL; uuid"
+        uuid updated_by_user_id FK "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -1732,10 +1897,13 @@ erDiagram
         uuid contact_id FK "NOT NULL; uuid"
         text trigger_key "NOT NULL; text"
         uuid trigger_order_id FK "NULL; uuid"
+        uuid trigger_comment_id FK "NULL; uuid"
         text current_step_key "NOT NULL; text"
         text status "NOT NULL; text"
         text exit_reason "NULL; text"
         timestamp_with_time_zone wake_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone held_for_review_at "NULL; timestamp with time zone"
+        text review_approved_step_key "NULL; text"
         timestamp_with_time_zone claimed_at "NULL; timestamp with time zone"
         smallint attempts "NOT NULL; smallint"
         text last_error "NULL; text"
@@ -1770,7 +1938,7 @@ erDiagram
 
 ## Billing
 
-Schema files: `billing.ts`.
+Schema files: `billing.ts`, `ai-credits.ts`.
 
 ```mermaid
 erDiagram
@@ -1791,6 +1959,14 @@ erDiagram
     users |o..o{ wallet_ledger : "actor_user_id"
     staff_users |o..o{ wallet_ledger : "actor_staff_id"
     stores ||..o{ usage_events : "store_id"
+    stores ||..o{ ai_credit_quotes : "store_id"
+    stores ||..o{ ai_credit_purchases : "store_id"
+    payment_intents ||..o| ai_credit_purchases : "payment_intent_id"
+    invoices |o..o{ ai_credit_purchases : "store_id, credit_note_id"
+    ai_credit_quotes ||..o| ai_credit_purchases : "store_id, quote_id"
+    invoices |o..o{ ai_credit_purchases : "store_id, invoice_id"
+    stores ||..o{ ai_credit_ledger : "store_id"
+    ai_credit_purchases |o..o{ ai_credit_ledger : "store_id, purchase_id"
     plans {
         uuid id PK "NOT NULL; uuid"
         text code UK "NOT NULL; text"
@@ -1802,6 +1978,7 @@ erDiagram
         jsonb limits "NOT NULL; jsonb"
         boolean is_public "NOT NULL; boolean"
         smallint position "NOT NULL; smallint"
+        timestamp_with_time_zone retired_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
     }
@@ -1838,6 +2015,7 @@ erDiagram
         timestamp_with_time_zone current_period_end "NOT NULL; timestamp with time zone"
         boolean is_cancellation_scheduled "NOT NULL; boolean"
         uuid pending_plan_id FK "NULL; uuid"
+        text pending_billing_cycle "NULL; text"
         text renewal_method "NOT NULL; text"
         bytea bkash_agreement_ciphertext "NULL; bytea"
         smallint bkash_agreement_key_version "NULL; smallint"
@@ -1880,6 +2058,11 @@ erDiagram
         text status "NOT NULL; text"
         timestamp_with_time_zone issued_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone paid_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone period_start "NULL; timestamp with time zone"
+        timestamp_with_time_zone period_end "NULL; timestamp with time zone"
+        text payment_method "NULL; text"
+        text payment_reference "NULL; text"
+        text purchase_kind "NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     invoice_counters {
@@ -1911,6 +2094,45 @@ erDiagram
         text source "NOT NULL; text"
         text reference "NOT NULL; text"
         date period_start "NOT NULL; date"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    ai_credit_quotes {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        text pack_code "NULL; text"
+        integer credits "NOT NULL; integer"
+        bigint subtotal_poisha "NOT NULL; bigint"
+        integer vat_rate_basis_points "NOT NULL; integer"
+        bigint vat_poisha "NOT NULL; bigint"
+        bigint total_poisha "NOT NULL; bigint"
+        timestamp_with_time_zone expires_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+    ai_credit_purchases {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid quote_id FK,UK "NOT NULL; uuid"
+        uuid payment_intent_id FK,UK "NOT NULL; uuid"
+        text gateway "NOT NULL; text"
+        integer credits "NOT NULL; integer"
+        bigint total_poisha "NOT NULL; bigint"
+        text redirect_url "NULL; text"
+        uuid invoice_id FK "NULL; uuid"
+        timestamp_with_time_zone granted_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone refunded_at "NULL; timestamp with time zone"
+        uuid credit_note_id FK "NULL; uuid"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    ai_credit_ledger {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        integer revision "NOT NULL; integer"
+        text kind "NOT NULL; text"
+        bigint quantity_delta "NOT NULL; bigint"
+        bigint balance_after "NOT NULL; bigint"
+        uuid purchase_id FK "NULL; uuid"
+        text idempotency_key "NOT NULL; text"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
 ```
@@ -2035,6 +2257,9 @@ erDiagram
         uuid handled_by_staff_id FK "NULL; uuid"
         uuid file_id FK "NULL; uuid"
         text note "NULL; text"
+        text identity_evidence "NULL; text"
+        text retention_exception "NULL; text"
+        text completion_proof "NULL; text"
         timestamp_with_time_zone completed_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
@@ -2112,6 +2337,16 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `support_sessions_staff_user_id_staff_users_id_fk`                   | `support_sessions(staff_user_id)`                         | `staff_users(id)`                           | no action |
 | `support_sessions_staff_session_id_staff_sessions_id_fk`             | `support_sessions(staff_session_id)`                      | `staff_sessions(id)`                        | no action |
 | `support_sessions_grant_store_fk`                                    | `support_sessions(store_id, grant_id)`                    | `support_grants(store_id, id)`              | no action |
+| `ai_credit_ledger_store_id_stores_id_fk`                             | `ai_credit_ledger(store_id)`                              | `stores(id)`                                | no action |
+| `ai_credit_ledger_purchase_id_store_fk`                              | `ai_credit_ledger(store_id, purchase_id)`                 | `ai_credit_purchases(store_id, id)`         | no action |
+| `ai_credit_purchases_store_id_stores_id_fk`                          | `ai_credit_purchases(store_id)`                           | `stores(id)`                                | no action |
+| `ai_credit_purchases_payment_intent_id_payment_intents_id_fk`        | `ai_credit_purchases(payment_intent_id)`                  | `payment_intents(id)`                       | no action |
+| `ai_credit_purchases_credit_note_id_store_fk`                        | `ai_credit_purchases(store_id, credit_note_id)`           | `invoices(store_id, id)`                    | no action |
+| `ai_credit_purchases_quote_id_store_fk`                              | `ai_credit_purchases(store_id, quote_id)`                 | `ai_credit_quotes(store_id, id)`            | no action |
+| `ai_credit_purchases_invoice_id_store_fk`                            | `ai_credit_purchases(store_id, invoice_id)`               | `invoices(store_id, id)`                    | no action |
+| `ai_credit_quotes_store_id_stores_id_fk`                             | `ai_credit_quotes(store_id)`                              | `stores(id)`                                | no action |
+| `ai_regression_cases_store_id_stores_id_fk`                          | `ai_regression_cases(store_id)`                           | `stores(id)`                                | no action |
+| `ai_regression_cases_decided_by_user_id_users_id_fk`                 | `ai_regression_cases(decided_by_user_id)`                 | `users(id)`                                 | no action |
 | `ai_agent_settings_store_id_stores_id_fk`                            | `ai_agent_settings(store_id)`                             | `stores(id)`                                | no action |
 | `ai_agent_settings_updated_by_user_id_users_id_fk`                   | `ai_agent_settings(updated_by_user_id)`                   | `users(id)`                                 | no action |
 | `ai_rule_changes_store_id_stores_id_fk`                              | `ai_rule_changes(store_id)`                               | `stores(id)`                                | no action |
@@ -2119,6 +2354,12 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `ai_rule_changes_changed_by_user_id_users_id_fk`                     | `ai_rule_changes(changed_by_user_id)`                     | `users(id)`                                 | no action |
 | `ai_rule_changes_undoes_change_id_store_fk`                          | `ai_rule_changes(store_id, undoes_change_id)`             | `ai_rule_changes(store_id, id)`             | no action |
 | `ai_runs_store_id_stores_id_fk`                                      | `ai_runs(store_id)`                                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_store_id_stores_id_fk`                      | `ai_unanswered_questions(store_id)`                       | `stores(id)`                                | no action |
+| `ai_unanswered_questions_knowledge_item_id_knowledge_items_id_fk`    | `ai_unanswered_questions(knowledge_item_id)`              | `knowledge_items(id)`                       | set null  |
+| `answer_suggestions_store_id_stores_id_fk`                           | `answer_suggestions(store_id)`                            | `stores(id)`                                | no action |
+| `answer_suggestions_decided_by_user_id_users_id_fk`                  | `answer_suggestions(decided_by_user_id)`                  | `users(id)`                                 | no action |
+| `answer_suggestions_conversation_id_store_fk`                        | `answer_suggestions(store_id, conversation_id)`           | `conversations(store_id, id)`               | no action |
+| `answer_suggestions_knowledge_item_id_store_fk`                      | `answer_suggestions(store_id, knowledge_item_id)`         | `knowledge_items(store_id, id)`             | no action |
 | `assistant_messages_store_id_stores_id_fk`                           | `assistant_messages(store_id)`                            | `stores(id)`                                | no action |
 | `assistant_messages_user_id_users_id_fk`                             | `assistant_messages(user_id)`                             | `users(id)`                                 | cascade   |
 | `knowledge_chunks_store_id_stores_id_fk`                             | `knowledge_chunks(store_id)`                              | `stores(id)`                                | no action |
@@ -2143,6 +2384,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `automation_runs_version_id_automation_versions_id_fk`               | `automation_runs(version_id)`                             | `automation_versions(id)`                   | no action |
 | `automation_runs_contact_id_contacts_id_fk`                          | `automation_runs(contact_id)`                             | `contacts(id)`                              | cascade   |
 | `automation_runs_trigger_order_id_orders_id_fk`                      | `automation_runs(trigger_order_id)`                       | `orders(id)`                                | set null  |
+| `automation_runs_trigger_comment_id_social_comments_id_fk`           | `automation_runs(trigger_comment_id)`                     | `social_comments(id)`                       | set null  |
 | `automation_runs_automation_id_store_fk`                             | `automation_runs(store_id, automation_id)`                | `automations(store_id, id)`                 | no action |
 | `automation_runs_version_id_store_fk`                                | `automation_runs(store_id, version_id)`                   | `automation_versions(store_id, id)`         | no action |
 | `automation_runs_contact_id_store_fk`                                | `automation_runs(store_id, contact_id)`                   | `contacts(store_id, id)`                    | cascade   |
@@ -2183,6 +2425,7 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `campaigns_whatsapp_template_id_whatsapp_templates_id_fk`            | `campaigns(whatsapp_template_id)`                         | `whatsapp_templates(id)`                    | no action |
 | `campaigns_approved_by_user_id_users_id_fk`                          | `campaigns(approved_by_user_id)`                          | `users(id)`                                 | no action |
 | `campaigns_created_by_user_id_users_id_fk`                           | `campaigns(created_by_user_id)`                           | `users(id)`                                 | no action |
+| `campaigns_updated_by_user_id_users_id_fk`                           | `campaigns(updated_by_user_id)`                           | `users(id)`                                 | no action |
 | `campaigns_channel_connection_id_store_fk`                           | `campaigns(store_id, channel_connection_id)`              | `channel_connections(store_id, id)`         | no action |
 | `campaigns_whatsapp_template_id_store_fk`                            | `campaigns(store_id, whatsapp_template_id)`               | `whatsapp_templates(store_id, id)`          | no action |
 | `campaigns_source_campaign_id_store_fk`                              | `campaigns(store_id, source_campaign_id)`                 | `campaigns(store_id, id)`                   | no action |
@@ -2237,10 +2480,16 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `social_comments_post_target_id_store_fk`                            | `social_comments(store_id, post_target_id)`               | `post_targets(store_id, id)`                | no action |
 | `social_comments_contact_id_store_fk`                                | `social_comments(store_id, contact_id)`                   | `contacts(store_id, id)`                    | no action |
 | `social_comments_conversation_id_store_fk`                           | `social_comments(store_id, conversation_id)`              | `conversations(store_id, id)`               | no action |
+| `contact_addresses_store_id_stores_id_fk`                            | `contact_addresses(store_id)`                             | `stores(id)`                                | no action |
+| `contact_addresses_bd_area_id_bd_areas_id_fk`                        | `contact_addresses(bd_area_id)`                           | `bd_areas(id)`                              | no action |
+| `contact_addresses_contact_id_store_fk`                              | `contact_addresses(store_id, contact_id)`                 | `contacts(store_id, id)`                    | cascade   |
 | `contact_memories_contact_id_contacts_id_fk`                         | `contact_memories(contact_id)`                            | `contacts(id)`                              | cascade   |
 | `contact_memories_store_id_stores_id_fk`                             | `contact_memories(store_id)`                              | `stores(id)`                                | no action |
 | `contact_memories_edited_by_user_id_users_id_fk`                     | `contact_memories(edited_by_user_id)`                     | `users(id)`                                 | no action |
 | `contact_memories_contact_id_store_fk`                               | `contact_memories(store_id, contact_id)`                  | `contacts(store_id, id)`                    | cascade   |
+| `contact_notes_store_id_stores_id_fk`                                | `contact_notes(store_id)`                                 | `stores(id)`                                | no action |
+| `contact_notes_author_user_id_users_id_fk`                           | `contact_notes(author_user_id)`                           | `users(id)`                                 | no action |
+| `contact_notes_contact_id_store_fk`                                  | `contact_notes(store_id, contact_id)`                     | `contacts(store_id, id)`                    | cascade   |
 | `consents_store_id_stores_id_fk`                                     | `consents(store_id)`                                      | `stores(id)`                                | no action |
 | `consents_contact_id_contacts_id_fk`                                 | `consents(contact_id)`                                    | `contacts(id)`                              | cascade   |
 | `consents_captured_by_user_id_users_id_fk`                           | `consents(captured_by_user_id)`                           | `users(id)`                                 | no action |
@@ -2363,6 +2612,18 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `files_uploaded_by_staff_id_staff_users_id_fk`                       | `files(uploaded_by_staff_id)`                             | `staff_users(id)`                           | no action |
 | `notifications_store_id_stores_id_fk`                                | `notifications(store_id)`                                 | `stores(id)`                                | no action |
 | `notifications_user_id_users_id_fk`                                  | `notifications(user_id)`                                  | `users(id)`                                 | cascade   |
+| `product_collection_links_store_id_stores_id_fk`                     | `product_collection_links(store_id)`                      | `stores(id)`                                | no action |
+| `product_collection_links_product_store_fk`                          | `product_collection_links(store_id, product_id)`          | `products(store_id, id)`                    | cascade   |
+| `product_collection_links_collection_store_fk`                       | `product_collection_links(store_id, collection_id)`       | `product_collections(store_id, id)`         | cascade   |
+| `product_collections_store_id_stores_id_fk`                          | `product_collections(store_id)`                           | `stores(id)`                                | no action |
+| `product_tag_links_store_id_stores_id_fk`                            | `product_tag_links(store_id)`                             | `stores(id)`                                | no action |
+| `product_tag_links_product_store_fk`                                 | `product_tag_links(store_id, product_id)`                 | `products(store_id, id)`                    | cascade   |
+| `product_tag_links_tag_store_fk`                                     | `product_tag_links(store_id, tag_id)`                     | `product_tags(store_id, id)`                | cascade   |
+| `product_tags_store_id_stores_id_fk`                                 | `product_tags(store_id)`                                  | `stores(id)`                                | no action |
+| `price_offers_store_id_stores_id_fk`                                 | `price_offers(store_id)`                                  | `stores(id)`                                | no action |
+| `price_offers_conversation_store_fk`                                 | `price_offers(store_id, conversation_id)`                 | `conversations(store_id, id)`               | cascade   |
+| `price_offers_contact_store_fk`                                      | `price_offers(store_id, contact_id)`                      | `contacts(store_id, id)`                    | cascade   |
+| `price_offers_product_store_fk`                                      | `price_offers(store_id, product_id)`                      | `products(store_id, id)`                    | cascade   |
 | `product_brands_store_id_stores_id_fk`                               | `product_brands(store_id)`                                | `stores(id)`                                | no action |
 | `product_bulk_edits_store_id_stores_id_fk`                           | `product_bulk_edits(store_id)`                            | `stores(id)`                                | no action |
 | `product_bulk_edits_actor_user_id_users_id_fk`                       | `product_bulk_edits(actor_user_id)`                       | `users(id)`                                 | no action |
@@ -2389,6 +2650,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `brand_profiles_updated_by_user_id_users_id_fk`                      | `brand_profiles(updated_by_user_id)`                      | `users(id)`                                 | no action |
 | `content_pieces_store_id_stores_id_fk`                               | `content_pieces(store_id)`                                | `stores(id)`                                | no action |
 | `content_pieces_created_by_user_id_users_id_fk`                      | `content_pieces(created_by_user_id)`                      | `users(id)`                                 | no action |
+| `platform_interests_store_id_stores_id_fk`                           | `platform_interests(store_id)`                            | `stores(id)`                                | no action |
+| `platform_interests_user_id_users_id_fk`                             | `platform_interests(user_id)`                             | `users(id)`                                 | no action |
 | `post_targets_store_id_stores_id_fk`                                 | `post_targets(store_id)`                                  | `stores(id)`                                | no action |
 | `post_targets_post_id_posts_id_fk`                                   | `post_targets(post_id)`                                   | `posts(id)`                                 | cascade   |
 | `post_targets_channel_connection_id_channel_connections_id_fk`       | `post_targets(channel_connection_id)`                     | `channel_connections(id)`                   | no action |

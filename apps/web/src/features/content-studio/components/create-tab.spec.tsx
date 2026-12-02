@@ -34,6 +34,39 @@ function show(brand: object = {}) {
         { aiRunId, options: ['First option', 'Second option', 'Third option'] },
         { headers },
       );
+    if (url.endsWith('/content-pieces/weekly-plan'))
+      return Response.json(
+        {
+          aiRunId,
+          items: [
+            {
+              day: '2026-11-30',
+              kind: 'instagram_caption',
+              idea: 'New arrival',
+              title: 'Show the new cotton scarves',
+              productId: '22222222-2222-4222-8222-222222222222',
+              productName: 'Cotton scarf',
+            },
+            {
+              day: '2026-12-02',
+              kind: 'facebook_post',
+              idea: 'Thank you',
+              title: 'Thank this week’s buyers',
+              productId: null,
+              productName: null,
+            },
+            {
+              day: '2026-12-04',
+              kind: 'whatsapp',
+              idea: 'Sale or offer',
+              title: 'Weekend offer reminder',
+              productId: null,
+              productName: null,
+            },
+          ],
+        },
+        { headers },
+      );
     if (url.endsWith('/content-pieces'))
       return Response.json({ id: '11111111-1111-4111-8111-111111111111' }, { headers });
     if (url.endsWith('/brand-profile')) return Response.json(brand, { headers });
@@ -216,4 +249,54 @@ it('rewrites one option with a Make it tool and saves it with the new AI run', a
       aiRunId: editRunId,
     }),
   );
+});
+
+it('plans the week and fills the form from the idea chosen, without writing anything yet', async () => {
+  const user = userEvent.setup();
+  show();
+  await user.click(screen.getByRole('button', { name: 'Plan my week' }));
+  const planned = await screen.findByRole('list', { name: 'Planned posts' });
+  const rows = within(planned).getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+  expect(rows[0]!.textContent).toContain('Mon, Nov 30 · Instagram caption · Cotton scarf');
+  await user.click(within(rows[1]!).getByRole('button', { name: /Write this/ }));
+  expect(
+    (screen.getByLabelText(/Anything else Dakly should know/) as HTMLTextAreaElement).value,
+  ).toBe('Thank this week’s buyers');
+  expect(screen.getByRole('radio', { name: /Facebook post/ })).toHaveProperty('checked', true);
+  expect(requests.some(({ url }) => url.endsWith('/content-pieces/generate'))).toBe(false);
+  expect(screen.getByRole('button', { name: 'Plan again' })).toBeTruthy();
+});
+
+it('shows the reason when the plan cannot be made', async () => {
+  const user = userEvent.setup();
+  show();
+  vi.stubGlobal('fetch', async () =>
+    Response.json(
+      {
+        error: { code: 'CONTENT_CREDITS_UNAVAILABLE', message: 'There are not enough AI credits' },
+      },
+      { status: 409, headers: { 'x-session-context': 'verified' } },
+    ),
+  );
+  await user.click(screen.getByRole('button', { name: 'Plan my week' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+});
+
+it('offers festivals that are coming up and fills the notes from the one chosen', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-29T06:00:00Z'));
+  try {
+    const user = userEvent.setup();
+    show();
+    const victory = screen.getByRole('button', { name: /Victory Day/ });
+    expect(victory.textContent).toContain('in 17 days');
+    expect(screen.getByText(/Eid and Ramadan follow the moon/)).toBeTruthy();
+    await user.click(victory);
+    expect(
+      (screen.getByLabelText(/Anything else Dakly should know/) as HTMLTextAreaElement).value,
+    ).toBe('Victory Day, Dec 16');
+  } finally {
+    vi.useRealTimers();
+  }
 });

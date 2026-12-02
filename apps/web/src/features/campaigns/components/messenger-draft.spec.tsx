@@ -25,11 +25,15 @@ const draft: CampaignResponse = {
   channel: 'messenger',
   content: { text: '', imageUrl: null, buttons: [] },
   channelConnectionId: pageId,
+  whatsappTemplateId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   source: null,
   scheduledFor: null,
   status: 'draft',
+  pauseReason: null,
   approval: null,
   approvalFailureCode: null,
   startedAt: null,
@@ -141,7 +145,7 @@ describe('Messenger draft', () => {
     const patches = show();
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText('Win back customers'));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Continue to Content' }));
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith('/campaigns/draft?step=content'),
     );

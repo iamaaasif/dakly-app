@@ -31,8 +31,19 @@ export class ProductSearchSourceService {
       category: row.category,
       description: row.description,
       optionValues: row.variants.flatMap((variant) => Object.values(variant.optionValues)),
-      pricesPoisha: row.variants.map((variant) => variant.priceOverridePoisha ?? row.pricePoisha),
+      pricesPoisha: row.variants.map(
+        (variant) => variant.salePricePoisha ?? variant.priceOverridePoisha ?? row.pricePoisha,
+      ),
     }));
+  }
+
+  listPostProductNames(storeId: string, limit: number) {
+    return this.repository.listPostProductNames(storeId, limit);
+  }
+
+  async postProductsByPhotos(storeId: string, fileIds: string[]) {
+    if (!fileIds.length) return [];
+    return this.repository.findPostProductsByPhotos(storeId, fileIds);
   }
 
   nearestForChat(

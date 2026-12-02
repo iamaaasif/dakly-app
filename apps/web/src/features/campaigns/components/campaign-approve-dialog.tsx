@@ -1,8 +1,9 @@
 'use client';
 
+import { WalletCards } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import type { CampaignResponse } from '@dakly/contracts/campaigns';
+import type { CampaignEstimateResponse, CampaignResponse } from '@dakly/contracts/campaigns';
 import { formatCount } from '@dakly/contracts/money';
 import type { WalletBalancesResponse } from '@dakly/contracts/wallets';
 import { Button } from '@dakly/ui/button';
@@ -13,7 +14,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 import { useApproveCampaign } from '../api/approve-campaign';
 import { useCampaignEstimate } from '../api/campaign-estimate';
 import { useSendCampaignTest } from '../api/send-campaign-test';
-import { campaignChannelLabels } from '../campaign-labels';
+import { campaignChannelLabels, campaignCostLabel } from '../campaign-labels';
 import { formatDateTime } from '@/lib/format-date';
 import { useSmsBalance } from '@/lib/sms-balance';
 
@@ -126,32 +127,94 @@ function Summary({
   const { data } = estimate;
   const plus = data.isComplete ? '' : '+';
   return (
-    <div className="space-y-2">
+    <div className="space-y-4">
       <dl className="space-y-2 rounded-md bg-surface-muted p-3">
         <Row label="Customers">
           {formatCount(data.recipientsCount)}
           {plus}
         </Row>
         <Row label="Channel">{campaignChannelLabels[campaign.channel]}</Row>
-        <Row label="Estimated cost">
-          {campaign.channel === 'sms' ? `${formatCount(data.smsCredits)} SMS credits` : 'Free'}
-        </Row>
-        {balance && <Row label="Your balance">{formatCount(balance.smsCredits)} SMS credits</Row>}
+        <Row label="Estimated cost">{campaignCostLabel(campaign.channel, data.smsCredits)}</Row>
       </dl>
-      {costsMore && (
-        <p role="alert" className="text-danger">
-          Your balance is lower than the cost. Buy more SMS credits before you approve.
-        </p>
+      {campaign.channel === 'sms' && (
+        <CostCheck estimate={data} balance={balance} costsMore={costsMore} />
       )}
     </div>
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function CostCheck({
+  estimate,
+  balance,
+  costsMore,
+}: {
+  estimate: CampaignEstimateResponse;
+  balance: WalletBalancesResponse | undefined;
+  costsMore: boolean;
+}) {
+  const plus = estimate.isComplete ? '' : '+';
+  return (
+    <section
+      aria-labelledby="cost-check-title"
+      className="space-y-2 rounded-md border border-border p-3"
+    >
+      <h3 id="cost-check-title" className="flex items-center gap-2 font-semibold">
+        <WalletCards aria-hidden="true" size={16} strokeWidth={1.75} />
+        SMS cost check
+      </h3>
+      <dl className="space-y-2">
+        <Row label="Customers" plain>
+          {formatCount(estimate.recipientsCount)}
+          {plus}
+        </Row>
+        <Row label="SMS parts per message" plain>
+          {formatCount(estimate.smsParts)}
+        </Row>
+        <Row label="Total" plain>
+          {formatCount(estimate.smsCredits)}
+          {plus} SMS credits
+        </Row>
+        {balance && (
+          <div className="space-y-2 border-t border-border pt-2">
+            <Row label="Your balance" plain>
+              {formatCount(balance.smsCredits)} SMS credits
+            </Row>
+            <Row label="Balance after" plain tone={costsMore ? 'danger' : 'success'}>
+              {formatCount(balance.smsCredits - estimate.smsCredits)} SMS credits
+            </Row>
+          </div>
+        )}
+      </dl>
+      <p className="text-sm text-text-muted">
+        You only pay for messages that are delivered. Credits for the rest go back to your balance.
+      </p>
+      {costsMore && (
+        <p role="alert" className="text-danger">
+          Your balance is lower than the cost. Buy more SMS credits before you approve.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const toneClasses = { success: 'text-success', danger: 'text-danger' } as const;
+
+// `plain` keeps the label in the normal text colour, as the cost check table does.
+function Row({
+  label,
+  children,
+  plain,
+  tone,
+}: {
+  label: string;
+  children: ReactNode;
+  plain?: boolean;
+  tone?: keyof typeof toneClasses;
+}) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-text-muted">{label}</dt>
-      <dd className="font-semibold">{children}</dd>
+      <dt className={plain ? undefined : 'text-text-muted'}>{label}</dt>
+      <dd className={tone ? `font-semibold ${toneClasses[tone]}` : 'font-semibold'}>{children}</dd>
     </div>
   );
 }

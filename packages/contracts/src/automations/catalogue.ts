@@ -19,6 +19,10 @@ type AvailableBefore = 'channels' | 'orders' | null;
 
 export const triggerFilterFields = [
   'channel',
+  'intent',
+  'keywords',
+  'post',
+  'comment_intent',
   'consent_source',
   'tag',
   'segment',
@@ -29,6 +33,8 @@ export const triggerFilterFields = [
   'payment_status',
   'delivery_district',
   'first_order',
+  'customer_spend',
+  'customer_orders',
   'days',
 ] as const;
 export type TriggerFilterField = (typeof triggerFilterFields)[number];
@@ -51,6 +57,7 @@ export const triggerKeys = [
   'link_tapped',
   'birthday',
   'chat_started',
+  'message_received',
   'comment_on_post',
   'lead_captured',
   'back_in_stock',
@@ -109,9 +116,23 @@ export const automationTriggers: Record<TriggerKey, TriggerEntry> = {
     needs: 'channels',
     availableBefore: 'orders',
   },
+  // Fires once per burst of customer messages, after the chat classifier reads it.
+  message_received: {
+    source: { event: 'message.burst_received' },
+    filters: { channel: 'optional', intent: 'optional', keywords: 'optional' },
+    needs: 'channels',
+    availableBefore: 'orders',
+  },
+  // Top-level comments on any post of a connected Page or Instagram account, one run per person
+  // per post.
   comment_on_post: {
-    source: { plannedEvent: 'comment.received' },
-    filters: {},
+    source: { event: 'comment.received' },
+    filters: {
+      post: 'optional',
+      product: 'optional',
+      keywords: 'optional',
+      comment_intent: 'optional',
+    },
     needs: 'channels',
     availableBefore: 'orders',
   },
@@ -141,38 +162,50 @@ export const automationTriggers: Record<TriggerKey, TriggerEntry> = {
       payment_status: 'optional',
       delivery_district: 'optional',
       first_order: 'optional',
+      customer_spend: 'optional',
+      customer_orders: 'optional',
     },
     needs: 'orders',
     availableBefore: null,
   },
   order_paid: {
-    source: { plannedEvent: 'payment.succeeded' },
-    filters: { order_total: 'optional' },
+    source: { event: 'order.cod_collected' },
+    filters: { order_total: 'optional', customer_spend: 'optional', customer_orders: 'optional' },
     needs: 'orders',
     availableBefore: null,
   },
   // D21: staff move the order to With courier; there is no courier status feed.
   order_shipped: {
     source: { event: 'order.stage_changed' },
-    filters: { order_total: 'optional', delivery_district: 'optional' },
+    filters: {
+      order_total: 'optional',
+      delivery_district: 'optional',
+      customer_spend: 'optional',
+      customer_orders: 'optional',
+    },
     needs: 'orders',
     availableBefore: null,
   },
   order_delivered: {
     source: { event: 'order.stage_changed' },
-    filters: { order_total: 'optional', product: 'optional' },
+    filters: {
+      order_total: 'optional',
+      product: 'optional',
+      customer_spend: 'optional',
+      customer_orders: 'optional',
+    },
     needs: 'orders',
     availableBefore: null,
   },
   order_cancelled: {
     source: { event: 'order.stage_changed' },
-    filters: { order_total: 'optional' },
+    filters: { order_total: 'optional', customer_spend: 'optional', customer_orders: 'optional' },
     needs: 'orders',
     availableBefore: null,
   },
   order_returned: {
     source: { event: 'order.stage_changed' },
-    filters: { order_total: 'optional' },
+    filters: { order_total: 'optional', customer_spend: 'optional', customer_orders: 'optional' },
     needs: 'orders',
     availableBefore: null,
   },
@@ -225,21 +258,26 @@ export const automationTriggers: Record<TriggerKey, TriggerEntry> = {
 // The order triggers that a worker subscriber starts workflows from.
 export const orderTriggerKeys: readonly TriggerKey[] = [
   'order_placed',
+  'order_paid',
   'order_shipped',
   'order_delivered',
   'order_cancelled',
   'order_returned',
 ];
 
+// Started by a subscriber on a chat event instead of an order event.
+const chatTriggerKeys: readonly TriggerKey[] = ['message_received', 'comment_on_post'];
+
 export function isTriggerAvailable(key: TriggerKey): boolean {
   const trigger = automationTriggers[key];
   const readyBeforeChannels =
     trigger.availableBefore === 'channels' && !('plannedEvent' in trigger.source);
-  return readyBeforeChannels || orderTriggerKeys.includes(key);
+  return readyBeforeChannels || orderTriggerKeys.includes(key) || chatTriggerKeys.includes(key);
 }
 
-// SMS and Messenger send (CAMP-7); WhatsApp comes with Q2.
-const sendableChannels: readonly string[] = ['sms', 'messenger'];
+// SMS and Messenger send (CAMP-7), Instagram DM (AUTO-5), WhatsApp inside the 24-hour window or
+// as an approved template (AUTO-7).
+const sendableChannels: readonly string[] = ['sms', 'messenger', 'instagram', 'whatsapp'];
 
 export function isChannelSendable(channel: string): boolean {
   return sendableChannels.includes(channel);
@@ -252,6 +290,8 @@ export const actionKinds = [
   'notify_team',
   'hand_to_person',
   'give_coupon',
+  'reply_to_comment',
+  'send_private_reply',
 ] as const;
 export type ActionKind = (typeof actionKinds)[number];
 
@@ -266,4 +306,7 @@ export const automationActions: Record<
   hand_to_person: { needs: 'chats_extension', availableBefore: 'orders' },
   // Discount codes live in Orders.
   give_coupon: { needs: 'orders', availableBefore: null },
+  // Only a comment_on_post workflow has a comment to answer.
+  reply_to_comment: { needs: 'chats_extension', availableBefore: 'orders' },
+  send_private_reply: { needs: 'chats_extension', availableBefore: 'orders' },
 };

@@ -15,6 +15,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
+import { InboundRemovalService } from './inbound-removal.service';
 import { InboxModule } from './inbox.module';
 import { InboxService } from './inbox.service';
 import { MessagingModule } from './messaging.module';
@@ -77,7 +78,7 @@ function inbound(
   externalAccountId: string,
   externalMessageId: string,
   content = 'দাম কত?',
-  kind: 'facebook_page' | 'whatsapp' = 'facebook_page',
+  kind: 'facebook_page' | 'whatsapp' | 'instagram' = 'facebook_page',
 ) {
   return {
     kind,
@@ -249,7 +250,7 @@ it('reopens a conversation when its timer fires while the inbound message is bei
   expect(rows).toEqual([{ status: 'open', responder: 'ai', ai_resumes_at: null }]);
 });
 
-it('counts the inbox tabs for one shop and shows the contact name in the list', async () => {
+it('counts the inbox folders for one shop and shows the contact name in the list', async () => {
   const storeId = await store();
   const otherStore = await store();
   const connectionId = await connection(storeId);
@@ -277,22 +278,22 @@ it('counts the inbox tabs for one shop and shows the contact name in the list', 
     [storeId],
   );
   const inbox = app.get(InboxService);
-  expect(await inbox.counts(storeId)).toEqual({
-    all: 3,
+  const actor = { kind: 'user', userId: randomUUID() } as const;
+  expect(await inbox.counts(storeId, actor)).toEqual({
+    all: 2,
+    mine: 0,
+    unassigned: 2,
+    unreplied: 2,
+    ai_handling: 2,
+    order_request: 0,
+    not_customers: 0,
+    spam: 0,
+    unread: 2,
     needsYou: 1,
-    aiHandling: 2,
-    followUp: 1,
-    done: 0,
-    notCustomers: 0,
+    snoozed: 1,
+    resolved: 0,
   });
-  expect(await inbox.counts(otherStore)).toEqual({
-    all: 0,
-    needsYou: 0,
-    aiHandling: 0,
-    followUp: 0,
-    done: 0,
-    notCustomers: 0,
-  });
+  expect((await inbox.counts(otherStore, actor)).all).toBe(0);
   await admin.pool.query("update contacts set name = 'Sadia Islam' where store_id = $1", [storeId]);
   const { items } = await inbox.list(
     storeId,
@@ -472,6 +473,44 @@ it('claims one identity even for concurrent contact service callers', async () =
   expect(rows).toEqual([{ id: ids[0].contactId, name: null, kind: 'chat_only' }]);
 });
 
+it('saves a WhatsApp sender phone as verified, and suggests a match instead of taking a phone another contact has', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId, 'whatsapp');
+  const contacts = app.get(ContactsService);
+  const whatsapp = (externalId: string) => ({
+    connectionId,
+    channel: 'whatsapp' as const,
+    externalId,
+  });
+
+  const first = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const second = await contacts.findOrCreateByIdentity(storeId, whatsapp('8801711111111'));
+  const otherNumber = await connection(storeId, 'whatsapp');
+  const duplicate = await contacts.findOrCreateByIdentity(storeId, {
+    ...whatsapp('8801711111111'),
+    connectionId: otherNumber,
+  });
+  const abroad = await contacts.findOrCreateByIdentity(storeId, whatsapp('14155550123'));
+
+  expect(second).toEqual(first);
+  const { rows } = await admin.pool.query(
+    'select id, phone, phone_verified_at is not null as verified, kind from contacts where store_id = $1 order by created_at',
+    [storeId],
+  );
+  expect(rows).toEqual([
+    { id: first.contactId, phone: '01711111111', verified: true, kind: 'lead' },
+    { id: duplicate.contactId, phone: null, verified: false, kind: 'chat_only' },
+    { id: abroad.contactId, phone: null, verified: false, kind: 'chat_only' },
+  ]);
+  const suggestions = await admin.pool.query(
+    'select contact_id, matched_contact_id, reason from contact_match_suggestions where store_id = $1',
+    [storeId],
+  );
+  expect(suggestions.rows).toEqual([
+    { contact_id: duplicate.contactId, matched_contact_id: first.contactId, reason: 'same_phone' },
+  ]);
+});
+
 it('does not recreate a deleted contact when an in-flight message is retried', async () => {
   const storeId = await store();
   const account = await connection(storeId);
@@ -526,13 +565,33 @@ it('does not recreate a deleted contact when an in-flight message is retried', a
   expect(rows).toEqual([{ id: contactId, deleted_at: expect.any(Date) }]);
 });
 
+async function consentRows(storeId: string) {
+  const { rows } = await admin.pool.query(
+    'select channel, status, source from consents where store_id = $1 order by captured_at, id',
+    [storeId],
+  );
+  return rows;
+}
+
+async function confirmations(storeId: string) {
+  const { rows } = await admin.pool.query(
+    `select body, send_category, author_type from messages
+     where store_id = $1 and direction = 'out'`,
+    [storeId],
+  );
+  return rows;
+}
+
 it.each([
   ['facebook_page', 'messenger', ' STOP '],
   ['facebook_page', 'messenger', 'বন্ধ'],
+  ['facebook_page', 'messenger', 'Unsubscribe'],
+  ['instagram', 'instagram', 'stop'],
+  ['instagram', 'instagram', 'আর মেসেজ দিবেন না'],
   ['whatsapp', 'whatsapp', 'STOP'],
-  ['whatsapp', 'whatsapp', 'বন্ধ'],
+  ['whatsapp', 'whatsapp', 'bondho koro'],
 ] as const)(
-  'records a %s STOP withdrawal in the same transaction as the message',
+  'withdraws consent and confirms once for a %s "%s" message',
   async (kind, channel, keyword) => {
     const storeId = await store();
     const connectionId = await connection(storeId, kind);
@@ -540,13 +599,61 @@ it.each([
     const message = inbound(connectionId, 'stop-message', keyword, kind);
     expect(await service.receiveInboundMessage(storeId, message)).toBe('stored');
     expect(await service.receiveInboundMessage(storeId, message)).toBe('duplicate');
-    const { rows } = await admin.pool.query(
-      'select channel, status, source from consents where store_id = $1',
-      [storeId],
-    );
-    expect(rows).toEqual([{ channel, status: 'withdrawn', source: 'stop_keyword' }]);
+    expect(await consentRows(storeId)).toEqual([
+      { channel, status: 'withdrawn', source: 'stop_keyword' },
+    ]);
+    const sent = await confirmations(storeId);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ send_category: 'transactional', author_type: 'system' });
   },
 );
+
+it('answers a Bangla stop in Bangla and an English stop in English', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'bn', 'বন্ধ'));
+  expect((await confirmations(storeId))[0].body).toMatch(/অফার/);
+  const other = await store();
+  const otherConnection = await connection(other);
+  await service.receiveInboundMessage(other, inbound(otherConnection, 'en', 'stop'));
+  expect((await confirmations(other))[0].body).toMatch(/offers/);
+});
+
+it('does not repeat the confirmation or the history when a withdrawn customer says stop again', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'first', 'stop'));
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'second', 'STOP'));
+  expect(await consentRows(storeId)).toHaveLength(1);
+  expect(await confirmations(storeId)).toHaveLength(1);
+});
+
+it('does not read a longer sentence with the word stop as an opt-out', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  await app
+    .get(MessagingService)
+    .receiveInboundMessage(storeId, inbound(connectionId, 'sentence', 'stop the order please'));
+  expect(await consentRows(storeId)).toEqual([]);
+  expect(await confirmations(storeId)).toEqual([]);
+});
+
+it('subscribes a withdrawn customer again on "start" and ignores "start" from anyone else', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'start-first', 'start'));
+  expect(await consentRows(storeId)).toEqual([]);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'stop', 'stop'));
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'start', 'শুরু করুন'));
+  expect(await consentRows(storeId)).toEqual([
+    { channel: 'messenger', status: 'withdrawn', source: 'stop_keyword' },
+    { channel: 'messenger', status: 'granted', source: 'chat_opt_in' },
+  ]);
+  expect(await confirmations(storeId)).toHaveLength(2);
+});
 
 it('accepts small provider clock skew and ignores an implausibly future delivery', async () => {
   const storeId = await store();
@@ -614,6 +721,26 @@ it('turns a button tap from a known customer into one event and stores no messag
     [storeId],
   );
   expect(messages.rows[0].count).toBe(1);
+});
+
+it('keeps a workflow tap key stable when Meta sends the same tap again', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId);
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, inbound(connectionId, 'first'));
+  const pressed = { ...tap(connectionId), payload: `workflow:${randomUUID()}:confirm` };
+  await service.receivePostback(storeId, pressed);
+  await service.receivePostback(storeId, pressed);
+  const { rows } = await admin.pool.query<{ payload: { identityId: string; tapKey: string } }>(
+    "select payload from outbox_events where store_id=$1 and type='message.postback_received'",
+    [storeId],
+  );
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.payload).toMatchObject({
+    identityId: expect.any(String),
+    tapKey: expect.stringMatching(/^[a-f0-9]{64}$/u),
+  });
+  expect(rows[1]).toEqual(rows[0]);
 });
 
 it('ignores a tap from someone with no chat, another store and a delivery before connecting', async () => {
@@ -730,3 +857,28 @@ async function conversationId(storeId: string) {
   ]);
   return rows.rows[0].id as string;
 }
+
+it('clears an Instagram message the customer unsent and ignores a repeat or an unknown one', async () => {
+  const storeId = await store();
+  const account = await connection(storeId, 'instagram');
+  const service = app.get(MessagingService);
+  await service.receiveInboundMessage(storeId, {
+    ...inbound(account, 'mid.unsent', 'গোপন কথা'),
+    kind: 'instagram',
+  });
+  const unsend = (externalMessageId: string) =>
+    app.get(InboundRemovalService).removeInstagramMessage(storeId, {
+      externalAccountId: account,
+      externalSenderId: 'sender-test',
+      externalMessageId,
+      removedAt: sentAt,
+    });
+  expect(await unsend('mid.unsent')).toBe('stored');
+  expect(await unsend('mid.unsent')).toBe('unknown_message');
+  expect(await unsend('mid.never-seen')).toBe('unknown_message');
+  const { rows } = await admin.pool.query(
+    'select body, removed_at from messages where store_id = $1',
+    [storeId],
+  );
+  expect(rows).toEqual([{ body: null, removed_at: sentAt }]);
+});

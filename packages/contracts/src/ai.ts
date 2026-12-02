@@ -4,11 +4,14 @@ export const aiTiers = [
   'vision',
   'handwriting',
   'writer',
+  'image',
   'embed',
   'transcribe',
 ] as const;
 export const aiRunPurposes = [
   'chat_reply',
+  'suggest_reply',
+  'rewrite_reply',
   'classify',
   'comment_reply',
   'summary',
@@ -25,6 +28,11 @@ export const aiRunPurposes = [
   'tag_product_photo',
   'suggest_product_options',
   'khata_scan',
+  'order_fill',
+  'read_scanned_pdf',
+  'knowledge_relevance',
+  'generate_image',
+  'check_post_picture',
 ] as const;
 export const aiRunOutcomes = [
   'completed',

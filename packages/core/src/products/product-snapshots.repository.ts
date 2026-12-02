@@ -1,9 +1,19 @@
 import { getTableName, sql } from 'drizzle-orm';
 
-import type { CreateProductInput } from '@dakly/contracts/products';
+import type { CreateProductInput, ProductSource } from '@dakly/contracts/products';
 import { files } from '@dakly/db/schema/platform';
 import { products, productVariants } from '@dakly/db/schema/products';
 
+export type Product = Omit<CreateProductInput, 'variants'> & {
+  id: string;
+  version: number;
+  source: ProductSource;
+  category: string | null;
+  brand: string | null;
+  imageFileIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
+};
 export type Variant = CreateProductInput['variants'][number] & {
   id: string;
   productId: string;
@@ -11,6 +21,7 @@ export type Variant = CreateProductInput['variants'][number] & {
   isDefault: boolean;
   onHand: number;
   reserved: number;
+  imageFileIds: string[];
 };
 export type PhotoRef = {
   id: string;
@@ -20,7 +31,7 @@ export type PhotoRef = {
   description: string | null;
   tags: string[];
 };
-export type CatalogueVariant = Variant & { imageFileIds: string[]; photos: PhotoRef[] };
+export type CatalogueVariant = Variant & { photos: PhotoRef[] };
 
 // Drizzle strips qualifiers in SELECT expressions; these must refer to the outer product.
 const productIdColumn = sql`${sql.identifier(getTableName(products))}.${sql.identifier(products.id.name)}`;
@@ -29,7 +40,7 @@ const productImagesColumn = sql`${sql.identifier(getTableName(products))}.${sql.
 export function variantSnapshot(storeId: string) {
   return sql<CatalogueVariant[]>`(select coalesce(jsonb_agg(jsonb_build_object(
     'id', v.id, 'productId', v.product_id, 'title', v.title, 'optionValues', v.option_values,
-    'sku', v.sku, 'priceOverridePoisha', v.price_override_poisha, 'costPoisha', v.cost_poisha, 'lowStockThreshold', v.low_stock_threshold,
+    'sku', v.sku, 'barcode', v.barcode, 'priceOverridePoisha', v.price_override_poisha, 'salePricePoisha', v.sale_price_poisha, 'costPoisha', v.cost_poisha, 'lowStockThreshold', v.low_stock_threshold,
     'onHand', v.on_hand, 'reserved', v.reserved, 'isDefault', v.is_default,
     'imageFileIds', v.image_file_ids,
     'photos', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'objectKey', f.object_key, 'contentType', f.content_type, 'sizeBytes', f.size_bytes, 'description', f.photo_description, 'tags', coalesce(to_jsonb(f.photo_tags), '[]'::jsonb))
@@ -48,3 +59,13 @@ export function photoSnapshot(storeId: string) {
     from ${files} f where f.store_id = ${storeId} and f.id = any(${productImagesColumn})
     and f.purpose = 'product_image' and f.status = 'ready')`;
 }
+
+// The tag and collection names a product carries, read with it so a list needs no second query.
+export const tagColumns = {
+  tags: sql<
+    string[]
+  >`(select coalesce(array_agg(t.name order by lower(t.name)), '{}') from product_tag_links l join product_tags t on t.store_id = l.store_id and t.id = l.tag_id where l.product_id = ${productIdColumn})`,
+  collections: sql<
+    string[]
+  >`(select coalesce(array_agg(c.name order by lower(c.name)), '{}') from product_collection_links l join product_collections c on c.store_id = l.store_id and c.id = l.collection_id where l.product_id = ${productIdColumn})`,
+};

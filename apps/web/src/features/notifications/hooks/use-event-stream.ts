@@ -1,21 +1,14 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { z } from 'zod';
 
 import { notificationsKeys } from '../api/notifications-keys';
+import { openLongPoll } from '@/lib/realtime/open-long-poll';
+import { openWebSocket } from '@/lib/realtime/open-websocket';
+import { RealtimeClient } from '@/lib/realtime/realtime-client';
 import { useSessionContext } from '@/lib/session-context';
 
-const STREAM_FALLBACK_POLL_MS = 15_000;
+const POLL_WHILE_DOWN_MS = 15_000;
 const INBOX_BURST_MS = 300;
-const inboxSignalSchema = z.object({ conversationId: z.uuid() });
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 // The first signal for a chat reads it at once; signals during the next 300 ms read it once more.
 // The keys are the Chats feature's; features cannot import each other.
@@ -30,10 +23,7 @@ function inboxReader(client: QueryClient, contextTag: string | undefined) {
     ];
     for (const queryKey of keys) void client.invalidateQueries({ queryKey });
   };
-  return (event: Event) => {
-    const parsed = inboxSignalSchema.safeParse(parseJson((event as MessageEvent<string>).data));
-    if (!parsed.success) return void client.invalidateQueries({ queryKey: ['chats'] });
-    const { conversationId } = parsed.data;
+  return (conversationId: string) => {
     const busy = busyChats.get(conversationId);
     if (busy) {
       busy.isDirty = true;
@@ -49,8 +39,15 @@ function inboxReader(client: QueryClient, contextTag: string | undefined) {
   };
 }
 
-// One stream per page, carrying notifications and a signal that the shop's chats changed, opened again when the session's shop or access changes. While it is
-// down the notification queries are polled instead, every 15 seconds, and the inbox is read again when it comes back.
+function socketUrl() {
+  const url = new URL('/api/realtime', window.location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
+// One connection per page, carrying notifications and a signal that the shop's chats changed, opened
+// again when the session's shop or access changes. While it is down the notification queries are
+// polled instead, every 15 seconds, and everything is read again when it comes back.
 export function useEventStream() {
   const client = useQueryClient();
   const contextTag = useSessionContext().data?.contextTag;
@@ -63,36 +60,36 @@ export function useEventStream() {
       void client.invalidateQueries({ queryKey: ['chats'] });
     };
     const refreshInbox = inboxReader(client, contextTag);
-    let hasBeenDown = false;
-    let source: EventSource;
     let poll: ReturnType<typeof setInterval> | undefined;
-    const open = () => {
-      source = new EventSource('/api/events/stream');
-      source.addEventListener('notification', refresh);
-      source.addEventListener('inbox', refreshInbox);
-      source.addEventListener('open', () => {
-        clearInterval(poll);
-        poll = undefined;
-        // Inbox signals are not replayed, so a stream that was down reads everything again. The
-        // first open has nothing to catch up on.
-        if (hasBeenDown) {
-          hasBeenDown = false;
-          refresh();
-        }
-      });
-      source.addEventListener('error', () => {
-        hasBeenDown = true;
-        poll ??= setInterval(() => {
-          refresh();
-          // The browser stops retrying after an error response, such as a 502 during a deploy.
-          if (source.readyState === EventSource.CLOSED) open();
-        }, STREAM_FALLBACK_POLL_MS);
-      });
-    };
-    open();
-    return () => {
+    const stopPolling = () => {
       clearInterval(poll);
-      source.close();
+      poll = undefined;
+    };
+    const realtime = new RealtimeClient({
+      openSocket: openWebSocket(socketUrl()),
+      openLongPoll: openLongPoll(contextTag),
+    });
+    realtime.onEvent((event) => {
+      if (event.type === 'frame')
+        return event.frame.type === 'notification'
+          ? refresh()
+          : refreshInbox(event.frame.data.conversationId);
+      if (event.type === 'disconnected') poll ??= setInterval(refresh, POLL_WHILE_DOWN_MS);
+      if (event.type === 'ended') stopPolling();
+      // Inbox signals are not replayed, so a connection that was down reads everything again. A
+      // first connection has no id to replay from, so it reads only the notifications again. Reading
+      // the chat list there made the open thread's scroll jump about one page load in fifteen.
+      if (event.type === 'connected') {
+        stopPolling();
+        if (event.isReconnect) refresh();
+        else void client.invalidateQueries({ queryKey: notificationsKeys.all });
+      }
+      if (event.type === 'reset') refresh();
+    });
+    realtime.connect();
+    return () => {
+      stopPolling();
+      realtime.close();
     };
   }, [client, contextTag]);
 }

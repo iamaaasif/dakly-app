@@ -1,0 +1,9 @@
+{
+  "statusCode": "0000",
+  "statusMessage": "Successful",
+  "originalTrxId": "BK1234XYZ",
+  "refundTrxId": "BKRF5678",
+  "transactionStatus": "Completed",
+  "amount": "50.00",
+  "currency": "BDT"
+}

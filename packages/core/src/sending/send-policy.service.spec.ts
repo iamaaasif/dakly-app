@@ -5,7 +5,7 @@ import type { ContactsService } from '../contacts/contacts.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { StoresService, StoreSendingSettings } from '../stores/stores.service';
-import { type SendRequest, SendPolicyService } from './send-policy.service';
+import { type SendRequest, SendPolicyService, quietEnd } from './send-policy.service';
 import type { SendingRepository } from './sending.repository';
 
 const STORE_ID = '0193a3c4-5d1e-7b8f-9a0b-1c2d3e4f5a6b';
@@ -19,6 +19,7 @@ const settings: StoreSendingSettings = {
   frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
   onlyOwnersAndAdminsApprove: true,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 
 type MarketingSend = { channel: string; sentAt: Date };
@@ -27,6 +28,7 @@ type Contact = {
   isBlocked: boolean;
   isOverPlanLimit: boolean;
   hasPhone: boolean;
+  hasWhatsappPhone: boolean;
 };
 
 describe('SendPolicyService', () => {
@@ -39,9 +41,16 @@ describe('SendPolicyService', () => {
   let afterLock: () => void;
   let current: StoreSendingSettings;
   let smsSentToday: number;
+  let countedChannels: string[];
 
   beforeEach(() => {
-    contact = { kind: 'customer', isBlocked: false, isOverPlanLimit: false, hasPhone: true };
+    contact = {
+      kind: 'customer',
+      isBlocked: false,
+      isOverPlanLimit: false,
+      hasPhone: true,
+      hasWhatsappPhone: true,
+    };
     isTransactionOpen = true;
     consent = 'granted';
     sends = [];
@@ -49,13 +58,19 @@ describe('SendPolicyService', () => {
     afterLock = () => undefined;
     current = settings;
     smsSentToday = 0;
+    countedChannels = [];
     // The batch reads answer the same for every contact id they are given.
     const contacts = {
       lockForConsent: async () => undefined,
       findRecipient: async () => contact,
       findRecipients: async (_storeId: string, ids: string[]) =>
         contact
-          ? ids.map((id) => ({ ...contact!, id, phone: contact!.hasPhone ? '01712345678' : null }))
+          ? ids.map((id) => ({
+              ...contact!,
+              id,
+              phone: contact!.hasPhone ? '01712345678' : null,
+              whatsappPhone: contact!.hasWhatsappPhone ? '01812345678' : null,
+            }))
           : [],
     };
     const consents = {
@@ -68,7 +83,10 @@ describe('SendPolicyService', () => {
     };
     const repository = {
       lockContact: async () => afterLock(),
-      countChannelSends: async () => smsSentToday,
+      countChannelSends: async (_storeId: string, channel: string) => {
+        countedChannels.push(channel);
+        return smsSentToday;
+      },
       listMarketingSends: async (
         _storeId: string,
         ids: string[],
@@ -138,7 +156,7 @@ describe('SendPolicyService', () => {
     });
   });
 
-  it.each(['messenger', 'instagram'] as const)(
+  it.each(['messenger', 'instagram', 'whatsapp'] as const)(
     'uses the current %s reply window at dispatch',
     async (channel) => {
       const windowClosesAt = new Date(NOON_DHAKA.getTime() + HOUR);
@@ -153,6 +171,40 @@ describe('SendPolicyService', () => {
       });
     },
   );
+
+  it('lets a WhatsApp template reopen a closed window, but not a Messenger one', async () => {
+    const closed = new Date(NOON_DHAKA.getTime() - HOUR);
+    const base = { windowClosesAt: closed, sendsTemplate: true };
+    const decision = async (
+      channel: 'whatsapp' | 'messenger',
+      category: 'staff_reply' | 'marketing',
+    ) =>
+      (await service.checkForSend(STORE_ID, { ...request({ channel, category }), ...base }))
+        .decision;
+    expect(await decision('whatsapp', 'staff_reply')).toEqual({ action: 'send' });
+    expect(await decision('messenger', 'staff_reply')).toEqual({
+      action: 'skip',
+      reason: 'window_closed',
+    });
+    expect(await decision('whatsapp', 'marketing')).toEqual({ action: 'send' });
+  });
+
+  it('sends a workflow template to a contact who only ever chatted on WhatsApp', async () => {
+    contact!.hasWhatsappPhone = false;
+    const { decision } = await service.checkForSend(STORE_ID, {
+      ...request({ channel: 'whatsapp', category: 'marketing' }),
+      sendsTemplate: true,
+    });
+    expect(decision).toEqual({ action: 'send' });
+  });
+
+  it('never sends free text as WhatsApp marketing', async () => {
+    const decision = await service.checkForSend(STORE_ID, {
+      ...request({ channel: 'whatsapp', category: 'marketing' }),
+      sendsTemplate: false,
+    });
+    expect(decision.decision).toEqual({ action: 'skip', reason: 'window_closed' });
+  });
 
   it('keeps SMS eligible without a chat window', async () => {
     expect((await service.checkForSend(STORE_ID, request())).decision).toEqual({ action: 'send' });
@@ -204,7 +256,12 @@ describe('SendPolicyService', () => {
       () => {},
       { channel: 'messenger' },
     ],
-    ['window_closed', 'WhatsApp before templates exist', () => {}, { channel: 'whatsapp' }],
+    [
+      'no_address',
+      'a WhatsApp template to a contact with no WhatsApp number',
+      () => (contact!.hasWhatsappPhone = false),
+      { channel: 'whatsapp', category: 'marketing', toWhatsappPhone: true },
+    ],
     ['frequency_cap', 'a second SMS within 24 hours', () => sends.push(sentBefore(23)), {}],
     [
       'frequency_cap',
@@ -213,6 +270,11 @@ describe('SendPolicyService', () => {
       {},
     ],
   ] as const;
+
+  const audiencePhone = (channel: string) => {
+    if (channel === 'whatsapp') return contact?.hasWhatsappPhone ? '01812345678' : null;
+    return contact?.hasPhone ? '01712345678' : null;
+  };
 
   it.each(skipCases)('skips as %s for %s', async (reason, _case, arrange, change) => {
     arrange();
@@ -234,7 +296,7 @@ describe('SendPolicyService', () => {
     'decides an audience as check does: %s for %s',
     async (_result, _case, arrange, change) => {
       arrange();
-      const { channel, category, at } = request(change);
+      const { channel, category, at, toWhatsappPhone } = request(change);
       const ids = [CONTACT_ID, '0193a3c4-5d1e-7b8f-9a0b-3c4d5e6f7a8b'];
 
       const audience = await service.checkAudience(STORE_ID, {
@@ -242,18 +304,35 @@ describe('SendPolicyService', () => {
         channel,
         category,
         at,
+        toWhatsappPhone,
       });
 
       const decision = await service.check(STORE_ID, request(change));
       expect(audience).toEqual(
         ids.map((contactId) => ({
           contactId,
-          phone: contact?.hasPhone ? '01712345678' : null,
+          phone: audiencePhone(channel),
           decision,
         })),
       );
     },
   );
+
+  it('sends a WhatsApp template without an open window, to the number the shop holds', async () => {
+    const request = {
+      channel: 'whatsapp',
+      category: 'marketing',
+      at: NOON_DHAKA,
+      sendsTemplate: true,
+    } as const;
+
+    expect(await service.check(STORE_ID, { ...request, contactId: CONTACT_ID })).toEqual({
+      action: 'send',
+    });
+    expect(await service.checkAudience(STORE_ID, { ...request, contactIds: [CONTACT_ID] })).toEqual(
+      [{ contactId: CONTACT_ID, phone: '01812345678', decision: { action: 'send' } }],
+    );
+  });
 
   it('checks an audience outside a store transaction', async () => {
     isTransactionOpen = false;
@@ -473,6 +552,54 @@ describe('SendPolicyService', () => {
         action: 'defer',
         until: new Date('2026-11-16T18:00:00Z'),
       });
+    });
+  });
+
+  describe('WhatsApp rules', () => {
+    const whatsapp = (quietHoursOn: boolean, on: boolean, perDay = 1000) => ({
+      ...settings,
+      whatsapp: { quietHoursOn, dailyLimit: { on, perDay } },
+    });
+    const NIGHT = new Date('2026-11-16T17:00:00Z'); // 23:00 in Dhaka
+    // WhatsApp marketing is held at the template check (CAMP-1) before these rules run, so the
+    // two parts are checked directly.
+    const limitLeft = (channel: 'sms' | 'whatsapp', rules: StoreSendingSettings) =>
+      (
+        service as unknown as {
+          dailyLimitLeft: (
+            storeId: string,
+            channel: string,
+            at: Date,
+            settings: StoreSendingSettings,
+          ) => Promise<{ left: number; resetsAt: Date } | undefined>;
+        }
+      ).dailyLimitLeft(STORE_ID, channel, NOON_DHAKA, rules);
+
+    it('defers WhatsApp marketing at night until quiet hours end', () => {
+      expect(quietEnd('whatsapp', NIGHT, whatsapp(true, true))).toEqual(
+        new Date('2026-11-17T03:00:00Z'),
+      );
+    });
+
+    it('lets WhatsApp marketing go out at night with its own switch off, while SMS still waits', () => {
+      const rules = whatsapp(false, true);
+      expect(quietEnd('whatsapp', NIGHT, rules)).toBeUndefined();
+      expect(quietEnd('sms', NIGHT, rules)).toEqual(new Date('2026-11-17T03:00:00Z'));
+    });
+
+    it('counts WhatsApp sends, not SMS, and runs out at the limit until local midnight', async () => {
+      smsSentToday = 1000;
+      const used = await limitLeft('whatsapp', whatsapp(true, true));
+      expect(countedChannels).toEqual(['whatsapp']);
+      expect(used).toEqual({ left: 0, resetsAt: new Date('2026-11-16T18:00:00Z') });
+      smsSentToday = 999;
+      expect((await limitLeft('whatsapp', whatsapp(true, true)))?.left).toBe(1);
+    });
+
+    it('has no WhatsApp limit when it is off, and the SMS limit ignores the WhatsApp one', async () => {
+      smsSentToday = 5000;
+      expect(await limitLeft('whatsapp', whatsapp(true, false))).toBeUndefined();
+      expect((await limitLeft('sms', whatsapp(true, false)))?.left).toBe(-3000);
     });
   });
 });

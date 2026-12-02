@@ -58,8 +58,26 @@ describe('refuseToolCall', () => {
         discounts: false,
       },
     };
-    for (const reason of ['discount', 'angry', 'asked_for_person', 'other', 'out_of_scope'])
+    for (const reason of ['angry', 'asked_for_person', 'other', 'out_of_scope'])
       expect(refuseToolCall(allOff, call('hand_over', { reason })), reason).toBeUndefined();
+  });
+
+  it('asks the model to check once before it hands over a first discount ask or a ready_to_buy while orders are on, then lets it through', () => {
+    const first = refuseToolCall(defaultShopRules, call('hand_over', { reason: 'discount' }));
+    expect(first?.kind).toBe('error');
+    const again = refuseToolCall(defaultShopRules, call('hand_over', { reason: 'discount' }), [
+      first && 'result' in first ? first.result : undefined,
+    ]);
+    expect(again).toBeUndefined();
+    expect(
+      refuseToolCall(defaultShopRules, call('hand_over', { reason: 'ready_to_buy' }))?.kind,
+    ).toBe('error');
+    expect(
+      refuseToolCall(
+        { ...defaultShopRules, takeOrders: false },
+        call('hand_over', { reason: 'ready_to_buy' }),
+      ),
+    ).toBeUndefined();
   });
 
   it('refuses a refund or complaint hand-over only while its switch is off', () => {
@@ -90,5 +108,39 @@ describe('refuseToolCall', () => {
     });
     expect(refuseToolCall(noOrders, call('confirm_order'))?.kind).toBe('handover');
     expect(refuseToolCall(defaultShopRules, call('draft_order'))).toBeUndefined();
+  });
+
+  it('lets a generic product-type search through when the browse listed one product of that type', () => {
+    const browsed = [
+      {
+        tool: 'browse_products',
+        result: { categories: ['Cloth'], products: [{ name: 'Red Panjabi' }] },
+      },
+    ];
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'panjabi' }), browsed),
+    ).toBeUndefined();
+    expect(
+      refuseToolCall(
+        defaultShopRules,
+        call('search_products', { query: ' red panjabi ' }),
+        browsed,
+      ),
+    ).toMatchObject({ result: { error: 'ALREADY_BROWSED' } });
+  });
+
+  it('refuses a search for a product browse_products just listed, and lets a new product through', () => {
+    const browsed = [
+      { tool: 'browse_products', result: { categories: ['Cloth'], products: [{ name: 'কুর্তি' }] } },
+    ];
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'কুর্তি' }), browsed),
+    ).toMatchObject({ kind: 'error', result: { error: 'ALREADY_BROWSED' } });
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'শাড়ি' }), browsed),
+    ).toBeUndefined();
+    expect(
+      refuseToolCall(defaultShopRules, call('search_products', { query: 'কুর্তি' })),
+    ).toBeUndefined();
   });
 });

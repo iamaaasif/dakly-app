@@ -33,18 +33,33 @@ export type RunFacts = {
   preparedSender?: PreparedSmsSender;
   graph: AutomationGraph;
   automationId: string;
+  templateKey: string | null;
   storeId: string;
   runId: string;
   contactId: string;
   tags: string[];
   tappedStepKeys: string[];
   wakeAt: Date | null;
+  reviewApprovedStepKey?: string | null;
   orderId: string | null;
+  commentId?: string | null;
+  enteredAt: Date;
 };
-// A Messenger send is routed to the Page where the contact wrote last; its buttons name the step
-// row so a tap can be matched to it.
-export type MessengerSend = { connectionId: string; identityId: string; stepId: string };
-// Meta's window is 24 hours from the contact's last message; the hour is the margin for the gap
+// A Messenger, Instagram or WhatsApp send is routed to the Page, account or number where the
+// contact wrote last; its buttons name the step row so a tap can be matched to it.
+export type ChatChannel = 'messenger' | 'instagram' | 'whatsapp';
+export type ChatSend = {
+  channel: ChatChannel;
+  connectionId: string;
+  identityId: string;
+  stepId: string;
+  // Set when the message goes out as an approved WhatsApp template.
+  template?: { templateId: string; name: string; language: string; parameters: string[] };
+};
+export function isChatChannel(channel: string | null): channel is ChatChannel {
+  return channel === 'messenger' || channel === 'instagram' || channel === 'whatsapp';
+}
+// Meta's window (Messenger and Instagram) is 24 hours from the contact's last message; the hour is the margin for the gap
 // before Meta accepts the send (D24), the same as for campaigns.
 export const MESSENGER_WINDOW_MS = 23 * 60 * 60 * 1000;
 export type Delivery = {
@@ -64,6 +79,7 @@ export type GateResult =
   | 'balance_paused'
   | { outcome: 'late'; balanceResumedAt: Date | null }
   | { outcome: 'destination_changed' }
+  | { outcome: 'template_unavailable'; problem: string }
   | { exitReason: AutomationExitReason; at: Date }
   | { decision: Exclude<SendDecision, { action: 'send' }> }
   | {
@@ -72,7 +88,7 @@ export type GateResult =
       destination: string | null;
       at: Date;
       firstTriedAt: Date;
-      messenger?: MessengerSend;
+      chat?: ChatSend;
     };
 export function holdOwnedClaim(run: ClaimedRun | undefined, claim: RunClaim, now: Date) {
   return run && holdsClaim(run, claim) ? holdOrEnd(run, now) : undefined;
@@ -94,7 +110,7 @@ export type StepResult = {
 
 type ExitCondition = AutomationGraph['exitConditions'][number];
 
-export function operationKey({ runId, stepKey }: RunClaim) {
+export function operationKey({ runId, stepKey }: Pick<RunClaim, 'runId' | 'stepKey'>) {
   return `run:${runId}:${stepKey}`;
 }
 
@@ -145,6 +161,8 @@ export function firstSendStop(
   if ('outcome' in started) {
     if (started.outcome === 'late')
       return { ...lateSend(step, claim.stepKey, { ...started, wakeAt }, at), claim };
+    if (started.outcome === 'template_unavailable')
+      return { ...failed(started.problem, at), claim, step: { ...row, outcome: 'failed' } };
     return {
       ...failed("The contact's phone changed during SMS preparation", at),
       claim,
@@ -278,6 +296,19 @@ export function randomPath(
   return { outcome: `path_${index + 1}`, next: paths[index]!.next };
 }
 
+export function runRandomSplit(
+  runId: string,
+  stepKey: string,
+  step: Extract<AutomationStep, { kind: 'random_split' }>,
+  now: Date,
+): StepResult {
+  const choice = randomPath(runId, stepKey, step.paths);
+  return {
+    ...goOn(choice.next, now),
+    step: { stepKey, kind: 'random_split', outcome: choice.outcome },
+  };
+}
+
 export function isLateSend(wakeAt: Date | null, now: Date): boolean {
   return wakeAt !== null && now.getTime() - wakeAt.getTime() > DAY_MS;
 }
@@ -303,4 +334,17 @@ export function sendLateness(
 
 export function shouldPrepareSender(step: AutomationStep): boolean {
   return step.kind === 'send' && step.channels.includes('sms') && !step.reviewBeforeSending;
+}
+
+export type TotalCondition = Extract<Condition, { kind: 'total_spent' | 'order_count' }>;
+
+export const isTotalCondition = (condition: Condition): condition is TotalCondition =>
+  condition.kind === 'total_spent' || condition.kind === 'order_count';
+
+export function atLeastOrAtMost(
+  { operator }: { operator: 'at_least' | 'at_most' },
+  value: number,
+  limit: number,
+) {
+  return operator === 'at_least' ? value >= limit : value <= limit;
 }

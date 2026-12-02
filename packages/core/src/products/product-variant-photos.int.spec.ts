@@ -76,6 +76,7 @@ describe('variant photos with Postgres', () => {
           frequencyCap: { perChannelPerDay: 1, perSevenDays: 3 },
           onlyOwnersAndAdminsApprove: true,
           sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+          whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
         },
         stock: { lowStockThreshold: 3 },
       }),
@@ -83,6 +84,9 @@ describe('variant photos with Postgres', () => {
     storage,
     {} as never,
     {} as never,
+    {} as never,
+    { save: async () => undefined } as never,
+    { attach: async () => undefined } as never,
   );
   const photos = () =>
     new ProductVariantPhotosService(

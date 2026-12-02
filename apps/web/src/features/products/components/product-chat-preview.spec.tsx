@@ -24,6 +24,9 @@ const variant = (title: string, available: number): ProductVariantResponse => ({
 });
 
 const product = (overrides: Partial<ProductResponse>): ProductResponse => ({
+  source: 'manual',
+  code: null,
+  version: 1,
   id: '019c01ea-cf15-7d31-a7f5-d73d66007ae2',
   name: 'Cotton Panjabi',
   description: null,
@@ -35,10 +38,13 @@ const product = (overrides: Partial<ProductResponse>): ProductResponse => ({
   aliases: [],
   pricePoisha: 245000,
   compareAtPricePoisha: null,
+  negotiationEnabled: false,
   options: [],
   isStockTracked: true,
-  isVisibleInChats: true,
-  isVisibleInOrderLink: true,
+  stockStatus: 'in_stock',
+  barcode: null,
+  tags: [],
+  collections: [],
   status: 'active',
   imageFileIds: [],
   photos: [],
@@ -58,6 +64,7 @@ describe('ProductChatPreview', () => {
     expect(screen.getByText('৳2,450')).toBeTruthy();
     expect(screen.getByText('Order now')).toBeTruthy();
     expect(screen.getByText('See sizes')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('never offers a product with every size sold out', () => {

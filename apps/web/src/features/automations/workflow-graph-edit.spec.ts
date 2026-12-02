@@ -8,7 +8,14 @@ import {
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
-import { appendStep, insertStep, moveStep, removeStep } from './workflow-graph-edit';
+import {
+  appendStep,
+  canAddKind,
+  insertAfterMerge,
+  insertStep,
+  moveStep,
+  removeStep,
+} from './workflow-graph-edit';
 
 const cart: AutomationGraph = automationTemplates.welcome_new_subscriber.graph;
 
@@ -21,6 +28,29 @@ function pathFrom(graph: AutomationGraph) {
 }
 
 describe('editing a workflow graph', () => {
+  it('puts a step after a merge so every path goes through it', () => {
+    const split: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'split',
+      steps: {
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'tag' }],
+          elseNext: 'wait',
+        },
+        tag: { kind: 'action', action: { action: 'add_tag', tag: 'vip' }, next: 'end' },
+        wait: { kind: 'wait', wait: { until: 'duration', minutes: 60 }, next: 'end' },
+        end: { kind: 'exit' },
+      },
+    };
+    const graph = insertAfterMerge(split, 'end', 'tag');
+    expect(automationGraphSchema.safeParse(graph).success).toBe(true);
+    const added = Object.keys(graph.steps).find((key) => !(key in split.steps))!;
+    expect(nextStepKeys(graph.steps.tag!)).toEqual([added]);
+    expect(nextStepKeys(graph.steps.wait!)).toEqual([added]);
+    expect(nextStepKeys(graph.steps[added]!)).toEqual(['end']);
+  });
+
   it('adds every kind of step on the line after the trigger and stays valid', () => {
     for (const kind of ['sms', 'whatsapp', 'delay', 'tag', 'split'] as const) {
       const graph = insertStep(cart, { parent: TRIGGER_KEY, target: cart.firstStepKey }, kind);
@@ -69,6 +99,65 @@ describe('editing a workflow graph', () => {
   });
 });
 
+describe('adding a step to one branch', () => {
+  const exitOnly = { end: { kind: 'exit' } } as const;
+
+  it('changes only the branch that was picked when Yes and No share an exit', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'split',
+      steps: {
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'end' }],
+          elseNext: 'end',
+        },
+        ...exitOnly,
+      },
+    };
+    const next = insertStep(graph, { parent: 'split', target: 'end', branch: 1 }, 'delay');
+    expect(nextStepKeys(next.steps.split!)).toEqual(['end', 'delay_1']);
+    expect(nextStepKeys(next.steps.delay_1!)).toEqual(['end']);
+  });
+
+  it('changes only the third path of a random split when branch 2 is picked', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'dice',
+      steps: {
+        dice: {
+          kind: 'random_split',
+          paths: [
+            { percent: 30, next: 'end' },
+            { percent: 30, next: 'end' },
+            { percent: 40, next: 'end' },
+          ],
+        },
+        ...exitOnly,
+      },
+    };
+    const next = insertStep(graph, { parent: 'dice', target: 'end', branch: 2 }, 'tag');
+    expect(nextStepKeys(next.steps.dice!)).toEqual(['end', 'end', 'tag_1']);
+  });
+
+  it('adds to the end of a flow that has a split on its first path only', () => {
+    const graph: AutomationGraph = {
+      ...cart,
+      firstStepKey: 'split',
+      steps: {
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'end' }],
+          elseNext: 'end',
+        },
+        ...exitOnly,
+      },
+    };
+    const next = appendStep(graph, 'delay');
+    expect(nextStepKeys(next.steps.split!)).toEqual(['delay_1', 'end']);
+  });
+});
+
 describe('moving a step', () => {
   const kindsAlong = (graph: AutomationGraph) => pathFrom(graph);
 
@@ -110,4 +199,31 @@ describe('the canvas and the settings form', () => {
       expect(automationGraphSchema.parse(edited)).toEqual(saved);
     },
   );
+
+  describe('comment reply steps', () => {
+    const comment: AutomationGraph = {
+      ...cart,
+      trigger: { key: 'comment_on_post', filters: [] },
+      firstStepKey: 'end',
+      steps: { end: { kind: 'exit' } },
+    };
+
+    it('are offered only in a comment flow, once each', () => {
+      expect(canAddKind(cart, 'public_reply')).toBe(false);
+      expect(canAddKind(comment, 'public_reply')).toBe(true);
+      const withPublic = appendStep(comment, 'public_reply');
+      expect(canAddKind(withPublic, 'public_reply')).toBe(false);
+      expect(canAddKind(withPublic, 'private_reply')).toBe(true);
+    });
+
+    it('put the private reply before the public one whichever is added first', () => {
+      const both = appendStep(appendStep(comment, 'public_reply'), 'private_reply');
+      expect(automationGraphSchema.safeParse(both).success).toBe(true);
+      const kinds = pathFrom(both).length;
+      expect(kinds).toBe(3);
+      expect(both.steps[both.firstStepKey]).toMatchObject({
+        action: { action: 'send_private_reply' },
+      });
+    });
+  });
 });

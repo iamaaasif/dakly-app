@@ -107,21 +107,26 @@ atomically and retain business data when an extension is disabled.
 
 ## Customers and segments (03)
 
-| Route                                                                                                                           | Permission                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `GET /contacts`, `GET /contacts/:contactId`                                                                                     | `customers` (phones masked unless "See full phone numbers")      |
-| `POST /contacts`, `PATCH /contacts/:contactId`, `DELETE /contacts/:contactId`                                                   | `customers`                                                      |
-| `GET /contacts/:contactId/timeline`                                                                                             | `customers`                                                      |
-| `GET /contacts/:contactId/memory`, `PUT /contacts/:contactId/memory`, `DELETE /contacts/:contactId/memory`                      | View with `customers.view`; edit and clear with `customers.edit` |
-| `POST /contacts/:contactId/merge` (idem; closes the suggestion)                                                                 | `customers`                                                      |
-| `GET /contact-merges`, `POST /contact-merges/:contactMergeId/undo` (within 7 days, D29)                                         | `customers`                                                      |
-| `GET /contact-match-suggestions?contactId=`, `POST /contact-match-suggestions/:suggestionId/dismiss`                            | `customers`                                                      |
-| `POST /contacts/:contactId/consents`                                                                                            | `customers`                                                      |
-| `POST /imports`, `POST /imports/:importId/start`, `POST /imports/:importId/undo` (within 7 days, 202), `GET /imports/:importId` | `customers`                                                      |
-| `POST /contacts/exports`                                                                                                        | `customers` + "Download customer lists"                          |
-| `GET /segments`, `POST /segments/preview` (count only)                                                                          | `segments.view`                                                  |
-| `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                   | `segments.edit`                                                  |
-| `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                             | `customers`                                                      |
+| Route                                                                                                                                       | Permission                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /contacts`, `GET /contacts/:contactId`                                                                                                 | `customers` (phones masked unless "See full phone numbers")      |
+| `POST /contacts`, `PATCH /contacts/:contactId`, `DELETE /contacts/:contactId`                                                               | `customers`                                                      |
+| `GET /contacts/:contactId/timeline`                                                                                                         | `customers`                                                      |
+| `GET /contacts/:contactId/memory`, `PUT /contacts/:contactId/memory`, `DELETE /contacts/:contactId/memory`                                  | View with `customers.view`; edit and clear with `customers.edit` |
+| `POST /contacts/:contactId/merge` (idem; closes the suggestion)                                                                             | `customers`                                                      |
+| `GET /contact-merges`, `POST /contact-merges/:contactMergeId/undo` (within 7 days, D29)                                                     | `customers`                                                      |
+| `GET /contact-match-suggestions?contactId=`, `POST /contact-match-suggestions/:suggestionId/dismiss`                                        | `customers`                                                      |
+| `POST /contacts/:contactId/consents`                                                                                                        | `customers`                                                      |
+| `GET /contacts/:contactId/summary`, `/orders`, `/activity`, `/campaigns`, `/notes`, `/marketing-preferences`                                | `customers`                                                      |
+| `GET /contacts/:contactId/addresses`, `POST /contacts/:contactId/addresses`, `PATCH` and `DELETE /contacts/:contactId/addresses/:addressId` | `customers` (edit to change)                                     |
+| `POST /contacts/:contactId/notes`, `PUT /contacts/:contactId/marketing-preferences/:channel` (WhatsApp, SMS)                                | `customers` (edit)                                               |
+| `POST /imports`, `POST /imports/:importId/start`, `POST /imports/:importId/undo` (within 7 days, 202), `GET /imports/:importId`             | `customers`                                                      |
+| `POST /contacts/exports`                                                                                                                    | `customers` + "Download customer lists"                          |
+| `GET /customer-insights?source=`, `POST /customer-insights/:insightId/hide` ("Not useful")                                                  | `customers.view`                                                 |
+| `GET /segments`, `POST /segments/preview` (count only)                                                                                      | `segments.view`                                                  |
+| `POST /segments/suggest-rules` (a sentence in, rules and unused parts out; nothing is saved)                                                | `segments.edit`                                                  |
+| `POST /segments`, `PATCH /segments/:segmentId`, `DELETE /segments/:segmentId`                                                               | `segments.edit`                                                  |
+| `GET /tasks`, `POST /tasks`, `PATCH /tasks/:taskId`                                                                                         | `customers`                                                      |
 
 ## Due book (13)
 
@@ -133,24 +138,26 @@ atomically and retain business data when an extension is disabled.
 
 ## Chats and AI agent (04)
 
-| Route                                                                                                             | Permission                                                        |
-| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `GET /conversations`, `GET /conversations/:conversationId`, `GET /conversations/:conversationId/messages`         | Chats extension, `chats.view`                                     |
-| `POST /conversations/:conversationId/messages` (idem)                                                             | `chats`                                                           |
-| `PATCH /conversations/:conversationId` (status, assignee)                                                         | Chats extension, `chats.edit`                                     |
-| `POST /conversations/:conversationId/take-over`, `POST /conversations/:conversationId/return-to-ai`               | Chats extension, `chats.edit`                                     |
-| `POST /conversations/:conversationId/notes`                                                                       | Chats extension, `chats.edit`                                     |
-| `POST /messages/:messageId/rating`                                                                                | `chats`                                                           |
-| `GET /comments`, `POST /comments/:socialCommentId/reply`, `POST /comments/:socialCommentId/hide`                  | `chats`                                                           |
-| `GET /saved-replies`                                                                                              | Chats extension, `chats.view`                                     |
-| `POST /saved-replies`, `PATCH /saved-replies/:savedReplyId`, `DELETE /saved-replies/:savedReplyId`                | Chats extension, `chats.edit`                                     |
-| `GET /ai-agent`, `PATCH /ai-agent`, `POST /ai-agent/rules/parse`, `POST /ai-agent/test`, `POST /ai-agent/go-live` | `chats`                                                           |
-| `GET /ai-agent/changes`, `POST /ai-agent/changes/:aiRuleChangeId/undo`                                            | Owner or Admin                                                    |
-| `GET /knowledge-items`, `GET /knowledge-items/:knowledgeItemId`                                                   | `storeSettings`                                                   |
-| `POST /knowledge-items`, `PATCH /knowledge-items/:knowledgeItemId`, `DELETE /knowledge-items/:knowledgeItemId`    | `storeSettings`                                                   |
-| `POST /knowledge-items/uploads` (returns a file ID and signed PUT URL for PDF or plain text)                      | `storeSettings`                                                   |
-| `GET /ai-agent/knowledge-summary` (product and store rule counts for the Knowledge tab)                           | `storeSettings`                                                   |
-| `GET /events/stream`                                                                                              | any member; Server-Sent Events for new messages and notifications |
+| Route                                                                                                             | Permission                                 |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `GET /conversations`, `GET /conversations/:conversationId`, `GET /conversations/:conversationId/messages`         | Chats extension, `chats.view`              |
+| `POST /conversations/:conversationId/messages` (idem)                                                             | `chats`                                    |
+| `PATCH /conversations/:conversationId` (status, assignee)                                                         | Chats extension, `chats.edit`              |
+| `POST /conversations/:conversationId/take-over`, `POST /conversations/:conversationId/return-to-ai`               | Chats extension, `chats.edit`              |
+| `POST /conversations/:conversationId/notes`                                                                       | Chats extension, `chats.edit`              |
+| `POST /messages/:messageId/rating`                                                                                | `chats`                                    |
+| `GET /comments`, `POST /comments/:socialCommentId/reply`, `POST /comments/:socialCommentId/hide`                  | `chats`                                    |
+| `GET /saved-replies`                                                                                              | Chats extension, `chats.view`              |
+| `POST /saved-replies`, `PATCH /saved-replies/:savedReplyId`, `DELETE /saved-replies/:savedReplyId`                | Chats extension, `chats.edit`              |
+| `GET /ai-agent`, `PATCH /ai-agent`, `POST /ai-agent/rules/parse`, `POST /ai-agent/test`, `POST /ai-agent/go-live` | `chats`                                    |
+| `GET /ai-agent/changes`, `POST /ai-agent/changes/:aiRuleChangeId/undo`                                            | Owner or Admin                             |
+| `GET /knowledge-items`, `GET /knowledge-items/:knowledgeItemId`                                                   | `storeSettings`                            |
+| `POST /knowledge-items`, `PATCH /knowledge-items/:knowledgeItemId`, `DELETE /knowledge-items/:knowledgeItemId`    | `storeSettings`                            |
+| `POST /knowledge-items/uploads` (returns a file ID and signed PUT URL for PDF or plain text)                      | `storeSettings`                            |
+| `GET /ai-unanswered-questions`                                                                                    | `storeSettings`                            |
+| `POST /ai-unanswered-questions/:id/answer`, `POST /ai-unanswered-questions/:id/dismiss`                           | `storeSettings`                            |
+| `GET /ai-agent/knowledge-summary` (product and store rule counts for the Knowledge tab)                           | `storeSettings`                            |
+| `GET /realtime` (WebSocket upgrade), `POST /realtime/poll` (long-poll fallback)                                   | any member; new messages and notifications |
 
 ## Products and stock (05)
 
@@ -276,7 +283,7 @@ On the admin hostname, staff session, passkey or TOTP required. Each route names
 | `POST /admin/stores/:storeId/suspend`, `POST /admin/stores/:storeId/restore`       | ops                                     |
 | `GET /admin/sms-sender-ids` (`open_sms_sender_ids`)                                | super_admin, ops                        |
 | `POST /admin/stores/:storeId/sms-sender-ids/:smsSenderIdId/approve`, `.../reject`  | super_admin, ops                        |
-| `GET /admin/plans`, `PUT /admin/plans/:planCode`                                   | finance                                 |
+| `GET /admin/plans`, `POST /admin/plans`, `PUT .../:planCode`, `POST .../retire`    | finance                                 |
 | `GET /admin/coupons`, `POST /admin/coupons`, `PATCH /admin/coupons/:couponId`      | finance                                 |
 | `GET /admin/settings`, `PUT /admin/settings/:key`                                  | super_admin                             |
 | `GET /admin/staff`, `POST /admin/staff`, `PATCH /admin/staff/:staffUserId`         | super_admin                             |

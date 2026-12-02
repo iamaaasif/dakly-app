@@ -16,15 +16,17 @@ const blankVariant: GridVariant = {
 
 // The new product starts hidden, like any other, so the owner decides when it goes live.
 export function assistantDraftValues(draft: AssistantProductDraft): ProductFormValues {
+  const price = draft.pricePoisha === undefined ? '' : takaInputFromPoisha(draft.pricePoisha);
   const variants = applyOptions([], draft.options, [blankVariant]).map((variant) => ({
     ...variant,
+    priceOverridePoisha: draft.options.length && draft.pricePoisha ? price : '',
     initialStock: draft.stockEach ?? 0,
   }));
   return {
     name: draft.name,
     description: draft.description ?? '',
     options: draft.options,
-    pricePoisha: draft.pricePoisha === undefined ? '' : takaInputFromPoisha(draft.pricePoisha),
+    pricePoisha: price,
     variants,
     isStockTracked: true,
     status: 'hidden',

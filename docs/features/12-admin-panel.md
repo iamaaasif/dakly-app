@@ -105,6 +105,8 @@ Support session checks and Owner request lists read current rows without explici
 #### Plans and pricing
 
 - Plans: name, monthly and yearly price, trial length in days (0 for no trial, D34), VAT inclusive or not, limits (stores, team seats, contacts, AI credits, automations, social accounts), included extensions, visibility (public, hidden, legacy).
+- Staff with the finance or super admin role create a plan (a new code, which never changes), edit its values, and add or remove any allowance name in the limits (for example the free plan's AI allowance). The limits sent replace the stored ones. Each change needs a reason and writes a `plan.created`, `plan.updated` or `plan.retired` audit row first; the update row also keeps the previous limits.
+- Retiring a plan is permanent: nobody can pick it again and it can no longer be edited, but shops already on it keep it until they change plan. Hiding a plan (not public) is the reversible option.
 - Add-ons: Chats AI add-on tiers.
 - Unit prices: SMS per message, WhatsApp margin over Meta's rate per category, AI credit packs.
 - Coupons: code, percent or fixed, duration (once, 1 to 36 months, forever), limit of uses, expiry, which plans. After first redemption the discount and duration are fixed; staff create another coupon to change them. The lifetime redemption count cannot decrease. See [billing rules](07-payments-and-billing.md#how-it-works) for invoice timing.
@@ -116,6 +118,8 @@ Built so far (ADM-4, plans catalogue): the `/plans` screen lists every plan and 
 #### Billing operations and reconciliation
 
 Built so far (ADM-4, reconciliation queue): the `/reconciliation` screen lists settlement lines that are `unmatched` or `escalated`. Super admins and finance can mark a line as a gateway error (it leaves the queue) or escalate it (it stays). Both need a reason and a confirmation, and write `staff_audit_log` first in the same transaction. Analysts can read. Matching by hand, creating a refund from a line and the list of Dakly payments no line confirmed after 3 days wait for PAY-7 and the gateway drivers.
+
+Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose the **Refunds** tab and refund all or part of a verified Dakly billing payment (`GET /admin/stores/:storeId/refunds/payments`, `POST /admin/stores/:storeId/refunds`). The request carries a reason of 10 to 1000 characters, an idempotency key made by the screen, and a confirmation. One transaction rechecks the staff member, writes the staff and shop audit rows and reserves the amount on the payment; only then is the gateway called, outside any transaction. No second approver is needed at any amount (D28). A gateway refusal releases the reservation; a gateway that does not answer leaves it reserved and the refund `pending` for reconciliation. Nagad has no refund API, so its payments are refunded in the Nagad panel and recorded in the same tab with the panel's reference (`POST .../refunds/record`): no gateway call, the refund is `recorded_manually` and takes the money at once. A refund left `pending` by a silent gateway is listed in the tab (`GET .../refunds/pending`) and settled from what the gateway panel shows (`POST .../refunds/:refundId/resolve`): `refunded` records it as `recorded_manually`, `not_refunded` releases the amount. Each action needs a reason and writes the staff and shop audit rows first. A refund can be settled by hand only after 10 minutes, so a gateway call that is still running cannot be overruled. Finance and Super admin staff also see these refunds from every shop on the reconciliation screen (`GET /admin/reconciliation/refunds`, read through the `pending_refunds_before` definer function); each row opens the shop's Refunds tab (`/shops/:storeId?tab=refunds`).
 
 - All invoices, payments and refunds across shops, with filters.
 - **Reconciliation queue:** lines from the nightly gateway settlement import that did not match a Dakly payment, and Dakly payments that no settlement line confirmed after 3 days. Actions: match by hand, mark as gateway error, create a refund, escalate.
@@ -388,3 +392,29 @@ The daily ceiling is one platform value, `AI_DAILY_STORE_COST_CEILING_MICRO_USD`
 ### Operations screen
 
 `/operations` in the admin app shows the three kill switches with a pause or resume form each (reason and a confirmation box), the shops paused on their own, a form to pause one shop by ID, the provider health table and AI cost per shop for a chosen Dhaka day. Super admins and ops can change switches; analysts see the same page without the forms. There is no admin design image, so it follows the shop app theme tokens, as the other staff screens do. Finance can read the AI cost route but has no link yet, because the page also loads provider health.
+
+## ADM-9 implementation
+
+### Data requests (API)
+
+Table `data_requests` (migration 0138 adds `identity_evidence`, `retention_exception` and `completion_proof`). A request has a kind (`store_export`, `store_delete`, `contact_delete`), a status (`open`, `in_progress`, `done`, `rejected`) and a due date 30 days after it was made.
+
+**Intake.** `POST /data-requests` takes `{ kind }` (plus `contactId` for `contact_delete`); `GET /data-requests` lists the shop's own 50 latest. The store comes from the session. Store export and store deletion need the Owner (the same right as closing the business); a customer's deletion needs the right to erase customers. One open request per kind per shop, and per customer for `contact_delete`. The Owner does not erase a customer through a request: the existing erase action stays for that, and the request is for a customer's "delete my data" the shop wants Dakly staff to verify and carry out.
+
+**Staff handling.** Super admins and support staff see open and in-progress requests from every shop, oldest due date first (`GET /admin/data-requests?status=`, read through the `admin_data_request_queue` definer function, which returns request metadata and the notes staff wrote, never customer content). They work a request in three steps, each with a reason of 10 to 1000 characters and an audit row (`staff_audit_log` and the shop's `audit_log`) committed with the change:
+
+1. `POST /admin/data-requests/:id/claim` moves `open` to `in_progress` and records who has it.
+2. `POST /admin/data-requests/:id/complete` needs the identity evidence (what was checked to confirm who asked), the completion proof (where the result went), an optional retention exception (what is kept by law, such as invoices and the audit logs) and a confirmation. Only the staff member who claimed the request can complete or reject it.
+3. `POST /admin/data-requests/:id/reject` closes it with the reason, kept as the note.
+
+Completing runs the effect inside the same transaction as the audit row: `contact_delete` erases the customer through the existing erasure service; `store_delete` closes the store like the Owner's Close business (30 days, then the purge job), and only a super admin may complete it; `store_export` has no automatic effect. Staff conflict of interest (ADM-R7) is checked as for other store actions.
+
+**Not built:** a bulk export file. The Owner already downloads customers and orders from the Close business screen, so an export request records that staff checked the owner and handed those over (the proof says how). A full archive with a signed R2 link valid for 7 days needs the storage design noted in [staff support](../development/staff-support.md).
+
+### Reopening a closing store (API)
+
+`POST /admin/stores/:storeId/reopen` takes a reason and a confirmation, for super admin and support staff. One transaction rechecks the staff member, writes the staff audit row (`store.reopened`) and calls the closure service, which marks the store active and writes the shop's own audit row. It fails with `STORE_REOPEN_NOT_ALLOWED` when the store is not closing or its 30 days are over. The subscription stays read only until the Owner picks a plan again.
+
+### Data requests and reopen screens
+
+`/data-requests` in the admin app (super admin and support staff) lists open and in-progress requests from every shop, oldest due date first; `?status=done` and `?status=rejected` show finished ones. Each card names the shop (linked to its page), the kind, when it was asked and the answer-by date. An open request shows a claim form. A request claimed by the signed-in staff member shows the completion form (identity check, data kept by law, proof, reason, and a confirmation that spells out the effect for that kind) and a reject button; a request claimed by someone else says so. A store deletion can only be completed by a super admin, so support staff see a note and the reject button only. The shop page shows a **Reopen this shop** card above the tabs when the shop is `closing` (super admin and support): reason and confirmation, then the closure is undone. The design set has no screen for either, so both follow the other admin screens and are **unverified against a design**. Screenshots at 1440 and 360 are in `docs/design/evidence/adm-9-data-requests/`, taken against a stub API.

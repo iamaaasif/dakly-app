@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 
+import { InviteForm } from './invite-form';
 import { MembersScreen } from './members-screen';
 import { RoleForm } from './role-form';
 import { RolePicker } from './role-picker';
@@ -28,7 +29,10 @@ function show(child: ReactNode, edit = false) {
       canEditProducts: false,
       canViewOrders: false,
       canEditOrders: false,
+      canExportOrders: false,
+      canPrintShippingLabels: false,
       canViewDueBook: false,
+      canViewBilling: false,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,
@@ -47,6 +51,7 @@ function show(child: ReactNode, edit = false) {
       canEditSegments: false,
       canApproveSupport: false,
       canTransferOwnership: false,
+      canCloseStore: false,
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
@@ -68,6 +73,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Team screens', () => {
+  it.each([
+    ['email', 'Email'],
+    ['phone', 'Mobile number'],
+  ] as const)('defaults to %s for invitations in the configured signup mode', (channel, label) => {
+    vi.stubGlobal('fetch', async () =>
+      response({ seats: { used: 1, limit: 3 }, items: [], nextCursor: null }),
+    );
+    show(<InviteForm defaultChannel={channel} onDone={() => {}} />, true);
+    expect(screen.getByLabelText(label)).toBeTruthy();
+  });
   it('shows masked contact, exact activity and plan seats without granting edit controls', async () => {
     vi.stubGlobal('fetch', async () =>
       response({

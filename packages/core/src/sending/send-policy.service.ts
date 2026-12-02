@@ -23,6 +23,10 @@ export type SendRequest = {
   channel: SendChannel;
   category: SendCategory;
   at: Date;
+  // An approved WhatsApp template may open a chat whose 24-hour window is closed.
+  sendsTemplate?: boolean;
+  // A campaign sends to the number saved in whatsapp_phone; a workflow step sends to the chat.
+  toWhatsappPhone?: boolean;
 };
 
 export type SendDecision =
@@ -33,7 +37,7 @@ export type AudienceRequest = Omit<SendRequest, 'contactId'> & {
   contactIds: string[];
   windowClosesAtOf?: ReadonlyMap<string, Date>;
 };
-// The phone is frozen as the SMS destination of a campaign recipient.
+// The phone, or the WhatsApp number, is frozen as the destination of a campaign recipient.
 export type AudienceDecision = { contactId: string; phone: string | null; decision: SendDecision };
 type CapReadOptions = {
   dispatch?: boolean;
@@ -100,7 +104,7 @@ export class SendPolicyService {
     }
   }
 
-  async check(storeId: string, request: SendRequest): Promise<SendDecision> {
+  async check(storeId: string, request: SendRequest & SendWindow): Promise<SendDecision> {
     if (request.category === 'marketing') this.requireTransaction();
     const reason = await this.recipientReason(storeId, request);
     if (reason) return skip(reason);
@@ -110,7 +114,7 @@ export class SendPolicyService {
     const settings = await this.stores.sendingSettings(storeId);
     const quietUntil = quietEnd(request.channel, request.at, settings);
     if (quietUntil) return { action: 'defer', until: quietUntil };
-    const limit = await this.smsLimitLeft(storeId, request.channel, request.at, settings);
+    const limit = await this.dailyLimitLeft(storeId, request.channel, request.at, settings);
     if (limit && limit.left <= 0) return { action: 'defer', until: limit.resetsAt };
     await this.repository.lockContact(storeId, request.contactId);
     const sends = await this.listWeekOfSends(storeId, [request.contactId], request.at, {
@@ -121,7 +125,7 @@ export class SendPolicyService {
 
   private async recipientReason(
     storeId: string,
-    request: SendRequest,
+    request: SendRequest & SendWindow,
   ): Promise<SkipReason | undefined> {
     const contact = await this.contacts.findRecipient(storeId, request.contactId);
     const [consent] =
@@ -168,7 +172,7 @@ export class SendPolicyService {
       excludeCampaignRecipientId: campaignRecipientId,
       includeCommittedFuture: true,
     });
-    const limit = await this.smsLimitLeft(storeId, channel, this.clock.now(), settings);
+    const limit = await this.dailyLimitLeft(storeId, channel, this.clock.now(), settings);
     return (): { decision: SendDecision; at: Date } => {
       const at = this.clock.now();
       const until = quietEnd(channel, at, settings);
@@ -197,13 +201,15 @@ export class SendPolicyService {
       at,
       windowClosesAt,
       windowClosesAtOf,
+      sendsTemplate,
+      toWhatsappPhone,
     }: AudienceRequest & SendWindow,
     capRead?: CapReadOptions,
   ): Promise<AudienceDecision[]> {
     const contacts = new Map(
       (await this.contacts.findRecipients(storeId, contactIds)).map((row) => [
         row.id,
-        { ...row, hasPhone: row.phone !== null },
+        { ...row, hasPhone: row.phone !== null, hasWhatsappPhone: row.whatsappPhone !== null },
       ]),
     );
     const isMarketing = category === 'marketing';
@@ -221,10 +227,13 @@ export class SendPolicyService {
         category,
         at,
         windowClosesAt: windowClosesAtOf?.get(contactId) ?? windowClosesAt,
+        sendsTemplate,
+        toWhatsappPhone,
       };
       const reason = recipientSkip(contact, consentOf.get(contactId), request);
       const decision = reason ? skip(reason) : (limits?.(contactId) ?? SEND);
-      return { contactId, phone: contact?.phone ?? null, decision };
+      const destination = channel === 'whatsapp' ? contact?.whatsappPhone : contact?.phone;
+      return { contactId, phone: destination ?? null, decision };
     });
   }
 
@@ -242,7 +251,7 @@ export class SendPolicyService {
     const settings = await this.stores.sendingSettings(storeId);
     const quietUntil = quietEnd(channel, at, settings);
     if (quietUntil) return () => ({ action: 'defer', until: quietUntil });
-    const limit = await this.smsLimitLeft(storeId, channel, at, settings);
+    const limit = await this.dailyLimitLeft(storeId, channel, at, settings);
     let left = limit?.left ?? Infinity;
     const sendsOf = new Map<string, MarketingSend[]>();
     for (const send of await this.listWeekOfSends(storeId, contactIds, at, capRead)) {
@@ -259,21 +268,24 @@ export class SendPolicyService {
     };
   }
 
-  // How many marketing SMS the shop may still send today, and when the count starts again.
-  private async smsLimitLeft(
+  // How many marketing messages the shop may still send today on SMS or WhatsApp, and when the
+  // count starts again.
+  private async dailyLimitLeft(
     storeId: string,
     channel: SendChannel,
     at: Date,
-    { sms, timeZone }: StoreSendingSettings,
+    settings: StoreSendingSettings,
   ): Promise<{ left: number; resetsAt: Date } | undefined> {
-    if (channel !== 'sms' || !sms.dailyLimit.on) return undefined;
-    const dayStart = startOfDayIn(timeZone, at);
-    const sent = await this.repository.countChannelSends(storeId, 'sms', {
+    if (channel !== 'sms' && channel !== 'whatsapp') return undefined;
+    const rules = channelRules(channel, settings);
+    if (!rules?.dailyLimit.on) return undefined;
+    const dayStart = startOfDayIn(settings.timeZone, at);
+    const sent = await this.repository.countChannelSends(storeId, channel, {
       after: new Date(dayStart.getTime() - 1),
       until: at,
     });
     return {
-      left: sms.dailyLimit.perDay - sent,
+      left: rules.dailyLimit.perDay - sent,
       resetsAt: new Date(dayStart.getTime() + DAY_MS),
     };
   }
@@ -296,7 +308,13 @@ export class SendPolicyService {
 // Checks 1 to 4 in feature 09, in order: what the contact, its consent and the channel decide.
 function recipientSkip(
   contact:
-    | { kind: ContactKind; isBlocked: boolean; isOverPlanLimit: boolean; hasPhone: boolean }
+    | {
+        kind: ContactKind;
+        isBlocked: boolean;
+        isOverPlanLimit: boolean;
+        hasPhone: boolean;
+        hasWhatsappPhone: boolean;
+      }
     | undefined,
   consent: ConsentStatus | undefined,
   {
@@ -304,7 +322,10 @@ function recipientSkip(
     category,
     at,
     windowClosesAt,
-  }: Pick<SendRequest, 'channel' | 'category' | 'at'> & SendWindow,
+    sendsTemplate,
+    toWhatsappPhone,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate' | 'toWhatsappPhone'> &
+    SendWindow,
 ): SkipReason | undefined {
   if (!contact) return 'no_address';
   if (contact.isBlocked) return 'blocked';
@@ -313,13 +334,37 @@ function recipientSkip(
     if (contact.isOverPlanLimit) return 'over_plan_limit';
     if (consent !== 'granted') return 'no_consent';
   }
-  if (channel === 'sms' && !contact.hasPhone) return 'no_address';
-  if (!windowAllowsSend(channel, at, windowClosesAt)) return 'window_closed';
+  if (!hasAddress(contact, channel, toWhatsappPhone)) return 'no_address';
+  if (!windowAllowsSend({ channel, category, at, sendsTemplate }, windowClosesAt))
+    return 'window_closed';
   return undefined;
 }
 
-function windowAllowsSend(channel: SendChannel, at: Date, closesAt?: Date | null): boolean {
-  return channel === 'sms' || (channel !== 'whatsapp' && !!closesAt && at < closesAt);
+function hasAddress(
+  contact: { hasPhone: boolean; hasWhatsappPhone: boolean },
+  channel: SendChannel,
+  toWhatsappPhone: boolean | undefined,
+): boolean {
+  if (channel === 'sms') return contact.hasPhone;
+  return channel !== 'whatsapp' || !toWhatsappPhone || contact.hasWhatsappPhone;
+}
+
+// A WhatsApp marketing message is an approved template, which reaches a person at any time. A
+// reply of any other kind needs an open 24-hour window.
+function windowAllowsSend(
+  {
+    channel,
+    category,
+    at,
+    sendsTemplate,
+  }: Pick<SendRequest, 'channel' | 'category' | 'at' | 'sendsTemplate'>,
+  closesAt?: Date | null,
+): boolean {
+  if (channel === 'sms') return true;
+  // A template reaches a person at any time. Marketing has no other way out on WhatsApp.
+  if (channel === 'whatsapp' && sendsTemplate) return true;
+  if (channel === 'whatsapp' && category === 'marketing') return false;
+  return !!closesAt && at < closesAt;
 }
 
 function capReached(
@@ -334,13 +379,19 @@ function capReached(
   return onChannelToday >= perChannelPerDay || sends.length >= perSevenDays;
 }
 
-function quietEnd(
+export function quietEnd(
   channel: SendChannel,
   at: Date,
-  { quietHours, timeZone, sms }: StoreSendingSettings,
+  settings: StoreSendingSettings,
 ): Date | undefined {
-  if (channel === 'sms' && !sms.quietHoursOn) return undefined;
-  return quietHoursEnd(at, quietHours, timeZone);
+  if (channelRules(channel, settings)?.quietHoursOn === false) return undefined;
+  return quietHoursEnd(at, settings.quietHours, settings.timeZone);
+}
+
+// Messenger and Instagram have no rules of their own; they keep the shared hours.
+function channelRules(channel: SendChannel, { sms, whatsapp }: StoreSendingSettings) {
+  if (channel === 'sms') return sms;
+  return channel === 'whatsapp' ? whatsapp : undefined;
 }
 
 // Quiet hours always span midnight.

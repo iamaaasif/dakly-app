@@ -6,8 +6,10 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { cn } from '@dakly/ui/cn';
 
 import { AccountMenu } from './account-menu';
+import { KeyboardShortcuts } from './keyboard-shortcuts';
 import { MobileNavigation } from './mobile-navigation';
 import { ShellNavigation } from './shell-navigation';
+import { ShellNavigationCollapse } from './shell-navigation-collapse';
 import { StoreRequired } from './store-required';
 import { StoreSwitcher } from './store-switcher';
 
@@ -29,47 +31,96 @@ export function ShellFrame({
   actions,
   children,
 }: ShellFrameProps) {
-  const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
-  const needsStore = !data.currentStore && pathname !== '/security' && pathname !== '/setup';
+  // The Inbox asks for the rail; starting there means the server's first paint already has it.
+  const [collapsed, setCollapsed] = useState(
+    pathname === '/chats' || pathname.startsWith('/chats/'),
+  );
+  const isInbox = pathname === '/chats' || pathname.startsWith('/chats/');
+  const needsStore = !data.currentStore && pathname !== '/security';
   return (
-    <div className="flex min-h-dvh">
+    // The inbox scrolls its own panes, so its frame is exactly the viewport and the page never scrolls.
+    <div className={cn('flex flex-col', isInbox ? 'relative h-dvh overflow-hidden' : 'min-h-dvh')}>
       <a
         href="#page-content"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-4"
       >
         Skip to content
       </a>
-      <aside
-        className={cn(
-          'sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-surface md:block',
-          collapsed ? 'w-16' : 'w-62',
-        )}
-      >
-        <ShellNavigation
-          session={data}
-          onSignOut={onSignOut}
-          collapsed={collapsed}
-          onCollapse={() => setCollapsed(!collapsed)}
-        />
-      </aside>
-      <div className="min-w-0 flex-1">
-        <header className="flex min-h-16 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 md:gap-3 md:px-8">
-          <MobileNavigation session={data} blocked={blocked} onSignOut={onSignOut} />
-          <StoreSwitcher session={data} onSwitch={onSwitch} />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {actions}
-            <AccountMenu user={data.user} onSignOut={onSignOut} />
-          </div>
-        </header>
+      <KeyboardShortcuts />
+      <ShellHeader {...{ data, blocked, actions, onSwitch, onSignOut, collapsed }} />
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className={cn(
+            'sticky top-[3.5625rem] hidden h-[calc(100dvh-3.5625rem)] shrink-0 border-r border-border bg-surface md:block',
+            collapsed ? 'w-16' : 'w-62',
+          )}
+        >
+          <ShellNavigation
+            session={data}
+            onSignOut={onSignOut}
+            collapsed={collapsed}
+            onCollapse={() => setCollapsed(!collapsed)}
+          />
+        </aside>
         <div
           id="page-content"
           tabIndex={-1}
-          className="mx-auto max-w-7xl"
+          className={cn(
+            'mx-auto max-w-7xl min-w-0 flex-1 has-[[data-full-width]]:max-w-none',
+            isInbox && 'flex flex-col overflow-y-auto',
+          )}
           key={`${data.contextTag}:${generation}`}
         >
-          {needsStore ? <StoreRequired hasMemberships={data.hasMemberships} /> : children}
+          <ShellNavigationCollapse value={setCollapsed}>
+            {needsStore ? <StoreRequired /> : children}
+          </ShellNavigationCollapse>
         </div>
+      </div>
+    </div>
+  );
+}
+
+type ShellHeaderProps = Pick<
+  ShellFrameProps,
+  'data' | 'blocked' | 'actions' | 'onSwitch' | 'onSignOut'
+> & { collapsed: boolean };
+function ShellHeader({ data, blocked, actions, onSwitch, onSignOut, collapsed }: ShellHeaderProps) {
+  return (
+    <header className="relative z-30 flex min-h-[3.5625rem] shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 md:sticky md:top-0 md:h-[3.5625rem] md:flex-nowrap md:gap-3 md:p-0 md:pr-3.5">
+      <MobileNavigation session={data} blocked={blocked} onSignOut={onSignOut} />
+      <ShellLogo collapsed={collapsed} />
+      <div className="order-last w-full min-w-0 md:order-none md:w-64 md:shrink-0">
+        <StoreSwitcher session={data} onSwitch={onSwitch} />
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {actions}
+        <AccountMenu user={data.user} onSignOut={onSignOut} />
+      </div>
+    </header>
+  );
+}
+
+// On desktop this cell is as wide as the sidebar, so the header and the rail share one edge.
+function ShellLogo({ collapsed }: { collapsed: boolean }) {
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-3 md:h-full md:shrink-0 md:border-r md:border-border md:px-3.5',
+        collapsed ? 'md:w-16' : 'md:w-62',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-md font-bold text-on-primary"
+      >
+        D
+      </span>
+      <div className={cn('min-w-0 max-sm:hidden', collapsed && 'md:hidden')}>
+        <p className="text-md leading-5 font-bold">
+          Dakly <span className="text-primary">AI</span>
+        </p>
+        <p className="truncate text-xs text-text-muted">Call customers. Grow sales.</p>
       </div>
     </div>
   );

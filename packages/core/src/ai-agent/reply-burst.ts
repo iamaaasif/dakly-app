@@ -1,8 +1,14 @@
-import { isAwaitingReading, messageAttachmentsSchema } from '@dakly/contracts/chats';
+import {
+  isAwaitingReading,
+  isUnreadablePhoto,
+  messageAttachmentsSchema,
+} from '@dakly/contracts/chats';
 
 import type { InboxService } from '../messaging/inbox.service';
 import { MINUTE_MS } from '../platform/time';
+import { productDiscountRequest, requestedDiscountPoisha } from './manipulation-screen';
 import { MESSAGE_LENGTH, shorten } from './message-shortening';
+import type { ToolScope } from './tool-scope';
 
 type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
 
@@ -23,6 +29,10 @@ export function isFlood(turn: Turn): boolean {
   );
 }
 
+// The model is told in a block, not in the customer's texts, so the note never reaches a product search.
+export const photoNotOpenedBlock =
+  '<photo_not_opened>The customer sent a photo that could not be opened.</photo_not_opened>';
+
 const wordsOf = ({ mediaText, body }: { mediaText: string | null; body: string | null }) =>
   [mediaText, body].filter((text): text is string => Boolean(text));
 
@@ -32,6 +42,7 @@ export function burstText(turn: Turn, delay: number, now: Date) {
   const screenTexts: string[] = [];
   const messageIds: string[] = [];
   let awaitingMedia = false;
+  let photoNotOpened = false;
   let length = 0;
   let previous = turn.latest.createdAt.getTime();
   for (const message of turn.inbound) {
@@ -46,16 +57,58 @@ export function burstText(turn: Turn, delay: number, now: Date) {
       }
       length += Math.min(text.length, MESSAGE_LENGTH);
     }
-    const unread = messageAttachmentsSchema
-      .parse(message.attachments ?? [])
-      .some(isAwaitingReading);
-    if (unread && now.getTime() - receivedAt < MEDIA_WAIT_LIMIT_MS) awaitingMedia = true;
+    const attachments = messageAttachmentsSchema.parse(message.attachments ?? []);
+    const waitedTooLong = now.getTime() - receivedAt >= MEDIA_WAIT_LIMIT_MS;
+    if (attachments.some(isAwaitingReading) && !waitedTooLong) awaitingMedia = true;
+    if (attachments.some((attachment) => isUnreadablePhoto(attachment, waitedTooLong)))
+      photoNotOpened = true;
     previous = receivedAt;
   }
-  return { texts: texts.reverse(), screenTexts, messageIds, awaitingMedia };
+  return {
+    texts: texts.reverse(),
+    screenTexts,
+    messageIds,
+    awaitingMedia,
+    photoNotOpened,
+    ...discountScope(turn.latest),
+  };
+}
+
+function discountScope(message: Turn['latest']) {
+  const latest = message.body?.slice(0, SCREEN_LENGTH) ?? '';
+  const request = productDiscountRequest(latest);
+  return {
+    discountAskMessageId: request ? message.id : undefined,
+    requestedPricePoisha: request ? requestedDiscountPoisha(request) : undefined,
+  };
 }
 
 type TurnSnapshot = { target: { contactId: string }; turn: Turn };
+
+export function replyToolChat(
+  conversationId: string,
+  channel: NonNullable<ToolScope['chat']>['channel'],
+  {
+    discountAskMessageId,
+    requestedPricePoisha,
+    strippedMessageIds,
+    photoNotOpened,
+  }: Pick<
+    ReturnType<typeof burstText>,
+    'discountAskMessageId' | 'requestedPricePoisha' | 'photoNotOpened'
+  > & {
+    strippedMessageIds?: string[];
+  },
+): NonNullable<ToolScope['chat']> {
+  return {
+    conversationId,
+    channel,
+    discountAskMessageId,
+    requestedPricePoisha,
+    strippedMessageIds,
+    photoNotOpened,
+  };
+}
 
 // True when the same customer has the same messages in the same chat version, so nothing arrived
 // while the model was working.

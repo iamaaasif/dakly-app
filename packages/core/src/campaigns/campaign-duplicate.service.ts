@@ -26,16 +26,22 @@ export class CampaignDuplicateService {
   ): Promise<CampaignResponse> {
     const source = await this.repository.find(storeId, campaignId);
     if (!source) throw campaignError('CAMPAIGN_NOT_FOUND');
-    if (source.channelConnectionId)
-      await this.channels.requireFacebookPage(storeId, source.channelConnectionId);
+    const channelConnectionId = await this.channels.requireForCampaign(
+      storeId,
+      source.channel,
+      source.channelConnectionId,
+    );
     const copy = await this.repository.insert(storeId, {
       name: `${COPY_PREFIX}${source.name}`.slice(0, MAX_NAME_LENGTH),
       goal: source.goal,
       channel: source.channel,
-      channelConnectionId: source.channelConnectionId,
+      channelConnectionId,
+      whatsappTemplateId: source.whatsappTemplateId,
       content: source.content,
+      audienceAll: source.audienceAll,
       includeSegmentIds: source.includeSegmentIds,
       excludeSegmentIds: source.excludeSegmentIds,
+      skipRecentBuyerDays: source.skipRecentBuyerDays,
       sourceCampaignId: source.sourceCampaignId,
       sourceOutcome: source.sourceOutcome,
       scheduledFor: null,

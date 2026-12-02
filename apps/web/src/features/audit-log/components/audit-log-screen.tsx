@@ -16,7 +16,7 @@ export function AuditLogScreen() {
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Activity log</h1>
+        <h1 className="text-page font-bold tracking-tight">Activity log</h1>
         <p className="mt-1 text-sm text-text-muted">
           Who changed what in your shop, newest first. Only the Owner can see this.
         </p>

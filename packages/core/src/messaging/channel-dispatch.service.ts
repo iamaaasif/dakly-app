@@ -1,6 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { messageAttachmentsSchema } from '@dakly/contracts/chats';
+import { messageAttachmentsSchema, sentMessageTemplateSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
@@ -8,6 +8,7 @@ import type { FileStorageDriver } from '@dakly/providers/file-storage/file-stora
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { Clock } from '../platform/clock';
+import { hashToken } from '../platform/crypto/token-hash';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
@@ -18,6 +19,7 @@ import { StoresService } from '../stores/stores.service';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ChannelMessage = {
   id: string;
@@ -25,8 +27,11 @@ type ChannelMessage = {
   contactId: string;
   channel: OutgoingChannelMessage['channel'];
 };
-type DispatchRow = Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>> &
-  Pick<ChannelMessage, 'channel'>;
+type VisitorDelivery = { isWebsite: boolean; visitorId?: string };
+type MetaChannel = Exclude<ChannelMessage['channel'], 'website'>;
+type DispatchRow = Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>> & {
+  channel: MetaChannel;
+};
 export type CampaignMessageContent = {
   imageUrl?: string;
   buttons?: { title: string; payload: string }[];
@@ -38,10 +43,12 @@ export type CampaignSendResult =
   | { status: 'failed'; errorCode: string }
   | { status: 'unconfirmed' };
 
-type PendingDispatch = ChannelMessage & {
+type PendingDispatch = Omit<ChannelMessage, 'channel'> & {
+  channel: MetaChannel;
   body: string;
   externalId: string;
   humanAgent: boolean;
+  template: unknown;
   credential: Awaited<ReturnType<ChannelConnectionsService['prepareMetaSend']>>;
 };
 
@@ -52,16 +59,22 @@ type DispatchIntent = DispatchRow &
 const HUMAN_AGENT_WINDOW_MS = 7 * DAY_MS;
 
 function humanAgentDeadline(
-  message: Pick<DispatchRow, 'authorType' | 'category' | 'lastInboundAt'>,
+  message: Pick<DispatchRow, 'authorType' | 'category' | 'lastInboundAt'> & { channel: string },
 ) {
-  const { authorType, category, lastInboundAt } = message;
-  return authorType === 'user' && category === 'staff_reply' && lastInboundAt
+  const { authorType, category, lastInboundAt, channel } = message;
+  // WhatsApp has no Human Agent tag, so staff keep the 24-hour window only.
+  return channel !== 'whatsapp' &&
+    authorType === 'user' &&
+    category === 'staff_reply' &&
+    lastInboundAt
     ? new Date(lastInboundAt.getTime() + HUMAN_AGENT_WINDOW_MS)
     : null;
 }
 
 @Injectable()
 export class ChannelDispatchService {
+  private readonly logger = new Logger(ChannelDispatchService.name);
+
   constructor(
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
@@ -72,16 +85,86 @@ export class ChannelDispatchService {
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
   ) {}
+
+  async messengerSendTarget(
+    storeId: string,
+    {
+      operationKey,
+      ...route
+    }: {
+      operationKey: string;
+      conversationId: string;
+      contactId: string;
+      identityId: string;
+    },
+  ) {
+    const idempotencyKey = `outbound:${hashToken(operationKey).toString('hex')}`;
+    const connectionId = await this.outbound.messengerSendConnection(storeId, {
+      ...route,
+      idempotencyKey,
+    });
+    if (connectionId)
+      return {
+        channel: 'messenger' as const,
+        contactId: route.contactId,
+        connectionId,
+        identityId: route.identityId,
+      };
+  }
 
   async sendQueuedMessage(storeId: string, messageId: string): Promise<void> {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
+    if (await this.deliverToVisitor(storeId, messageId)) return;
     const pending = await this.prepareChannelDispatch(storeId, messageId);
     if (pending)
       await this.submit(storeId, pending, {
         imageUrl: this.imageUrl(pending),
         card: this.outboundCard(pending),
       });
+  }
+
+  // A website visitor has no vendor to send through: a saved reply is a delivered reply, and the
+  // visitor's open widget is told to read it. Returns true when the message was a website one.
+  private async deliverToVisitor(storeId: string, messageId: string): Promise<boolean> {
+    const result = await this.transaction.runLocked(storeId, async (): Promise<VisitorDelivery> => {
+      const row = await this.outbound.findForDispatch(storeId, messageId);
+      if (row?.channel !== 'website') return { isWebsite: false };
+      const { identityId, category, body, channel } = row;
+      const message = { ...row, channel };
+      const refuse = async (errorCode: string) => {
+        await this.recordChannelOutcome(storeId, message, errorCode);
+        return { isWebsite: true };
+      };
+      if (!identityId || !category || body === null) return refuse('send_intent_missing');
+      const refusal = await this.visitorRefusal(storeId, category);
+      if (refusal) return refuse(refusal);
+      const identity = await this.identities.findOutboundIdentity(storeId, {
+        ...message,
+        identityId,
+      });
+      if (!identity) return refuse('no_address');
+      if (!(await this.outbound.markAttempt(storeId, messageId))) return { isWebsite: true };
+      const outcome = { externalMessageId: messageId, sentAt: this.clock.now() };
+      await this.recordChannelOutcome(
+        storeId,
+        message,
+        { ...outcome, preview: body.slice(0, 160) },
+        'attempted',
+      );
+      return { isWebsite: true, visitorId: identity.externalId };
+    });
+    if (result.isWebsite && result.visitorId)
+      await this.visitors.replyDelivered(storeId, result.visitorId, messageId);
+    return result.isWebsite;
+  }
+
+  private async visitorRefusal(storeId: string, category: OutgoingChannelMessage['category']) {
+    if (category === 'marketing') return 'send_category_unsupported';
+    const { extensions } = await this.stores.settings(storeId);
+    if (category === 'staff_reply' && !extensions.includes('chats')) return 'chats_disabled';
+    return undefined;
   }
 
   // The Meta servers fetch the photo, so the link outlives the send but not by long.
@@ -92,6 +175,19 @@ export class ChannelDispatchService {
       : undefined;
     return image?.status === 'stored'
       ? this.storage.createDownloadUrl(image.objectKey, 600)
+      : undefined;
+  }
+
+  // Only the words Meta needs: the name, language and variables of the approved template.
+  private template(stored: unknown) {
+    const parsed = sentMessageTemplateSchema.safeParse(stored);
+    return parsed.success
+      ? {
+          name: parsed.data.name,
+          language: parsed.data.language,
+          parameters: parsed.data.parameters,
+          headerImageUrl: parsed.data.headerImageUrl,
+        }
       : undefined;
   }
 
@@ -134,6 +230,7 @@ export class ChannelDispatchService {
         text: pending.body,
         operationKey: pending.id,
         humanAgent: pending.humanAgent,
+        template: this.template(pending.template),
         ...content,
       });
     } catch (error) {
@@ -141,17 +238,27 @@ export class ChannelDispatchService {
         return this.failed(storeId, pending, 'connection_unavailable');
       if (!(error instanceof MetaRequestError)) throw error;
       if (error.code === 'auth_error' || error.code === 'rejected')
-        return this.failed(storeId, pending, error.code);
+        return this.refused(storeId, pending, error);
       // Without acceptance or rejection, the stored attempt stays pending for reconciliation.
       return { status: 'unconfirmed' };
     }
     await this.recordChannelOutcome(
       storeId,
       pending,
-      { ...sent, sentAt: this.clock.now(), preview: pending.body.slice(0, 160) },
+      { ...sent, sentAt: this.clock.now(), preview: pending.body.slice(0, 160) || 'Photo' },
       'attempted',
     );
     return { status: 'sent', ...sent };
+  }
+
+  private refused(storeId: string, pending: PendingDispatch, error: MetaRequestError) {
+    this.logger.warn({
+      message: 'Meta refused a message',
+      storeId,
+      metaCode: error.graphError?.code,
+      metaSubcode: error.graphError?.subcode,
+    });
+    return this.failed(storeId, pending, error.reason ?? error.code);
   }
 
   private async failed(storeId: string, pending: PendingDispatch, errorCode: string) {
@@ -162,7 +269,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || row.channel === 'website') return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };
@@ -187,7 +294,7 @@ export class ChannelDispatchService {
   private prepareChannelDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || row.channel === 'whatsapp') return;
+      if (!row || row.channel === 'website') return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
       if (!identityId || !category || body === null)
@@ -241,7 +348,13 @@ export class ChannelDispatchService {
     message: DispatchRow,
     category: OutgoingChannelMessage['category'],
   ) {
-    const request = { channel: message.channel, category, contactId: message.contactId };
+    const request = {
+      channel: message.channel,
+      category,
+      contactId: message.contactId,
+      sendsTemplate:
+        message.channel === 'whatsapp' && this.template(message.template) !== undefined,
+    };
     const deadline = humanAgentDeadline(message) ?? message.windowExpiresAt;
     const initial = await this.sendPolicy.checkForSend(storeId, {
       ...request,

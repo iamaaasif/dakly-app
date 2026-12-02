@@ -28,7 +28,7 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
   return (
     <FormProvider {...form}>
       <CampaignDraftShell
-        title={campaign.name}
+        title="Choose campaign type"
         channel="sms"
         formId={formId}
         onSubmit={submit}
@@ -39,11 +39,17 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
         busy={save.isPending}
         error={save.error?.message}
         message={save.isSuccess && !isDirty ? 'Draft saved.' : undefined}
-        fields={(step) => <SmsFields step={step} failureCode={campaign.approvalFailureCode} />}
+        fields={(step) => (
+          <SmsFields
+            step={step}
+            campaignId={campaign.id}
+            failureCode={campaign.approvalFailureCode}
+          />
+        )}
         side={(step) => (
           <>
             {(step === 'content' || step === 'schedule') && <SmsPreview />}
-            {(step === 'audience' || step === 'schedule') && (
+            {step !== 'goal' && (
               <CampaignEstimate
                 channel="sms"
                 campaignId={campaign.id}
@@ -60,14 +66,16 @@ export function SmsDraft({ campaign }: { campaign: CampaignResponse }) {
 
 function SmsFields({
   step,
+  campaignId,
   failureCode,
 }: {
   step: CampaignStepId;
+  campaignId: string;
   failureCode: CampaignResponse['approvalFailureCode'];
 }) {
   if (step === 'goal') return <SmsGoalFields />;
   if (step === 'content') return <SmsContentFields />;
-  if (step === 'audience') return <CampaignAudienceFields />;
+  if (step === 'audience') return <CampaignAudienceFields campaignId={campaignId} channel="sms" />;
   return <CampaignScheduleFields channel="sms" failureCode={failureCode} />;
 }
 

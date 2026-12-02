@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { chatChannels } from './channels';
-import { contactKinds } from './contacts';
+import type { ContactKind } from './contacts';
+import { confirmProductPhotoSchema } from './products';
 import { searchText } from './search-text';
 
 export const conversationStatuses = ['open', 'needs_you', 'later', 'done'] as const;
@@ -18,6 +19,22 @@ export const handoverReasons = [
   'allowance_used',
   'ai_paused',
   'store_read_only',
+  'other',
+] as const;
+// What the customer's latest messages are about, as the classifier reads them.
+export const chatIntents = [
+  'greeting',
+  'price',
+  'size_or_stock',
+  'delivery',
+  'payment',
+  'order',
+  'confirm',
+  'order_status',
+  'exchange',
+  'complaint',
+  'photo',
+  'special_request',
   'other',
 ] as const;
 export const leadTemperatures = ['hot', 'warm', 'cold'] as const;
@@ -101,6 +118,15 @@ export function isAwaitingReading(attachment: MessageAttachment): boolean {
   return attachment.status === 'pending' || (attachment.status === 'stored' && !attachment.read);
 }
 
+// A photo the shop could not read: the copy failed, the reading was given up, or it waited longer
+// than `waitedTooLong` allows. The customer's own words may still be answerable.
+export function isUnreadablePhoto(attachment: MessageAttachment, waitedTooLong: boolean): boolean {
+  if (attachment.kind !== 'image') return false;
+  if (attachment.status === 'failed') return true;
+  if (attachment.status === 'stored' && attachment.read === 'failed') return true;
+  return waitedTooLong && isAwaitingReading(attachment);
+}
+
 // What the model reports about a customer's photo. searchWords are written for a product search,
 // in English and Bangla, so one photo finds the shop's item whichever language its name uses.
 export const photoReadingSchema = z.strictObject({
@@ -131,7 +157,14 @@ export const messageStatuses = [
   'read',
   'failed',
 ] as const;
-export const messageSourceTypes = ['chat', 'campaign', 'automation', 'transactional'] as const;
+// owner_app is a reply the owner typed in the WhatsApp Business app, not in Dakly.
+export const messageSourceTypes = [
+  'chat',
+  'campaign',
+  'automation',
+  'transactional',
+  'owner_app',
+] as const;
 export const messageSendCategories = ['staff_reply', 'transactional', 'marketing'] as const;
 export const aiRatings = ['good', 'bad'] as const;
 export const commentClassifications = ['question', 'positive', 'negative', 'spam'] as const;
@@ -156,6 +189,19 @@ export const conversationMessageListQuerySchema = z.strictObject({
 });
 
 export const conversationSorts = ['recent', 'needs_you', 'unread', 'waiting'] as const;
+// The Inbox folders. Snoozed and Resolved are states, not folders: see conversationStates.
+export const conversationFolders = [
+  'all',
+  'mine',
+  'unassigned',
+  'unreplied',
+  'ai_handling',
+  'order_request',
+  'not_customers',
+  'spam',
+] as const;
+// Open covers needs_you, Snoozed is later and Resolved is done.
+export const conversationStates = ['open', 'snoozed', 'resolved'] as const;
 const conversationCursorSchema = z.union([
   messageCursorSchema,
   z.templateLiteral(['none_', z.uuid()]),
@@ -172,9 +218,8 @@ export const conversationListQuerySchema = conversationMessageListQuerySchema.ex
   sort: z.enum(conversationSorts).default('recent'),
   // A name, a full phone number, or the start of a number for members who see full phones.
   q: z.string().trim().min(1).max(120).optional(),
-  contactKind: z.enum(contactKinds).optional(),
-  status: z.enum(conversationStatuses).optional(),
-  responder: z.enum(conversationResponders).optional(),
+  folder: z.enum(conversationFolders).optional(),
+  state: z.enum(conversationStates).optional(),
   channel: z.enum(chatChannels).optional(),
   assigneeUserId: z.uuid().optional(),
   label: labelText.optional(),
@@ -192,11 +237,53 @@ export const changeConversationLabelSchema = z.strictObject({
   change: z.enum(['add', 'remove']),
 });
 export const createConversationNoteSchema = z.strictObject({ body: searchText.max(4000) });
-export const createConversationReplySchema = z.strictObject({
-  body: searchText.max(2000),
-  // One per send press, so a retried request does not send the reply twice.
+// A photo a person attaches is uploaded first, then named here by the file id it was given.
+export const createConversationReplySchema = z
+  .strictObject({
+    body: z.string().trim().max(2000),
+    // One per send press, so a retried request does not send the reply twice.
+    operationKey: z.uuid(),
+    photo: confirmProductPhotoSchema.optional(),
+  })
+  .refine(({ body, photo }) => body || photo, {
+    path: ['body'],
+    message: 'Write a reply or attach a photo',
+  });
+// What a message keeps of the template it was sent as.
+export const sentMessageTemplateSchema = z.object({
+  templateId: z.uuid(),
+  name: z.string(),
+  language: z.string(),
+  parameters: z.array(z.string()),
+  headerImageUrl: z.url({ protocol: /^https$/ }).optional(),
+});
+// After the 24-hour window a WhatsApp chat restarts only with an approved template. Meta refuses a
+// variable with a line break or a run of spaces, so the schema does too.
+export const sendConversationTemplateSchema = z.strictObject({
+  templateId: z.uuid(),
+  parameters: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .regex(/^[^\n\r\t]*$/, 'No line breaks')
+        .refine((value) => !/ {4}/.test(value), 'No long runs of spaces'),
+    )
+    .max(10),
   operationKey: z.uuid(),
 });
+// A person sends a product from the reply box as the same card the AI sends.
+export const sendConversationProductSchema = z.strictObject({
+  productId: z.uuid(),
+  operationKey: z.uuid(),
+});
+// Write with AI drafts a reply to the customer's latest messages; AI rewrite polishes what is typed.
+export const writeConversationReplySchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('write') }),
+  z.strictObject({ mode: z.literal('rewrite'), text: z.string().trim().min(1).max(2000) }),
+]);
 export const takeOverConversationSchema = z
   .strictObject({ returnAfterMinutes: z.literal([30, 60, 360]).optional() })
   .default({});
@@ -207,6 +294,10 @@ export type ChangeConversationLabelInput = z.infer<typeof changeConversationLabe
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 export type CreateConversationNoteInput = z.infer<typeof createConversationNoteSchema>;
 export type CreateConversationReplyInput = z.infer<typeof createConversationReplySchema>;
+export type SendConversationTemplateInput = z.infer<typeof sendConversationTemplateSchema>;
+export type SendConversationProductInput = z.infer<typeof sendConversationProductSchema>;
+export type WriteConversationReplyInput = z.infer<typeof writeConversationReplySchema>;
+export type WrittenConversationReply = { text: string };
 export type TakeOverConversationInput = z.infer<typeof takeOverConversationSchema>;
 
 // What the Chats header shows for the shop's day so far. The order figures are null for members who
@@ -220,19 +311,29 @@ export type ConversationResponse = {
   id: string;
   contactId: string;
   contactName: string | null;
+  contactKind: ContactKind;
   labels: string[];
   channel: (typeof chatChannels)[number];
   status: (typeof conversationStatuses)[number];
   responder: (typeof conversationResponders)[number];
   assigneeUserId: string | null;
   handoverReason: (typeof handoverReasons)[number] | null;
+  handoverSummary: string | null;
   handedOverAt: string | null;
   aiResumesAt: string | null;
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
+  // Who wrote the newest sent message: Waiting for them and the preview's "You:" read it.
+  lastMessageFrom: (typeof messageAuthorTypes)[number] | null;
+  intentTag: ChatIntent | null;
+  // The AI's draft for the team after a hand-over, until someone or the AI writes, or the customer
+  // writes again.
+  suggestedReply: string | null;
   windowExpiresAt: string | null;
   unreadCount: number;
 };
+
+export type ChatIntent = (typeof chatIntents)[number];
 
 export type ConversationMessageResponse = {
   id: string;
@@ -245,15 +346,26 @@ export type ConversationMessageResponse = {
   sourceType: (typeof messageSourceTypes)[number];
   createdAt: string;
   sentAt: string | null;
+  // When the customer unsent the message; its body is then empty.
+  removedAt: string | null;
+  // The template name when this message restarted a WhatsApp chat.
+  templateName: string | null;
+  // Why a send failed, so staff can see a missing Meta permission; null when sent or unconfirmed.
+  failureReason:
+    | 'permission_missing'
+    | 'send_rejected'
+    | 'window_closed'
+    | 'recipient_unreachable'
+    | 'connection_unavailable'
+    | null;
 };
 
-export type ConversationCountsResponse = {
-  all: number;
+// Folder counts are of open chats; the rest count All conversations. The dashboard reads needsYou.
+export type ConversationCountsResponse = Record<(typeof conversationFolders)[number], number> & {
+  unread: number;
   needsYou: number;
-  aiHandling: number;
-  followUp: number;
-  done: number;
-  notCustomers: number;
+  snoozed: number;
+  resolved: number;
 };
 
 export type ConversationAssigneeResponse = { userId: string; name: string };

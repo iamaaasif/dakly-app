@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { signUpCodeChannelSchema } from '@dakly/contracts/auth';
+
 import { redisUrlSchema } from '../queue/redis-connection';
 import { parseEncryptionConfiguration, type EncryptionConfiguration } from './encryption-config';
 import { trustedProxiesSchema } from './trusted-proxies';
@@ -11,6 +13,7 @@ const envSchema = z.object({
   // Test runs set their own, so a local worker never takes their jobs. BullMQ's default otherwise.
   QUEUE_PREFIX: z.string().min(1).default('bull'),
   EMAIL_DRIVER: z.enum(['smtp', 'sendgrid']).optional(),
+  SIGNUP_CODE_CHANNEL: signUpCodeChannelSchema,
   EMAIL_FROM: z.email().optional(),
   SENDGRID_API_KEY: z.string().min(1).optional(),
   BKASH_BILLING_MODE: z.enum(['live', 'sandbox']).optional(),
@@ -18,16 +21,24 @@ const envSchema = z.object({
   BKASH_BILLING_APP_SECRET: z.string().min(1).optional(),
   BKASH_BILLING_USERNAME: z.string().min(1).optional(),
   BKASH_BILLING_PASSWORD: z.string().min(1).optional(),
+  NAGAD_BILLING_MODE: z.enum(['live', 'sandbox']).optional(),
+  NAGAD_BILLING_MERCHANT_ID: z.string().min(1).optional(),
+  NAGAD_BILLING_PRIVATE_KEY: z.string().min(1).optional(),
+  NAGAD_BILLING_PUBLIC_KEY: z.string().min(1).optional(),
   GOOGLE_IDENTITY_DRIVER: z.enum(['fake', 'google']).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   META_CHANNEL_DRIVER: z.enum(['fake', 'graph']).optional(),
   META_APP_ID: z.string().min(1).optional(),
   META_APP_SECRET: z.string().min(1).optional(),
   META_LOGIN_CONFIG_ID: z.string().min(1).optional(),
+  META_WHATSAPP_CONFIG_ID: z.string().min(1).optional(),
   META_OAUTH_REDIRECT_URI: z.url().optional(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
-  // Continue with Facebook reuses the Meta app id and secret; only the return address differs.
+  // Continue with Facebook needs the email permission, which a Facebook Login for Business app
+  // cannot grant. Set a separate consumer app here; unset, it uses META_APP_ID and META_APP_SECRET.
   FACEBOOK_IDENTITY_DRIVER: z.enum(['fake', 'facebook']).optional(),
+  META_LOGIN_APP_ID: z.string().min(1).optional(),
+  META_LOGIN_APP_SECRET: z.string().min(1).optional(),
   META_LOGIN_REDIRECT_URI: z.url().optional(),
   LLM_DRIVER: z.enum(['openai', 'fake']).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
@@ -36,6 +47,7 @@ const envSchema = z.object({
   AI_VISION_MODEL: z.string().min(1).default('gpt-6-luna'),
   AI_HANDWRITING_MODEL: z.string().min(1).default('gpt-6.1-terra'),
   AI_WRITER_MODEL: z.string().min(1).default('gpt-6.1-terra'),
+  AI_IMAGE_MODEL: z.string().min(1).default('gpt-image-1.5'),
   AI_TRANSCRIBE_MODEL: z.string().min(1).default('gpt-4o-transcribe'),
   AI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-large'),
   AI_MODEL_PRICES: z.string().default('{}'),
@@ -56,6 +68,13 @@ const envSchema = z.object({
   AI_DAILY_STORE_COST_CEILING_MICRO_USD: z.coerce.number().int().positive().optional(),
   // Taka per US dollar until staff set a rate; AI cost is shown in taka from it.
   AI_USD_TO_BDT_RATE: z.coerce.number().positive().default(122),
+  // Web push for staff browsers. Unset means no push is sent. Subject is a mailto: or https: URL.
+  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:\/\/)/)
+    .optional(),
   SLACK_BOT_TOKEN: z.string().min(1).optional(),
   SLACK_CHANNEL_ID: z
     .string()
@@ -77,6 +96,11 @@ const envSchema = z.object({
   CLOUDFLARE_ACCESS_AUDIENCE: z.string().min(1).optional(),
   CLOUDFLARE_ACCESS_DEVELOPMENT_JWKS: z.string().optional(),
   STAFF_SESSION_SIGNING_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]{43}=$/)
+    .optional(),
+  // Signs website chat visitor tokens. Unset outside production uses a fixed local key.
+  WEBSITE_VISITOR_SIGNING_KEY: z
     .string()
     .regex(/^[A-Za-z0-9+/]{43}=$/)
     .optional(),
@@ -105,6 +129,7 @@ type MetaChannelConfiguration =
       appSecret: string;
       loginConfigId: string;
       redirectUri: string;
+      whatsappConfigId: string | undefined;
     };
 
 export type Env = z.infer<typeof envSchema> & {
@@ -174,7 +199,14 @@ function parseMetaChannel(env: z.infer<typeof envSchema>): MetaChannelConfigurat
     throw new Error('Meta app id, secret, login configuration and redirect URI are required');
   if (new URL(redirectUri).protocol !== 'https:')
     throw new Error('Meta Graph requires an HTTPS redirect URI');
-  return { driver, appId, appSecret, loginConfigId, redirectUri };
+  return {
+    driver,
+    appId,
+    appSecret,
+    loginConfigId,
+    redirectUri,
+    whatsappConfigId: env.META_WHATSAPP_CONFIG_ID,
+  };
 }
 
 function assertIdentityEnv(env: z.infer<typeof envSchema>): void {
@@ -192,11 +224,18 @@ function assertGoogleEnv(env: z.infer<typeof envSchema>): void {
 function assertFacebookEnv(env: z.infer<typeof envSchema>): void {
   if (env.NODE_ENV === 'production' && env.FACEBOOK_IDENTITY_DRIVER === 'fake')
     throw new Error('Fake Facebook identity is not allowed in production');
+  // A login app id with the channels app's secret would fail at Meta with a confusing error.
+  if (Boolean(env.META_LOGIN_APP_ID) !== Boolean(env.META_LOGIN_APP_SECRET))
+    throw new Error('Set META_LOGIN_APP_ID and META_LOGIN_APP_SECRET together');
   if (
     env.FACEBOOK_IDENTITY_DRIVER === 'facebook' &&
-    !(env.META_APP_ID && env.META_APP_SECRET && env.META_LOGIN_REDIRECT_URI)
+    !(
+      (env.META_LOGIN_APP_ID ?? env.META_APP_ID) &&
+      (env.META_LOGIN_APP_SECRET ?? env.META_APP_SECRET) &&
+      env.META_LOGIN_REDIRECT_URI
+    )
   )
-    throw new Error('META_APP_ID, META_APP_SECRET and META_LOGIN_REDIRECT_URI are required');
+    throw new Error('A Meta app id, secret and META_LOGIN_REDIRECT_URI are required');
 }
 
 function assertLlmEnv(env: z.infer<typeof envSchema>): void {

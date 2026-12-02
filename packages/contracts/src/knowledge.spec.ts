@@ -24,6 +24,15 @@ describe('knowledge item input', () => {
     });
   });
 
+  it('takes an optional trimmed title on create and change', () => {
+    expect(
+      createKnowledgeItemSchema.parse({ kind: 'policy', title: '  ডেলিভারি  ', answer: 'ঠিক আছে' }),
+    ).toMatchObject({ title: 'ডেলিভারি' });
+    expect(
+      changeKnowledgeItemSchema.safeParse({ title: 'x'.repeat(121), answer: 'a' }).success,
+    ).toBe(false);
+  });
+
   it.each([
     { kind: 'file', fileId, objectKey: 'stores/other/file' },
     { kind: 'policy', answer: 'ঢাকা ৬০ টাকা।', storeId: fileId },
@@ -108,5 +117,34 @@ describe('knowledge item input', () => {
   it('defaults to 50 items and rejects a requested page above 100', () => {
     expect(listKnowledgeItemsQuerySchema.parse({})).toEqual({ limit: 50 });
     expect(listKnowledgeItemsQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
+  });
+});
+
+describe('knowledge link input', () => {
+  it('accepts a web link and trims it', () => {
+    expect(
+      createKnowledgeItemSchema.parse({ kind: 'url', url: '  https://rumi.example/delivery  ' }),
+    ).toEqual({ kind: 'url', url: 'https://rumi.example/delivery' });
+  });
+
+  it.each([
+    'rumi.example',
+    'ftp://rumi.example/file',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    `https://rumi.example/${'a'.repeat(2000)}`,
+    '',
+  ])('rejects %s', (url) => {
+    expect(createKnowledgeItemSchema.safeParse({ kind: 'url', url }).success).toBe(false);
+  });
+
+  it('does not let a link item carry a store or source field', () => {
+    expect(
+      createKnowledgeItemSchema.safeParse({
+        kind: 'url',
+        url: 'https://rumi.example/',
+        sourceUrl: 'http://127.0.0.1/',
+      }).success,
+    ).toBe(false);
   });
 });

@@ -7,6 +7,8 @@ import { cn } from './cn';
 
 export type DialogProps = {
   title: string;
+  // A short muted line under the title, such as where the item came from.
+  subtitle?: string;
   open: boolean;
   suspended?: boolean;
   closeDisabled?: boolean;
@@ -15,7 +17,16 @@ export type DialogProps = {
   children: ReactNode;
 };
 export function Dialog(props: DialogProps) {
-  const { title, open, suspended = false, closeDisabled, className, onClose, children } = props;
+  const {
+    title,
+    subtitle,
+    open,
+    suspended = false,
+    closeDisabled,
+    className,
+    onClose,
+    children,
+  } = props;
   const element = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -47,24 +58,37 @@ export function Dialog(props: DialogProps) {
         className,
       )}
     >
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <h2 id={titleId} className="min-w-0 text-lg font-semibold wrap-anywhere">
-          {title}
-        </h2>
-        <Button
-          variant="secondary"
-          className="shrink-0 px-2"
-          aria-label="Close dialog"
-          disabled={closeDisabled}
-          onClick={onClose}
-        >
-          <X aria-hidden="true" size={16} strokeWidth={1.75} />
-        </Button>
-      </div>
+      <DialogHeader {...{ titleId, title, subtitle, closeDisabled, onClose }} />
       {children}
     </dialog>
   );
 }
+type DialogHeaderProps = Pick<DialogProps, 'title' | 'subtitle' | 'closeDisabled' | 'onClose'> & {
+  titleId: string;
+};
+
+function DialogHeader({ titleId, title, subtitle, closeDisabled, onClose }: DialogHeaderProps) {
+  return (
+    <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h2 id={titleId} className="text-lg font-semibold wrap-anywhere">
+          {title}
+        </h2>
+        {subtitle ? <p className="text-sm text-text-muted">{subtitle}</p> : null}
+      </div>
+      <Button
+        variant="secondary"
+        className="shrink-0 px-2"
+        aria-label="Close dialog"
+        disabled={closeDisabled}
+        onClick={onClose}
+      >
+        <X aria-hidden="true" size={16} strokeWidth={1.75} />
+      </Button>
+    </div>
+  );
+}
+
 function trapFocus(event: KeyboardEvent<HTMLDialogElement>) {
   if (event.key !== 'Tab') return;
   const elements = Array.from(

@@ -6,23 +6,20 @@ import { chatReplyOutputSchema } from '@dakly/contracts/chat-reply';
 import { photoSearchText, type handoverReasons } from '@dakly/contracts/chats';
 import { LlmError, type LlmDriver, type LlmRequest } from '@dakly/providers/llm/llm-driver';
 
-import { adProducts } from '../../ai-agent/ad-context';
-import {
-  classifierInput,
-  type ConversationEntry,
-  productsInChat,
-} from '../../ai-agent/chat-memory';
+import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-memory';
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
-import { chatReplyV12 } from '../../ai-agent/prompts/chat-reply.v12';
-import { chatReplyV9 } from '../../ai-agent/prompts/chat-reply.v9';
-import { classifyChat } from '../../ai-agent/prompts/classify-chat.v2';
+import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
+import { classifyChat } from '../../ai-agent/prompts/classify-chat.v4';
+import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
 import {
   checkReplyFacts,
   factCheckFailedBlock,
   type FactCheckFailure,
 } from '../../ai-agent/reply-fact-check';
-import { salesAgentLlmTools } from '../../ai-agent/sales-agent-tools.service';
+import { MAX_REPLY_ROUNDS, roundInput } from '../../ai-agent/reply-rounds';
+import { salesAgentToolsFor } from '../../ai-agent/sales-agent-tool-definitions';
+import { shopBlock } from '../../ai-agent/shop-block';
 import {
   defaultShopRules,
   refuseToolCall,
@@ -30,13 +27,17 @@ import {
   shopRulesBlock,
 } from '../../ai-agent/shop-rules';
 import type { EvalOutcome, GoldenCase } from '../golden-case';
-import { evalPhotoKey, evalProducts, evalShop } from './eval-catalog';
+import { evalAdProducts, evalProductsInChat } from './eval-blocks';
+import { deliveryZones, evalPhotoKey, evalShop } from './eval-catalog';
 import type { EvalMeter } from './eval-meter';
 import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
+import { savedNameArgument, savedNameOf } from './name-capture';
+import { replyInstructions } from './reply-instructions';
 
-const MAX_ROUNDS = 4;
 const TIMEOUT_MS = 60_000;
 const MIN_SEARCH_LENGTH = 3;
+// The zones the agent puts in the shop block, without the flag only the delivery tool reads.
+const evalShopZones = deliveryZones.map(({ name, chargeTaka }) => ({ name, chargeTaka }));
 type Reason = (typeof handoverReasons)[number];
 
 // A failed call still billed its tokens, so the meter counts them before the error goes on.
@@ -80,7 +81,9 @@ export async function classifyQuestion(
 }
 
 // The owner's settings a case runs under: the defaults, then what the case changes.
-export function evalShopRules(golden: Pick<GoldenCase, 'holdsPrice' | 'ownerSettings'>): ShopRules {
+export function evalShopRules(
+  golden: Pick<GoldenCase, 'handsOverDiscounts' | 'ownerSettings'>,
+): ShopRules {
   const { handoverOff = [], ...changes } = golden.ownerSettings ?? {};
   return {
     ...defaultShopRules,
@@ -89,19 +92,20 @@ export function evalShopRules(golden: Pick<GoldenCase, 'holdsPrice' | 'ownerSett
     handover: {
       ...defaultShopRules.handover,
       ...Object.fromEntries(handoverOff.map((name) => [name, false])),
-      ...(golden.holdsPrice ? { discounts: false } : {}),
+      ...(golden.handsOverDiscounts ? { discounts: true } : {}),
     },
   };
 }
 
 export function handoverFor(
-  golden: Pick<GoldenCase, 'question' | 'holdsPrice' | 'ownerSettings'>,
+  golden: Pick<GoldenCase, 'question' | 'handsOverDiscounts' | 'ownerSettings' | 'earlier'>,
   classified: ChatClassification | undefined,
 ): Reason | null {
   return classified
     ? handoverReason([golden.question], classified, {
         ...evalShopRules(golden).handover,
         takesOrders: evalShopRules(golden).takeOrders,
+        shopReplies: (golden.earlier ?? []).filter(({ from }) => from === 'shop').length,
       })
     : 'ai_unavailable';
 }
@@ -119,13 +123,20 @@ type ToolCall = { name: string; argumentsJson: string };
 type ReplyCase = Pick<
   GoldenCase,
   | 'question'
+  | 'channel'
   | 'memory'
   | 'earlier'
   | 'shownProducts'
   | 'adProducts'
-  | 'holdsPrice'
+  | 'handsOverDiscounts'
   | 'ownerSettings'
   | 'draftedOrder'
+  | 'negotiation'
+  | 'draftsOrder'
+  | 'photoNotOpened'
+  | 'nameCapture'
+  | 'websitePassage'
+  | 'filePassage'
 >;
 
 function replyContext({
@@ -146,7 +157,7 @@ function replyContext({
     { from: 'customer', text: golden.question },
   ];
   return [
-    `<shop>${JSON.stringify(evalShop)}</shop>`,
+    shopBlock({ address: null, ...evalShop }, evalShopZones),
     shopRulesBlock(evalShopRules(golden)),
     ...(golden.memory
       ? [`<customer_memory untrusted="true">${golden.memory}</customer_memory>`]
@@ -154,31 +165,11 @@ function replyContext({
     ...(history === 'last20'
       ? [`<conversation untrusted="true">${JSON.stringify(conversation.slice(-20))}</conversation>`]
       : conversationBlocks(windowConversation(conversation, [golden.question]))),
+    ...(golden.photoNotOpened ? [photoNotOpenedBlock] : []),
     ...(inChat ? [`<products_in_this_chat>${JSON.stringify(inChat)}</products_in_this_chat>`] : []),
     ...(ad ? [`<ad_products>${JSON.stringify(ad)}</ad_products>`] : []),
     `<product_candidates>${JSON.stringify(candidates)}</product_candidates>`,
   ].join('\n');
-}
-
-// The shown products read from the eval catalog, as the agent reads them from the shop.
-function evalProductsInChat(names: readonly string[] | undefined) {
-  const products = (names ?? []).flatMap((name) => {
-    const found = evalProducts.find((product) => product.name === name);
-    return found
-      ? [runFixtureTool('get_product', JSON.stringify({ productId: found.productId }))]
-      : [];
-  });
-  return products.length ? productsInChat(products) : undefined;
-}
-
-// The ad's products read from the eval catalog, as the agent reads them from the shop.
-function evalAdProducts(names: readonly string[] | undefined) {
-  if (!names) return undefined;
-  const found = names.flatMap((name) => evalProducts.filter((product) => product.name === name));
-  const block = adProducts(
-    found.map(({ productId }) => runFixtureTool('get_product', JSON.stringify({ productId }))),
-  );
-  return { block, productIds: found.map(({ productId }) => productId) };
 }
 
 // The key of the photo on the last product card the run sent, or null for a card with no photo.
@@ -188,12 +179,18 @@ function sentCardPhoto(toolResults: object[]) {
   return last ? evalPhotoKey(last.photoFileId) : undefined;
 }
 
-function factCheckFailure(
-  reply: string,
-  toolResults: object[],
-  question: string,
-  earlier: readonly ConversationEntry[] = [],
-) {
+function factCheckFailure({
+  reply,
+  toolResults,
+  golden,
+  matchCustomerScript,
+}: {
+  reply: string;
+  toolResults: object[];
+  golden: Pick<ReplyCase, 'question' | 'earlier'>;
+  matchCustomerScript: boolean;
+}) {
+  const { question, earlier = [] } = golden;
   const checked = checkReplyFacts(
     reply,
     toolResults,
@@ -203,6 +200,8 @@ function factCheckFailure(
       earlierCustomerTexts: earlier.flatMap(({ from, text }) =>
         from === 'customer' ? [text] : [],
       ),
+      matchCustomerScript,
+      photoSent: Boolean(sentCardPhoto(toolResults)),
     },
     [question],
   );
@@ -220,30 +219,71 @@ function answerToolCalls({
   calls: ToolCall[];
   toolResults: object[];
   note: Note;
-  shop: { rules: ShopRules; draftedOrder: readonly string[] | undefined };
+  shop: {
+    rules: ShopRules;
+    golden: Pick<
+      ReplyCase,
+      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage' | 'filePassage'
+    >;
+  };
   onlyProductIds: readonly string[] | undefined;
 }) {
-  const { rules, draftedOrder } = shop;
+  const { rules, golden } = shop;
   const answered: { name: string; result: object }[] = [];
+  note(
+    `tools ${calls.map(({ name, argumentsJson }) => `${name}${argumentsJson.length < 80 ? argumentsJson : ''}`).join(' ')}`,
+  );
   for (const call of calls) {
-    const refusal = refuseToolCall(rules, call);
+    const refusal = refuseToolCall(rules, call, toolResults);
     if (refusal?.kind === 'handover') return { handover: refusal.reason };
     const result =
       refusal?.result ??
-      runFixtureTool(
+      withUnverifiedPassages(
         call.name,
-        call.argumentsJson,
-        { draftedOrder, suggestAddOns: rules.suggestAddOns },
-        onlyProductIds,
+        runFixtureTool(
+          call.name,
+          call.argumentsJson,
+          {
+            draftedOrder: golden.draftedOrder,
+            suggestAddOns: rules.suggestAddOns,
+            negotiation: golden.negotiation,
+            draftsOrder: golden.draftsOrder,
+            customerText: golden.question,
+          },
+          onlyProductIds,
+        ),
+        { website: golden.websitePassage, file: golden.filePassage },
       );
     if (call.name === 'hand_over' && 'reason' in result) {
       note(`hand_over ${String(result.reason)}`);
       return { handover: result.reason as Reason };
     }
-    toolResults.push(result);
+    toolResults.push(
+      call.name === 'save_customer_details'
+        ? { ...result, savedName: savedNameArgument(call.argumentsJson) }
+        : result,
+    );
     answered.push({ name: call.name, result });
   }
   return { answered };
+}
+
+// A knowledge search finds the shop's website and file text too, marked as the real tool marks it.
+function withUnverifiedPassages(
+  name: string,
+  result: object,
+  { website, file }: { website: string | undefined; file: string | undefined },
+): object {
+  if (name !== 'search_knowledge' || !('passages' in result)) return result;
+  const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
+  return {
+    ...result,
+    passages: [
+      ...passages,
+      ...(website ? [{ itemId: 'website-page', content: website, fromWebsite: true }] : []),
+      ...(file ? [{ itemId: 'price-list-file', content: file, fromFile: true }] : []),
+    ],
+  };
 }
 
 // The photo match for a photo's text, else a search of what the customer wrote, as the real agent does.
@@ -268,18 +308,24 @@ export async function composeReply(
 ): Promise<EvalOutcome> {
   const first = await composeOnce(run, golden, note);
   if (first.kind !== 'reply') return first.outcome;
-  const failure = factCheckFailure(first.text, first.toolResults, golden.question, golden.earlier);
+  const matchScript = evalShopRules(golden).replyLanguage === 'match_customer';
+  const failure = factCheckFailure({
+    reply: first.text,
+    toolResults: first.toolResults,
+    golden,
+    matchCustomerScript: matchScript,
+  });
   if (!failure) return replyOutcome(first);
   note(`fact check ${failure}: ${first.text}`);
   const second = await composeOnce(run, golden, note, { failure, reply: first.text });
   if (second.kind !== 'reply') return second.outcome;
-  const failedAgain = factCheckFailure(
-    second.text,
-    second.toolResults,
-    golden.question,
-    golden.earlier,
-  );
-  if (!failedAgain) return replyOutcome(second);
+  const failedAgain = factCheckFailure({
+    reply: second.text,
+    toolResults: second.toolResults,
+    golden,
+    matchCustomerScript: matchScript,
+  });
+  if (!failedAgain || failedAgain === 'script') return replyOutcome(second);
   note(`fact check ${failedAgain} again: ${second.text}`);
   return { kind: 'handover', reason: 'out_of_scope' };
 }
@@ -291,10 +337,13 @@ const replyOutcome = ({ text, toolResults }: { text: string; toolResults: object
   kind: 'reply' as const,
   text,
   cardPhoto: sentCardPhoto(toolResults),
+  ...savedNameOf(toolResults),
 });
 
 // The prompt blocks of a case, and the products its tools may see: the ad's own while the ad has any.
 function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: object[]) {
+  // The real agent hands the shop's delivery zones to the fact check too.
+  toolResults.push({ zones: evalShopZones });
   const inChat = evalProductsInChat(golden.shownProducts);
   if (inChat) toolResults.push(inChat);
   const ad = evalAdProducts(golden.adProducts);
@@ -312,6 +361,16 @@ function replyBlocks(history: Run['history'], golden: ReplyCase, toolResults: ob
   return { context, onlyProductIds };
 }
 
+function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: Run['history']) {
+  const last20 = history === 'last20';
+  const canOffer =
+    !last20 && !rules.handover.discounts && !!productDiscountRequest(golden.question);
+  const instructions = replyInstructions(last20, golden.channel);
+  // The name cases run as a website chat, where the AI may save the visitor's name.
+  const channel = golden.channel ?? (golden.nameCapture === undefined ? undefined : 'website');
+  return { instructions, tools: salesAgentToolsFor(rules, canOffer, channel) };
+}
+
 // One pass of the loop, with fixture tools instead of the database.
 async function composeOnce(
   { driver, meter, model, history }: Run,
@@ -322,22 +381,27 @@ async function composeOnce(
   const ended = (outcome: EvalOutcome): Composed => ({ kind: 'ended', outcome });
   const toolResults: object[] = [];
   const { context, onlyProductIds } = replyBlocks(history, golden, toolResults);
+  const rules = evalShopRules(golden);
+  const configuration = replyModelConfiguration(rules, golden, history);
   let transcript = rejected ? `\n${factCheckFailedBlock(rejected.failure, rejected.reply)}` : '';
-  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+  for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
     const result = await meteredRespond(
       driver,
       meter,
       history ? `reply:${model}:${history}` : `reply:${model}`,
       {
         model,
-        instructions: history === 'last20' ? chatReplyV9.instructions : chatReplyV12.instructions,
-        input: context + transcript,
+        ...configuration,
+        ...(round === MAX_REPLY_ROUNDS ? { tools: undefined } : {}),
+        input: roundInput(context, transcript, round),
         output: chatReplyOutputSchema,
-        tools: salesAgentLlmTools,
         timeoutMs: TIMEOUT_MS,
       },
     ).catch((error: unknown) => {
-      if (error instanceof LlmError) return undefined;
+      if (error instanceof LlmError) {
+        note(`model error: ${error.message}`);
+        return undefined;
+      }
       throw error;
     });
     if (!result) return ended({ kind: 'handover', reason: 'ai_unavailable' });
@@ -351,7 +415,7 @@ async function composeOnce(
       calls: result.toolCalls,
       toolResults,
       note,
-      shop: { rules: evalShopRules(golden), draftedOrder: golden.draftedOrder },
+      shop: { rules, golden },
       onlyProductIds,
     });
     if (outcome.handover) return ended({ kind: 'handover', reason: outcome.handover });

@@ -1,31 +1,66 @@
-import { productCardMaxElements } from '@dakly/contracts/product-card';
+import {
+  buildProductCardElement,
+  productCardElementSchema,
+  productCardMaxElements,
+  type ProductCardElement,
+} from '@dakly/contracts/product-card';
+import { isInStock } from '@dakly/contracts/product-editor-fields';
 
-import type { ProductCard } from './sales-agent.service';
+import type { ChatProduct } from '../products/products.service';
 
-// With buttons on, the first 10 products go out as one swipeable row. A product that cannot be
-// drawn as a card, or any product past Meta's limit, goes out as photo and text.
+// The photo is sent before the text; a card with no photo is text only.
+export type ProductCard = {
+  text: string;
+  // The same product drawn as a Meta card; absent when it cannot be drawn.
+  element?: ProductCardElement;
+  image?: { objectKey: string; contentType: string; sizeBytes: number };
+};
+
+type CardGroup = {
+  index: number;
+  text: string[];
+  image: ProductCard['image'];
+  elements: ProductCardElement[];
+};
+
+// Keep the products in order if some have no usable buttons or are past the carousel limit.
 export function cardMessages(cards: ProductCard[], style: 'buttons' | 'text') {
-  const row = style === 'buttons' ? cards.slice(0, productCardMaxElements) : [];
-  const elements = row.flatMap(({ element }) => (element ? [element] : []));
-  const isRow = row.length > 0 && elements.length === row.length;
-  const messages = isRow
-    ? [
-        {
-          content: row.map(({ text }) => text).join('\n\n'),
-          key: 'card-0',
-          image: row[0]?.image,
-          card: { elements },
-        },
-      ]
-    : [];
-  const sent = isRow ? row.length : 0;
-  return [
-    ...messages,
-    ...cards.slice(sent).map(({ text, image }, index) => ({
-      content: text,
-      key: `card-${sent + index}`,
-      image,
-      card: undefined,
+  const groups: CardGroup[] = [];
+  for (const [index, { text, image, element }] of cards.entries()) {
+    const available = style === 'buttons' && index < productCardMaxElements ? element : undefined;
+    const previous = groups.at(-1);
+    if (available && previous?.elements.length) {
+      previous.text.push(text);
+      previous.elements.push(available);
+    } else {
+      groups.push({ index, text: [text], image, elements: available ? [available] : [] });
+    }
+  }
+  return groups.map(({ index, text, image, elements }) => ({
+    content: text.join('\n\n'),
+    key: `card-${index}`,
+    image,
+    card: elements.length ? { elements } : undefined,
+  }));
+}
+
+export function describeProductCard(
+  product: ChatProduct,
+  options: Pick<
+    Parameters<typeof buildProductCardElement>[0],
+    'onlyVariantId' | 'imageObjectKey' | 'buttonSettings'
+  >,
+) {
+  const element = buildProductCardElement({
+    productId: product.id,
+    name: product.name,
+    variants: product.variants.map(({ id, title, pricePoisha, available }) => ({
+      id,
+      title,
+      pricePoisha,
+      inStock: isInStock(product, available),
     })),
-  ];
+    ...options,
+  });
+  return productCardElementSchema.safeParse(element).data;
 }

@@ -19,6 +19,9 @@ type MetaConnection = Pick<
   | 'accessTokenCiphertext'
   | 'keyVersion'
   | 'connectedByUserId'
+  | 'settings'
+  | 'whatsappQualityRating'
+  | 'whatsappMessagingTier'
 >;
 
 const connectionFields = {
@@ -28,9 +31,13 @@ const connectionFields = {
   externalAccountId: channelConnections.externalAccountId,
   status: channelConnections.status,
   isAiLive: channelConnections.isAiLive,
+  followerCount: channelConnections.followerCount,
   tokenExpiresAt: channelConnections.tokenExpiresAt,
   connectedAt: channelConnections.connectedAt,
   disconnectedAt: channelConnections.disconnectedAt,
+  displayPhoneNumber: sql<string | null>`${channelConnections.settings}->>'displayPhoneNumber'`,
+  whatsappQualityRating: channelConnections.whatsappQualityRating,
+  whatsappMessagingTier: channelConnections.whatsappMessagingTier,
 };
 
 const postingKinds = ['facebook_page', 'instagram'] as const;
@@ -62,17 +69,13 @@ export class ChannelConnectionsRepository {
     return row;
   }
 
-  async hasActive(storeId: string, kind: Connection['kind']): Promise<boolean> {
+  async hasActive(storeId: string): Promise<boolean> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .select({ id: channelConnections.id })
         .from(channelConnections)
         .where(
-          and(
-            eq(channelConnections.storeId, storeId),
-            eq(channelConnections.kind, kind),
-            eq(channelConnections.status, 'active'),
-          ),
+          and(eq(channelConnections.storeId, storeId), eq(channelConnections.status, 'active')),
         )
         .limit(1),
     );
@@ -254,6 +257,39 @@ export class ChannelConnectionsRepository {
     return result.rows;
   }
 
+  async storesWithPostingConnections(after: string | null) {
+    const result = await this.globalDatabase.execute<{ storeId: string }>(sql`
+      select store_id as "storeId"
+      from meta_posting_stores(${after}::uuid)
+      order by store_id
+    `);
+    return result.rows;
+  }
+
+  activePostingConnectionIds(storeId: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: channelConnections.id })
+        .from(channelConnections)
+        .where(
+          and(
+            eq(channelConnections.storeId, storeId),
+            eq(channelConnections.status, 'active'),
+            inArray(channelConnections.kind, postingKinds),
+          ),
+        ),
+    );
+  }
+
+  async saveFollowerCount(storeId: string, id: string, followerCount: number, now: Date) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(channelConnections)
+        .set({ followerCount, followerCountAt: now })
+        .where(and(eq(channelConnections.storeId, storeId), eq(channelConnections.id, id))),
+    );
+  }
+
   dueMetaTokenIds(storeId: string, before: Date) {
     return this.database.forStore(storeId, (tx) =>
       tx
@@ -275,6 +311,29 @@ export class ChannelConnectionsRepository {
     );
   }
 
+  async activeWhatsAppAccount(storeId: string) {
+    const [account] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: channelConnections.id,
+          ciphertext: channelConnections.accessTokenCiphertext,
+          keyVersion: channelConnections.keyVersion,
+          wabaId: sql<string | null>`${channelConnections.settings}->>'whatsappBusinessAccountId'`,
+        })
+        .from(channelConnections)
+        .where(
+          and(
+            eq(channelConnections.storeId, storeId),
+            eq(channelConnections.kind, 'whatsapp'),
+            eq(channelConnections.status, 'active'),
+          ),
+        )
+        .orderBy(channelConnections.connectedAt)
+        .limit(1),
+    );
+    return account;
+  }
+
   async activeMetaToken(storeId: string, id: string) {
     const [token] = await this.database.forStore(storeId, (tx) =>
       tx
@@ -291,7 +350,7 @@ export class ChannelConnectionsRepository {
             eq(channelConnections.storeId, storeId),
             eq(channelConnections.id, id),
             eq(channelConnections.status, 'active'),
-            inArray(channelConnections.kind, ['facebook_page', 'instagram']),
+            inArray(channelConnections.kind, ['facebook_page', 'instagram', 'whatsapp']),
           ),
         ),
     );

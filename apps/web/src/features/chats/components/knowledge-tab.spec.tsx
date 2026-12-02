@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { KnowledgeItemResponse } from '@dakly/contracts/knowledge';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { KnowledgeTab } from './knowledge-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -16,6 +17,7 @@ function item(overrides: Partial<KnowledgeItemResponse>): KnowledgeItemResponse 
   return {
     id: crypto.randomUUID(),
     kind: 'policy',
+    title: null,
     question: null,
     answer: 'Open 10 am to 10 pm.',
     keywords: [],
@@ -35,10 +37,13 @@ function item(overrides: Partial<KnowledgeItemResponse>): KnowledgeItemResponse 
 function stubApi(items: KnowledgeItemResponse[]) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     calls.push({ path, method: init?.method, body: init?.body as string | undefined });
+    if (path.endsWith('/ai-unanswered-questions')) return Response.json({ items: [] }, { headers });
+    if (path.endsWith('/knowledge-items/polish'))
+      return Response.json({ answer: 'Showroom ache Dhanmondi te.' }, { headers });
+    if (path.endsWith('/knowledge-items/keywords'))
+      return Response.json({ keywords: ['showroom', 'শোরুম'] }, { headers });
     if (init?.method === 'POST') return Response.json(item({}), { status: 201, headers });
     if (init?.method === 'DELETE') return new Response(null, { status: 204, headers });
-    if (path.endsWith('/ai-agent/knowledge-summary'))
-      return Response.json({ productsCount: 7, storeRulesCount: 3 }, { headers });
     return Response.json({ items, nextCursor: null }, { headers });
   });
 }
@@ -53,12 +58,14 @@ function show(canEdit = true) {
   } as SessionContext);
   return render(<KnowledgeTab canEdit={canEdit} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
     ),
   });
 }
 
-// jsdom has no modal dialogs, which the answer form opens in.
+// jsdom has no modal dialogs, which the delete question opens in.
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.open = true;
@@ -75,107 +82,132 @@ afterEach(() => {
 });
 
 describe('Knowledge tab', () => {
-  it('counts products, store rules, answers and sources', async () => {
+  it('says when nothing was added yet and offers to add knowledge', async () => {
+    stubApi([]);
+    show();
+    expect(await screen.findByText('No knowledge added yet')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Add Knowledge/ }).getAttribute('href')).toBe(
+      '/ai-agent/knowledge/new',
+    );
+  });
+
+  it('lists each item with its title, type and status', async () => {
     stubApi([
-      item({ answer: 'Showroom is in Dhanmondi.' }),
-      item({ kind: 'file', answer: null, fileId: crypto.randomUUID(), factsCount: 41 }),
+      item({ title: 'Delivery charge', question: 'Delivery koto?' }),
+      item({ question: 'Can you gift wrap?' }),
+      item({ kind: 'file', answer: null, fileName: 'size-chart.pdf', factsCount: 41 }),
       item({ kind: 'url', answer: null, sourceUrl: 'https://urbantrend.com.bd', factsCount: 18 }),
     ]);
     show();
-    expect(await screen.findByText('1 answer')).toBeTruthy();
-    expect(screen.getByText('2 sources')).toBeTruthy();
-    expect(await screen.findByText('7 products')).toBeTruthy();
-    expect(screen.getByText('3 rules')).toBeTruthy();
+    expect(await screen.findByText('Delivery charge')).toBeTruthy();
+    expect(screen.getByText('Can you gift wrap?')).toBeTruthy();
+    expect(screen.getByText('size-chart.pdf')).toBeTruthy();
     expect(screen.getByText('Learned 41 facts')).toBeTruthy();
+    expect(screen.getAllByText('Questions & Answer')).toHaveLength(2);
+    expect(screen.getByText('Upload PDF')).toBeTruthy();
+    expect(screen.getByText('Website URL')).toBeTruthy();
   });
 
-  it('shows the question, keywords and how often an answer was used', async () => {
+  it('finds knowledge by its words and narrows by type', async () => {
     stubApi([
-      item({
-        question: 'Where is your showroom?',
-        answer: 'House 12, Road 5, Dhanmondi.',
-        keywords: ['showroom', 'dokan', 'shop', 'kothay', 'fifth'],
-        timesUsed: 41,
-      }),
-      item({ question: 'Can you gift wrap?', answer: 'Yes, for 50 taka.', timesUsed: 0 }),
+      item({ question: 'Where is your showroom?', keywords: ['dokan'] }),
+      item({ question: 'Can you gift wrap?' }),
+      item({ kind: 'file', answer: null, fileName: 'size-chart.pdf' }),
     ]);
     show();
-    expect(await screen.findByText('Where is your showroom?')).toBeTruthy();
-    expect(screen.getByText('House 12, Road 5, Dhanmondi.')).toBeTruthy();
-    expect(screen.getByText('kothay')).toBeTruthy();
-    // Only four keywords fit on a card.
-    expect(screen.queryByText('fifth')).toBeNull();
-    expect(screen.getByText('Added by you · Used 41 times')).toBeTruthy();
-    expect(screen.getByText('Added by you · Not used yet')).toBeTruthy();
+    await screen.findByText('Where is your showroom?');
+    fireEvent.change(screen.getByLabelText('Search knowledge'), { target: { value: 'dokan' } });
+    expect(screen.getByText('Where is your showroom?')).toBeTruthy();
+    expect(screen.queryByText('Can you gift wrap?')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search knowledge'), { target: { value: 'nothing' } });
+    expect(screen.getByText('No knowledge matches that.')).toBeTruthy();
   });
 
-  it('names an uploaded file and a website link', async () => {
-    stubApi([
-      item({ kind: 'file', answer: null, fileId: crypto.randomUUID(), fileName: 'Size chart.pdf' }),
-      item({ kind: 'url', answer: null, sourceUrl: 'https://urbantrend.com.bd/policy' }),
-    ]);
+  it('shows ten rows a page and moves to the next page', async () => {
+    stubApi(
+      Array.from({ length: 12 }, (_, index) =>
+        item({
+          question: `Question ${String(index).padStart(2, '0')}`,
+          updatedAt: `2026-11-${String(index + 1).padStart(2, '0')}T06:00:00.000Z`,
+        }),
+      ),
+    );
     show();
-    expect(await screen.findByText('Size chart.pdf')).toBeTruthy();
-    expect(screen.getByText('https://urbantrend.com.bd/policy')).toBeTruthy();
+    expect(await screen.findByText('Page 1 of 2')).toBeTruthy();
+    expect(screen.getAllByRole('row')).toHaveLength(11);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
   });
 
-  it('finds answers by their words', async () => {
-    stubApi([
-      item({ answer: 'Showroom is in Dhanmondi.' }),
-      item({ answer: 'We take it back.', keywords: ['exchange'] }),
-    ]);
+  it('asks before deleting and deletes only after the owner confirms', async () => {
+    const target = item({ question: 'Can you gift wrap?' });
+    stubApi([target]);
     show();
-    fireEvent.change(await screen.findByLabelText('Search answers'), {
-      target: { value: 'exchange' },
-    });
-    expect(screen.queryByText('Showroom is in Dhanmondi.')).toBeNull();
-    expect(screen.getByText('We take it back.')).toBeTruthy();
-  });
-
-  it('adds an answer as a policy item', async () => {
-    stubApi([]);
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add answer' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
-    expect(await screen.findByText('Write what customers ask.')).toBeTruthy();
-    expect(screen.getByText('Write how Dakly should answer.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('When a customer asks'), {
-      target: { value: 'Showroom kothay?' },
-    });
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
-      target: { value: 'Open 10 to 10.' },
-    });
-    fireEvent.change(screen.getByLabelText('Also use it for these words'), {
-      target: { value: 'showroom, dokan ,, showroom' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
-    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
-    expect(JSON.parse(calls.find((call) => call.method === 'POST')!.body!)).toEqual({
-      kind: 'policy',
-      question: 'Showroom kothay?',
-      answer: 'Open 10 to 10.',
-      keywords: ['showroom', 'dokan'],
-    });
-  });
-
-  it('asks before deleting a file and deletes only after the owner confirms', async () => {
-    stubApi([item({ kind: 'file', answer: null, fileId: crypto.randomUUID(), factsCount: 3 })]);
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete file' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Can you gift wrap?' }));
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete file' }));
-    // The icon button is replaced by the confirm button of the same name.
-    fireEvent.click(screen.getByRole('button', { name: 'Delete file' }));
-    await waitFor(() => expect(calls.some((call) => call.method === 'DELETE')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === 'DELETE' && call.path.endsWith(target.id))).toBe(
+        true,
+      ),
+    );
   });
 
-  it('hides the edit buttons from someone who can only view', async () => {
-    stubApi([item({})]);
+  it('deletes the selected rows together', async () => {
+    const first = item({ question: 'First?' });
+    const second = item({ question: 'Second?' });
+    stubApi([first, second]);
+    show();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all on this page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 selected' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2));
+  });
+
+  it('keeps every item when the shop holds more than 100, following the cursor', async () => {
+    const all = Array.from({ length: 250 }, (_, index) =>
+      item({ question: `Question ${String(index).padStart(3, '0')}` }),
+    );
+    vi.stubGlobal('fetch', async (path: string) => {
+      calls.push({ path });
+      const after = new URL(path, 'http://x').searchParams.get('cursor');
+      const start = after ? all.findIndex((each) => each.id === after) + 1 : 0;
+      const items = all.slice(start, start + 100);
+      const last = items.at(-1);
+      const nextCursor = start + 100 < all.length && last ? last.id : null;
+      return Response.json({ items, nextCursor }, { headers });
+    });
+    show();
+    expect(await screen.findByText('Page 1 of 25')).toBeTruthy();
+    expect(screen.getByText('Showing 10 items of 250')).toBeTruthy();
+    expect(calls.filter((call) => call.path.includes('/knowledge-items'))).toHaveLength(3);
+  });
+
+  it('keeps the dialog open and says which item could not be deleted', async () => {
+    const kept = item({ question: 'Stuck answer?' });
+    vi.stubGlobal('fetch', async (_path: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE')
+        return Response.json(
+          { error: { code: 'KNOWLEDGE_BUSY', message: 'Dakly is busy, try again.' } },
+          { status: 409, headers },
+        );
+      return Response.json({ items: [kept], nextCursor: null }, { headers });
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Stuck answer?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('1 of 1 could not be deleted:')).toBeTruthy();
+    expect(screen.getByText('Stuck answer?: Dakly is busy, try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('hides edit, delete and the add button from someone who can only view', async () => {
+    stubApi([item({ question: 'Can you gift wrap?' })]);
     show(false);
-    await screen.findByText('1 answer');
-    expect(screen.queryByRole('button', { name: 'Add answer' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Upload a file' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete answer' })).toBeNull();
+    await screen.findByText('Can you gift wrap?');
+    expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Edit/ })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

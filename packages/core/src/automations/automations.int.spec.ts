@@ -46,6 +46,15 @@ const smsStep = (next: string): AutomationStep => ({
   next,
 });
 
+function withTemplate(step: AutomationStep, templateId: string): AutomationStep {
+  if (step.kind !== 'send') return step;
+  return {
+    ...step,
+    channels: ['whatsapp'],
+    message: { ...step.message, whatsappTemplate: { templateId, variables: [] } },
+  };
+}
+
 function splitAfter(minutes: number): AutomationGraph {
   return {
     ...welcome,
@@ -147,7 +156,7 @@ describe('AutomationsService (Postgres)', () => {
   it.each([
     [
       'a trigger whose source no task emits yet',
-      { ...welcome, trigger: { key: 'comment_on_post', filters: [] } },
+      { ...welcome, trigger: { key: 'lead_captured', filters: [] } },
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
@@ -161,20 +170,20 @@ describe('AutomationsService (Postgres)', () => {
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
-      'a trigger that needs payments',
-      { ...welcome, trigger: { key: 'order_paid', filters: [] } },
+      'a trigger whose event is not emitted yet',
+      { ...welcome, trigger: { key: 'price_dropped', filters: [] } },
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
-      'a send step on WhatsApp only',
+      'a send step with a WhatsApp template that does not exist',
       {
         ...welcome,
         steps: {
           ...welcome.steps,
-          welcome: { ...smsStep('wait'), channels: ['whatsapp'] },
+          welcome: withTemplate(smsStep('wait'), '00000000-0000-4000-8000-000000000001'),
         },
       },
-      'AUTOMATION_CHANNEL_UNREACHABLE',
+      'AUTOMATION_TEMPLATE_UNUSABLE',
     ],
     ['a split on replies 119 minutes after the send', splitAfter(119), 'AUTOMATION_SPLIT_TOO_SOON'],
   ] as const)('refuses to publish %s and writes no version', async (_name, graph, code) => {
@@ -437,9 +446,26 @@ describe('AutomationsService (Postgres)', () => {
 
     expect(await service.stepStats(storeA, automation.id)).toEqual({
       steps: {
-        welcome: { reached: 2, sent: 2, tapped: 1 },
-        wait: { reached: 1, sent: 0, tapped: 0 },
+        welcome: {
+          reached: 2,
+          sent: 2,
+          delivered: 2,
+          read: 0,
+          tapped: 1,
+          orders: 0,
+          revenuePoisha: 0,
+        },
+        wait: {
+          reached: 1,
+          sent: 0,
+          delivered: 0,
+          read: 0,
+          tapped: 0,
+          orders: 0,
+          revenuePoisha: 0,
+        },
       },
+      splits: {},
     });
   });
 

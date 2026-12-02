@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { conversations, messages } from '@dakly/db/schema/chats';
 
+import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
 
@@ -50,11 +51,48 @@ export class OutboundMessagingRepository {
     return row;
   }
 
+  async messengerSendConnection(
+    storeId: string,
+    {
+      conversationId,
+      contactId,
+      identityId,
+      idempotencyKey,
+    }: {
+      conversationId: string;
+      contactId: string;
+      identityId: string;
+      idempotencyKey: string;
+    },
+  ) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ connectionId: conversations.channelConnectionId })
+        .from(conversations)
+        .innerJoin(
+          messages,
+          and(eq(messages.storeId, storeId), eq(messages.conversationId, conversations.id)),
+        )
+        .where(
+          and(
+            eq(conversations.storeId, storeId),
+            eq(conversations.id, conversationId),
+            eq(conversations.contactId, contactId),
+            eq(conversations.channel, 'messenger'),
+            eq(messages.direction, 'out'),
+            eq(messages.recipientIdentityId, identityId),
+            eq(messages.idempotencyKey, idempotencyKey),
+          ),
+        ),
+    );
+    return row?.connectionId;
+  }
+
   async queue(
     storeId: string,
     input: Pick<
       OutgoingChannelMessage,
-      'actor' | 'content' | 'identityId' | 'category' | 'aiSources' | 'image' | 'card'
+      'actor' | 'content' | 'identityId' | 'category' | 'aiSources' | 'image' | 'card' | 'template'
     > & {
       conversationId: string;
       idempotencyKey: string;
@@ -79,36 +117,53 @@ export class OutboundMessagingRepository {
           aiRunId,
           aiSources: input.aiSources,
           card: input.card,
+          template: input.template,
           attachments: input.image && [
             { kind: 'image', status: 'stored', ...input.image, read: 'done' },
           ],
           direction: 'out',
-          kind: 'text',
+          kind: content || !input.image ? 'text' : 'image',
           status: 'queued',
           createdAt: now,
         })
         .onConflictDoNothing()
         .returning({ id: messages.id });
       if (inserted) return { message: inserted, created: true };
-      const [existing] = await tx
-        .select({ id: messages.id })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.storeId, storeId),
-            eq(messages.idempotencyKey, idempotencyKey),
-            eq(messages.direction, 'out'),
-            eq(messages.conversationId, conversationId),
-            eq(messages.recipientIdentityId, input.identityId),
-            eq(messages.sendCategory, input.category),
-            eq(messages.body, content),
-            eq(messages.authorType, actor.kind),
-            sql`${messages.authorUserId} is not distinct from ${authorUserId}::uuid`,
-            sql`${messages.aiRunId} is not distinct from ${aiRunId}::uuid`,
-          ),
-        );
+      const existing = await this.findQueued(tx, storeId, input);
       return { message: existing, created: false };
     });
+  }
+
+  // The same operation key can come again from a retry; it must match what was queued.
+  private async findQueued(
+    tx: Transaction,
+    storeId: string,
+    input: Pick<OutgoingChannelMessage, 'actor' | 'content' | 'identityId' | 'category'> & {
+      conversationId: string;
+      idempotencyKey: string;
+    },
+  ) {
+    const { actor, content, conversationId, idempotencyKey } = input;
+    const authorUserId = actor.kind === 'user' ? actor.userId : null;
+    const aiRunId = actor.kind === 'ai' ? actor.aiRunId : null;
+    const [existing] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.storeId, storeId),
+          eq(messages.idempotencyKey, idempotencyKey),
+          eq(messages.direction, 'out'),
+          eq(messages.conversationId, conversationId),
+          eq(messages.recipientIdentityId, input.identityId),
+          eq(messages.sendCategory, input.category),
+          eq(messages.body, content),
+          eq(messages.authorType, actor.kind),
+          sql`${messages.authorUserId} is not distinct from ${authorUserId}::uuid`,
+          sql`${messages.aiRunId} is not distinct from ${aiRunId}::uuid`,
+        ),
+      );
+    return existing;
   }
 
   async findForDispatch(storeId: string, messageId: string) {
@@ -120,6 +175,7 @@ export class OutboundMessagingRepository {
           body: messages.body,
           attachments: messages.attachments,
           card: messages.card,
+          template: messages.template,
           identityId: messages.recipientIdentityId,
           category: messages.sendCategory,
           authorType: messages.authorType,
@@ -181,6 +237,15 @@ export class OutboundMessagingRepository {
         .returning({ id: messages.id }),
     );
     return updated !== undefined;
+  }
+
+  clearSuggestedReply(storeId: string, conversationId: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .update(conversations)
+        .set({ suggestedReply: null })
+        .where(and(eq(conversations.storeId, storeId), eq(conversations.id, conversationId))),
+    );
   }
 
   advanceConversation(

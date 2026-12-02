@@ -28,12 +28,16 @@ export type DueRun = RunClaim & { storeId: string };
 
 export type ClaimedRun = {
   automationId: string;
+  templateKey: string | null;
   contactId: string;
   triggerOrderId: string | null;
+  triggerCommentId: string | null;
+  enteredAt: Date;
   status: AutomationRunStatus;
   currentStepKey: string;
   claimedAt: Date | null;
   wakeAt: Date | null;
+  reviewApprovedStepKey: string | null;
   attempts: number;
   graph: AutomationGraph;
   isVersionStopped: boolean;
@@ -45,7 +49,9 @@ export type ClaimedRun = {
 export type RunChange = {
   status: AutomationRunStatus;
   currentStepKey?: string;
-  wakeAt?: Date;
+  // null clears the wake time, for a run that waits for a person instead of a clock.
+  wakeAt?: Date | null;
+  heldForReviewAt?: Date;
   claimedAt?: Date;
   attempts?: number;
   exitReason?: AutomationExitReason;
@@ -58,7 +64,7 @@ export type NewRunStep = {
   stepKey: string;
   kind: AutomationStepKind;
   outcome: string;
-  channel?: 'sms' | 'messenger';
+  channel?: 'sms' | 'messenger' | 'instagram' | 'whatsapp';
   category?: Extract<AutomationStep, { kind: 'send' }>['category'];
   optOutUrl?: string | null;
   renderedText?: string | null;
@@ -140,12 +146,16 @@ export class AutomationRunsRepository {
       tx
         .select({
           automationId: automationRuns.automationId,
+          templateKey: automations.templateKey,
           contactId: automationRuns.contactId,
           triggerOrderId: automationRuns.triggerOrderId,
+          triggerCommentId: automationRuns.triggerCommentId,
+          enteredAt: automationRuns.enteredAt,
           status: automationRuns.status,
           currentStepKey: automationRuns.currentStepKey,
           claimedAt: automationRuns.claimedAt,
           wakeAt: automationRuns.wakeAt,
+          reviewApprovedStepKey: automationRuns.reviewApprovedStepKey,
           attempts: automationRuns.attempts,
           graph: automationVersions.graph,
           isVersionStopped: automationVersions.isStopped,
@@ -172,6 +182,64 @@ export class AutomationRunsRepository {
         .limit(1),
     );
     return row;
+  }
+
+  async lockConfirmationSend(storeId: string, stepId: string, contactId: string) {
+    const [step] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          orderId: automationRuns.triggerOrderId,
+          runId: automationRuns.id,
+          stepKey: automationRunSteps.stepKey,
+          graph: automationVersions.graph,
+          tappedAt: automationRunSteps.tappedAt,
+        })
+        .from(automationRunSteps)
+        .innerJoin(
+          automationRuns,
+          and(eq(automationRuns.storeId, storeId), eq(automationRuns.id, automationRunSteps.runId)),
+        )
+        .innerJoin(
+          automationVersions,
+          and(
+            eq(automationVersions.storeId, storeId),
+            eq(automationVersions.id, automationRuns.versionId),
+          ),
+        )
+        .innerJoin(
+          automations,
+          and(eq(automations.storeId, storeId), eq(automations.id, automationRuns.automationId)),
+        )
+        .where(
+          and(
+            eq(automationRunSteps.storeId, storeId),
+            eq(automationRunSteps.id, stepId),
+            eq(automationRunSteps.contactId, contactId),
+            eq(automationRuns.contactId, contactId),
+            eq(automations.templateKey, 'cod_order_confirmation'),
+            eq(automationRunSteps.kind, 'send'),
+            eq(automationRunSteps.channel, 'messenger'),
+            inArray(automationRunSteps.outcome, [
+              'sending',
+              'sent',
+              'delivered',
+              'read',
+              'unconfirmed',
+            ]),
+          ),
+        )
+        .for('update', { of: automationRunSteps }),
+    );
+    return step;
+  }
+
+  async recordConfirmationTap(storeId: string, stepId: string, tappedAt: Date): Promise<void> {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(automationRunSteps)
+        .set({ tappedAt })
+        .where(and(eq(automationRunSteps.storeId, storeId), eq(automationRunSteps.id, stepId))),
+    );
   }
 
   async listTappedStepKeys(storeId: string, runId: string): Promise<string[]> {

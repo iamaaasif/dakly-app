@@ -1,4 +1,4 @@
-import type { ProductFormValues } from '@dakly/contracts/products';
+import { takaInput, type ProductFormValues } from '@dakly/contracts/products';
 
 export type GridOption = { name: string; values: string[] };
 export type GridVariant = NonNullable<ProductFormValues['variants']>[number];
@@ -14,16 +14,24 @@ export const colourSuggestions = [
   'Blue',
   'Green',
   'Grey',
+  'Silver',
   'Navy',
   'Pink',
   'Brown',
   'Yellow',
 ];
 
+export function optionNameKey(name: string) {
+  const key = name.trim().toLowerCase();
+  return key === 'colour' ? 'color' : key;
+}
+
 export function valueSuggestions(optionName: string): string[] {
-  const name = optionName.trim().toLowerCase();
-  if (name === 'size') return sizeSuggestions;
-  return name === 'colour' || name === 'color' ? colourSuggestions : [];
+  const name = optionNameKey(optionName);
+  if (name === 'size') return ['XS', ...sizeSuggestions, 'XXXL'];
+  if (name === 'material')
+    return ['Cotton', 'Linen', 'Polyester', 'Wool', 'Silk', 'Denim', 'Leather'];
+  return name === 'color' ? colourSuggestions : [];
 }
 
 // Rows keep their option values by option position, so renaming an option changes nothing.
@@ -45,7 +53,11 @@ function combinations(options: GridOption[]): string[][] {
   );
 }
 
-function blankVariant(options: GridOption[], values: string[], like?: GridVariant): GridVariant {
+export function blankVariant(
+  options: GridOption[],
+  values: string[],
+  like?: GridVariant,
+): GridVariant {
   return {
     optionValues: Object.fromEntries(
       options.flatMap((_, position) => (values[position] ? [[position, values[position]]] : [])),
@@ -107,6 +119,26 @@ export function applyOptions(
   return sortRows(next, [...kept, ...added]).slice(0, MAX_VARIANTS);
 }
 
+export function moveOption(
+  options: GridOption[],
+  variants: GridVariant[],
+  { from, to }: { from: number; to: number },
+) {
+  const positions = options.map((_, position) => position);
+  positions.splice(to, 0, positions.splice(from, 1)[0]!);
+  const ordered = positions.map((position) => options[position]!);
+  const rows = variants.map((variant) => ({
+    ...variant,
+    optionValues: Object.fromEntries(
+      positions.flatMap((previous, position) => {
+        const value = valueAt(variant, previous);
+        return value === undefined ? [] : [[position, value]];
+      }),
+    ),
+  }));
+  return { options: ordered, variants: sortRows(ordered, rows) };
+}
+
 export function removeOptionAt(
   options: GridOption[],
   variants: GridVariant[],
@@ -151,28 +183,47 @@ export function addMissingCombinations(
   return sortRows(options, [...variants, ...added]).slice(0, MAX_VARIANTS);
 }
 
-export function variantLabel(variant: GridVariant, options: GridOption[]): string {
+export function variantLabel(
+  variant: GridVariant,
+  options: GridOption[],
+  groupPosition?: number,
+): string {
   return options
-    .map((_, position) => valueAt(variant, position))
+    .map((_, position) => (position === groupPosition ? undefined : valueAt(variant, position)))
     .filter(Boolean)
-    .join(' / ');
+    .join(groupPosition === undefined ? ' / ' : ' | ');
 }
 
 export type VariantGroup = { label: string; rows: { variant: GridVariant; index: number }[] };
 
-export function groupVariants(options: GridOption[], variants: GridVariant[]): VariantGroup[] {
+export function groupVariants(
+  options: GridOption[],
+  variants: GridVariant[],
+  position = 0,
+): VariantGroup[] {
   const groups = new Map<string, VariantGroup>();
   variants.forEach((variant, index) => {
-    const label = valueAt(variant, 0) ?? '';
+    const label = valueAt(variant, position) ?? '';
     const group = groups.get(label) ?? { label, rows: [] };
     group.rows.push({ variant, index });
     groups.set(label, group);
   });
-  return options.length ? [...groups.values()] : [];
+  const option = options[position];
+  if (!option) return [];
+  return [...groups.values()].sort(
+    (a, b) => option.values.indexOf(a.label) - option.values.indexOf(b.label),
+  );
 }
 
-export function rowStock(variant: GridVariant): number {
-  return Number(variant.initialStock) || 0;
+export function availableStock(variant: Pick<GridVariant, 'initialStock'>, reserved = 0) {
+  return Math.max(0, (Number(variant.initialStock) || 0) - reserved);
+}
+
+export function sharedStockThreshold(variants: GridVariant[]) {
+  const threshold = String(variants[0]?.lowStockThreshold ?? '');
+  return variants.every((variant) => String(variant.lowStockThreshold ?? '') === threshold)
+    ? threshold
+    : undefined;
 }
 
 function takaNumber(text: string | undefined): number | null {
@@ -187,32 +238,67 @@ export function profitPercent(sellingPrice: string | undefined, cost: string | u
   return Math.round(((price - spent) / price) * 100);
 }
 
-export const pasteColumns: EditableField[] = [
-  'priceOverridePoisha',
-  'costPoisha',
-  'initialStock',
-  'sku',
-];
+export type PriceNotice = { tone: 'danger' | 'warning'; text: string };
 
-// One cell is an ordinary paste; tabs or line breaks come from a spreadsheet and fill the grid.
-export function parsePastedCells(text: string): string[][] | null {
-  const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n');
-  if (lines.length === 1 && !lines[0]!.includes('\t')) return null;
-  return lines.map((line) => line.split('\t').map((cell) => cell.trim()));
+// Negotiation runs on the product price, so the server refuses variant prices while it is on.
+export function variantPriceNotice(
+  variant: Pick<GridVariant, 'priceOverridePoisha' | 'salePricePoisha' | 'costPoisha'>,
+  negotiationEnabled: boolean,
+): PriceNotice | null {
+  const price = takaNumber(variant.salePricePoisha || variant.priceOverridePoisha || undefined);
+  if (price === null) return null;
+  if (negotiationEnabled)
+    return {
+      tone: 'danger',
+      text: 'Negotiation uses the product price. Clear this price or turn negotiation off.',
+    };
+  const cost = takaNumber(variant.costPoisha ?? undefined);
+  if (cost !== null && price < cost) return { tone: 'warning', text: 'Price is below cost.' };
+  return null;
 }
 
-// Spreadsheets copy 1,200 or ৳1,200; the field takes 1200.
-export function cleanPastedNumber(cell: string): string {
-  return cell.replace(/[৳,\s]/g, '');
+export function seedVariantPrices(
+  rows: GridVariant[],
+  {
+    regular,
+    sale,
+  }: {
+    regular?: string;
+    sale?: string | null;
+  },
+): GridVariant[] {
+  const parent = takaInput.safeParse(regular);
+  if (!parent.success || parent.data === 0) return rows;
+  const salePricePoisha = variantSalePriceError(regular, sale) ? undefined : sale || undefined;
+  return rows.map((row) =>
+    row.priceOverridePoisha
+      ? row
+      : {
+          ...row,
+          priceOverridePoisha: regular,
+          salePricePoisha,
+        },
+  );
+}
+
+export function variantSalePriceError(
+  regular: string | null | undefined,
+  sale: string | null | undefined,
+) {
+  if (!sale) return '';
+  const paid = takaInput.safeParse(sale);
+  if (!paid.success || paid.data === 0)
+    return 'Enter an amount above zero with up to two decimal places.';
+  const list = takaInput.safeParse(regular);
+  return list.success && list.data > paid.data ? '' : 'Enter a sale price below the regular price.';
 }
 
 // Joins suggested values to an option with the same name, or adds the option while there is room.
 export function withSuggestions(options: GridOption[], suggested: GridOption[]): GridOption[] {
   const next = options.map((option) => ({ ...option, values: [...option.values] }));
   for (const suggestion of suggested) {
-    const match = next.find(
-      (option) => option.name.trim().toLowerCase() === suggestion.name.toLowerCase(),
-    );
+    const key = optionNameKey(suggestion.name);
+    const match = next.find((option) => optionNameKey(option.name) === key);
     if (match) {
       const known = new Set(match.values.map((value) => value.toLowerCase()));
       match.values.push(...suggestion.values.filter((value) => !known.has(value.toLowerCase())));
@@ -225,4 +311,5 @@ export function rowKey(variant: GridVariant): string {
   return variant.id ?? `new:${JSON.stringify(variant.optionValues)}`;
 }
 
-export type EditableField = 'priceOverridePoisha' | 'costPoisha' | 'initialStock' | 'sku';
+export type VariantBulkField =
+  'priceOverridePoisha' | 'salePricePoisha' | 'costPoisha' | 'initialStock';

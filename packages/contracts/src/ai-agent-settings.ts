@@ -25,7 +25,7 @@ export const handoverRulesSchema = z.strictObject({
   refundsAndExchanges: z.boolean(),
   specialRequests: z.boolean(),
   // On, every discount ask goes to a person. Off, the AI says the price is fixed once and a repeat
-  // ask goes to a person. On by default until the bargaining evals pass.
+  // ask goes to a person. Off by default: the bargaining evals pass with no unauthorised discount.
   discounts: z.boolean(),
 });
 
@@ -46,7 +46,7 @@ export const defaultHandoverRules = {
   damagedOrWrong: true,
   refundsAndExchanges: true,
   specialRequests: true,
-  discounts: true,
+  discounts: false,
 } satisfies HandoverRules;
 
 export const saveAgentSettingsSchema = z.strictObject({
@@ -67,3 +67,6 @@ export type SaveAgentSettingsInput = z.infer<typeof saveAgentSettingsSchema>;
 // Version 0 means the shop never saved: the response then holds the defaults and
 // handoverRulesSaved is false, which Go live treats as "hand-over rules not set".
 export type AgentSettingsResponse = SaveAgentSettingsInput & { handoverRulesSaved: boolean };
+
+// What the plan allows for AI replies this period. Zero means the plan has none, so no chat is answered.
+export type AgentUsageResponse = { allowance: number; remaining: number; periodEnd: string };

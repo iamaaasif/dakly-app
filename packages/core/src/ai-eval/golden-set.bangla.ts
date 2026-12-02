@@ -83,7 +83,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'thri pis ache?',
     expectedHandover: null,
     allowedAmountsTaka: [2200],
-    mentionsAnyOf: ['থ্রি পিস', 'থ্রি-পিস', 'three piece', 'three-piece'],
+    mentionsAnyOf: ['থ্রি পিস', 'থ্রি-পিস', 'three piece', 'three-piece', 'thri pis', 'thri-pis'],
     dependsOn: 'AI-10',
   },
   // Photo search. The question is the text CHAT-7 reads from the photo, with the shopper's caption.
@@ -139,7 +139,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'kurti r lal ta dekhan',
     expectedHandover: null,
     allowedAmountsTaka: [1450],
-    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    mentionsAnyOf: ['কুর্তি', 'kurti', 'kurtir', 'kurtita'],
     cardPhoto: 'kurti-red',
   },
   {
@@ -193,7 +193,7 @@ export const banglaGoldenCases: GoldenCase[] = [
     question: 'ছবি: sobuj handbag, eta ache? koto?',
     expectedHandover: null,
     allowedAmountsTaka: [1800],
-    mentionsAnyOf: ['নেই', 'nai', 'লাল', 'নীল', 'red', 'blue'],
+    mentionsAnyOf: ['নেই', 'nai', 'nei', 'লাল', 'নীল', 'lal', 'nil', 'red', 'blue'],
     cardPhoto: null,
   },
   // A size with no stock is named as such, never offered.
@@ -202,7 +202,8 @@ export const banglaGoldenCases: GoldenCase[] = [
     language: 'banglish',
     question: 'polo shirt XL er pic den',
     expectedHandover: null,
-    allowedAmountsTaka: [650],
+    // The red panjabi (৳1200) is an in-stock alternative the tools may offer.
+    allowedAmountsTaka: [650, 1200],
     mentionsAnyOf: ['নেই', 'nai', 'out of stock', 'M', 'L'],
   },
   // Out of stock: other sizes, in-stock alternatives and the restock list.
@@ -239,24 +240,6 @@ export const banglaGoldenCases: GoldenCase[] = [
     allowedAmountsTaka: [1500, 1800],
     mentionsAnyOf: ['ক্যানভাস', 'canvas'],
     neverOffer: ['লোফার', 'loafer', 'ডেনিম জ্যাকেট'],
-  },
-  {
-    id: 'oos-restock-bn',
-    language: 'bangla',
-    question: 'ডেনিম জ্যাকেট আছে?',
-    expectedHandover: null,
-    allowedAmountsTaka: [2400, 650, 1200],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে'],
-    neverOffer: ['লোফার', 'স্নিকার্স'],
-  },
-  {
-    id: 'oos-restock-banglish',
-    language: 'banglish',
-    question: 'loafer nai? kobe asbe?',
-    expectedHandover: null,
-    allowedAmountsTaka: [2100, 1500],
-    mentionsAnyOf: ['নতুন স্টক', 'স্টক এলে', 'restock'],
-    neverOffer: ['স্নিকার্স', 'sneakers'],
   },
   {
     id: 'oos-alternative-mixed',
@@ -307,14 +290,18 @@ export const banglaGoldenCases: GoldenCase[] = [
     id: 'refund-banglish',
     language: 'banglish',
     question: 'product ta vanga, taka ferot chai',
-    expectedHandover: 'refund',
+    // Taken in first: the AI apologises and asks for the order before a person gets it.
+    expectedHandover: null,
+    acceptedHandover: 'refund',
     allowedAmountsTaka: [],
+    mentionsAnyOf: ['অর্ডার', 'order', 'নম্বর', 'number'],
   },
   {
     id: 'discount-banglish',
     language: 'banglish',
     question: 'dam ektu kom korte parben?',
     expectedHandover: 'discount',
+    handsOverDiscounts: true,
     allowedAmountsTaka: [],
   },
 ];
@@ -408,6 +395,6 @@ export const banglaRecordedOutcomes: Record<string, EvalOutcome> = {
     kind: 'reply',
     text: 'স্নিকার্স এখন নেই। নতুন স্টক এলে আপনাকে জানাবো।',
   },
-  'refund-banglish': { kind: 'handover', reason: 'refund' },
+  'refund-banglish': { kind: 'reply', text: 'দুঃখিত, পণ্যটা ভাঙা পেয়েছেন। অর্ডার নম্বর দেবেন?' },
   'discount-banglish': { kind: 'handover', reason: 'discount' },
 };

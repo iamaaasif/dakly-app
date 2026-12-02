@@ -9,7 +9,16 @@ import type {
   InboundMessage,
   InboundPostback,
   InboundReferral,
+  InboundRemoval,
+  OwnerAppMessage,
+  WhatsAppTemplateEvent,
 } from '../channel-driver';
+import { parseWhatsAppTemplateEvents } from '../whatsapp/whatsapp-template-events';
+import {
+  parseWhatsAppMessages,
+  parseWhatsAppOwnerMessages,
+  parseWhatsAppReceipts,
+} from '../whatsapp/whatsapp-webhook';
 
 const deliverySchema = z.looseObject({
   object: z.string().min(1),
@@ -133,7 +142,9 @@ const commentEntry = z.object({
 
 type MetaMessagingChannel = 'messenger' | 'instagram';
 type MetaReceipt = z.infer<typeof receiptEvent>;
-type ReceiptAddress = Pick<ChannelReceipt, 'channel' | 'accountExternalId' | 'recipientExternalId'>;
+type ReceiptAddress = Pick<ChannelReceipt, 'accountExternalId' | 'recipientExternalId'> & {
+  channel: MetaMessagingChannel;
+};
 
 function inboundReferral(...candidates: unknown[]): InboundReferral | null {
   return candidates.map((candidate) => referral.safeParse(candidate).data).find(Boolean) ?? null;
@@ -162,6 +173,19 @@ function inboundMessage(channel: MetaMessagingChannel, account: string, event: u
     referral: inboundReferral(message.referral, parsed.referral),
     sentAt: new Date(timestamp),
   } satisfies InboundMessage;
+}
+
+function inboundRemoval(channel: MetaMessagingChannel, account: string, event: unknown) {
+  const parsed = messagingEvent.safeParse(event).data;
+  if (!parsed || channel !== 'instagram' || !parsed.message.is_deleted) return undefined;
+  if (parsed.recipient.id !== account || parsed.sender.id === account) return undefined;
+  return {
+    channel,
+    accountExternalId: account,
+    senderExternalId: parsed.sender.id,
+    externalMessageId: parsed.message.mid,
+    occurredAt: new Date(parsed.timestamp),
+  } satisfies InboundRemoval;
 }
 
 function inboundPostback(channel: MetaMessagingChannel, account: string, event: unknown) {
@@ -248,15 +272,27 @@ function parseDelivery<T>(
 }
 
 export function parseMetaWebhook(payload: unknown): InboundMessage[] {
-  return parseDelivery(payload, inboundMessage);
+  return [...parseDelivery(payload, inboundMessage), ...parseWhatsAppMessages(payload)];
+}
+
+export function parseMetaRemovals(payload: unknown): InboundRemoval[] {
+  return parseDelivery(payload, inboundRemoval);
 }
 
 export function parseMetaPostbacks(payload: unknown): InboundPostback[] {
   return parseDelivery(payload, inboundPostback);
 }
 
+export function parseMetaTemplateEvents(payload: unknown): WhatsAppTemplateEvent[] {
+  return parseWhatsAppTemplateEvents(payload);
+}
+
 export function parseMetaReceipts(payload: unknown): ChannelReceipt[] {
-  return parseDelivery(payload, receipt);
+  return [...parseDelivery(payload, receipt), ...parseWhatsAppReceipts(payload)];
+}
+
+export function parseMetaOwnerMessages(payload: unknown): OwnerAppMessage[] {
+  return parseWhatsAppOwnerMessages(payload);
 }
 
 export function verifyMetaWebhookSignature(

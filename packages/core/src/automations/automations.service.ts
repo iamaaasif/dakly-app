@@ -30,7 +30,9 @@ import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
+import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
+import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { automationError } from './automations.errors';
 import { type Automation, AutomationsRepository } from './automations.repository';
 
@@ -75,6 +77,10 @@ export class AutomationsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(WalletService) private readonly wallets: WalletService,
     @Inject(AnalyticsService) private readonly reports: AnalyticsService,
+    @Inject(AutomationStepStatsRepository)
+    private readonly stepResults: AutomationStepStatsRepository,
+    @Inject(WhatsAppTemplateLookupService)
+    private readonly templates: WhatsAppTemplateLookupService,
   ) {}
 
   messageTotals(storeId: string, range: { from: string; through: string; timeZone: string }) {
@@ -114,10 +120,28 @@ export class AutomationsService {
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.id : null };
   }
 
+  // The plan page shows how many automations are running, not drafts or paused ones.
+  countActive(storeId: string): Promise<number> {
+    return this.repository.countWithStatus(storeId, ['active']);
+  }
+
   async stepStats(storeId: string, automationId: string): Promise<AutomationStepStats> {
     await this.findVisible(storeId, automationId);
-    const rows = await this.repository.stepStats(storeId, automationId);
-    return { steps: Object.fromEntries(rows.map(({ stepKey, ...counts }) => [stepKey, counts])) };
+    const { steps, money, splits } = await this.stepResults.stepStats(storeId, automationId);
+    const moneyByStep = new Map(money.map((row) => [row.stepKey, row]));
+    const results: AutomationStepStats = { steps: {}, splits: {} };
+    for (const { stepKey, ...counts } of steps) {
+      const earned = moneyByStep.get(stepKey);
+      results.steps[stepKey] = {
+        ...counts,
+        orders: earned?.orders ?? 0,
+        revenuePoisha: Number(earned?.revenuePoisha ?? 0),
+      };
+    }
+    for (const { stepKey, revenuePoisha, ...path } of splits)
+      (results.splits[stepKey] ??= []).push({ ...path, revenuePoisha: Number(revenuePoisha) });
+    for (const paths of Object.values(results.splits)) paths.sort((a, b) => a.path - b.path);
+    return results;
   }
 
   async get(storeId: string, automationId: string): Promise<AutomationDetailResponse> {
@@ -190,6 +214,7 @@ export class AutomationsService {
       // the checks run on the graph that is published. A refusal rolls the status back.
       const locked = await this.move(storeId, automationId, 'publish');
       checkPublishable(locked.graph);
+      await this.checkTemplates(storeId, locked.graph);
       const now = this.clock.now();
       const version = await this.repository.insertVersion(storeId, automationId, {
         graph: locked.graph,
@@ -203,6 +228,22 @@ export class AutomationsService {
       );
       return toAutomationResponse(published!);
     });
+  }
+
+  // A template is checked again at every send, because Meta can pause one after this check.
+  private async checkTemplates(storeId: string, graph: AutomationGraph) {
+    for (const [key, step] of Object.entries(graph.steps)) {
+      const wanted = step.kind === 'send' ? step.message.whatsappTemplate : undefined;
+      if (step.kind !== 'send' || !wanted) continue;
+      const checked = await this.templates.check(storeId, wanted.templateId, {
+        category: step.category,
+        variableCount: wanted.variables.length,
+      });
+      if ('problem' in checked)
+        throw automationError('AUTOMATION_TEMPLATE_UNUSABLE', [
+          { path: `steps.${key}`, message: checked.problem },
+        ]);
+    }
   }
 
   async enable(
@@ -336,10 +377,15 @@ function checkPublishable(graph: AutomationGraph) {
 
 type ActionKind = Extract<AutomationStep, { kind: 'action' }>['action']['action'];
 // The runner's actions; the others wait for the feature that owns them.
-const RUNNABLE_ACTIONS: readonly ActionKind[] = ['add_tag', 'remove_tag'];
+const RUNNABLE_ACTIONS: readonly ActionKind[] = [
+  'add_tag',
+  'remove_tag',
+  'reply_to_comment',
+  'send_private_reply',
+];
 
-// What the runner cannot do yet: taps on workflow messages are not recorded, the review list does
-// not exist, and only tag actions have an owning service.
+// What the runner cannot do yet: taps on workflow messages are not recorded and only some actions
+// have an owning service.
 function checkRunnable({ goal, exitConditions, workflowFilters, steps }: AutomationGraph) {
   checkTapGoalsAndExits(goal, exitConditions);
   if (workflowFilters.some((filter) => filter.kind === 'tapped'))
@@ -354,10 +400,6 @@ function checkRunnable({ goal, exitConditions, workflowFilters, steps }: Automat
     )
       throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
         { path, message: 'A tap condition is not available yet' },
-      ]);
-    if (step.kind === 'send' && step.reviewBeforeSending)
-      throw automationError('AUTOMATION_REVIEW_UNAVAILABLE', [
-        { path, message: 'Review before sending is not available yet' },
       ]);
     if (step.kind === 'action' && !RUNNABLE_ACTIONS.includes(step.action.action))
       throw automationError('AUTOMATION_ACTION_UNAVAILABLE', [

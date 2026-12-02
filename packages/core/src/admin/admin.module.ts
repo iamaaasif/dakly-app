@@ -3,14 +3,18 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AccountSecurityEventsModule } from '../account-security-events/account-security-events.module';
 import { AiCostModule } from '../ai-cost/ai-cost.module';
+import { AiCreditsModule } from '../ai-credits/ai-credits.module';
 import { AiRateModule } from '../ai-rate/ai-rate.module';
 import { AuditModule } from '../audit/audit.module';
 import { CodesModule } from '../auth/codes.module';
 import { SecurityNoticesModule } from '../auth/security-notices.module';
 import { UsersModule } from '../auth/users.module';
 import { BillingModule } from '../billing/billing.module';
+import { ContactErasureModule } from '../contacts/contact-erasure.module';
 import { ContactsModule } from '../contacts/contacts.module';
+import { DataRequestsModule } from '../data-requests/data-requests.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { CryptoModule } from '../platform/crypto/crypto.module';
@@ -20,11 +24,16 @@ import { ReconciliationModule } from '../reconciliation/reconciliation.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
+import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
+import { AdminPricingController } from './admin-pricing.controller';
+import { AdminPricingService } from './admin-pricing.service';
 import { AiRateController } from './ai-rate.controller';
 import { BreakGlassController } from './break-glass.controller';
 import { BreakGlassService } from './break-glass.service';
+import { DataRequestAdminController } from './data-request-admin.controller';
+import { DataRequestAdminService } from './data-request-admin.service';
 import { KillSwitchAdminService } from './kill-switch-admin.service';
 import { KillSwitchController } from './kill-switch.controller';
 import { OpsReportsController } from './ops-reports.controller';
@@ -32,6 +41,8 @@ import { OwnerRecoveryHistoryController } from './owner-recovery-history.control
 import { OwnerSupportController } from './owner-support.controller';
 import { PlanCatalogueController } from './plan-catalogue.controller';
 import { ReconciliationController } from './reconciliation.controller';
+import { AdminRefundController } from './refund.controller';
+import { AdminRefundService } from './refund.service';
 import { RiskyActionConfirmation } from './risky-action-confirmation';
 import { ShopsController } from './shops.controller';
 import { ShopsRepository } from './shops.repository';
@@ -59,6 +70,8 @@ import { StaffSupportController } from './staff-support.controller';
 import { StaffTokens } from './staff-tokens';
 import { StaffGuard } from './staff.guard';
 import { StaffRepository } from './staff.repository';
+import { StoreReopenController } from './store-reopen.controller';
+import { StoreReopenService } from './store-reopen.service';
 import { SupportAuditService } from './support-audit.service';
 import { SupportOwnerService } from './support-owner.service';
 import { SupportController } from './support.controller';
@@ -90,8 +103,13 @@ import { WalletCreditService } from './wallet-credit.service';
     AiCostModule,
     AiRateModule,
     ProviderHealthModule,
+    AiCreditsModule,
     BillingModule,
     ReconciliationModule,
+    PaymentsModule,
+    DataRequestsModule,
+    ContactErasureModule,
+    StoresModule,
   ],
   controllers: [
     AiRateController,
@@ -105,14 +123,19 @@ import { WalletCreditService } from './wallet-credit.service';
     SupportController,
     StaffHistoryController,
     WalletCreditController,
+    AdminRefundController,
     SmsSenderReviewController,
     KillSwitchController,
     OpsReportsController,
     ShopsController,
     PlanCatalogueController,
+    AdminPricingController,
     ReconciliationController,
+    DataRequestAdminController,
+    StoreReopenController,
   ],
   providers: [
+    AdminPricingService,
     StaffRecoveryService,
     StaffRecoveryHistoryService,
     StaffRecoveryRepository,
@@ -120,6 +143,9 @@ import { WalletCreditService } from './wallet-credit.service';
     RiskyActionConfirmation,
     BreakGlassService,
     WalletCreditService,
+    AdminRefundService,
+    DataRequestAdminService,
+    StoreReopenService,
     SmsSenderReviewService,
     KillSwitchAdminService,
     ShopsRepository,

@@ -1,4 +1,4 @@
-import type { PostResponse } from '@dakly/contracts/social';
+import type { CreatePostInput, PostResponse } from '@dakly/contracts/social';
 
 import type { SocialRepository } from './social.repository';
 
@@ -10,6 +10,7 @@ type Photo = PostResponse['photos'][number];
 export function response(post: Post, targets: Target[], photos: Photo[]): PostResponse {
   return {
     ...post,
+    instagramPhotoPositions: post.instagramPhotoPositions ?? undefined,
     photos,
     createdAt: post.createdAt.toISOString(),
     updatedAt: post.updatedAt.toISOString(),
@@ -28,4 +29,23 @@ export function photosOf(post: Post, urls: Map<string, string>): Photo[] {
     const url = urls.get(id);
     return url ? [{ id, url }] : [];
   });
+}
+
+export function copyOf(source: PostResponse): CreatePostInput {
+  const { kind, caption, mediaFileIds, linkUrl, firstComment, isAiWritten, brief } = source;
+  const targets = source.targets.map(({ channelConnectionId, captionOverride }) => ({
+    channelConnectionId,
+    captionOverride,
+  }));
+  return {
+    kind,
+    caption,
+    mediaFileIds,
+    linkUrl,
+    firstComment,
+    isAiWritten,
+    brief,
+    targets,
+    instagramPhotoPositions: source.instagramPhotoPositions,
+  };
 }

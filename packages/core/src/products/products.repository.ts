@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, getTableName, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import type {
   CreateProductInput,
   ProductListQuery,
   ProductOption,
+  ProductSource,
   ConfirmProductPhotoInput,
 } from '@dakly/contracts/products';
 import { files } from '@dakly/db/schema/platform';
@@ -12,24 +13,28 @@ import { products, productVariants } from '@dakly/db/schema/products';
 
 import { isConstraintViolation } from '../platform/database/error-code';
 import { TenantDatabase } from '../platform/database/tenant-database';
+import { listFilters } from './product-list-filters.repository';
 import { brandNameSql, categoryPathSql } from './product-list-names.repository';
+import { productListRank } from './product-list-rank.repository';
 import {
   photoSnapshot,
   type CatalogueVariant,
   type PhotoRef,
+  tagColumns,
+  type Product,
   type Variant,
   variantSnapshot,
 } from './product-snapshots.repository';
-import { stockReadinessFilter } from './product-stock-readiness-filter.repository';
 import { type SkuMatch, skuMatchColumns } from './sku-match.repository';
-
-// Drizzle strips qualifiers in SELECT expressions; this must refer to the outer product.
-const productIdColumn = sql`${sql.identifier(getTableName(products))}.${sql.identifier(products.id.name)}`;
 
 const productColumns = {
   id: products.id,
+  version: products.version,
+  source: sql<ProductSource>`${products.source}`,
   name: products.name,
   description: products.description,
+  barcode: products.barcode,
+  ...tagColumns,
   categoryId: products.categoryId,
   category: categoryPathSql,
   brandId: products.brandId,
@@ -41,11 +46,15 @@ const productColumns = {
   options: sql<ProductOption[]>`${products.options}`,
   imageFileIds: products.imageFileIds,
   isStockTracked: products.isStockTracked,
-  isVisibleInChats: products.isVisibleInChats,
-  isVisibleInOrderLink: products.isVisibleInOrderLink,
+  stockStatus: products.stockStatus,
   status: sql<'active' | 'hidden'>`${products.status}`,
   createdAt: products.createdAt,
   updatedAt: products.updatedAt,
+};
+const negotiationColumns = {
+  negotiationEnabled: products.negotiationEnabled,
+  negotiationOpeningPoisha: products.negotiationOpeningPoisha,
+  negotiationFloorPoisha: products.negotiationFloorPoisha,
 };
 const variantColumns = {
   id: productVariants.id,
@@ -53,47 +62,62 @@ const variantColumns = {
   title: productVariants.title,
   optionValues: sql<Record<string, string>>`${productVariants.optionValues}`,
   sku: productVariants.sku,
+  barcode: productVariants.barcode,
   priceOverridePoisha: productVariants.priceOverridePoisha,
+  salePricePoisha: productVariants.salePricePoisha,
   costPoisha: productVariants.costPoisha,
   lowStockThreshold: productVariants.lowStockThreshold,
   onHand: productVariants.onHand,
   reserved: productVariants.reserved,
   isDefault: productVariants.isDefault,
+  imageFileIds: productVariants.imageFileIds,
 };
-export type CatalogueProduct = Product & {
+export type CatalogueProduct = Omit<Product, keyof typeof negotiationColumns> & {
   variants: CatalogueVariant[];
   photos: PhotoRef[];
 };
+export type EditableCatalogueProduct = CatalogueProduct &
+  Pick<Product, keyof typeof negotiationColumns>;
 type PhotoWrite = ConfirmProductPhotoInput & {
   objectKey: string;
   uploadedByUserId: string | null;
   createdAt: Date;
+  expiresAt?: Date;
 };
 
-type ProductDetails = Omit<CreateProductInput, 'variants'>;
-export type Product = ProductDetails & {
-  id: string;
-  category: string | null;
-  brand: string | null;
-  imageFileIds: string[];
-  createdAt: Date;
-  updatedAt: Date;
-};
-export type { CatalogueVariant, Variant };
+type ProductDetails = Omit<CreateProductInput, 'variants' | 'tags' | 'collections'>;
+export type { CatalogueVariant, Product, Variant };
 type VariantWrite = Omit<Variant, 'id' | 'productId' | 'onHand' | 'reserved'> & {
   id?: string;
   position: number;
 };
 
+const variantUpdate = (now: Date) => ({
+  title: sql`excluded.title`,
+  optionValues: sql`excluded.option_values`,
+  sku: sql`excluded.sku`,
+  barcode: sql`excluded.barcode`,
+  priceOverridePoisha: sql`excluded.price_override_poisha`,
+  salePricePoisha: sql`excluded.sale_price_poisha`,
+  costPoisha: sql`excluded.cost_poisha`,
+  lowStockThreshold: sql`excluded.low_stock_threshold`,
+  imageFileIds: sql`excluded.image_file_ids`,
+  isDefault: sql`excluded.is_default`,
+  position: sql`excluded.position`,
+  status: 'active' as const,
+  updatedAt: now,
+});
+
 @Injectable()
 export class ProductsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
-  async findById(storeId: string, id: string): Promise<CatalogueProduct | undefined> {
+  async findById(storeId: string, id: string): Promise<EditableCatalogueProduct | undefined> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
           ...productColumns,
+          ...negotiationColumns,
           variants: variantSnapshot(storeId),
           photos: photoSnapshot(storeId),
         })
@@ -109,47 +133,46 @@ export class ProductsRepository {
     storeId: string,
     query: ProductListQuery,
     lowStockThreshold: number,
-  ): Promise<CatalogueProduct[]> {
-    return this.database.forStore(storeId, (tx) =>
-      tx
+    sales?: { variantId: string; units: number }[],
+  ) {
+    const rank = productListRank(storeId, query.cursor, sales);
+    return this.database.forStore(storeId, (tx) => {
+      const list = tx
         .select({
           ...productColumns,
+          ...negotiationColumns,
           variants: variantSnapshot(storeId),
           photos: photoSnapshot(storeId),
+          unitsSold: rank.unitsSold,
+          rankCreatedAt: rank.rankCreatedAt,
         })
+        .from(products);
+      return (rank.join ? list.leftJoin(rank.join, sql`sales.product_id = ${products.id}`) : list)
+        .where(and(...listFilters(storeId, query, lowStockThreshold), rank.after))
+        .orderBy(...rank.order)
+        .limit(query.limit + 1);
+    });
+  }
+
+  async count(storeId: string, query: ProductListQuery, lowStockThreshold: number) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ total: sql<number>`count(*)`.mapWith(Number) })
         .from(products)
-        .where(
-          and(
-            eq(products.storeId, storeId),
-            ne(products.status, 'archived'),
-            query.search
-              ? sql`${products.name} ilike ${`%${query.search.replace(/[\\%_]/g, '\\$&')}%`}`
-              : undefined,
-            query.readiness === 'hidden' ? eq(products.status, 'hidden') : undefined,
-            query.readiness === 'needs_photo'
-              ? sql`cardinality(${products.imageFileIds}) = 0`
-              : undefined,
-            query.readiness === 'needs_price'
-              ? sql`exists (select 1 from product_variants v where v.store_id = ${storeId} and v.product_id = ${productIdColumn} and v.status <> 'archived' and coalesce(v.price_override_poisha, ${products.pricePoisha}) = 0)`
-              : undefined,
-            stockReadinessFilter(storeId, query.readiness, lowStockThreshold),
-            query.categoryId
-              ? sql`(${products.categoryId} = ${query.categoryId} or ${products.categoryId} in (select id from product_categories where store_id = ${storeId} and parent_id = ${query.categoryId}))`
-              : undefined,
-            query.brandId ? eq(products.brandId, query.brandId) : undefined,
-            query.cursor ? lt(products.id, query.cursor) : undefined,
-          ),
-        )
-        .orderBy(desc(products.id))
-        .limit(query.limit + 1),
+        .where(and(...listFilters(storeId, query, lowStockThreshold))),
     );
+    return row?.total ?? 0;
   }
 
   // The AI agent may only offer active products the shop shows in chats.
   hasForChat(storeId: string): Promise<boolean> {
     return this.database
       .forStore(storeId, (tx) =>
-        tx.select({ id: products.id }).from(products).where(chatProductFilter(storeId)).limit(1),
+        tx
+          .select({ id: products.id })
+          .from(products)
+          .where(publishedProductFilter(storeId))
+          .limit(1),
       )
       .then((rows) => rows.length > 0);
   }
@@ -163,14 +186,7 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(
-          and(
-            eq(products.storeId, storeId),
-            eq(products.id, id),
-            eq(products.status, 'active'),
-            eq(products.isVisibleInOrderLink, true),
-          ),
-        ),
+        .where(and(publishedProductFilter(storeId), eq(products.id, id))),
     );
     return rows[0];
   }
@@ -184,17 +200,16 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(and(chatProductFilter(storeId), inArray(products.id, ids))),
+        .where(and(publishedProductFilter(storeId), inArray(products.id, ids))),
     );
   }
 
   async countForChat(storeId: string): Promise<number> {
-    const shown = and(eq(products.status, 'active'), eq(products.isVisibleInChats, true));
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({ count: sql<number>`count(*)::int` })
         .from(products)
-        .where(and(eq(products.storeId, storeId), shown)),
+        .where(publishedProductFilter(storeId)),
     );
     return row?.count ?? 0;
   }
@@ -208,7 +223,7 @@ export class ProductsRepository {
           photos: photoSnapshot(storeId),
         })
         .from(products)
-        .where(and(chatProductFilter(storeId), eq(products.id, id))),
+        .where(and(publishedProductFilter(storeId), eq(products.id, id))),
     );
     return rows[0];
   }
@@ -229,12 +244,17 @@ export class ProductsRepository {
     );
   }
 
-  async insert(storeId: string, input: ProductDetails, now: Date): Promise<Product> {
+  async insert(
+    storeId: string,
+    input: ProductDetails,
+    source: ProductSource,
+    now: Date,
+  ): Promise<Product> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .insert(products)
-        .values({ storeId, ...input, createdAt: now, updatedAt: now })
-        .returning(productColumns),
+        .values({ storeId, ...input, source, createdAt: now, updatedAt: now })
+        .returning({ ...productColumns, ...negotiationColumns }),
     );
     return rows[0]!;
   }
@@ -248,11 +268,11 @@ export class ProductsRepository {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .update(products)
-        .set({ ...input, updatedAt: now })
+        .set({ ...input, updatedAt: now, version: sql`${products.version} + 1` })
         .where(
           and(eq(products.storeId, storeId), eq(products.id, id), ne(products.status, 'archived')),
         )
-        .returning(productColumns),
+        .returning({ ...productColumns, ...negotiationColumns }),
     );
     return rows[0];
   }
@@ -294,18 +314,7 @@ export class ProductsRepository {
           )
           .onConflictDoUpdate({
             target: productVariants.id,
-            set: {
-              title: sql`excluded.title`,
-              optionValues: sql`excluded.option_values`,
-              sku: sql`excluded.sku`,
-              priceOverridePoisha: sql`excluded.price_override_poisha`,
-              costPoisha: sql`excluded.cost_poisha`,
-              lowStockThreshold: sql`excluded.low_stock_threshold`,
-              isDefault: sql`excluded.is_default`,
-              position: sql`excluded.position`,
-              status: 'active',
-              updatedAt: now,
-            },
+            set: variantUpdate(now),
             setWhere: and(
               eq(productVariants.storeId, storeId),
               eq(productVariants.productId, productId),
@@ -339,7 +348,7 @@ export class ProductsRepository {
   async updateVariantPrices(
     storeId: string,
     variantId: string,
-    change: { priceOverridePoisha?: number; costPoisha?: number },
+    change: { priceOverridePoisha?: number; salePricePoisha?: null; costPoisha?: number },
     now: Date,
   ): Promise<void> {
     await this.database.forStore(storeId, (tx) =>
@@ -354,7 +363,7 @@ export class ProductsRepository {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
         .update(products)
-        .set({ status: 'archived', updatedAt: now })
+        .set({ status: 'archived', updatedAt: now, version: sql`${products.version} + 1` })
         .where(
           and(eq(products.storeId, storeId), eq(products.id, id), ne(products.status, 'archived')),
         )
@@ -404,10 +413,6 @@ export class ProductsRepository {
   }
 }
 
-export function chatProductFilter(storeId: string) {
-  return and(
-    eq(products.storeId, storeId),
-    eq(products.status, 'active'),
-    eq(products.isVisibleInChats, true),
-  );
+export function publishedProductFilter(storeId: string) {
+  return and(eq(products.storeId, storeId), eq(products.status, 'active'));
 }

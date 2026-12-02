@@ -46,7 +46,7 @@ Get a shop owner from "never heard of Dakly" to a working setup in one sitting, 
 | Business details (step 3 of 4)        | Business name, what you sell (8 chips), district (64), how you sell (4 multi-select cards: Facebook or social media; Online store; Shop with a POS; Shop without a POS), customer list size (Under 500; 500–2,000; 2,000–10,000; Over 10,000).                                                                                                        |
 | Pick a plan (step 4 of 4)             | Monthly / Yearly switch, 4 plan cards; paid plans say "Start N-day free trial", with N from the plan (D34).                                                                                                                                                                                                                                           |
 | Forgot password / New password / Done | Mobile number or email → code → new password (8+ characters with a number) → success.                                                                                                                                                                                                                                                                 |
-| Setup checklist (Dashboard)           | Built from the "how you sell" answers (see How it works). Shows "N of M done", each step with a button, Hide guide, Change setup.                                                                                                                                                                                                                     |
+| Setup checklist (Dashboard)           | Shows up to three steps for the shop’s enabled extensions, along with progress and links to finish setup.                                                                                                                                                                                                                                             |
 | Extensions                            | 4 cards (Sales, Chats, Physical Shop, Social Auto Post): on/off switch, what it adds, Open. Header "N of 4 on".                                                                                                                                                                                                                                       |
 | Store settings                        | Tabs Store information, SMS settings, WhatsApp settings (Email settings hidden until email campaigns ship). SMS and WhatsApp settings are in [02-channel-connections.md](02-channel-connections.md).                                                                                                                                                  |
 | Team and permissions                  | Members tab (seat meter, invite, role picker per member, status, last active, remove) and Roles tab (built-in and custom roles, per-area access).                                                                                                                                                                                                     |
@@ -65,17 +65,7 @@ Get a shop owner from "never heard of Dakly" to a working setup in one sitting, 
 
 **Setup checklist**
 
-Steps are added in this order, only for the answers given:
-
-| Answer                         | Steps added                                                                                                                             |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Facebook or social media       | Connect your Facebook Page; Teach Dakly AI your answers (delivery charge, payment, exchange); Add your products; Turn chats into orders |
-| Online store                   | Connect Shopify or WooCommerce                                                                                                          |
-| Shop with a POS                | Connect your POS                                                                                                                        |
-| Shop without a POS (release 2) | Record your first counter sale; Add a baki to the Due book; Scan your khata (optional)                                                  |
-| Always                         | Set up WhatsApp and SMS; Send your first campaign                                                                                       |
-
-A step is done when its real condition is true (for example a Page is connected and its token is valid), never by clicking. The checklist hides itself when every step is done and shows "Dakly is ready" once. "Change setup" reopens the "How do you sell?" question, prefilled.
+The Dashboard setup guide shows Add store details, Connect a channel, and Create your first product. Steps follow the shop’s enabled extensions. Once every step is done, an Owner or Admin can hide the guide.
 
 **Extensions**
 
@@ -218,13 +208,13 @@ The signed-in shell matches the design images and contains only implemented dest
 - **Settings**: Reached from the sidebar Settings link. Lists My profile, Security, Ownership transfer and Support access (current owner) for every member; only the store information and extensions tabs need Store settings view access. Plain `/settings` opens on Store information but is the Settings page itself, so Store settings is marked current only on `/settings?tab=store`.
 - **Sign out**: Sign out in the menu and Log out in the sidebar use the same code: it calls the account endpoint, clears the browser query cache and returns to `/sign-in`.
 
-`GET /me/context` requires an account session. It returns the profile id/name, `hasMemberships`, the independently verified current shop with screen capabilities, and `contextTag`. `GET /me/stores?after=<store UUID>&limit=50` returns a bounded `{ items, nextCursor }` picker page; `limit` is 1–50. The picker loads further pages only on request and preserves a selected shop outside loaded pages. There is no account membership cap. The session guard reads the session and membership from primary PostgreSQL once per request; the context service reuses those access results and existing account/team services. It adds no table, column, cross-request permission cache or browser authorization rule. Removed membership leaves the account usable with no current shop.
+`GET /me/context` requires an account session. It returns the profile id/name, `hasMemberships`, the independently verified current shop with screen capabilities, and `contextTag`. `GET /me/stores?after=<store UUID>&limit=50` returns a bounded `{ items, nextCursor }` picker page; `limit` is 1–50. The picker loads further pages only on request and preserves a selected shop outside loaded pages. There is no account membership cap. The session guard reads the session and membership from primary PostgreSQL once per request; the context service reuses those access results and existing account/team services. It adds no table, column, cross-request permission cache or browser authorization rule. Removed membership leaves the account usable with no current shop. A new session starts on the shop the person used last, or their first shop when that one is gone; an existing session keeps the shop it has, or none. A person with no shop at all is sent to setup before the page paints.
 
 Normal shell business requests send `X-Session-Context`, an opaque digest of the verified session, selected shop and effective permissions. The guard compares it with fresh primary context before business controllers, including shop selection, and rejects a mismatch with `SESSION_CONTEXT_CHANGED` (409). The header only checks consistency; it never selects a shop or grants access. Existing API clients without the header remain compatible. Responses carry the verified tag and `Cache-Control: no-store`. Account Security validates response tags without requiring a selected shop. Support/staff sessions retain their separate boundaries.
 
 The shop layout verifies the session on the server and hands that context to the browser, so the first paint is the real shell rather than a loading message; a quiet check follows on load. React Query owns session and screen data. A switch unmounts shop content, cancels/removes screen queries and clears mutation state before using the existing authorized selection endpoint. Fresh context is required before reopening content. A failed or network-ambiguous switch leaves content closed with Refresh. Cross-tab notifications and window visibility/focus reverify shared session selection. Focus and tab-visibility checks run in the background and leave the shell usable when the verified context is unchanged, so drafts, collapse and mutation state stay and nothing flickers; a changed context, failed check or cross-tab switch hides and disables the shell until it is verified. A changed context, confirmed authentication loss or explicit session transition discards that state. Network uncertainty keeps the shell hidden until Retry or Refresh verifies the context; an open phone drawer closes so it cannot block recovery. Query keys and response tags prevent old-shop or old-account results from appearing under a new header. Already authorized requests may finish, as allowed by the session boundary; their discarded browser results cannot repopulate the new screen.
 
-ACC-8 handoff paths are `/sign-in` and `/setup`. These interim pages explain that the corresponding flow is not available yet; ACC-8 replaces them with the actual forms. Accounts with existing memberships get a working shop chooser. Accounts without a shop can continue to `/setup` and use account Security. `/security` stays account-only, `/support` remains outside this shell, and public `/security/recovery` is reserved outside the authenticated route group. No future feature links, notification counts or metrics are shown.
+ACC-8 handoff paths are `/sign-in` and `/setup`. These interim pages explain that the corresponding flow is not available yet; ACC-8 replaces them with the actual forms. Accounts with existing memberships get a working shop chooser. Accounts without a shop can continue to `/sign-up/business` and use account Security. `/security` stays account-only, `/support` remains outside this shell, and public `/security/recovery` is reserved outside the authenticated route group. No future feature links, notification counts or metrics are shown.
 
 ### Browser regression coverage (WEB-5)
 
@@ -542,13 +532,17 @@ instantiate an SMS driver. Captured messages do not prove live SMS delivery.
 
 ## Code sign-up and sign-in
 
-ACC-2 provides the phone routes. Both require an allowed `Origin`.
+Both routes require an allowed `Origin`. Set `SIGNUP_CODE_CHANNEL` to the same
+value on the API and web app. It defaults to `email`; use `sms` for mobile verification.
+The team invite form defaults to the same channel. In email mode, invite new users
+by email so their signup proves the invited address.
 
-- `POST /auth/code`: `purpose: sign_up` takes name, normalized BD phone, optional
-  email and `termsVersion`. An existing phone returns `409 AUTH_ACCOUNT_EXISTS`.
+- `POST /auth/code`: `purpose: sign_up` takes name, `termsVersion` and the configured
+  contact. Email mode requires email. SMS mode requires a normalized BD phone and
+  accepts an optional email. An existing verified contact returns `409 AUTH_ACCOUNT_EXISTS`.
   `purpose: sign_in` takes a phone; an unknown account returns
   `404 AUTH_ACCOUNT_NOT_FOUND` without sending a message.
-- `POST /auth/code/verify`: takes the same phone and purpose, a six-digit code and
+- `POST /auth/code/verify`: takes the same contact and purpose, a six-digit code and
   optional `isRemembered` (default false). It returns 204 and sets the session
   cookie; neither the code nor the session token appears in the response body.
 
@@ -562,14 +556,15 @@ invalidates its old grant; the final account row lock rechecks the current phone
 disabled flag and TOTP status before issuing a session. Resend waits 30 seconds;
 sends are limited to five per target and twenty per IP in an hour. Concurrent or
 failed delivery attempts can consume capacity without a delivered message. The
-code is saved before SMS delivery, outside any database transaction. An uncertain
-delivery failure retains the code and cooldown and returns `AUTH_SMS_UNAVAILABLE`.
+code is saved before delivery, outside any database transaction. An uncertain delivery
+failure retains the code and cooldown and returns `AUTH_EMAIL_UNAVAILABLE` or `AUTH_SMS_UNAVAILABLE`.
 
 `AuthService.completeSignIn` is the sole production session issuer. It accepts an
 internal identity and plain request context, inserts a pending registration if
 needed, and commits the user and storeless session in one account transaction.
-Sign-up records phone verification and accepted terms; its optional email remains
-unverified. Phone uniqueness protects concurrent sign-ups. Email uniqueness applies
+Sign-up records verification for the contact that received the code and saves accepted terms.
+Email sign-up creates an email account. SMS sign-up verifies the phone and leaves any
+optional email unverified. Phone uniqueness protects concurrent sign-ups. Email uniqueness applies
 only to verified addresses, so an optional unverified signup email cannot reserve
 an identity. A consumed code is never restored after database failure: the user
 must request another code. If the database committed but clearing failure state
@@ -739,7 +734,9 @@ under the account lock. Sign-in and password-change codes cannot reset a passwor
 The password update, revocation of every old session and `password.changed` and
 `sessions.revoked` events commit atomically. Audit failure rolls them all back.
 Reset then calls the common sign-in gate; TOTP can refuse session issuance while
-the reset and old-session revocation remain committed. Later account and store
+the reset and old-session revocation remain committed. A successful reset session
+selects the first shop listed among the user's active memberships. The confirmation then opens the
+dashboard automatically. Later account and store
 requests with revoked cookies return 401; requests already authorized may finish.
 
 Email-change and password-code proof stores only domain-separated fingerprints
@@ -968,13 +965,13 @@ Google email verification tickets stay in component memory. Keep me signed in
 is ticked by default, as in the design. `/sign-in` and `/sign-up` send a person with a live
 session to the Dashboard.
 
-`/sign-up` has account and SMS verification steps. `/setup` resumes the verified
-account at business details and plan choice. The final `POST /stores` commits the
-business details, Owner membership and subscription together. Reloading before
-verification clears the account draft; after verification, the session can resume
-setup. Business drafts stay in memory and are cleared on reload. A retry after a
-committed store uses the existing backend retry behavior rather than creating a
-second shop. Accounts with existing memberships choose their shop in the shell.
+`/sign-up` verifies an email or mobile number according to `SIGNUP_CODE_CHANNEL`.
+`/sign-up/business` is the second step for an account that has no shop yet, such as a first
+Google or Facebook sign-in. It uses the same screen as step 2 of email sign-up. "Your name"
+comes from the account and is read-only. The button creates the first shop with `POST /stores`
+on the free plan; there is no plan step, and the owner upgrades later from Billing. A person who
+already has a shop is sent to the dashboard. `/setup` redirects to this step. A retry after a
+committed store uses the existing backend retry behavior rather than creating a second shop.
 
 Plans, prices, limits, trial lengths and recommendations come from `GET /plans`.
 A paid plan with no trial requires payment; checkout is not available in this
@@ -985,7 +982,7 @@ landing with verified account/shop identity and working Customers, Security and
 Support access destinations according to current access. Analytics, setup
 checklists and checkout remain separate tasks.
 
-Registration requires `WEB_TERMS_URL`, `WEB_PRIVACY_URL` and `WEB_TERMS_VERSION`.
+Registration requires `WEB_TERMS_URL`, `WEB_PRIVACY_URL` and `WEB_TERMS_VERSION`. Dakly serves its own public pages at `/privacy`, `/terms` and `/data-deletion`, with no sign-in. Set `WEB_TERMS_URL` and `WEB_PRIVACY_URL` to the first two, and use the third as the Meta user data deletion instructions URL. The text names the Facebook and Instagram data Dakly reads. The legal entity name is not on the pages yet.
 The URLs must be published HTTPS documents. Missing configuration disables
 registration while existing-account sign-in remains available. The accepted
 version is sent through the existing signup contract. No legal text or version is
@@ -1061,7 +1058,8 @@ verified-email recipients can sign in and accept immediately. Account Security n
 
 `/settings?tab=store|extensions` reads the current shop through scoped transport.
 Store information supports name, legal name, type, business mobile, email, address,
-district, BIN and trade licence. Saves include only edited fields; clearing an
+district, BIN and trade licence. The Currency card shows Bangladeshi taka (BDT),
+the currency used for product prices and orders. Saves include only edited fields; clearing an
 optional input sends null. Settings View and Edit come from TeamService's current
 policy. The separate extension capability uses the existing Owner/Admin policy;
 custom settings editors cannot change extensions. Core remains on, with Sales,
@@ -1103,13 +1101,11 @@ audit log, store closing and export are separate tasks.
 
 ### Setup checklist API (ACC-13, first PR)
 
-`GET /setup-checklist` returns the steps for the shop in order, each as an id and a `done` flag, with the saved "how you sell" answers and whether the guide is hidden. The API sends ids and state only; the Dashboard owns the titles, texts and buttons. Any member can read it.
+`GET /setup-checklist` returns the steps for the shop in order, each as an id and a `done` flag, and whether the guide is hidden. The API sends ids and state only; the Dashboard owns the titles, texts and buttons. Any member can read it.
 
-Steps follow the table under Setup checklist, with three differences for release 1. Shopify, WooCommerce and POS connections do not exist yet (D6, D21), and the counter-sale steps arrive with Physical Shop, so those answers add no steps. A step is left out while its extension is off: the Facebook Page, "Teach Dakly AI" and "Turn chats into orders" steps need Chats, and "Add your products" needs Sales. A store with no answers saved gets only the two steps every store has.
+Add store details checks the store category and district. Connect a channel needs Chats and an active Messenger, Instagram or WhatsApp connection. Create your first product needs Sales and a product the AI can show in chats.
 
-Each step checks its real condition. "Connect your Facebook Page" needs an active Page connection. "Teach Dakly AI your answers" needs one active knowledge item. "Add your products" needs a product the AI can show in chats. "Turn chats into orders" needs an order from Messenger, Instagram or WhatsApp. "Set up WhatsApp and SMS" needs an active WhatsApp connection or an approved SMS sender, because WhatsApp connect (CHN-3) is blocked. "Send your first campaign" needs a campaign that has started sending.
-
-`PATCH /setup-checklist` takes either `{ howYouSell }` or `{ hidden: true }`. New answers replace the saved ones, turn on the extensions from ACC-R5 that are still off (never turning one off), bring a hidden guide back, and return the extensions turned on in `turnedOn` for the toast. `hidden: true` is accepted only when every step is done (`SETUP_STEPS_OPEN` otherwise). Only the Owner or an Admin can change it (`STORE_SETUP_DENIED`). The hidden flag is stored in the store's `settings` as `setupGuideHidden`.
+`PATCH /setup-checklist` takes `{ hidden: true }` and puts the guide away. It is accepted only when every step is done (`SETUP_STEPS_OPEN` otherwise). Only the Owner or an Admin can do it (`STORE_SETUP_DENIED`). The hidden flag is stored in the store's `settings` as `setupGuideHidden`. The "how you sell" answers are asked once when the shop is created and are not changed from the guide.
 
 ### Owner audit log API (ACC-13, fourth PR)
 
@@ -1119,15 +1115,9 @@ Each step checks its real condition. "Connect your Facebook Page" needs an activ
 
 `/activity` shows the audit API as a list of cards, newest first: the action in plain words, who (You and role, a role, Dakly support, Dakly, Dakly AI or a customer) with the Dhaka time, the changed field names and the reason when there is one. "Older activity" and "Latest activity" move through pages with `before` in the URL. Only the Owner opens it (the same flag as Support access, `canApproveSupport`); others see the no-access note. Settings lists it as "Activity log" for the Owner. There is no design image for this screen, so it reuses the card list of the Security history; evidence is in `docs/design/evidence/acc-13-audit/`. Actions without a plain label show their code as words.
 
-### Setup banner and card on the Dashboard (ACC-13, second PR)
+### Setup guide on the Dashboard (ACC-13, second PR)
 
-The Dashboard shows the "How do you sell?" banner above the greeting card and the "Get started with Dakly" card below it (evidence in `docs/design/evidence/acc-13-setup-checklist/`). The page hands both in, as it does the Ask box.
-
-The banner shows only for a shop with no saved answers, because sign-up asks the question once and the second ask in the prototype was dropped. "Set up Dakly" opens a dialog with the four answers as toggle cards. Saving calls `PATCH /setup-checklist`, then a toast reads "Dakly is set up for how you sell. Turned on: …" and the menu is refreshed when extensions changed.
-
-The card shows "N of M done", one card per step in API order, and only the first open step gets the filled button; a done step shows a green tick and "Done". "Change setup" reopens the dialog with the saved answers. When every step is done the card reads "You're all set" and "Hide guide" hides it for the shop. Members who cannot change extensions (`canChangeExtensions`) see the card without Change setup and Hide guide, and never see the banner. The step titles, texts, buttons and links live in the web app. Teach Dakly opens the AI agent drawer on its Knowledge tab (`/chats?agent=knowledge`).
-
-The design shows three steps for a shop with no answers. Release 1 has no store connection, so such a shop sees two. Steps use the action fill, not the brighter orange in the image, to keep the 4.5:1 text contrast in `docs/design/theme.md`.
+The Dashboard shows the setup guide below the greeting. It shows progress and directs the member to Store information, Integrations, or the new product form. Only members with the relevant edit permission see each action. The first unfinished step the member can change uses the primary button. Once all steps are complete, an Owner or Admin can hide the guide.
 
 ### Extensions screen (ACC-13, third PR)
 
@@ -1144,9 +1134,9 @@ when the code is verified. `POST /stores` accepts an optional `websiteUrl` (a mi
 becomes https) and `offering` (`products`, `services` or `both`), saved on the store. The
 sign-up screen uses them to create the first shop on the free plan, so a new owner lands on the
 dashboard without the setup screen. `businessType` and `district` are optional on `POST /stores`
-for that reason; the setup screen still requires both.
+for that reason. Every sign-up path now leaves them empty; Settings changes them.
 
-The sign-up page has three steps: email, password and source; name, business name, phone, website and what the business offers; then the SMS code. After the code is right the page creates the first shop (free plan, "social media" as how they sell, under 500 customers) and opens the dashboard. If creating the shop fails the owner lands on the setup screen instead. A Google or Facebook sign-up has no business step and goes to setup. The sign-in page has one "Email or mobile number" field because accounts made by SMS have no email. A wrong reset code shows on the password step with a link back to the code step.
+The sign-up page asks for email, password and source, then for name, business name, website and what the business offers. SMS mode also asks for a mobile number. The last step checks the code sent to the configured contact. After the code is right the page creates the first shop (free plan, "social media" as how they sell, under 500 customers) and opens the dashboard. If creating the shop fails the owner lands on the business step instead. A Google or Facebook sign-up goes to the same business step at `/sign-up/business`, which creates the shop the same way. The sign-in page has one "Email or mobile number" field. A wrong reset code shows on the password step with a link back to the code step.
 
 ### Continue with Facebook (ACC-19, part 6)
 
@@ -1162,13 +1152,44 @@ exchanges the code, reads the Facebook id, name and email, then:
 4. Facebook sharing no email ends with "sign up with your mobile number".
 
 Two-step verification still applies: an account with it enabled gets a challenge before a session.
-The callback ends in a redirect: `/dashboard` (or `/setup` for a new account) on success, or
+The callback ends in a redirect: `/dashboard` (or `/setup` for a new account, which redirects to `/sign-up/business`) on success, or
 `/sign-in?facebook=<reason>` (`cancelled`, `terms_required`, `email_required`, `expired`,
 `unavailable`, `conflict`, `disabled`, `rate_limited`, `failed`, or `totp` with a `challenge`).
 
-Settings: `META_APP_ID` and `META_APP_SECRET` (the Meta app already used for channels) and
-`META_LOGIN_REDIRECT_URI`, which must be `https://<web origin>/api/auth/facebook/callback` and
+Settings: `META_LOGIN_APP_ID` and `META_LOGIN_APP_SECRET` (a consumer Meta app with the Facebook
+Login use case, because a Facebook Login for Business app cannot grant `email`; unset, they fall
+back to `META_APP_ID` and `META_APP_SECRET`) and `META_LOGIN_REDIRECT_URI`, which must be `https://<web origin>/api/auth/facebook/callback` and
 listed under Valid OAuth Redirect URIs in Facebook Login settings. The app needs the
 `public_profile` and `email` permissions and Live mode. `FACEBOOK_IDENTITY_DRIVER=fake` is for
 local and test use only. With no Meta settings in production, the Facebook route answers
 "unavailable".
+
+## Keyboard shortcuts
+
+The signed-in shell listens for a few keys. `/` focuses the first visible search box, `n` clicks the
+visible button marked `data-shortcut="new"` on a list page, and `?` opens a help list. Esc and
+Ctrl or Cmd with Enter or S work while typing; the plain keys do not. Ctrl or Cmd with Enter or S
+submits the form that holds focus, unless a screen such as the product editor or new order page
+already handled the key. Dialogs and side panels close on Esc through their own components.
+
+### Store closure and recovery (ACC-12, part 1)
+
+`GET /store/closure` (any member) returns `{ status, deleteAfter }`. `POST /store/closure` with `{ storeName }` closes the business. Only the Owner can do it, and the typed name must match the store name exactly, otherwise `422 STORE_CLOSE_NAME_MISMATCH`. A member who is not the Owner gets `403 STORE_CLOSE_DENIED`; a suspended store gets `409 STORE_CLOSE_NOT_ALLOWED`.
+
+Closing runs under the store lock. It sets `stores.status` to `closing` and `delete_after` to 30 days from now, moves the subscription to `read_only` with no further renewal or dunning attempts (billing stops at once, and sending, posting and automation stop with it), and writes a `store.closure_requested` audit entry. A second close returns the first deadline and changes nothing. In-flight payments are not cancelled; they finish and are reconciled as usual, but nothing new is charged.
+
+Support recovery is `StoreClosureService.reopen(storeId, staffUserId, reason)`, allowed only while the store is `closing` and `delete_after` is still in the future. It sets the store back to `active`, clears `delete_after`, writes `store.closure_undone` with the reason, and leaves the subscription read only until the Owner picks a plan again. The staff screen that calls it belongs to ADM-9.
+
+Not built yet: the staff screen and route that call `reopen` (ADM-9).
+
+### Close business screen (ACC-12, part 2)
+
+`/settings/closure` is linked as "Close business" in the Account group of Settings, shown only when the session context has `canCloseStore` (the Owner). The design set has no screen for it, so the layout follows the other settings screens and is **unverified against a design**. It shows two download buttons first, "Download customers" and "Download orders and sales". They call the existing `GET /contacts/export` and `GET /orders/export` with `format=xlsx`, so the Owner's export access and audit entries apply as on the list screens; no separate export endpoint exists. Below is the confirmation form: Close business stays disabled until the typed text equals the store name exactly. After closing, the screen shows the deletion date and says that support can undo it. A browser test (`e2e/store-closure.spec.ts`) writes 1440 and 360 screenshots to `docs/design/evidence/acc-12-closure/` when CI runs it.
+
+### Purge after 30 days (ACC-12, part 3)
+
+The daily maintenance run has a `purge closed stores` step. `due_store_purges` lists stores with status `closing`, no `purged_at` and `delete_after` in the past, ten at a time. For each, the step deletes every R2 object under `stores/<storeId>/` (files, photos, imports and the audit and message archives, D39), then calls `purge_closed_store`, then writes a `store.purged` audit entry. The files go first, so a crash leaves a store that is still due and the next run finishes it. A failure on one store is logged and does not stop the others.
+
+`purge_closed_store` is a definer function. It re-checks that the store is due under a row lock, so a reopened store is never purged. It then deletes every row with a `store_id` except the retained tables, retrying tables that still have rows pointing at them, and fails with the blocking table names if an order cannot be found. It blanks the store row (name becomes "Closed store"; legal name, contacts, address, tax numbers, logo and settings are cleared) and sets `purged_at`.
+
+**Kept after a purge** (decision of 29 Nov 2026, "Keep money records and staff audit"): invoices and invoice counters, subscriptions and their items, payment intents, payment events, refunds, settlement lines, the wallet ledger, usage events, data requests, the shop audit log (its normal 24-month retention applies) and the staff audit log (7 years). Payment intents lose their order and credential links and data requests lose their file and customer links, because those rows are deleted. Pending payments at closure are not cancelled; they finish as usual before the 30 days end.

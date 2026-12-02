@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AiFeedbackResponse } from '@dakly/contracts/ai-feedback';
 import type { SessionContext } from '@dakly/contracts/sessions';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { FeedbackTab } from './feedback-tab';
 import { sessionContextKey } from '@/lib/session-context';
@@ -48,6 +49,8 @@ function show(filter: 'needs_fixing' | 'bad' | 'good' | 'all', response = feedba
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     calls.push({ path, method: init?.method, body: init?.body as string | undefined });
     if (init?.method === 'POST') return new Response(null, { status: 204, headers });
+    if (path.includes('/ai-agent/suggested-answers'))
+      return Response.json({ items: [] }, { headers });
     return Response.json(response, { headers });
   });
   const onFilterChange = vi.fn();
@@ -58,11 +61,21 @@ function show(filter: 'needs_fixing' | 'bad' | 'good' | 'all', response = feedba
     contextTag: 'verified',
     hasMemberships: true,
   } as SessionContext);
-  render(<FeedbackTab filter={filter} canFix={canFix} onFilterChange={onFilterChange} />, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
+  render(
+    <FeedbackTab
+      filter={filter}
+      canFix={canFix}
+      canReviewSuggestions
+      onFilterChange={onFilterChange}
+    />,
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>
+          <ToastProvider>{children}</ToastProvider>
+        </QueryClientProvider>
+      ),
+    },
+  );
   return onFilterChange;
 }
 
@@ -127,7 +140,7 @@ describe('Feedback tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Write the right answer' }));
     const question = screen.getByLabelText('When a customer asks') as HTMLInputElement;
     expect(question.value).toBe('Panjabi er kapor ki?');
-    fireEvent.change(screen.getByLabelText('Dakly replies'), {
+    fireEvent.change(screen.getByLabelText('Add replies'), {
       target: { value: 'আমাদের পাঞ্জাবি ১০০% কটন।' },
     });
     fireEvent.change(screen.getByLabelText(/Also use it for these words/), {

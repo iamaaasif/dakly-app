@@ -14,13 +14,15 @@ import { useAiFeedback } from '../api/ai-feedback';
 import { FeedbackItemCard } from './feedback-item-card';
 import { feedbackReasonLabels } from './feedback-reasons';
 import { FixReplyDialog } from './fix-reply-dialog';
+import { SuggestedAnswersCard } from './suggested-answers-card';
 
 type Filter = AiFeedbackQuery['filter'];
+// The order follows the design.
 const filterLabels: Record<Filter, string> = {
-  needs_fixing: 'Needs fixing',
-  bad: 'Bad answers',
-  good: 'Good answers',
   all: 'All',
+  good: 'Good answers',
+  bad: 'Bad answers',
+  needs_fixing: 'Needs fixing',
 };
 const emptyText: Record<Filter, string> = {
   needs_fixing: 'Every bad answer is fixed.',
@@ -32,10 +34,16 @@ const emptyText: Record<Filter, string> = {
 type FeedbackTabProps = {
   filter: Filter;
   canFix: boolean;
+  canReviewSuggestions: boolean;
   onFilterChange: (filter: Filter) => void;
 };
 
-export function FeedbackTab({ filter, canFix, onFilterChange }: FeedbackTabProps) {
+export function FeedbackTab({
+  filter,
+  canFix,
+  canReviewSuggestions,
+  onFilterChange,
+}: FeedbackTabProps) {
   const feedback = useAiFeedback(filter);
   const [fixing, setFixing] = useState<AiFeedbackItem | null>(null);
   if (feedback.isPending) return <Skeleton className="h-96 w-full" />;
@@ -43,11 +51,12 @@ export function FeedbackTab({ filter, canFix, onFilterChange }: FeedbackTabProps
     return <QueryError message={feedback.error.message} onRetry={() => void feedback.refetch()} />;
   const { summary, items } = feedback.data;
   return (
-    <div className="space-y-4">
-      <p className="text-text-muted">
+    <div className="space-y-4 rounded-lg bg-surface p-4 md:p-6">
+      <p className="font-medium">
         Every good or bad rating you give in Chats lands here. Fix a bad answer once and Dakly uses
         the better one from then on.
       </p>
+      <SuggestedAnswersCard canReview={canReviewSuggestions} />
       <FeedbackSummary summary={summary} />
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {(Object.keys(filterLabels) as Filter[]).map((name) => (
@@ -109,8 +118,8 @@ function FeedbackSummary({ summary }: { summary: AiFeedbackResponse['summary'] }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-lg bg-surface-muted p-3">
-      <dd className={`text-lg font-semibold ${tone}`}>{value}</dd>
+    <div className="rounded-lg bg-surface-muted p-4">
+      <dd className={`text-xl font-semibold ${tone}`}>{value}</dd>
       <dt className="text-sm text-text-muted">{label}</dt>
     </div>
   );

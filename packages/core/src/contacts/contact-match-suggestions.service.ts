@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { MatchSuggestionResponse } from '@dakly/contracts/contacts';
-import { maskPhone } from '@dakly/contracts/phone';
+import { bdMobileSchema, maskPhone } from '@dakly/contracts/phone';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
+import { ContactListRepository } from './contact-list.repository';
 import { contactError } from './contacts.errors';
 import { ContactsRepository } from './contacts.repository';
 import { OrderContactsRepository } from './order-contacts.repository';
@@ -14,6 +15,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
 export class ContactMatchSuggestionsService {
   constructor(
     @Inject(ContactsRepository) private readonly contacts: ContactsRepository,
+    @Inject(ContactListRepository) private readonly contactList: ContactListRepository,
     @Inject(OrderContactsRepository) private readonly orderContacts: OrderContactsRepository,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
@@ -44,10 +46,19 @@ export class ContactMatchSuggestionsService {
       orderId,
       conversationId,
       now,
-    }: { phone: string; orderId?: string; conversationId?: string; now: Date },
+      verified = false,
+    }: {
+      phone: string;
+      orderId?: string;
+      conversationId?: string;
+      now: Date;
+      // Only the WhatsApp sender's own number is verified; a typed one never is (D27).
+      verified?: boolean;
+    },
   ): Promise<void> {
-    if (await this.orderContacts.saveOrderPhone(storeId, contactId, phone, now)) return;
-    const [owner] = await this.contacts.list(storeId, { phone, limit: 1 });
+    if (await this.orderContacts.saveOrderPhone(storeId, contactId, { phone, now, verified }))
+      return;
+    const [owner] = await this.contactList.list(storeId, { phone, limit: 1 });
     if (owner && owner.id !== contactId)
       await this.orderContacts.suggestOrderPhoneMatch(storeId, {
         contactId,
@@ -57,6 +68,17 @@ export class ContactMatchSuggestionsService {
         conversationId,
         createdAt: now,
       });
+  }
+
+  // Call inside the store transaction that created the contact. WhatsApp itself proves the
+  // sender's number, so it is saved as verified; a number outside Bangladesh is left out.
+  async saveWhatsAppSenderPhone(
+    storeId: string,
+    contactId: string,
+    { externalId, now }: { externalId: string; now: Date },
+  ): Promise<void> {
+    const phone = bdMobileSchema.safeParse(externalId).data;
+    if (phone) await this.saveOwnPhone(storeId, contactId, { phone, now, verified: true });
   }
 
   async list(

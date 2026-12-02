@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { channelConnectionKinds, chatChannels } from '@dakly/contracts/channels';
-import type { messageAttachmentKinds } from '@dakly/contracts/chats';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -17,19 +16,24 @@ import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
 import { ChannelDispatchService, type CampaignMessageContent } from './channel-dispatch.service';
+import { consentConfirmation } from './consent-confirmation';
+import {
+  type InboundAttachmentInput,
+  inboundAttachments,
+  inboundPreview,
+} from './inbound-attachment-input';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
 
-export type InboundMessageInput = {
+type MetaChannel = 'messenger' | 'instagram' | 'whatsapp';
+
+export type InboundMessageInput = InboundAttachmentInput & {
   kind: (typeof channelConnectionKinds)[number];
   externalAccountId: string;
   externalSenderId: string;
   externalMessageId: string;
-  // Null when the customer sent only attachments.
-  content: string | null;
-  attachments: { kind: (typeof messageAttachmentKinds)[number]; sourceUrl: string }[];
   // The Meta ad or post the customer came from, when the message carried one.
   referral?: {
     adId: string | null;
@@ -48,13 +52,6 @@ export type PostbackInput = Omit<
   kind: 'facebook_page' | 'instagram';
   payload: string;
 };
-
-const attachmentPreviews = {
-  image: 'Photo',
-  voice: 'Voice message',
-  video: 'Video',
-  file: 'File',
-} as const;
 
 type ReceiveOutcome =
   | 'stored'
@@ -163,13 +160,20 @@ export class MessagingService {
           contactId: identity.contactId,
           channel,
           postback: input.payload,
+          ...(input.payload.startsWith('workflow:') && {
+            identityId: identity.id,
+            tapKey: hashToken(
+              JSON.stringify([connection.id, identity.id, input.sentAt, input.payload]),
+            ).toString('hex'),
+          }),
         },
       });
       return 'stored';
     });
   }
 
-  private async storeInbound(
+  // The caller holds the store transaction and has already found the connection.
+  async storeInbound(
     storeId: string,
     input: InboundMessageInput,
     delivery: { id: string; channel: (typeof chatChannels)[number]; idempotencyKey: string },
@@ -194,7 +198,7 @@ export class MessagingService {
         senderIdentityId,
         externalMessageId: input.externalMessageId,
         text: input.content,
-        attachments: input.attachments,
+        attachments: inboundAttachments(input),
         sentAt: input.sentAt,
       },
       now,
@@ -209,15 +213,18 @@ export class MessagingService {
         conversationId: conversation.id,
         at: input.sentAt,
         expiry: new Date(input.sentAt.getTime() + DAY_MS),
-        preview: input.content
-          ? input.content.slice(0, 160)
-          : attachmentPreviews[input.attachments[0]!.kind],
+        preview: inboundPreview(input),
         reopenVersion: reopen ? conversation.version : undefined,
         referral: input.referral ?? undefined,
       },
       now,
     );
-    if (input.content) await this.recordStop(storeId, contactId, channel, input.content);
+    if (input.content)
+      await this.applyConsentKeyword(
+        storeId,
+        { channel, contactId, connectionId, identityId: senderIdentityId },
+        { id: message.id, text: input.content },
+      );
     await this.publishInbound(
       storeId,
       input,
@@ -248,7 +255,7 @@ export class MessagingService {
         occurredAt,
         payload: { conversationId: conversation.id, contactId, connectionId, channel },
       });
-    if (input.attachments.length)
+    if (inboundAttachments(input).length)
       await this.outbox.publish({
         type: 'message.attachments_requested',
         storeId,
@@ -311,9 +318,9 @@ export class MessagingService {
     );
   }
 
-  // A workflow is not tied to a Page: it answers where the contact wrote last.
-  async latestMessengerRoute(storeId: string, contactId: string) {
-    const latest = await this.inbound.findLatestInbound(storeId, contactId);
+  // A workflow answers on the Page, account or number where the contact wrote last.
+  async latestChatRoute(storeId: string, contactId: string, channel: MetaChannel) {
+    const latest = await this.inbound.findLatestInbound(storeId, contactId, channel);
     if (!latest?.connectionId || !latest.lastInboundAt) return undefined;
     const [identity] = await this.identities.findOnConnection(storeId, latest.connectionId, [
       contactId,
@@ -325,6 +332,10 @@ export class MessagingService {
       address: identity.externalId,
       lastInboundAt: latest.lastInboundAt,
     };
+  }
+
+  hasStaffReplySince(storeId: string, contactId: string, since: Date) {
+    return this.inbound.hasStaffReplySince(storeId, contactId, since);
   }
 
   queueChannelMessage(storeId: string, input: OutgoingChannelMessage) {
@@ -365,6 +376,9 @@ export class MessagingService {
         now,
       );
       if (!message) throw messagingError('MESSAGE_OPERATION_CONFLICT');
+      // A person or the AI answered, so the hand-over draft is spent. An automatic line is not an answer.
+      if (created && input.actor.kind !== 'system')
+        await this.outbound.clearSuggestedReply(storeId, conversation.id);
       if (created && requestSend)
         await this.outbox.publish({
           type: 'message.send_requested',
@@ -385,25 +399,27 @@ export class MessagingService {
     }
   }
 
-  private async recordStop(
+  // A customer's own "stop" or "start" changes consent and gets a one-line answer. Marketing
+  // already skips a withdrawn contact, so nothing else is needed.
+  private async applyConsentKeyword(
     storeId: string,
-    contactId: string,
-    channel: (typeof chatChannels)[number],
-    text: string,
+    saved: Pick<OutgoingChannelMessage, 'channel' | 'contactId' | 'connectionId' | 'identityId'>,
+    message: { id: string; text: string },
   ) {
-    if (channel !== 'messenger' && channel !== 'whatsapp') return;
-    const keyword = text.trim().toLowerCase();
-    if (keyword !== 'stop' && keyword !== 'বন্ধ') return;
-    await this.consent.record(
+    if (saved.channel === 'website') return;
+    const { contactId, channel } = saved;
+    const result = await this.consent.applyChatKeyword(storeId, contactId, channel, message.text);
+    if (!result) return;
+    await this.queueMessage(
       storeId,
       {
-        contactId,
-        channel,
-        status: 'withdrawn',
-        source: 'stop_keyword',
-        evidence: keyword,
+        ...saved,
+        category: 'transactional',
+        content: consentConfirmation[result.change][result.language],
+        operationKey: `consent-keyword:${message.id}`,
+        actor: { kind: 'system' },
       },
-      { kind: 'system' },
+      true,
     );
   }
 

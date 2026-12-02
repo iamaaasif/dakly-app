@@ -20,6 +20,8 @@ import { supportGrantResponse, supportGrantStatus } from './support-grant';
 import { SupportOwnerService } from './support-owner.service';
 import {
   killSwitchRoles,
+  dataRequestRoles,
+  refundRoles,
   smsSenderReviewRoles,
   supportRoles,
   walletCreditRoles,
@@ -57,6 +59,15 @@ export class SupportService {
   // Live staff role, status, session and conflict of interest, inside the store's transaction.
   async authorizeSmsSenderReview(storeId: string, staff: Staff) {
     await this.lockStaff(storeId, staff.id, staff.sessionId, smsSenderReviewRoles);
+  }
+
+  async authorizeRefund(storeId: string, staff: Staff) {
+    await this.lockStaff(storeId, staff.id, staff.sessionId, refundRoles);
+  }
+
+  // Returns the live staff record so a caller can check a stricter role for one action.
+  authorizeStoreRecovery(storeId: string, staff: Staff) {
+    return this.lockStaff(storeId, staff.id, staff.sessionId, dataRequestRoles);
   }
 
   async authorizeKillSwitch(storeId: string, staff: Staff) {

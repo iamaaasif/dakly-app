@@ -20,6 +20,8 @@ const storeColumns = {
   extensions: stores.extensions,
 };
 const setupColumns = {
+  businessType: stores.businessType,
+  district: stores.district,
   howYouSell: stores.howYouSell,
   extensions: stores.extensions,
   guideHidden: sql<boolean>`coalesce((${stores.settings}->>'setupGuideHidden')::boolean, false)`,
@@ -28,6 +30,7 @@ const settingsColumns = {
   ...storeColumns,
   legalName: stores.legalName,
   businessType: stores.businessType,
+  websiteUrl: stores.websiteUrl,
   phone: stores.phone,
   email: stores.email,
   address: stores.address,
@@ -37,13 +40,18 @@ const settingsColumns = {
   sending: sql<unknown>`${stores.settings}->'sending'`,
   stock: sql<unknown>`${stores.settings}->'stock'`,
   dueBook: sql<unknown>`${stores.settings}->'dueBook'`,
+  productCardButtons: sql<unknown>`${stores.settings}->'productCardButtons'`,
 };
 
 // The service parses the sending section and fills its defaults.
-export type StoreSettingsRow = Omit<StoreSettingsResponse, 'sending' | 'stock' | 'dueBook'> & {
+export type StoreSettingsRow = Omit<
+  StoreSettingsResponse,
+  'sending' | 'stock' | 'dueBook' | 'productCardButtons'
+> & {
   sending: unknown;
   stock: unknown;
   dueBook: unknown;
+  productCardButtons: unknown;
 };
 
 export type AttributionRebuild = {
@@ -105,6 +113,16 @@ export class StoresRepository {
   async settings(storeId: string): Promise<StoreSettingsRow | undefined> {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx.select(settingsColumns).from(stores).where(eq(stores.id, storeId)).limit(1),
+    );
+    return row;
+  }
+
+  async contactDetails(storeId: string) {
+    const [row] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({ name: stores.name, phone: stores.phone, timeZone: stores.timeZone })
+        .from(stores)
+        .where(eq(stores.id, storeId)),
     );
     return row;
   }
@@ -188,19 +206,21 @@ export class StoresRepository {
 
   async changeSettings(
     storeId: string,
-    { sending, stock, dueBook, ...columns }: ChangeStoreSettingsInput,
+    { sending, stock, dueBook, productCardButtons, ...columns }: ChangeStoreSettingsInput,
     updatedAt: Date,
   ): Promise<StoreSettingsRow | undefined> {
     const [row] = await this.tenant.forStore(storeId, (tx) => {
-      let settings = sql`${stores.settings}`;
-      if (sending)
-        settings = sql`jsonb_set(${settings}, '{sending}', ${JSON.stringify(sending)}::jsonb)`;
-      if (stock) settings = sql`jsonb_set(${settings}, '{stock}', ${JSON.stringify(stock)}::jsonb)`;
-      if (dueBook)
-        settings = sql`jsonb_set(${settings}, '{dueBook}', ${JSON.stringify(dueBook)}::jsonb)`;
+      const sections = Object.entries({ sending, stock, dueBook, productCardButtons }).filter(
+        ([, value]) => value !== undefined,
+      );
+      const settings = sections.reduce(
+        (current, [key, value]) =>
+          sql`jsonb_set(${current}, ARRAY[${key}]::text[], ${JSON.stringify(value)}::jsonb)`,
+        sql`${stores.settings}`,
+      );
       return tx
         .update(stores)
-        .set({ ...columns, updatedAt, ...((sending || stock || dueBook) && { settings }) })
+        .set({ ...columns, updatedAt, ...(sections.length && { settings }) })
         .where(eq(stores.id, storeId))
         .returning(settingsColumns);
     });
@@ -225,28 +245,6 @@ export class StoresRepository {
   async setupProfile(storeId: string): Promise<SetupProfile | undefined> {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx.select(setupColumns).from(stores).where(eq(stores.id, storeId)).limit(1),
-    );
-    return row as SetupProfile | undefined;
-  }
-
-  // New answers mean new steps, so the guide comes back if it was hidden.
-  async changeHowYouSell(
-    storeId: string,
-    howYouSell: SetupProfile['howYouSell'],
-    extensions: string[],
-    updatedAt: Date,
-  ): Promise<SetupProfile | undefined> {
-    const [row] = await this.tenant.forStore(storeId, (tx) =>
-      tx
-        .update(stores)
-        .set({
-          howYouSell,
-          extensions,
-          updatedAt,
-          settings: sql`${stores.settings} - 'setupGuideHidden'`,
-        })
-        .where(eq(stores.id, storeId))
-        .returning(setupColumns),
     );
     return row as SetupProfile | undefined;
   }

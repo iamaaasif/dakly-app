@@ -4,12 +4,24 @@ import { useState } from 'react';
 
 import type { SocialAccount } from './api/get-social-accounts';
 import type { PublishedSort } from './post-calendar';
+import { parsePublishedColumns } from './published-columns';
 import { dhakaDayKey } from '@/lib/format-date';
 
 export type CalendarView = 'month' | 'week' | 'list';
 
 const calendarViews: readonly string[] = ['month', 'week', 'list'];
 const publishedSorts: readonly string[] = ['reach', 'reactions'];
+
+export type MyPostsTab = 'calendar' | 'published' | 'draft';
+
+function myPostsTab(value: string | null): MyPostsTab {
+  return value === 'published' || value === 'draft' ? value : 'calendar';
+}
+
+function pageNumber(value: string | null) {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
 
 function defaultView(): CalendarView {
   // Month is too small to read on a phone, so a phone starts on List.
@@ -29,7 +41,10 @@ export function useMyPostsParams(accounts: SocialAccount[]) {
   const sort = params.get('sort') ?? '';
   return {
     today,
-    tab: params.get('tab') === 'published' ? ('published' as const) : ('calendar' as const),
+    search: params.get('q') ?? '',
+    columns: parsePublishedColumns(params.get('columns')),
+    page: pageNumber(params.get('page')),
+    tab: myPostsTab(params.get('tab')),
     view: calendarViews.includes(view) ? (view as CalendarView) : defaultView(),
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today,
     accountId: accounts.some(({ id }) => id === account) ? account : null,

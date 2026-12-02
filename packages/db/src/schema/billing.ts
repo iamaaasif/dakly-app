@@ -22,6 +22,8 @@ import {
   couponKinds,
   couponDurations,
   invoiceKinds,
+  invoicePaymentMethods,
+  invoicePurchaseKinds,
   invoiceStatuses,
   planKinds,
   renewalMethods,
@@ -50,10 +52,12 @@ export const plans = pgTable(
     trialDays: smallint('trial_days').notNull().default(0),
     monthlyPricePoisha: poisha('monthly_price_poisha').notNull(),
     yearlyPricePoisha: poisha('yearly_price_poisha').notNull(),
-    // Allowances per period: customers, seats, ai_conversation, ai_content, ai_ask, ai_scan, automations.
+    // Allowances per period: customers, seats, ai_credits, ai_reply_draft, automations.
     limits: jsonb('limits').notNull(),
     isPublic: boolean('is_public').notNull().default(true),
     position: smallint('position').notNull().default(0),
+    // A retired plan is never offered again; shops already on it keep it until they change plan.
+    retiredAt: timestamptz('retired_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -135,6 +139,8 @@ export const subscriptions = pgTable(
     currentPeriodEnd: timestamptz('current_period_end').notNull(),
     isCancellationScheduled: boolean('is_cancellation_scheduled').notNull().default(false),
     pendingPlanId: uuid('pending_plan_id').references(() => plans.id),
+    // Takes effect with the next period, like the pending plan.
+    pendingBillingCycle: text('pending_billing_cycle', { enum: billingCycles }),
     renewalMethod: text('renewal_method', { enum: renewalMethods }).notNull().default('pay_link'),
     bkashAgreementCiphertext: bytea('bkash_agreement_ciphertext'),
     bkashAgreementKeyVersion: smallint('bkash_agreement_key_version'),
@@ -165,6 +171,7 @@ export const subscriptions = pgTable(
       .on(table.trialEndsAt)
       .where(sql`${table.status} = 'trialing'`),
     check('subscriptions_billing_cycle', isOneOf(table.billingCycle, billingCycles)),
+    check('subscriptions_pending_billing_cycle', isOneOf(table.pendingBillingCycle, billingCycles)),
     check('subscriptions_status', isOneOf(table.status, subscriptionStatuses)),
     check('subscriptions_renewal_method', isOneOf(table.renewalMethod, renewalMethods)),
   ],
@@ -241,6 +248,13 @@ export const invoices = pgTable(
     status: text('status', { enum: invoiceStatuses }).notNull().default('open'),
     issuedAt: timestamptz('issued_at').notNull().defaultNow(),
     paidAt: timestamptz('paid_at'),
+    // Display fields for the payment history. Older invoices keep them null.
+    periodStart: timestamptz('period_start'),
+    periodEnd: timestamptz('period_end'),
+    paymentMethod: text('payment_method', { enum: invoicePaymentMethods }),
+    // Masked for display (01712-•••821); the full number is never stored.
+    paymentReference: text('payment_reference'),
+    purchaseKind: text('purchase_kind', { enum: invoicePurchaseKinds }),
     createdAt: createdAt(),
   },
   (table): PgTableExtraConfigValue[] => [
@@ -257,6 +271,8 @@ export const invoices = pgTable(
     index('invoices_coupon_id_idx').on(table.couponId),
     check('invoices_kind', isOneOf(table.kind, invoiceKinds)),
     check('invoices_status', isOneOf(table.status, invoiceStatuses)),
+    check('invoices_payment_method', isOneOf(table.paymentMethod, invoicePaymentMethods)),
+    check('invoices_purchase_kind', isOneOf(table.purchaseKind, invoicePurchaseKinds)),
     check(
       'invoices_credit_note',
       sql`(${table.kind} = 'credit_note') = (${table.creditedInvoiceId} is not null)`,

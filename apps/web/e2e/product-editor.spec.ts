@@ -56,27 +56,26 @@ test('creates a product on its page, manages photos, edits it and changes stock'
         await page.screenshot({ path: resolve(directory, `${screen}-${width}.png`) });
     }
   }
-  async function changeStockOnPage(quantity: string, reason: string) {
-    await page.getByRole('button', { name: 'Change stock', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: /Adjust stock/ });
-    await dialog.getByLabel('Change in stock').fill(quantity);
-    await dialog.getByLabel('Reason').fill(reason);
-    await dialog.getByRole('button', { name: 'Save stock', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
+  async function changeStockOnPage(available: string) {
+    await expect(page.getByRole('button', { name: 'Change stock', exact: true })).toHaveCount(0);
+    await page.getByLabel('Available stock', { exact: true }).fill(available);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Why did the stock change?' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   }
   try {
     expect((await request('/me/active-store', { storeId: fixture.storeIds[0] })).status()).toBe(
       204,
     );
     await page.goto('/products/new');
-    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Title', { exact: true }).fill(name);
     const createdResponse = page.waitForResponse(
       (response) =>
         response.url().endsWith('/api/products') &&
         response.request().method() === 'POST' &&
         response.status() === 201,
     );
-    await page.getByRole('button', { name: 'Save as hidden', exact: true }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     const created = (await (await createdResponse).json()) as ProductResponse;
     productId = created.id;
     expect(created.status).toBe('hidden');
@@ -97,9 +96,7 @@ test('creates a product on its page, manages photos, edits it and changes stock'
         (response) => response.url().endsWith('/photos/confirm') && response.status() === 201,
       );
       await expect(page.getByLabel('Add photo')).toBeEnabled();
-      const choosing = page.waitForEvent('filechooser');
-      await page.getByText('Add', { exact: true }).click();
-      await (await choosing).setFiles(png);
+      await page.getByLabel('Add photo', { exact: true }).setInputFiles(png);
       const withPhoto = (await (await confirmed).json()) as ProductResponse;
       fileIds.push(withPhoto.photos[count - 1]!.id);
       await expect(page.getByText(`${count} photo`)).toBeVisible();
@@ -134,40 +131,31 @@ test('creates a product on its page, manages photos, edits it and changes stock'
     expect((await saved()).imageFileIds).toEqual([fileIds[0]]);
     await capture('photos');
 
-    await changeStockOnPage('-1', 'Damaged');
+    await changeStockOnPage('2');
     await expect.poll(async () => (await saved()).variants[0]!.onHand).toBe(2);
 
-    await page.getByLabel('Selling price ৳', { exact: true }).fill('2450.50');
+    await page.getByLabel('Regular price', { exact: true }).fill('2450.50');
     await page.getByLabel('Description', { exact: true }).fill('Cotton fabric with a regular fit.');
-    await page.getByLabel('Other names', { exact: true }).fill('স্কার্ফ\nScarf');
-    await page.getByRole('button', { name: 'Save product', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Save product', exact: true })).toBeDisabled();
+    await expect(page.getByLabel('Other names', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     const changed = await saved();
     expect(changed.status).toBe('hidden');
     expect(changed.pricePoisha).toBe(245050);
-    expect(changed.aliases).toEqual(['স্কার্ফ', 'Scarf']);
+    expect(changed.aliases).toEqual(created.aliases);
     expect(changed.variants[0]).toMatchObject({ id: created.variants[0]!.id, onHand: 2 });
     await capture('edited');
 
-    await page.getByRole('button', { name: 'Show product', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Hide product', exact: true })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Status', exact: true }).click();
+    await page.getByRole('option', { name: 'Active', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Active');
 
-    // The list opens the same page, and its row has Change stock as a dialog.
+    // The product page opens from the list and offers stock corrections.
     await page.goto(`/products?search=${encodeURIComponent('Silk scarf editor')}`);
     await page.getByRole('link', { name, exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/products/${productId}$`));
-    await page.goBack();
-    await page
-      .getByRole('button', { name: `Change stock for ${name}`, exact: true })
-      .filter({ visible: true })
-      .click();
-    const dialog = page.getByRole('dialog', { name: /Adjust stock/ });
-    await dialog.getByLabel('Change in stock').fill('2');
-    await dialog.getByLabel('Reason').fill('Recount');
-    await dialog.getByRole('button', { name: 'Save stock', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
+    await changeStockOnPage('4');
     await expect.poll(async () => (await saved()).variants[0]!.onHand).toBe(4);
-    await capture('list-change-stock');
 
     // Old addresses for the removed modal and drawer land on the full pages.
     await page.goto(`/products?product=${productId}`);

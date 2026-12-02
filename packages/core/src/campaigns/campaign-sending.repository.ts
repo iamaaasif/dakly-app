@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 
 import type { Database } from '@dakly/db/client';
-import { campaignRecipients, campaigns } from '@dakly/db/schema/campaigns';
+import { campaignRecipients, campaigns, whatsappTemplates } from '@dakly/db/schema/campaigns';
 
 import { DATABASE } from '../platform/database/database.tokens';
 import { TenantDatabase } from '../platform/database/tenant-database';
@@ -79,6 +79,37 @@ export class CampaignSendingRepository {
         .set({ status: 'sending', startedAt: now, updatedAt: now })
         .where(and(eligible, inArray(campaigns.id, tx.select({ id: due.id }).from(due))));
     });
+  }
+
+  // A campaign paused for its template sends again once Meta approves that template at a rating
+  // that is not red; nothing else ends this pause.
+  async resumeTemplatePaused(storeId: string, now: Date): Promise<void> {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(campaigns)
+        .set({ status: 'sending', pauseReason: null, updatedAt: now })
+        .where(
+          and(
+            eq(campaigns.storeId, storeId),
+            eq(campaigns.status, 'paused'),
+            inArray(campaigns.pauseReason, ['template_rejected', 'whatsapp_quality']),
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(whatsappTemplates)
+                .where(
+                  and(
+                    eq(whatsappTemplates.storeId, campaigns.storeId),
+                    eq(whatsappTemplates.id, campaigns.whatsappTemplateId),
+                    eq(whatsappTemplates.status, 'approved'),
+                    eq(whatsappTemplates.category, 'marketing'),
+                    ne(whatsappTemplates.qualityRating, 'red'),
+                  ),
+                ),
+            ),
+          ),
+        ),
+    );
   }
 
   // Prefer approved work, then settle ready cancellations before sending.
@@ -195,6 +226,49 @@ export class CampaignSendingRepository {
         failedAt: null,
       },
     );
+  }
+
+  // Meta took the message and then reported it undeliverable. Returns the campaign of the
+  // recipient that changed, or nothing when the message is not a campaign's or was settled.
+  async failAccepted(
+    storeId: string,
+    providerMessageId: string,
+    errorCode: string,
+    failedAt: Date,
+  ): Promise<string | undefined> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(campaignRecipients)
+        .set({ status: 'failed', errorCode, failedAt, claimedAt: null })
+        .where(
+          and(
+            eq(campaignRecipients.storeId, storeId),
+            eq(campaignRecipients.providerMessageId, providerMessageId),
+            inArray(campaignRecipients.status, ['sending', 'sent', 'delivered', 'read']),
+          ),
+        )
+        .returning({ campaignId: campaignRecipients.campaignId }),
+    );
+    return row?.campaignId;
+  }
+
+  // Meta's marketing limit for one person lasts a day, so another try before then fails again.
+  async hasRecentMarketingLimit(storeId: string, contactId: string, since: Date) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: campaignRecipients.id })
+        .from(campaignRecipients)
+        .where(
+          and(
+            eq(campaignRecipients.storeId, storeId),
+            eq(campaignRecipients.contactId, contactId),
+            eq(campaignRecipients.errorCode, 'meta_user_limit'),
+            gt(campaignRecipients.failedAt, since),
+          ),
+        )
+        .limit(1),
+    );
+    return row !== undefined;
   }
 
   // Guarded on the status, and on the claim when one is given, so a stale worker cannot overwrite

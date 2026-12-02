@@ -6,12 +6,13 @@ import type {
   CampaignChannel,
   CampaignGoal,
   CampaignListQuery,
-  campaignPauseReasons,
+  CampaignPauseReason,
   CampaignSourceOutcome,
   CampaignStatus,
   recipientSkipReasons,
   CampaignContent,
 } from '@dakly/contracts/campaigns';
+import { users } from '@dakly/db/schema/auth';
 import { campaignRecipients, campaigns } from '@dakly/db/schema/campaigns';
 
 import { escapeLike } from '../platform/database/escape-like';
@@ -24,12 +25,16 @@ export type Campaign = {
   channel: CampaignChannel;
   content: CampaignContent;
   channelConnectionId: string | null;
+  whatsappTemplateId: string | null;
+  audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
+  skipRecentBuyerDays: number | null;
   sourceCampaignId: string | null;
   sourceOutcome: CampaignSourceOutcome | null;
   scheduledFor: Date | null;
   status: CampaignStatus;
+  pauseReason: CampaignPauseReason | null;
   approvalCheckedCount: number;
   approvalEstimatedTotal: number;
   approvalFailureCode: CampaignApprovalFailureCode | null;
@@ -52,8 +57,11 @@ export type CampaignDraft = Pick<
   | 'goal'
   | 'content'
   | 'channelConnectionId'
+  | 'whatsappTemplateId'
+  | 'audienceAll'
   | 'includeSegmentIds'
   | 'excludeSegmentIds'
+  | 'skipRecentBuyerDays'
   | 'scheduledFor'
 >;
 // A resend or follow-up draft; its audience is the source campaign's, so it has no segments.
@@ -78,8 +86,6 @@ export type CampaignApproval = Pick<Campaign, 'status' | 'updatedAt'> & {
   skippedCount: number;
 };
 
-type CampaignPauseReason = (typeof campaignPauseReasons)[number];
-
 // The state a change starts from; resume also needs the pause to be a manual one.
 export type CampaignStatusGuard = { status: CampaignStatus; pauseReason?: CampaignPauseReason };
 
@@ -92,6 +98,7 @@ export type CampaignStatusChange = Pick<Campaign, 'status' | 'updatedAt'> & {
   settlementPendingAt?: Date | null;
   countsAt?: null;
   approvedByUserId?: null;
+  updatedByUserId?: string | null;
   approvedAt?: null;
   shortLinkBase?: string | null;
   estimatedCostPoisha?: null;
@@ -106,12 +113,16 @@ export const campaignColumns = {
   channel: campaigns.channel,
   content: campaigns.content,
   channelConnectionId: campaigns.channelConnectionId,
+  whatsappTemplateId: campaigns.whatsappTemplateId,
+  audienceAll: campaigns.audienceAll,
   includeSegmentIds: campaigns.includeSegmentIds,
   excludeSegmentIds: campaigns.excludeSegmentIds,
+  skipRecentBuyerDays: campaigns.skipRecentBuyerDays,
   sourceCampaignId: campaigns.sourceCampaignId,
   sourceOutcome: campaigns.sourceOutcome,
   scheduledFor: campaigns.scheduledFor,
   status: campaigns.status,
+  pauseReason: campaigns.pauseReason,
   approvalCheckedCount: campaigns.approvalCheckedCount,
   approvalEstimatedTotal: campaigns.approvalEstimatedTotal,
   approvalFailureCode: campaigns.approvalFailureCode,
@@ -136,11 +147,12 @@ export class CampaignsRepository {
   async list(
     storeId: string,
     query: CampaignListQuery & { timeZone?: string | null },
-  ): Promise<Campaign[]> {
+  ): Promise<(Campaign & { updatedByName: string | null })[]> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
-        .select(campaignColumns)
+        .select({ ...campaignColumns, updatedByName: users.name })
         .from(campaigns)
+        .leftJoin(users, eq(users.id, campaigns.updatedByUserId))
         .where(
           and(
             eq(campaigns.storeId, storeId),
@@ -197,7 +209,7 @@ export class CampaignsRepository {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .insert(campaigns)
-        .values({ storeId, ...draft })
+        .values({ storeId, ...draft, updatedByUserId: draft.createdByUserId })
         .returning(campaignColumns),
     );
     return row!;
@@ -207,7 +219,8 @@ export class CampaignsRepository {
   async changeDraft(
     storeId: string,
     id: string,
-    change: Partial<CampaignDraft> & Pick<Campaign, 'updatedAt'>,
+    change: Partial<CampaignDraft> &
+      Pick<Campaign, 'updatedAt'> & { updatedByUserId: string | null },
   ): Promise<Campaign | undefined> {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
@@ -287,7 +300,6 @@ export class CampaignsRepository {
           shortLinkBase: campaigns.shortLinkBase,
           settlementPendingAt: campaigns.settlementPendingAt,
           balancePauseRevision: campaigns.balancePauseRevision,
-          pauseReason: campaigns.pauseReason,
         })
         .from(campaigns)
         .where(and(eq(campaigns.storeId, storeId), eq(campaigns.id, id)))

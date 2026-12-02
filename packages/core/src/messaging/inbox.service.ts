@@ -30,10 +30,19 @@ import { TeamService } from '../team/team.service';
 import { InboxShownProductsRepository } from './inbox-shown-products.repository';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
+import { StaffReplyRepository } from './staff-reply.repository';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ConversationRow = NonNullable<Awaited<ReturnType<InboxRepository['find']>>>;
 type MessageRow = Awaited<ReturnType<InboxRepository['messages']>>[number];
 type UserActor = Extract<AuditEntry['actor'], { kind: 'user' }>;
+
+// Counted from when the person replied, so a late job does not push the return back; a longer
+// timer already running stays.
+function returnTime(repliedAt: Date, running: Date | null, minutes: number | null) {
+  const restart = minutes === null ? null : new Date(repliedAt.getTime() + minutes * MINUTE_MS);
+  return running && restart && running > restart ? running : restart;
+}
 
 @Injectable()
 export class InboxService {
@@ -50,6 +59,8 @@ export class InboxService {
     @Inject(ChatOrdersService) private readonly chatOrders: ChatOrdersService,
     @Inject(InboxShownProductsRepository)
     private readonly shownProducts: InboxShownProductsRepository,
+    @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
+    @Inject(StaffReplyRepository) private readonly staffReplies: StaffReplyRepository,
   ) {}
 
   async list(storeId: string, query: ConversationListQuery, access: StoreAccess, actor: UserActor) {
@@ -58,7 +69,7 @@ export class InboxService {
       ? await this.contacts.searchIds(storeId, query.q, access, actor)
       : undefined;
     if (contactIds && !contactIds.length) return { items: [], nextCursor: null };
-    const rows = await this.repository.list(storeId, query, contactIds);
+    const rows = await this.repository.list(storeId, actor.userId, query, contactIds);
     const page = rows.slice(0, query.limit);
     const items = page.map(({ sortGroup: _group, ...row }) => conversationResponse(row));
     const last = page.at(-1);
@@ -79,9 +90,9 @@ export class InboxService {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async counts(storeId: string): Promise<ConversationCountsResponse> {
+  async counts(storeId: string, actor: UserActor): Promise<ConversationCountsResponse> {
     await this.requireChats(storeId);
-    return this.repository.counts(storeId);
+    return this.repository.counts(storeId, actor.userId);
   }
 
   async summary(storeId: string, access: StoreAccess): Promise<ConversationSummaryResponse> {
@@ -178,6 +189,7 @@ export class InboxService {
     await this.find(storeId, id);
     const row = await this.repository.markRead(storeId, id);
     if (!row) throw messagingError('CONVERSATION_NOT_FOUND');
+    if (row.channel === 'website') await this.visitors.chatSeen(storeId, id);
     return conversationResponse(row);
   }
 
@@ -219,7 +231,14 @@ export class InboxService {
       const after = await this.repository.update(
         storeId,
         id,
-        { responder, aiResumesAt, handoverReason: null, handedOverAt: null },
+        {
+          responder,
+          aiResumesAt,
+          handoverReason: null,
+          handedOverAt: null,
+          // The summary stays while people handle the chat and goes when the AI takes it back.
+          ...(responder === 'ai' ? { handoverSummary: null } : {}),
+        },
         { now },
       );
       if (!after) throw messagingError('CONVERSATION_NOT_FOUND');
@@ -243,7 +262,13 @@ export class InboxService {
         storeId,
         id,
         canReturn
-          ? { responder: 'ai', aiResumesAt: null, handoverReason: null, handedOverAt: null }
+          ? {
+              responder: 'ai',
+              aiResumesAt: null,
+              handoverReason: null,
+              handoverSummary: null,
+              handedOverAt: null,
+            }
           : { aiResumesAt: null },
         { now, bumpVersion: false },
       );
@@ -269,8 +294,15 @@ export class InboxService {
   async handOver(
     storeId: string,
     id: string,
-    reason: (typeof handoverReasons)[number],
-    returnAfterMinutes: number | null,
+    {
+      reason,
+      returnAfterMinutes,
+      summary,
+    }: {
+      reason: (typeof handoverReasons)[number];
+      returnAfterMinutes: number | null;
+      summary: string;
+    },
   ) {
     return this.transaction.run(storeId, async () => {
       const before = await this.repository.find(storeId, id, 'no key update');
@@ -287,6 +319,7 @@ export class InboxService {
           status: 'needs_you',
           responder: 'human',
           handoverReason: reason,
+          handoverSummary: summary,
           handedOverAt: now,
           aiResumesAt,
         },
@@ -297,21 +330,40 @@ export class InboxService {
     });
   }
 
+  // The classifier's reading of the customer's latest messages. It fills the Order request folder and
+  // is not a change a member makes, so the chat keeps its version.
+  saveSuggestedReply(storeId: string, id: string, text: string, burstAt: Date) {
+    return this.repository.saveSuggestedReply(storeId, id, text, burstAt);
+  }
+
+  // The burst the AI handed to people, read the way the reply job read it.
+  // The customer's latest messages, whoever answers the chat, for a draft a person asked for.
+  latestTurn(storeId: string, id: string) {
+    return this.repository.aiReplyTurn(storeId, id, false, 'any');
+  }
+
+  async handedOverTurn(storeId: string, id: string) {
+    const turn = await this.repository.aiReplyTurn(storeId, id, false, 'human');
+    return turn?.windowExpiresAt && turn.windowExpiresAt > this.clock.now() ? turn : undefined;
+  }
+
+  // What a person answered and what the customer had asked, for the AI to learn from.
+  async staffReplyContext(storeId: string, messageId: string) {
+    await this.requireChats(storeId);
+    return this.staffReplies.context(storeId, messageId);
+  }
+
   // A staff reply puts the chat with people and restarts the return timer, unless staff took over
-  // until they hand back, or a longer take-over timer is already running.
-  async restartReturnAfterStaffReply(storeId: string, messageId: string, minutes: number) {
+  // until they hand back, or a longer take-over timer is already running. With no timer
+  // (`minutes` is null), the chat stays with people until they hand it back.
+  async restartReturnAfterStaffReply(storeId: string, messageId: string, minutes: number | null) {
     await this.transaction.run(storeId, async () => {
       const reply = await this.repository.findStaffReply(storeId, messageId);
       if (!reply) return;
       const before = await this.repository.find(storeId, reply.conversationId, 'no key update');
       if (!before || before.responder === 'paused') return;
-      const untilHandBack =
-        before.responder === 'human' && !before.aiResumesAt && !before.handoverReason;
-      if (untilHandBack) return;
-      // Count from when the person replied, so a late job does not push the return back.
-      const restart = new Date(reply.createdAt.getTime() + minutes * MINUTE_MS);
-      const aiResumesAt =
-        before.aiResumesAt && before.aiResumesAt > restart ? before.aiResumesAt : restart;
+      if (before.responder === 'human' && !before.aiResumesAt && !before.handoverReason) return;
+      const aiResumesAt = returnTime(reply.createdAt, before.aiResumesAt, minutes);
       const after = await this.repository.update(
         storeId,
         before.id,
@@ -367,8 +419,25 @@ export class InboxService {
   }
 }
 
-function messageResponse(row: MessageRow): ConversationMessageResponse {
-  return { ...row, sentAt: row.sentAt?.toISOString() ?? null };
+const failureReasons = {
+  auth_error: 'permission_missing',
+  rejected: 'send_rejected',
+  window_closed: 'window_closed',
+  recipient_unreachable: 'recipient_unreachable',
+  connection_unavailable: 'connection_unavailable',
+} as const;
+
+function messageResponse({ errorCode, ...row }: MessageRow): ConversationMessageResponse {
+  const failureReason =
+    row.status === 'failed' && errorCode && errorCode in failureReasons
+      ? failureReasons[errorCode as keyof typeof failureReasons]
+      : null;
+  return {
+    ...row,
+    sentAt: row.sentAt?.toISOString() ?? null,
+    removedAt: row.removedAt?.toISOString() ?? null,
+    failureReason,
+  };
 }
 
 function conversationResponse({

@@ -24,21 +24,77 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 
 ## Built so far
 
+Customer insights numbers (CUS-13, first part): every night `sweep-customer-insights` queues `build-customer-insights` for each store. For each source filter (All, Shopify, Facebook, Store) with at least 100 orders in the last 90 days it writes one `customer_insights` row per card with the figures, then asks the fast AI tier for the FACT and AI TIP sentences in simple Bangla. Product, category and district names are copied as given (Bangla, English or Banglish). A sentence that contains a number the calculation did not produce is dropped and the card keeps its figures with no sentences until the next build. Orders that are cancelled or have no buyer are left out. Facebook means Messenger, Instagram, WhatsApp and comment orders; Store means order link, manual, POS CSV and Khata import. `GET /customer-insights?source=` (View Customers) returns the period, the order count, `ready` and the cards that are not hidden; `POST /customer-insights/:insightId/hide` is "Not useful". The cards: first product that creates regulars (customers whose first order was 90 to 180 days ago, by the category of their biggest line, share who bought again within 90 days; categories with fewer than 5 customers are left out), due to reorder (each customer's median gap, due within 5 days of last order plus the gap, and the next four weeks), best time (top two evening slots, 17:00 to 22:59 in the shop's time zone), loyalty steps (customers active in the period who reached their 2nd, 3rd and 5th order) and places (top districts by orders with the share of repeat customers). The page is `/customers/insights` (link "Customer insights" in the Customers header, View Customers): source tabs in the address (`?source=`), one card per insight with its figures as a list, the FACT and AI TIP sentences and "Not useful". It is unverified against a design: no insights design image exists in `docs/design`, so it follows the other customer screens. Screenshots are in `docs/design/evidence/cus-13-insights/`. The KPI cards, insight tabs, charts, action buttons, See details and How Dakly knows are not built yet.
+
+Address book (CUS-13, second part): `contact_addresses` keeps up to 10 named addresses per customer (name, address line, district, and a thana or area from the courier area list), one of them the default. The first address is the default; making another one the default moves it (the default cannot be unset); deleting the default hands it to the oldest left. `GET`, `POST`, `PATCH` and `DELETE /contacts/:contactId/addresses` need View Customers to read and Edit Customers to change. An order already copies its recipient address (D26), so changing or deleting a saved address never changes an order. On the customer profile an Addresses tab lists them with a Default badge, Make default and Remove, and a form to add one (name, address, optional district; the thana or area picker is not built). There is no design image for this tab, so it follows the other profile tabs and is unverified against a design; screenshots are in `docs/design/evidence/cus-13-address-book/`. Not done yet: choosing a saved address when entering an order and moving addresses in a contact merge (they stay with the hidden contact).
+
+AI segment rules (CUS-13, third part): `POST /segments/suggest-rules` takes a sentence (Bangla, English, Banglish or mixed, up to 300 characters) and returns `{ rules, unusedParts }`; the owner reviews the rules with the usual preview count before saving. The fast AI tier maps the words to the existing conditions only (tag, district, source, kind, total spent, order count, consent), with the 64 district names as the allowed list. Code then checks the answer: a district must be a real district (English or Bangla name), a tag must appear in the sentence, a spend or order count must be a number the owner wrote (digits in either script, with hazar, k and lakh read as 1000 and 100000; a number written only in words is left unused), money is turned from taka to poisha in code, and an unusable part goes to `unusedParts`. It returns 503 `SEGMENT_SUGGESTION_UNAVAILABLE` when the model is paused or fails. The tests cover the checking with Bangla, Banglish and mixed sentences using scripted model answers; they do not call a live model, so a run with the real model is still to do. On the New segment screen the card "Ask Dakly AI to write the rules" (design: `generate-rules.webp`) sends the sentence, puts the returned rules into the builder, and says which parts were not used; Enter asks for rules and does not save. The "Data used" line is not built yet.
+
+List behaviour on All customers, Contacts and Products (DSN-25): a click anywhere on a row opens the
+profile (Ctrl or Cmd opens a new tab); search runs 250 ms after the last key from three letters, Enter
+runs it at once, and the x button clears it; ticking rows shows a bar with "N selected", Add tag,
+Export selected and Clear;
+the header and the name column stay in view when the table scrolls; Back undoes one tab change.
+
+Bulk actions on ticked customers (CUS-18): Add tag sends up to 100 ids and one tag to
+`POST /contacts/bulk-tags`, which appends the tag to each customer's current list in one statement
+and returns the ids it changed; customers that have the tag, already have 50 tags or are deleted are
+left alone and counted as unchanged. Each change emits `contact.tag_added`. The toast offers Undo for
+5 seconds, which posts those ids to `POST /contacts/bulk-tags/remove`. Export selected posts the ids
+to `POST /contacts/export-selected` and returns the same file as the list export, with the same
+download permission, phone masking and audit entry.
+
+Picked customers (CUS-19): the customers ticked on the list are held as one `contact` condition
+("customer is any of", at most 500 ids), so campaigns, consent and frequency checks read them like
+any segment. `POST /segments/hand-picked` takes up to 100 ids and an optional name; ids from another
+shop or of deleted customers are dropped. With a name the result is an ordinary segment the shop can
+reuse. Without one it is a one-off audience for a single campaign: `segments.one_off` is true, it is
+not listed, not counted in the tabs or against the 200 limit, and its name may repeat (the unique
+name index skips one-offs). `GET /segments?include=<ids>` lists a draft's own one-offs with the rest,
+so the audience step can show them. Add to segment (`POST /segments/:id/customers`, store lock held so
+two members adding at once keep both) appends the ids that are not in yet and returns them; Undo
+sends them to `.../customers/remove`. A segment built from rules refuses with
+`SEGMENT_NOT_HAND_PICKED`, a full one with `SEGMENT_HAND_PICKED_FULL`, and the last customer cannot
+be removed (`SEGMENT_HAND_PICKED_EMPTY`). Send campaign opens a small form on the bar: "Save as
+segment" is off by default, and when ticked asks for a name. It then opens
+`/campaigns/new?segment=<id>`, which puts the audience in the new draft. One-off audiences are not
+removed when a draft is deleted yet. The segment builder shows the condition as "N customers picked
+on the list" and does not offer it in the field list.
+
 The `contacts/` feature in `packages/core` owns the `contacts` table. The FND-1
 `customers` example moved into it: migration 0030 copied each `customers` row into
 `contacts` with the same id (source `manual`, kind `customer`), and 0031 dropped the
 `customers` table.
 
-- `POST /contacts` (`customers.edit`) adds a contact with a name and phone. A staff
-  add is an intentional customer, so it saves with source `manual` and kind `customer`.
+- `POST /contacts` (`customers.edit`) adds a contact with a name and phone, and optionally
+  `whatsappPhone`, `email`, `gender`, `age`, `address`, `district` (the Area field), `tags` and
+  `notes`. `age` is saved as a birth year (this year minus the age); `notes` is the contact's
+  first note. A staff add is an intentional customer, so it saves with source `manual` and kind `customer`.
   The create publishes `contact.created` (the contact id only) in the same store
   transaction, so the event and the contact commit or roll back together.
-- `GET /contacts` (`customers.view`) lists the store's contacts, newest first, with
-  `cursor` and `limit` (default 50, at most 100). Filters: `kind`, one `tag`, and
-  `search`. Deleted contacts are never listed. Each row also carries `whatsappPhone` (masked
-  like `phone`), `email`, `district`, `source` and `consentedChannels`, the channels whose
-  latest consent answer is granted, for the Columns picker. The profile and the other routes
-  keep the short contact shape.
+- `GET /contacts` (`customers.view`) lists the store's contacts with `cursor` and `limit`
+  (default 50, at most 100). `sort` is `newest` (default), `last_purchase`, `highest_spend`,
+  `most_orders` or `name`; the cursor is the last row's id, and its sort key is read back from
+  the database. Filters: `kind`, one `tag`, `source`, `type`, `minSpendPoisha`,
+  `maxSpendPoisha`, `hasOrdered=true`, `lastPurchase` (`7_days`, `30_days`, `90_days`, `over_90_days`, `never`) and
+  `search`, which finds a name, an email or an area (3 letters or more) or a phone as before.
+  `type` is a customer list tab: `new`, `returning` (regulars), `vip` (best), `inactive`
+  (stopped buying), `at_risk` (slipping away) or `high_value`, the top 10% of customers by net
+  spend whatever their stage (at least one customer). The response carries `total`, the
+  number of contacts the filters match, not just this page. `hasOrdered=true` keeps only
+  contacts with at least one non-cancelled order (`contact_stats.orders_count > 0`, which includes orders brought in
+  by store sync, POS and khata); this is the Customers page, and without it the list is every contact. Deleted contacts are never listed.
+  Each row also carries `whatsappPhone` (masked like `phone`), `email`, `district`, `source`
+  and `consentedChannels`, the channels whose latest consent answer is granted, and from
+  `contact_stats` `ordersCount`, `netSpendPoisha`, `lastOrderAt`, `lifecycleStage` and
+  `isHighValue` (zero, null and `none` for a contact with no stats row). The profile and the
+  other routes keep the short contact shape.
+- `GET /contacts/counts` (`customers.view`) returns the tab counts `all` (every contact), `new`, `returning`,
+  `vip`, `inactive`, `highValue`, `atRisk`, plus `boughtMoreThanOnce` and `canReceiveMarketing`
+  (consent granted on any channel) for the page subtitle, and `customers`, the contacts with at
+  least one non-cancelled order. It counts the whole shop, not the current filters; with
+  `hasOrdered=true` every count covers only people who ordered. The export takes the same
+  `hasOrdered` filter.
 - `GET /contacts/:contactId` (`customers.view`) returns one contact with its channel
   identities (channel, connection and profile name), read only. A deleted contact
   reads as not found.
@@ -90,32 +146,57 @@ with `400 CONSENT_CONTACTS_TOO_MANY`.
   Messenger or Instagram opt-in has to come from the customer, so `granted` there fails with
   `400 CONSENT_OPT_IN_NEEDS_CUSTOMER`. A withdrawal is accepted on every channel except email. Email is not accepted (D20). A contact that is
   missing or in another store returns `404 CONTACT_NOT_FOUND`.
-- An inbound `STOP` or `বন্ধ` on WhatsApp or Messenger writes a withdrawal through `ConsentService.record` in the same transaction as the message. A repeated delivery leaves the consent history unchanged.
+- An inbound message that is only a stop word (`STOP`, `unsubscribe`, `বন্ধ`, `আর মেসেজ দিবেন না`, `bondho koro` and the other phrases in `consent-keywords.ts`) on WhatsApp, Messenger or Instagram writes a withdrawal through `ConsentService.applyChatKeyword` in the same transaction as the message, and queues a one-line confirmation in Bangla or English as a transactional message. A longer sentence that only contains the word, such as "stop the order", is not an opt-out. A customer who is already withdrawn gets no second row and no second confirmation. A repeated delivery leaves the consent history unchanged.
+- `START`, `subscribe`, `শুরু করুন` or `chalu` from a customer who is withdrawn on that channel writes a grant with source `chat_opt_in` and gets a confirmation. From anyone else it does nothing, so a stray "start" never opts a customer in.
+- Campaigns and automations skip a withdrawn contact as `no_consent` through `SendPolicyService`. The customer profile lists Messenger and Instagram next to WhatsApp, SMS and email once the customer has answered there, with the source ("by replying STOP") and the date; staff cannot switch those two.
 
 The web app has two customer screens.
 
-- All customers (`/customers`) lists the store's contacts, 50 a page, with First page and
-  Next page links. Tabs filter by kind (All, Customer, Lead, Chat only, Not a customer). A
-  search box takes a name or a mobile number and a tag box takes one tag. The kind, search,
-  tag and page live in the URL. A name search under 3 letters shows the API's message on the
-  search field. Rows link to the profile and become cards on a phone. The Columns button, after
-  Search customers, opens a menu of Phone, WhatsApp, Email, Location, Source, Tags and Consent,
-  each a checkbox that stays open while the owner changes several. Customer and Type always
-  show. Phone and WhatsApp are on until the owner changes them; the rest start off, as in the
-  design. The choice is the `columns` value in the address (a comma list; absent means the
-  defaults, empty means none) so it survives a reload and a shared link, and it carries through
-  the tabs, search and paging. WhatsApp shows the WhatsApp number, or the phone when none is
-  set. Location is the district. Consent shows a green tag for each channel the customer
-  agreed to; a customer who agreed to none shows "None". An empty cell says what is missing
-  (No email, No location, No tags). The design also strikes through channels the customer has
-  not agreed to; the screen lists only the agreed ones. Orders, Spent and Last purchase come
-  in CUS-17 part 2, read from `contact_stats`. Members with Edit
-  Customers press Add customers and choose Add manually or Import from an Excel or CSV file. The manual
-  form shows a phone the store already has as an error on the phone field. Scan your khata opens `/customers/khata-scan` (KHT-3, feature 13). Add by voice, Connect your store and Connect your POS are not offered until their tasks ship
-  (CUS-10, release 2 and the store and POS connectors).
-- The customer profile (`/customers/<contact id>`) shows the name, phone, kind, tags and the
-  chat channels the contact wrote from, read only. A deleted contact, or one from another
-  store, reads as not found.
+- All customers (`/customers`) lists only the contacts with at least one non-cancelled order (the
+  screen always asks for `hasOrdered`), 50 a page, with First page and Next page links and a
+  footer saying how many of the total are shown. The header counts customers, those who bought
+  more than once and those who can receive marketing messages. Tabs filter by type (All, New,
+  Returning, VIP, Inactive, High-value, At-risk), each with its count. One search box takes a name,
+  email, area or mobile number and runs on Enter. Source, Spending, Time and Sort selects sit
+  beside it, with Export and the Columns button at the end. Everything lives in the URL
+  (`type`, `source`, `minSpendPoisha`, `maxSpendPoisha`, `lastPurchase`, `sort`, `search`,
+  `cursor`, `columns`); sort defaults to last purchase. A name search under 3 letters shows the
+  API's message on the search field. Rows link to the profile, carry a checkbox (the footer
+  counts the rows picked) and become cards on a phone. Customer, Type, Orders, Spent and Last
+  purchase always show; the Columns menu turns Phone, WhatsApp, Email, Location, Source, Tags and
+  Consent on or off, all but Consent on by default, as in the design. The choice is the `columns`
+  value in the address (a comma list; absent means the defaults, empty means none). WhatsApp shows
+  the WhatsApp number, or the phone when none is set. Location is the district, or for a customer
+  with none saved the area and district of their latest order sent to themselves. Type is one
+  pill: VIP, else High-value, else the lifecycle stage. An empty cell says what is missing (No
+  email, No location, No tags). There is no Add button here, because a customer comes from an
+  order. The Contacts page (DSN-21) lists everyone and owns Add contact and Import. Scan your
+  khata opens `/customers/khata-scan` (KHT-3, feature 13).
+- The Contacts page (`/contacts`, DSN-21) lists everyone, ordered or not, with `GET /contacts` and
+  `GET /contacts/counts` and no `hasOrdered`. Header "All contacts" with the counts line and an Add
+  contact button. Tabs All, New, Returning, VIP, Inactive, High-value and At-risk with counts, and
+  Any source and All tags selects, are in the address (`type`, `source`, `tag`). The tag select
+  offers every tag the shop uses, from `GET /contacts/tags` (`customers.view`, live contacts of the
+  store, each tag once, sorted). Import,
+  Export and the Columns menu sit beside them. The table is the Customers table without Orders,
+  Spent and Last purchase, with the same cards on a phone. Add contact opens the chooser (Add
+  manually, Add by voice as Coming soon, Import from Excel or CSV, Scan your khata). The Add contact
+  form has Full name, Mobile number, WhatsApp number with Same as mobile number (ticked, so the
+  WhatsApp number is left out), Email, Gender, Age, Address, Area, City, Segments (tags) and Notes.
+  The Area is added to the end of the address, because a contact keeps one address line. A new
+  contact has no orders, so it shows here and not on Customers. Row checkboxes and the selected
+  count work as on the Customers screen.
+- The customer profile (`/customers/<contact id>`) has a header (back, avatar, name, a type pill
+  from the lifecycle stage, "phone · email · district", Edit and Create campaign), six stat cards
+  (Total spending, Orders, Average order value, Last purchase, First purchase, Lifetime value,
+  which reads "Not enough data yet" until there is an order) and six tabs kept in the address
+  as `?tab=`: Overview (details, tags, chat channels, Delete customer), Orders (rows open the
+  order on the Orders page), Activity timeline, Campaign history, Notes (Ctrl or Cmd with Enter
+  saves) and Marketing preferences (WhatsApp and SMS switch at once and go back if the server
+  refuses; Email is shown but cannot be switched). Lists load 20 rows and Show more adds the
+  next page. "Possible same person" is one slim line that opens to the matches and names why
+  each matched. Every tab shows rows shaped skeletons while it loads. A deleted contact, or one from
+  another store, reads as not found. Evidence in `docs/design/evidence/dsn-14/`.
   The browser test selects the fixture's owner shop before checking the full phone number.
 - When another contact has the same phone, the profile shows a "Possible same person" note above
   Chat channels. It names the other contact (a link to their profile), shows their phone as the
@@ -303,7 +384,8 @@ undo the contacts it added and the consent grants it recorded.
 - Not built yet: upload scanning (OPS-4).
 
 Customer export (CUS-16, CUS-R3): `GET /contacts/export` returns the customers the list filters
-match (`kind`, `tag`, `search`, no page or limit) as an Excel (.xlsx) file named
+match (`kind`, `tag`, `search`, `type`, `source`, the spend range and `lastPurchase`; no page,
+limit or sort) as an Excel (.xlsx) file named
 `dakly-customers-<date>.xlsx`.
 
 - It needs View Customers and the Download customer lists switch (`exportLists`); without the
@@ -412,7 +494,7 @@ A saved own phone is self-reported, not proof of ownership. It does not trigger 
 
 **Consent**
 
-Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify checkout, Sep 12, 2026"). Sources: store checkout checkbox, chat opt-in button, manual entry with the owner's confirmation, import with the owner's confirmation, POS checkbox. Replying STOP (or বন্ধ) on WhatsApp or Messenger, tapping the opt-out link in an SMS, or blocking the Page sets that channel to no immediately. Bangladesh A2P SMS cannot receive replies, so SMS opt-out is by link only. Transactional messages (order confirmation, delivery updates, receipts, due reminders) do not need marketing consent but do respect "blocked".
+Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify checkout, Sep 12, 2026"). Sources: store checkout checkbox, chat opt-in button, manual entry with the owner's confirmation, import with the owner's confirmation, POS checkbox. Replying STOP (or বন্ধ) on WhatsApp, Messenger or Instagram, tapping the opt-out link in an SMS, or blocking the Page sets that channel to no immediately. Bangladesh A2P SMS cannot receive replies, so SMS opt-out is by link only. Transactional messages (order confirmation, delivery updates, receipts, due reminders) do not need marketing consent but do respect "blocked".
 
 **Voice add**
 
@@ -442,6 +524,19 @@ Computed nightly from orders. Each insight type has a fixed calculation, then th
 
 An insight is shown only with at least 100 orders in the period; otherwise "Insights appear after 100 orders". "Not useful" hides it and is logged.
 
+**Customer profile reads (DSN-13)**
+
+All routes are under `/contacts/:contactId`, need `customers.view` (`customers.edit` to change), and show phone numbers masked unless the member may see full phones.
+
+1. `GET /summary`: contact details, lifecycle stage and the six header numbers. Average order value is net spend divided by orders. Lifetime value is net spend to date (glossary) and is `null` until the first order, when the screen says "Not enough data yet".
+2. `GET /orders`: the customer's orders newest first, each with its first item, how many more lines it has, a photo link, the stage and the total.
+3. `GET /activity`: one timeline of orders placed, delivered, returned and cancelled, campaign messages sent, read and tapped, workflow runs entered, consent changes and notes. Segment joins are not shown because segments are rule based and keep no join history.
+4. `GET /campaigns`: one row per campaign message with the furthest result (tapped, read, delivered, sent or failed). Messages not yet sent are left out.
+5. `GET /notes` and `POST /notes`: staff notes with author and date, kept in `contact_notes`. The note typed in Add contact or an import stays on the contact and is listed last, as the oldest note, with no author. Notes move with a contact merge and come back on undo. They are separate from the AI memory facts, which the model may rewrite.
+6. `GET /marketing-preferences` and `PUT /marketing-preferences/:channel`: the current answer per channel. Staff can switch WhatsApp and SMS; each switch adds a consent row with the member who made it and publishes `consent.changed`. Email is shown but cannot be switched until email campaigns ship (D20), and Messenger or Instagram opt-in must come from the customer.
+
+The orders, timeline and campaigns routes take `limit` (up to 50) and the `cursor` from the page before.
+
 ### Business rules
 
 | ID     | Rule                                                                                                                                                                                           |
@@ -458,7 +553,7 @@ An insight is shown only with at least 100 orders in the period; otherwise "Insi
 
 ### States and edge cases
 
-- Empty store: list shows the Add customers chooser inline.
+- No customer yet: the page shows "You don't have any customer yet" with no tabs or filters.
 - Customer without phone (Instagram-only): shows "No phone yet" and only Instagram as a channel.
 - Import file with Bangla digits (০১৭১২…): converted to Latin digits.
 - Import file with 2 phones in one cell: first is phone, second becomes WhatsApp number if it differs.
@@ -624,7 +719,7 @@ Consent
 
 1. Consent is append-only per contact and channel; the latest row wins.
 2. Sending reads only the current-consent view.
-3. "STOP" or "বন্ধ" on WhatsApp or Messenger, or the SMS opt-out link, writes a withdrawal at once.
+3. "STOP" or "বন্ধ" on WhatsApp, Messenger or Instagram, or the SMS opt-out link, writes a withdrawal at once.
 
 Stats: one `contact_stats` row per contact holds the non-cancelled order count, delivered count, returned count, net spend, first and last order, usual gap and lifecycle stage. Net spend uses the kept items after discount on paid deliveries. A late return removes that order's spend. Return risk is read from orders by delivery phone (D26), and lead temperature lives on the conversation.
 
@@ -634,14 +729,15 @@ The nightly repair also covers imported contacts that have no creation event. It
 
 Segments
 
-1. A segment is a condition tree validated by `segmentRulesSchema` in `packages/contracts/src/segments.ts`: a top group that matches all or any of its items, which are conditions or groups of conditions (two levels of groups), and at most 20 conditions in all. Any other field, or a deeper group, is `400 VALIDATION_FAILED`. A store saves at most 200 segments, each with a unique name.
-2. Fields that work now: tag, district, source and kind (is any of, is none of; the builder's "is" and "is not" send one value), and consent per channel (granted, or not granted, which includes never asked). "Is none of" on district keeps contacts with no district. Kind cannot ask for Not a customer.
+1. A segment is a condition tree validated by `segmentRulesSchema` in `packages/contracts/src/segments.ts`: a top group that matches all or any of its items, which are conditions or groups of conditions (two levels of groups), and at most 20 conditions in all. The fields are tag, district, source, kind, total spent, order count, consent and `contact` (customer is any of, up to 500 ids), which only the customer list creates. Any other field, or a deeper group, is `400 VALIDATION_FAILED`. A store saves at most 200 segments, each with a unique name.
+2. Fields that work now: tag, district, source and kind (is any of, is none of; the builder's "is" and "is not" send one value), total spent in poisha and number of orders (at least or at most, read from `contact_stats`; a customer with no row counts as 0, so "at most 0 orders" finds people who never bought; CAMP-26), and consent per channel (granted, or not granted, which includes never asked). "Is none of" on district keeps contacts with no district. Kind cannot ask for Not a customer.
 3. Fields that wait for their data, and are not in the schema until then: order count, net spend, usual gap, first and last order and lifecycle stage wait for CUS-3 (contact stats, after ORD-1); first and last inbound message wait for CHAT-1; last campaign received waits for CAMP-3.
 4. `ContactsService.countMatching` and `listIdsMatching` compile the tree to a Drizzle `where` in the contacts repository, because contacts owns the table; consent conditions read the `contact_consent_current` view in the same query, a read-only exception listed in [module-boundaries.md](../rules/module-boundaries.md). Every value is a bound parameter. Not a customer and deleted contacts never match.
 5. `SegmentsService.count` counts live on each call, and `POST /segments/preview` returns it; `contactIds` pages through a saved segment's contacts by id. Membership is not stored, so there is no segment joined or left yet; it is frozen into campaign recipients only when a campaign is approved. The 60-second count cache waits until counts are slow.
 6. Saving a segment, new or changed, writes the `segment.saved` event. SEG-R2 (a segment in use cannot be deleted) waits for CAMP-2 and CAMP-5. Ready-made segments (SEG-R1) wait for the order fields from CUS-3, since all eight are built from orders and spend.
-7. The Segments page (`/segments`) lists saved segments 50 to a page with the rule in words and a live count for each, from `POST /segments/preview`. Delete asks first, naming the segment. The Segments link shows only to members whose role can view segments, and Create segment, Edit and Delete only to members who can edit them; an edit link opened by anyone else shows the list.
-8. Create segment and Edit open the builder at `/segments?edit=new` or `/segments?edit=<id>`: a name, all or any at the top, condition rows and groups one level deep with only the fields in point 2, and a live count that asks `POST /segments/preview` 400 ms after the last change, once every row is complete. Saving sends the name and the whole tree. There is no route for one segment, so Edit reads the segment from the list page that linked to it. Reachable counts per channel, the 10-customer preview, duplicate and the AI rules box are not built; no route returns that data yet.
+   6a. Archive (DSN-15): `segments.archived_at` is null for a live segment. `POST /segments/:segmentId/archive` and `POST /segments/:segmentId/unarchive` (`segments.edit`, 200, return the segment) set or clear it; repeating either is harmless and archiving keeps the first archive time. Archiving does not change `updatedAt` (the Last edited column) and an archived segment can still be edited or deleted. `GET /segments` takes `status` (`all` by default, `active`, `archived`) and `search` (part of the name, case-insensitive, `%` and `_` match themselves), and each item now carries `archivedAt` and its live `contactCount`. `GET /segments/counts` (`segments.view`) returns `{ all, active, archived }` for the tabs. A campaign draft cannot include or exclude an archived segment: create and change answer `SEGMENT_ARCHIVED` (409). A campaign that already holds the segment keeps it.
+7. The Segments page (`/segments`, DSN-16) is a table card with the tabs All, Active and Archive, each with its count from `GET /segments/counts`, and a name search. The tab, search and page are in the address (`?status=archived&search=vip&cursor=…`) and read through `useUrlQuery`, so a tab change shows at once and Back works. Rows show the segment name, its contacts ("24 contacts", the list's `contactCount`) and Last edited, with an edit pencil and a menu: View, Create campaign (not for an archived segment), Archive or Restore, Delete. Checkboxes select rows and a bar archives or restores them together. Paging is 12 a page with "Showing 12 of 24"; the empty shop shows "You don't have any segment yet" with Add Segment. The Segments link shows only to members whose role can view segments; Add Segment, the pencil, Archive and Delete only to members who can edit them. A member who cannot edit can still open View, which is the builder with every field locked.
+8. Add Segment, the pencil and View open the builder at `/segments?edit=new`, `?edit=<id>` or `?view=<id>`: a name and groups, each a tinted box "IF contacts match ALL or ANY of these" with its condition rows (field, operator, value, trash) and Remove group, joined by an AND pill (pressing it switches all groups to OR), then Add condition group. A segment saved with loose conditions at the top opens with them in one group that matches the same way, so the saved rules select the same people. The Summary card shows the estimated contacts and, below it, how many can be messaged on WhatsApp, SMS and Messenger (people with granted consent on that channel); both come from `POST /segments/preview` 400 ms after the last change, once every row is complete. Saving sends the name and the whole tree. There is no route for one segment, so Edit and View read the segment from the list page that linked to them. The 10-customer preview, duplicate and the AI rules box are not built. Order and spend fields from the Figma builder wait for CUS-3.
 9. Indexes, measured with 50,000 contacts in one store of a 500,000-row table: every count starts from an index on `store_id` (`contacts_store_id_kind_idx` for kind, otherwise a bitmap scan on a `store_id` index) and filters tag, district and source on those rows; consent reads `consents_contact_channel_idx`. Each condition and an AND/OR mix counted in under 40 ms.
 
 Import: CSV of customers (and POS sales, D6) with a preview, column mapping and a result report. Rows with bad phones are reported, not dropped silently.

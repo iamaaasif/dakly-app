@@ -10,12 +10,21 @@ import { SendingModule } from '../sending/sending.module';
 import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
+import { VisitorStreamModule } from '../visitor-stream/visitor-stream.module';
 import { ChannelDispatchService } from './channel-dispatch.service';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { ChannelReceiptsService } from './channel-receipts.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
+import { InboundRemovalService } from './inbound-removal.service';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
+import { OwnerAppMessagesRepository } from './owner-app-messages.repository';
+import { OwnerAppMessagesService } from './owner-app-messages.service';
+import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
+import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
+import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
+import { WhatsAppChatService } from './whatsapp-chat.service';
 
 @Module({
   imports: [
@@ -29,15 +38,34 @@ import { OutboundMessagingRepository } from './outbound-messaging.repository';
     MetaAuthorizationModule,
     SmsModule,
     SmsSendersModule,
+    VisitorStreamModule,
   ],
   providers: [
     MessagingService,
+    WhatsAppChatService,
+    InboundRemovalService,
     ChannelDispatchService,
     InboundMessagingRepository,
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
     ChannelReceiptsService,
+    OwnerAppMessagesRepository,
+    OwnerAppMessagesService,
+    WebsiteVisitorHistoryRepository,
+    WebsiteVisitorHistoryService,
+    WebsiteVisitorMessagingService,
+    WebsiteVisitorSignalsService,
   ],
-  exports: [MessagingService, ChannelDispatchService, ChannelReceiptsService],
+  exports: [
+    MessagingService,
+    WhatsAppChatService,
+    InboundRemovalService,
+    WebsiteVisitorMessagingService,
+    ChannelDispatchService,
+    ChannelReceiptsService,
+    OwnerAppMessagesService,
+    WebsiteVisitorHistoryService,
+    WebsiteVisitorSignalsService,
+  ],
 })
 export class MessagingModule {}

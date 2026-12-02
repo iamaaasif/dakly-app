@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type SegmentCondition, segmentRulesSchema } from './segments';
+import { type SegmentCondition, segmentListQuerySchema, segmentRulesSchema } from './segments';
 
 const dhaka: SegmentCondition = { field: 'district', operator: 'is_any_of', values: ['ঢাকা'] };
 
@@ -37,6 +37,19 @@ describe('segmentRulesSchema', () => {
     ]);
   });
 
+  it('takes total spent and order count with at least or at most', () => {
+    const rules = {
+      match: 'all',
+      conditions: [
+        { field: 'total_spent', operator: 'at_least', amountPoisha: 500000 },
+        { field: 'order_count', operator: 'at_most', count: 0 },
+      ],
+    };
+    expect(segmentRulesSchema.safeParse(rules).success).toBe(true);
+    const negative = { match: 'all', conditions: [{ ...rules.conditions[0], amountPoisha: -1 }] };
+    expect(segmentRulesSchema.safeParse(negative).success).toBe(false);
+  });
+
   it('refuses an empty group, an unknown field and a not a customer kind', () => {
     for (const rules of [
       { match: 'all', conditions: [] },
@@ -48,5 +61,20 @@ describe('segmentRulesSchema', () => {
       },
     ])
       expect(segmentRulesSchema.safeParse(rules).success).toBe(false);
+  });
+});
+
+describe('segmentListQuerySchema', () => {
+  it('lists every segment by default and trims the search', () => {
+    expect(segmentListQuerySchema.parse({})).toMatchObject({ status: 'all', limit: 50 });
+    expect(segmentListQuerySchema.parse({ status: 'archived', search: '  ঈদ ' })).toMatchObject({
+      status: 'archived',
+      search: 'ঈদ',
+    });
+  });
+
+  it('refuses an unknown status and a blank search', () => {
+    expect(segmentListQuerySchema.safeParse({ status: 'deleted' }).success).toBe(false);
+    expect(segmentListQuerySchema.safeParse({ search: '   ' }).success).toBe(false);
   });
 });

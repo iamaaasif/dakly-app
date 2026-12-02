@@ -5,19 +5,19 @@ import { formatMoney } from './money';
 // Meta's limits for a Generic Template element: 80 characters for the title and subtitle, 20 for a
 // button title, 3 buttons, 10 elements in a carousel.
 const TITLE_LENGTH = 80;
-const BUTTON_TITLE_LENGTH = 20;
+export const productCardButtonLabelLimit = 20;
 export const productCardMaxButtons = 3;
 export const productCardMaxElements = 10;
 
 export const productCardButtonSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('postback'),
-    title: z.string().min(1).max(BUTTON_TITLE_LENGTH),
+    title: z.string().min(1).max(productCardButtonLabelLimit),
     payload: z.string().min(1).max(1000),
   }),
   z.strictObject({
     type: z.literal('link'),
-    title: z.string().min(1).max(BUTTON_TITLE_LENGTH),
+    title: z.string().min(1).max(productCardButtonLabelLimit),
     url: z.url(),
   }),
 ]);
@@ -37,6 +37,24 @@ export type ProductCardButton = z.infer<typeof productCardButtonSchema>;
 export type ProductCardElement = z.infer<typeof productCardElementSchema>;
 export type ProductCarousel = z.infer<typeof productCarouselSchema>;
 
+const buttonSettingSchema = z.strictObject({
+  enabled: z.boolean(),
+  label: z.string().trim().max(productCardButtonLabelLimit),
+});
+
+export const productCardButtonsSchema = z.strictObject({
+  order: buttonSettingSchema,
+  sizes: buttonSettingSchema,
+  human: buttonSettingSchema,
+});
+export type ProductCardButtons = z.infer<typeof productCardButtonsSchema>;
+
+export const defaultProductCardButtons = {
+  order: { enabled: true, label: 'Order now' },
+  sizes: { enabled: true, label: 'See sizes' },
+  human: { enabled: true, label: 'Talk to a person' },
+} satisfies ProductCardButtons;
+
 export type ProductCardInput = {
   productId: string;
   name: string;
@@ -44,6 +62,7 @@ export type ProductCardInput = {
   // The one size the customer asked about, when there is one.
   onlyVariantId?: string;
   imageObjectKey?: string;
+  buttonSettings?: ProductCardButtons;
 };
 
 // Payloads the webhook reads back when a customer taps a button.
@@ -74,30 +93,48 @@ function priceLine({ variants, onlyVariantId }: ProductCardInput) {
   return onlyVariantId && shown.length === 1 ? `${first.title}: ${price}` : price;
 }
 
-export function buildProductCardElement(input: ProductCardInput): ProductCardElement {
-  const { productId, name, variants, onlyVariantId, imageObjectKey } = input;
-  const shown = onlyVariantId ? variants.filter(({ id }) => id === onlyVariantId) : variants;
-  const canOrder = shown.some(({ inStock }) => inStock);
-  const orderVariant = onlyVariantId && canOrder ? onlyVariantId : undefined;
+function cardButtons({
+  productId,
+  variants,
+  onlyVariantId,
+  buttonSettings: settings = defaultProductCardButtons,
+}: ProductCardInput): ProductCardButton[] {
+  const canOrder = variants.some(
+    ({ id, inStock }) => inStock && (!onlyVariantId || id === onlyVariantId),
+  );
   const buttons: ProductCardButton[] = [];
-  if (canOrder)
+  if (canOrder && settings.order.enabled)
     buttons.push({
       type: 'postback',
-      title: 'Order now',
-      payload: productCardPayload.order(productId, orderVariant),
+      title: buttonLabel('order', settings),
+      payload: productCardPayload.order(productId, onlyVariantId),
     });
-  if (!onlyVariantId && variants.length > 1)
+  if (!onlyVariantId && variants.length > 1 && settings.sizes.enabled)
     buttons.push({
       type: 'postback',
-      title: 'See sizes',
+      title: buttonLabel('sizes', settings),
       payload: productCardPayload.sizes(productId),
     });
-  buttons.push({ type: 'postback', title: 'Talk to a person', payload: productCardPayload.human });
+  if (settings.human.enabled)
+    buttons.push({
+      type: 'postback',
+      title: buttonLabel('human', settings),
+      payload: productCardPayload.human,
+    });
+  return buttons;
+}
+
+function buttonLabel(action: keyof ProductCardButtons, settings: ProductCardButtons) {
+  return settings[action].label.trim() || defaultProductCardButtons[action].label;
+}
+
+export function buildProductCardElement(input: ProductCardInput): ProductCardElement {
+  const { name, imageObjectKey } = input;
   return {
     title: truncate(name, TITLE_LENGTH),
     subtitle: truncate(priceLine(input), TITLE_LENGTH),
     ...(imageObjectKey ? { imageObjectKey } : {}),
-    buttons,
+    buttons: cardButtons(input),
   };
 }
 

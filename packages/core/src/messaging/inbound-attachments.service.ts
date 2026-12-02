@@ -31,7 +31,8 @@ export class InboundAttachmentsService {
   // A Meta outage throws so the queue retries; the last attempt gives up and records it.
   async copy(storeId: string, messageId: string, finalAttempt: boolean): Promise<void> {
     const message = await this.repository.find(storeId, messageId);
-    if (!message || message.channel === 'whatsapp') return;
+    // A website visitor's photo is already in our storage.
+    if (!message || message.channel === 'website') return;
     const pending = message.attachments.flatMap((attachment, index) =>
       attachment.status === 'pending' ? [{ storeId, messageId, index, attachment }] : [],
     );
@@ -52,7 +53,7 @@ export class InboundAttachmentsService {
   private async credential(
     storeId: string,
     connectionId: string,
-    channel: 'messenger' | 'instagram',
+    channel: 'messenger' | 'instagram' | 'whatsapp',
   ) {
     try {
       return await this.connections.prepareMetaSend(storeId, connectionId, channel);

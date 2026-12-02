@@ -12,8 +12,10 @@ import { KnowledgeIndexModule } from '@dakly/core/ai/knowledge/knowledge-index.m
 import { AiAgentModule } from '@dakly/core/ai-agent/ai-agent.module';
 import { AiCostModule } from '@dakly/core/ai-cost/ai-cost.module';
 import { CheckAiCostCeilingJob } from '@dakly/core/ai-cost/jobs/check-ai-cost-ceiling.job';
+import { AiCreditsJobsModule } from '@dakly/core/ai-credits/ai-credits-jobs.module';
 import { AiEvalModule } from '@dakly/core/ai-eval/ai-eval.module';
 import { AnalyticsModule } from '@dakly/core/analytics/analytics.module';
+import { AnswerSuggestionJobsModule } from '@dakly/core/answer-suggestions/answer-suggestion-jobs.module';
 import { SendDueSecurityNoticesJob } from '@dakly/core/auth/jobs/send-due-security-notices.job';
 import { SendSecurityNoticeJob } from '@dakly/core/auth/jobs/send-security-notice.job';
 import { SecurityNoticesModule } from '@dakly/core/auth/security-notices.module';
@@ -23,7 +25,10 @@ import { ContinueAutomationRunJob } from '@dakly/core/automations/jobs/continue-
 import { RecordAutomationBirthdaysJob } from '@dakly/core/automations/jobs/record-automation-birthdays.job';
 import { ResumeWorkflowsOnWalletCredited } from '@dakly/core/automations/jobs/resume-workflows-on-wallet-credited.job';
 import { StartAutomationOnBirthday } from '@dakly/core/automations/jobs/start-automation-on-birthday.job';
+import { StartAutomationOnComment } from '@dakly/core/automations/jobs/start-automation-on-comment.job';
 import { StartAutomationOnConsent } from '@dakly/core/automations/jobs/start-automation-on-consent.job';
+import { StartAutomationOnMessageBurst } from '@dakly/core/automations/jobs/start-automation-on-message-burst.job';
+import { StartAutomationOnOrderCodCollected } from '@dakly/core/automations/jobs/start-automation-on-order-cod-collected.job';
 import { StartAutomationOnOrderCreated } from '@dakly/core/automations/jobs/start-automation-on-order-created.job';
 import { StartAutomationOnOrderStageChanged } from '@dakly/core/automations/jobs/start-automation-on-order-stage-changed.job';
 import { StartAutomationOnTagAdded } from '@dakly/core/automations/jobs/start-automation-on-tag-added.job';
@@ -34,6 +39,7 @@ import { BillingModule } from '@dakly/core/billing/billing.module';
 import { CampaignsModule } from '@dakly/core/campaigns/campaigns.module';
 import { BuildCampaignAudienceJob } from '@dakly/core/campaigns/jobs/build-campaign-audience.job';
 import { QueueAudienceBuildOnApprovalStarted } from '@dakly/core/campaigns/jobs/queue-audience-build-on-approval-started.job';
+import { RecordCampaignSendFailureJob } from '@dakly/core/campaigns/jobs/record-campaign-send-failure.job';
 import { RecordCampaignTapJob } from '@dakly/core/campaigns/jobs/record-campaign-tap.job';
 import { ResumeCampaignsOnWalletCredited } from '@dakly/core/campaigns/jobs/resume-campaigns-on-wallet-credited.job';
 import { SendCampaignBatchJob } from '@dakly/core/campaigns/jobs/send-campaign-batch.job';
@@ -42,9 +48,12 @@ import { ChannelTokenHealthModule } from '@dakly/core/channels/channel-token-hea
 import { MetaPageReconciliationModule } from '@dakly/core/channels/meta-page-reconciliation.module';
 import { MetaWebhookMaintenanceModule } from '@dakly/core/channels/meta-webhook-maintenance.module';
 import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-routing.module';
+import { ConsentsModule } from '@dakly/core/consents/consents.module';
+import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
 import { ContactErasureModule } from '@dakly/core/contacts/contact-erasure.module';
 import { ContactStatsRepairModule } from '@dakly/core/contacts/contact-stats-repair.module';
+import { CustomerInsightsRepairModule } from '@dakly/core/contacts/customer-insights-repair.module';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { SendBakiNoticeOnDueAdded } from '@dakly/core/due-book/jobs/send-baki-notice-on-due-added.job';
 import { SendDueReminderOnRequested } from '@dakly/core/due-book/jobs/send-due-reminder-on-requested.job';
@@ -65,6 +74,7 @@ import { CopyMessageAttachmentsJob } from '@dakly/core/messaging/jobs/copy-messa
 import { FetchContactProfileJob } from '@dakly/core/messaging/jobs/fetch-contact-profile.job';
 import { SendMessageJob } from '@dakly/core/messaging/jobs/send-message.job';
 import { MessagingModule } from '@dakly/core/messaging/messaging.module';
+import { EscalateUnopenedFixNowJob } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
 import { StreamInboxOnHandedOver } from '@dakly/core/notifications/jobs/stream-inbox-on-handed-over.job';
 import { StreamInboxOnMessageDelivered } from '@dakly/core/notifications/jobs/stream-inbox-on-message-delivered.job';
 import { StreamInboxOnMessageFailed } from '@dakly/core/notifications/jobs/stream-inbox-on-message-failed.job';
@@ -101,6 +111,7 @@ import { StartProductPhotoTagBackfillJob } from '@dakly/core/products/jobs/start
 import { TagProductPhotoJob } from '@dakly/core/products/jobs/tag-product-photo.job';
 import { ProductPhotoTagsModule } from '@dakly/core/products/product-photo-tags.module';
 import { SocialPublishingModule } from '@dakly/core/social/social-publishing.module';
+import { WhatsAppTemplateSyncModule } from '@dakly/core/whatsapp-templates/whatsapp-template-sync.module';
 
 import { JobSchedulers } from './job-schedulers';
 
@@ -142,12 +153,16 @@ import { JobSchedulers } from './job-schedulers';
     StreamInboxOnMessageRead,
     StreamInboxOnMessageFailed,
     WakeSnoozedNotificationsJob,
+    EscalateUnopenedFixNowJob,
     WakeDueRunsJob,
     RecordAutomationBirthdaysJob,
     StartAutomationOnBirthday,
+    StartAutomationOnComment,
     StartAutomationOnConsent,
+    StartAutomationOnMessageBurst,
     SweepAutomationBirthdaysJob,
     StartAutomationOnOrderCreated,
+    StartAutomationOnOrderCodCollected,
     StartAutomationOnOrderStageChanged,
     StartAutomationOnTagAdded,
     BuildCampaignAudienceJob,
@@ -155,6 +170,8 @@ import { JobSchedulers } from './job-schedulers';
     StartDueCampaignsJob,
     SendCampaignBatchJob,
     ResumeCampaignsOnWalletCredited,
+    RecordCampaignSendFailureJob,
+    WithdrawWhatsappMarketingOnMessageFailedJob,
     RecordCampaignTapJob,
     ContinueAutomationRunJob,
     SendBakiNoticeOnDueAdded,
@@ -191,26 +208,31 @@ import { JobSchedulers } from './job-schedulers';
     ContactProfileModule,
     ErasedContactFilesModule,
     ChannelTokenHealthModule,
+    WhatsAppTemplateSyncModule,
     MetaPageReconciliationModule,
     ContactMemoryModule,
     ConversationReturnsModule,
     AutomationRunsModule,
     AutomationsModule,
     CampaignsModule.forWorker(),
+    ConsentsModule,
     ClockModule,
     DueBookModule,
     ImportsModule,
     ProductPhotoTagsModule,
     KhataScansModule,
     ContactStatsRepairModule,
+    CustomerInsightsRepairModule,
     ContactErasureModule,
     AnalyticsModule,
     BillingJobsModule,
+    AiCreditsJobsModule,
     BillingModule,
     PaymentJobsModule,
     MaintenanceModule,
     KnowledgeIndexModule,
     AiAgentModule,
+    AnswerSuggestionJobsModule,
     AiEvalModule,
     BullModule.forRootAsync({
       useFactory: () => {

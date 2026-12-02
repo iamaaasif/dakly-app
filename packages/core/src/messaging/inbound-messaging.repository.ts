@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import type { MessageAttachment, messageAttachmentKinds } from '@dakly/contracts/chats';
+import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
 
 import { newId } from '../platform/database/new-id';
@@ -17,7 +17,7 @@ type MessageInput = {
   idempotencyKey: string;
   senderIdentityId: string;
   text: string | null;
-  attachments: { kind: (typeof messageAttachmentKinds)[number]; sourceUrl: string }[];
+  attachments: MessageAttachment[];
   sentAt: Date;
 };
 
@@ -44,6 +44,30 @@ function newerReferral(
 @Injectable()
 export class InboundMessagingRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  // Keeps the row so the chat shows that a message was unsent, but drops what the customer wrote.
+  removeMessage(
+    storeId: string,
+    target: { senderIdentityId: string; externalMessageId: string },
+    removedAt: Date,
+  ) {
+    return this.database.forStore(storeId, async (tx) => {
+      const [removed] = await tx
+        .update(messages)
+        .set({ body: null, mediaText: null, attachments: null, card: null, removedAt })
+        .where(
+          and(
+            eq(messages.storeId, storeId),
+            eq(messages.direction, 'in'),
+            eq(messages.senderIdentityId, target.senderIdentityId),
+            eq(messages.externalId, target.externalMessageId),
+            isNull(messages.removedAt),
+          ),
+        )
+        .returning({ id: messages.id });
+      return removed !== undefined;
+    });
+  }
 
   claimMessageKey(storeId: string, idempotencyKey: string): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
@@ -106,9 +130,7 @@ export class InboundMessagingRepository {
           direction: 'in',
           authorType: 'customer',
           kind: input.text ? 'text' : (input.attachments[0]?.kind ?? 'text'),
-          attachments: input.attachments.length
-            ? input.attachments.map((item): MessageAttachment => ({ ...item, status: 'pending' }))
-            : null,
+          attachments: input.attachments.length ? input.attachments : null,
           status: 'received',
           createdAt: now,
         })
@@ -158,6 +180,8 @@ export class InboundMessagingRepository {
           windowExpiresAt: sql`greatest(${conversations.windowExpiresAt}, ${expiry.toISOString()}::timestamptz)`,
           lastMessagePreview: sql`case when ${conversations.lastMessageAt} > ${sentAt}::timestamptz then ${conversations.lastMessagePreview} else ${preview} end`,
           unreadCount: sql`${conversations.unreadCount} + 1`,
+          // A draft written before this message no longer answers the customer.
+          suggestedReply: null,
           ...(referral && newerReferral(referral, sentAt)),
           updatedAt: now,
         })
@@ -185,7 +209,11 @@ export class InboundMessagingRepository {
   }
 
   // The Page where the contact wrote last, for a message that is not tied to one Page.
-  async findLatestInbound(storeId: string, contactId: string) {
+  async findLatestInbound(
+    storeId: string,
+    contactId: string,
+    channel: 'messenger' | 'instagram' | 'whatsapp',
+  ) {
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -197,7 +225,7 @@ export class InboundMessagingRepository {
           and(
             eq(conversations.storeId, storeId),
             eq(conversations.contactId, contactId),
-            eq(conversations.channel, 'messenger'),
+            eq(conversations.channel, channel),
             isNotNull(conversations.lastInboundAt),
           ),
         )
@@ -205,6 +233,32 @@ export class InboundMessagingRepository {
         .limit(1),
     );
     return row;
+  }
+
+  async hasStaffReplySince(storeId: string, contactId: string, since: Date) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: messages.id })
+        .from(messages)
+        .innerJoin(
+          conversations,
+          and(
+            eq(conversations.storeId, messages.storeId),
+            eq(conversations.id, messages.conversationId),
+          ),
+        )
+        .where(
+          and(
+            eq(messages.storeId, storeId),
+            eq(conversations.contactId, contactId),
+            eq(messages.direction, 'out'),
+            eq(messages.authorType, 'user'),
+            gte(messages.createdAt, since),
+          ),
+        )
+        .limit(1),
+    );
+    return row !== undefined;
   }
 
   findLastInbound(storeId: string, connectionId: string, contactIds: string[]) {

@@ -12,7 +12,10 @@ import { useUrlQuery } from '@/lib/use-url-query';
 
 type TeamScreenProps = { tab: 'members' | 'roles'; cursor?: string };
 
-export function TeamScreen(initial: TeamScreenProps) {
+export function TeamScreen({
+  inviteChannel,
+  ...initial
+}: TeamScreenProps & { inviteChannel: 'phone' | 'email' }) {
   const { tab, cursor } = useUrlQuery(initial, (raw) => {
     const parsed = memberListQuerySchema.safeParse({ cursor: raw.cursor });
     return parsed.success
@@ -26,7 +29,7 @@ export function TeamScreen(initial: TeamScreenProps) {
     <StorePage permission="canViewTeam">
       <main className="space-y-6 p-4 md:p-8">
         <div>
-          <h1 className="text-xl font-bold md:text-2xl">Team and permissions</h1>
+          <h1 className="text-page font-bold tracking-tight">Team and permissions</h1>
           <p className="mt-1 text-sm text-text-muted">
             Invite people to help run your store, and choose what each of them can see and do.
           </p>
@@ -54,7 +57,11 @@ export function TeamScreen(initial: TeamScreenProps) {
             Ownership transfer
           </Link>
         </nav>
-        {tab === 'roles' ? <RolesScreen cursor={cursor} /> : <MembersScreen cursor={cursor} />}
+        {tab === 'roles' ? (
+          <RolesScreen cursor={cursor} />
+        ) : (
+          <MembersScreen cursor={cursor} inviteChannel={inviteChannel} />
+        )}
       </main>
     </StorePage>
   );

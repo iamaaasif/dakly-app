@@ -188,7 +188,7 @@ async function transfer(
   await expect(owner.getByText(/Recipient account/)).toHaveCount(0);
   await recipient
     .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Settings', exact: true })
+    .getByRole('link', { name: 'Account', exact: true })
     .click();
   await recipient.getByRole('link', { name: 'Ownership transfer' }).click();
   await expect(recipient.getByRole('button', { name: 'Send ownership code' })).toBeHidden();

@@ -84,14 +84,8 @@ describe('layoutWorkflow', () => {
     expect(byKey.get('tagged')!.y).toBe(byKey.get('pause')!.y);
     expect(byKey.get('tagged')!.x).toBeLessThan(byKey.get('pause')!.x);
     expect(byKey.get('end')!.y).toBeGreaterThan(byKey.get('tagged')!.y);
-    expect(edges.flatMap(({ label }) => label ?? [])).toEqual([
-      'Tapped the link in step 1',
-      'Else',
-    ]);
-    expect(byKey.get('split')!.branches).toEqual([
-      'Tapped the link in step 1: step 3',
-      'Else: step 4',
-    ]);
+    expect(edges.flatMap(({ label }) => label ?? [])).toEqual(['Yes', 'No']);
+    expect(byKey.get('split')!.branches).toEqual(['Yes: step 3', 'No: step 4']);
   });
 
   it.each(Object.entries(automationTemplates))('draws every step of %s once', (_, template) => {
@@ -124,7 +118,7 @@ describe('layoutWorkflow', () => {
       },
     };
     const { nodes, edges } = layoutWorkflow(graph);
-    const skipping = edges.find(({ label }) => label === 'Else')!;
+    const skipping = edges.find(({ label }) => label === 'No')!;
     const lines = verticalLines(skipping.path);
     expect(lines.length).toBeGreaterThan(2);
     for (const node of nodes) {
@@ -138,22 +132,25 @@ describe('layoutWorkflow', () => {
     }
   });
 
-  it('draws two paths to the same step as one labelled line', () => {
+  it('gives each branch that ends the workflow its own exit', () => {
     const graph: AutomationGraph = {
       ...base,
-      firstStepKey: 'dice',
+      firstStepKey: 'split',
       steps: {
-        dice: {
-          kind: 'random_split',
-          paths: [
-            { percent: 50, next: 'end' },
-            { percent: 50, next: 'end' },
-          ],
+        split: {
+          kind: 'condition',
+          paths: [{ condition: { kind: 'placed_order' }, next: 'end' }],
+          elseNext: 'end',
         },
         end: { kind: 'exit' },
       },
     };
-    const { edges } = layoutWorkflow(graph);
-    expect(edges.map(({ label }) => label)).toEqual([undefined, '50% + 50%']);
+    const { edges, nodes } = layoutWorkflow(graph);
+    expect(edges.map(({ label }) => label)).toEqual([undefined, 'Yes', 'No']);
+    const exits = nodes.filter((node) => node.step?.kind === 'exit');
+    expect(exits).toHaveLength(2);
+    expect(exits[0]!.x).not.toBe(exits[1]!.x);
+    expect(exits[0]!.y).toBe(exits[1]!.y);
+    expect(edges.map(({ to }) => to).slice(1)).toEqual(['end', 'end']);
   });
 });

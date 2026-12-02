@@ -1,0 +1,3 @@
+ALTER TABLE "channel_connections" DROP CONSTRAINT "channel_connections_kind";--> statement-breakpoint
+CREATE UNIQUE INDEX "channel_connections_website_store_key" ON "channel_connections" USING btree ("store_id") WHERE "channel_connections"."kind" = 'website' and "channel_connections"."status" <> 'disconnected';--> statement-breakpoint
+ALTER TABLE "channel_connections" ADD CONSTRAINT "channel_connections_kind" CHECK ("channel_connections"."kind" in ('facebook_page', 'instagram', 'whatsapp', 'website'));

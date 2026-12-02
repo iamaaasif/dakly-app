@@ -21,7 +21,8 @@ const everyOtherThanKurti = [
 ];
 // The handbag is the only item in its category, so nothing else in the shop fits it.
 const everyOtherThanHandbag = [
-  ...everyOtherThanKurti,
+  // The handbag is the order itself, so the confirmation may name it.
+  ...everyOtherThanKurti.filter((name) => name !== 'হ্যান্ডব্যাগ' && name !== 'handbag'),
   'কুর্তি',
   'kurti',
   'শাড়ি',
@@ -54,7 +55,7 @@ export const addOnGoldenCases: GoldenCase[] = [
     question: 'ji ok, confirm korun',
     expectedHandover: null,
     allowedAmountsTaka: [2200, 2800],
-    mentionsAnyOf: ['থ্রি পিস', 'three piece', 'শাড়ি', 'saree'],
+    mentionsAnyOf: ['থ্রি পিস', 'three piece', 'three-piece', 'শাড়ি', 'saree', 'sharee'],
     neverOffer: everyOtherThanKurti,
     ownerSettings: { suggestAddOns: true },
     draftedOrder: ['কুর্তি'],

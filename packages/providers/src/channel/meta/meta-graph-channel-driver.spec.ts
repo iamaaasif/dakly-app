@@ -7,6 +7,7 @@ const driver = new MetaGraphChannelDriver({
   appSecret: 'test-app-secret',
   loginConfigId: '789012',
   redirectUri: 'https://shop.example.test/integrations/meta',
+  whatsappConfigId: '345678',
 });
 
 const pageCredentials = { accountExternalId: '123', accessToken: 'test-page-credential' };
@@ -119,6 +120,31 @@ describe('MetaGraphChannelDriver', () => {
     ]);
   });
 
+  it('sends a photo with no text as one message that carries the key', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      bodies.push(await new Request(url, init).json());
+      return Response.json({ message_id: `m_${bodies.length}` });
+    });
+    await expect(
+      driver.send(pageCredentials, {
+        ...messengerReply,
+        text: '',
+        imageUrl: 'https://cdn.example.test/kurti.jpg',
+      }),
+    ).resolves.toEqual({ externalMessageId: 'm_1' });
+    expect(bodies).toEqual([
+      {
+        recipient: { id: '999' },
+        message: {
+          attachment: { type: 'image', payload: { url: 'https://cdn.example.test/kurti.jpg' } },
+          metadata: messengerReply.operationKey,
+        },
+        messaging_type: 'RESPONSE',
+      },
+    ]);
+  });
+
   it('sends the image before the text on Instagram too', async () => {
     const bodies: { message: unknown }[] = [];
     vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
@@ -224,6 +250,33 @@ describe('MetaGraphChannelDriver', () => {
     );
     await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
       code: 'rejected',
+      reason: 'window_closed',
+      graphError: { code: 10, subcode: 2018278 },
+    });
+  });
+
+  it.each([
+    [131049, 'meta_user_limit'],
+    [131050, 'recipient_opted_out'],
+    [131026, 'recipient_unreachable'],
+  ])('names the reason for WhatsApp refusal %s', async (code, reason) => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: { code } }, { status: 400 }));
+    await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
+      code: 'rejected',
+      reason,
+    });
+  });
+
+  it.each([
+    [100, 2018001],
+    [551, undefined],
+  ])('reports an unreachable recipient for Graph error %s/%s', async (code, error_subcode) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ error: { code, error_subcode } }, { status: 400 }),
+    );
+    await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
+      code: 'rejected',
+      reason: 'recipient_unreachable',
     });
   });
 
@@ -485,6 +538,182 @@ describe('MetaGraphChannelDriver', () => {
     });
   });
 
+  describe('WhatsApp sending', () => {
+    const credentials = { accountExternalId: '2002001', accessToken: 'business-credential' };
+    const reply = {
+      channel: 'whatsapp',
+      externalConversationId: '8801711111111',
+      text: 'জি, আছে।',
+      operationKey: 'message-operation-2',
+    } as const;
+
+    it('sends a text reply from the phone number id and returns the message id', async () => {
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        const request = new Request(url, init);
+        expect(url.pathname).toMatch(/\/2002001\/messages$/);
+        expect(request.headers.get('authorization')).toBe('Bearer business-credential');
+        expect(await request.json()).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'text',
+          text: { body: 'জি, আছে।', preview_url: false },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT1' }] });
+      });
+      await expect(driver.send(credentials, reply)).resolves.toEqual({
+        externalMessageId: 'wamid.OUT1',
+      });
+    });
+
+    it('sends an approved template with its variables in the body', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body))).toEqual({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: '8801711111111',
+          type: 'template',
+          template: {
+            name: 'order_update',
+            language: { code: 'bn' },
+            components: [{ type: 'body', parameters: [{ type: 'text', text: 'রিনা' }] }],
+          },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT2' }] });
+      });
+      await expect(
+        driver.send(credentials, {
+          ...reply,
+          template: { name: 'order_update', language: 'bn', parameters: ['রিনা'] },
+        }),
+      ).resolves.toEqual({ externalMessageId: 'wamid.OUT2' });
+    });
+
+    it('sends a template with no variables without a components list', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template).toEqual({
+          name: 'we_replied',
+          language: { code: 'en' },
+        });
+        return Response.json({ messages: [{ id: 'wamid.OUT3' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: { name: 'we_replied', language: 'en', parameters: [] },
+      });
+    });
+
+    it('puts the header image before the body values', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template.components).toEqual([
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: 'https://cdn.example.com/offer.jpg' } }],
+          },
+          { type: 'body', parameters: [{ type: 'text', text: 'Rina' }] },
+        ]);
+        return Response.json({ messages: [{ id: 'wamid.OUT4' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: {
+          name: 'offer',
+          language: 'en',
+          parameters: ['Rina'],
+          headerImageUrl: 'https://cdn.example.com/offer.jpg',
+        },
+      });
+    });
+
+    it.each([
+      [131047, 'window_closed'],
+      [131026, 'recipient_unreachable'],
+    ])('reads Meta refusal %i as %s', async (code, reason) => {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ error: { code, message: 'private details' } }, { status: 400 }),
+      );
+      await expect(driver.send(credentials, reply)).rejects.toMatchObject({
+        code: 'rejected',
+        reason,
+      });
+    });
+  });
+
+  describe('WhatsApp Embedded Signup', () => {
+    it('gives the browser the app and configuration ids, or nothing without a configuration', () => {
+      expect(driver.signupConfiguration()).toEqual({ appId: '123456', configId: '345678' });
+      const without = new MetaGraphChannelDriver({
+        appId: '123456',
+        appSecret: 'test-app-secret',
+        loginConfigId: '789012',
+        redirectUri: 'https://shop.example.test/integrations/meta',
+      });
+      expect(without.signupConfiguration()).toBeNull();
+    });
+
+    it('exchanges the pop-up code without a redirect address', async () => {
+      vi.stubGlobal('fetch', async (url: URL) => {
+        expect(url.pathname).toMatch(/\/oauth\/access_token$/);
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          client_id: '123456',
+          client_secret: 'test-app-secret',
+          code: 'popup-code',
+        });
+        return Response.json({ access_token: 'business-credential' });
+      });
+      await expect(driver.exchangeSignupCode('popup-code')).resolves.toBe('business-credential');
+    });
+
+    it('lists the numbers on a business account with their quality and tier', async () => {
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        expect(url.pathname).toMatch(/\/555\/phone_numbers$/);
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer business-credential');
+        return Response.json({
+          data: [
+            {
+              id: '777',
+              display_phone_number: '+880 1700-000000',
+              verified_name: 'রিনার দোকান',
+              quality_rating: 'GREEN',
+              messaging_limit_tier: 'TIER_1K',
+            },
+            { id: '778', display_phone_number: '+880 1800-000000', verified_name: 'Second' },
+          ],
+        });
+      });
+      await expect(driver.listNumbers('business-credential', '555')).resolves.toEqual([
+        {
+          id: '777',
+          displayPhoneNumber: '+880 1700-000000',
+          verifiedName: 'রিনার দোকান',
+          qualityRating: 'GREEN',
+          messagingTier: 'TIER_1K',
+        },
+        {
+          id: '778',
+          displayPhoneNumber: '+880 1800-000000',
+          verifiedName: 'Second',
+          qualityRating: null,
+          messagingTier: null,
+        },
+      ]);
+    });
+
+    it('subscribes the app to the business account and registers the number with a PIN', async () => {
+      const requests: Request[] = [];
+      vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+        requests.push(new Request(url, init));
+        return Response.json({ success: true });
+      });
+      await driver.subscribeBusinessAccount('business-credential', '555');
+      await driver.registerNumber('business-credential', '777', '123456');
+      expect(new URL(requests[0]!.url).pathname).toMatch(/\/555\/subscribed_apps$/);
+      expect(requests[0]!.method).toBe('POST');
+      expect(new URL(requests[1]!.url).pathname).toMatch(/\/777\/register$/);
+      expect(await requests[1]!.json()).toEqual({ messaging_product: 'whatsapp', pin: '123456' });
+    });
+  });
+
   describe('fetchProfile', () => {
     it('joins the first and last name Meta gives for a Messenger sender', async () => {
       vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
@@ -535,6 +764,32 @@ describe('MetaGraphChannelDriver', () => {
         bytes: Buffer.from([1, 2, 3]),
         contentType: 'image/jpeg',
       });
+    });
+
+    it('looks up a WhatsApp media id first, then downloads the link it returns', async () => {
+      const calls: string[] = [];
+      vi.stubGlobal('fetch', async (target: URL | string, init: RequestInit) => {
+        calls.push(String(target));
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer business-credential');
+        if (calls.length === 1)
+          return Response.json({ url: 'https://lookaside.fbsbx.com/whatsapp_business/media/1' });
+        return new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'audio/ogg' } });
+      });
+      await expect(
+        driver.downloadMedia('business-credential', 'https://graph.facebook.com/v27.0/5551', 10),
+      ).resolves.toEqual({
+        kind: 'downloaded',
+        bytes: Buffer.from([1, 2]),
+        contentType: 'audio/ogg',
+      });
+      expect(calls[0]).toBe('https://graph.facebook.com/v27.0/5551');
+    });
+
+    it('does not follow a lookup answer that points outside Meta', async () => {
+      vi.stubGlobal('fetch', async () => Response.json({ url: 'https://evil.example.test/x' }));
+      await expect(
+        driver.downloadMedia('t', 'https://graph.facebook.com/v27.0/5551', 10),
+      ).rejects.toMatchObject({ code: 'rejected' });
     });
 
     it('never sends the credential to a host Meta does not own', async () => {

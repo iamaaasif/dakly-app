@@ -8,14 +8,20 @@ import type {
   InboundComment,
   InboundMessage,
   InboundPostback,
+  InboundRemoval,
+  OwnerAppMessage,
+  WhatsAppTemplateEvent,
 } from '@dakly/providers/channel/channel-driver';
 
 import { CommentsService } from '../comments/comments.service';
 import { ChannelReceiptsService } from '../messaging/channel-receipts.service';
+import { InboundRemovalService } from '../messaging/inbound-removal.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { OwnerAppMessagesService } from '../messaging/owner-app-messages.service';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { AppError } from '../platform/errors/app-error';
+import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { META_WEBHOOK_ERRORS } from './meta-webhooks.errors';
 import { MetaWebhooksRepository } from './meta-webhooks.repository';
 
@@ -40,13 +46,18 @@ export class MetaWebhookRoutingService {
     @Inject(META_WEBHOOK_DRIVER)
     private readonly driver: Pick<
       ChannelDriver,
-      'parseWebhook' | 'parseReceipts' | 'parsePostbacks'
+      'parseWebhook' | 'parseReceipts' | 'parsePostbacks' | 'parseRemovals' | 'parseOwnerMessages'
     > &
-      Pick<CommentDriver, 'parseComments'>,
+      Pick<CommentDriver, 'parseComments'> & {
+        parseTemplateEvents(payload: unknown): WhatsAppTemplateEvent[];
+      },
     @Inject(Clock) private readonly clock: Clock,
     @Inject(MessagingService) private readonly messaging: MessagingService,
+    @Inject(InboundRemovalService) private readonly removals: InboundRemovalService,
     @Inject(ChannelReceiptsService) private readonly receipts: ChannelReceiptsService,
+    @Inject(OwnerAppMessagesService) private readonly ownerMessages: OwnerAppMessagesService,
     @Inject(CommentsService) private readonly comments: CommentsService,
+    @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
   ) {}
 
   async process(webhookEventId: string, finalAttempt: boolean) {
@@ -66,17 +77,48 @@ export class MetaWebhookRoutingService {
   private async routeDelivery(webhookEventId: string, finalAttempt: boolean) {
     const delivery = await this.repository.findReceived(webhookEventId);
     if (!delivery) return;
-    const messages = this.driver.parseWebhook(delivery.payload);
-    const receipts = this.driver.parseReceipts(delivery.payload);
-    const events = [
-      ...messages,
-      ...this.driver.parsePostbacks(delivery.payload),
-      ...this.driver.parseComments(delivery.payload),
+    const templateEvents = this.driver.parseTemplateEvents(delivery.payload);
+    // A delivery can batch template changes with messages, so both kinds are routed.
+    const templatesApplied = await this.applyTemplateEvents(templateEvents);
+    const events = this.chatEvents(delivery.payload);
+    const outcomes = events.length
+      ? await this.routeEvents(events, delivery.receivedAt, finalAttempt)
+      : [];
+    if (outcomes.includes('receipt_pending'))
+      throw new AppError('META_RECEIPT_PENDING', META_WEBHOOK_ERRORS.META_RECEIPT_PENDING);
+    const processed =
+      templatesApplied || outcomes.some((outcome) => ['stored', 'duplicate'].includes(outcome));
+    let reason = outcomes.at(-1) ?? 'unknown_account';
+    if (!events.length)
+      reason = templateEvents.length ? 'unknown_template' : 'unsupported_delivery';
+    await this.repository.finish(webhookEventId, {
+      status: processed ? 'processed' : 'ignored',
+      error: processed ? null : reason,
+      processedAt: this.clock.now(),
+      payload: null,
+    });
+  }
+
+  private chatEvents(payload: unknown) {
+    const receipts = this.driver.parseReceipts(payload);
+    return [
+      ...this.driver.parseWebhook(payload),
+      ...this.driver.parsePostbacks(payload),
+      ...this.driver.parseRemovals(payload),
+      ...this.driver.parseOwnerMessages(payload),
+      ...this.driver.parseComments(payload),
       ...receipts.filter(
         (receipt) => receipt.kind === 'echo' && receipt.appExternalId === this.appId,
       ),
       ...receipts.filter((receipt) => receipt.kind !== 'echo'),
     ];
+  }
+
+  private async routeEvents(
+    events: ReturnType<MetaWebhookRoutingService['chatEvents']>,
+    receivedAt: Date,
+    finalAttempt: boolean,
+  ) {
     const accounts = new Map(
       events.map(({ channel, accountExternalId }) => {
         const kind = connectionKind[channel];
@@ -86,13 +128,6 @@ export class MetaWebhookRoutingService {
         ];
       }),
     );
-    if (!accounts.size)
-      return this.repository.finish(webhookEventId, {
-        status: 'ignored',
-        error: 'unsupported_delivery',
-        processedAt: this.clock.now(),
-        payload: null,
-      });
     const stores = new Map(
       (await this.repository.findStoresForAccounts([...accounts.values()])).map(
         ({ kind, externalAccountId, storeId }) => [accountKey(kind, externalAccountId), storeId],
@@ -104,29 +139,38 @@ export class MetaWebhookRoutingService {
         accountKey(connectionKind[event.channel], event.accountExternalId),
       );
       if (!storeId) continue;
-      outcomes.push(await this.routeEvent(storeId, event, delivery.receivedAt, finalAttempt));
+      outcomes.push(await this.routeEvent(storeId, event, receivedAt, finalAttempt));
     }
-    if (outcomes.includes('receipt_pending'))
-      throw new AppError('META_RECEIPT_PENDING', META_WEBHOOK_ERRORS.META_RECEIPT_PENDING);
-    const processed = outcomes.some((outcome) => ['stored', 'duplicate'].includes(outcome));
-    const reason = outcomes.at(-1) ?? 'unknown_account';
-    await this.repository.finish(webhookEventId, {
-      status: processed ? 'processed' : 'ignored',
-      error: processed ? null : reason,
-      processedAt: this.clock.now(),
-      payload: null,
-    });
+    return outcomes;
+  }
+
+  private async applyTemplateEvents(events: WhatsAppTemplateEvent[]) {
+    let applied = false;
+    for (const event of events) {
+      const storeId = await this.templates.storeForAccount(event.accountExternalId);
+      if (storeId && (await this.templates.applyMetaEvent(storeId, event))) applied = true;
+    }
+    return applied;
   }
 
   private routeEvent(
     storeId: string,
-    event: InboundMessage | InboundPostback | InboundComment | ChannelReceipt,
+    event:
+      | InboundMessage
+      | InboundPostback
+      | InboundComment
+      | InboundRemoval
+      | OwnerAppMessage
+      | ChannelReceipt,
     receivedAt: Date,
     finalAttempt: boolean,
   ) {
+    if ('recipientExternalId' in event && !('kind' in event))
+      return this.ownerMessages.record(storeId, event, receivedAt);
     if ('kind' in event) return this.receipts.record(storeId, event, receivedAt, finalAttempt);
     if ('externalCommentId' in event) return this.routeComment(storeId, event, receivedAt);
     if ('payload' in event) return this.routePostback(storeId, event, receivedAt);
+    if ('occurredAt' in event) return this.routeRemoval(storeId, event);
     return this.routeMessage(storeId, event, receivedAt);
   }
 
@@ -142,6 +186,15 @@ export class MetaWebhookRoutingService {
       text: comment.text,
       commentedAt: comment.commentedAt,
       receivedAt,
+    });
+  }
+
+  private routeRemoval(storeId: string, removal: InboundRemoval) {
+    return this.removals.removeInstagramMessage(storeId, {
+      externalAccountId: removal.accountExternalId,
+      externalSenderId: removal.senderExternalId,
+      externalMessageId: removal.externalMessageId,
+      removedAt: removal.occurredAt,
     });
   }
 

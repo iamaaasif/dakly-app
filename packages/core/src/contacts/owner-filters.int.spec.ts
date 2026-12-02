@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { ContactListRepository } from './contact-list.repository';
+import { ContactRecipientsRepository } from './contact-recipients.repository';
 import { ContactsRepository } from './contacts.repository';
 import { ImportContactsRepository } from './import-contacts.repository';
 
@@ -12,6 +14,8 @@ const manualCustomer = { source: 'manual', kind: 'customer' } as const;
 describe('contact filters without RLS assistance', () => {
   const f = new OwnerIsolationFixture();
   const repository = new ContactsRepository(f.tenant);
+  const recipients = new ContactRecipientsRepository(f.tenant);
+  const listing = new ContactListRepository(f.tenant);
   const imports = new ImportContactsRepository(f.tenant);
   beforeAll(() => f.setup());
   afterAll(() => f.close());
@@ -30,13 +34,15 @@ describe('contact filters without RLS assistance', () => {
     expect(await repository.findById(f.a, a!.id)).toMatchObject({ name: 'রিনা' });
     expect(await repository.findById(f.b, b!.id)).toMatchObject({ name: 'করিম' });
     expect(await repository.findById(f.b, a!.id)).toBeUndefined();
-    expect(await repository.findRecipient(f.a, a!.id)).toEqual({
+    expect(await recipients.findRecipient(f.a, a!.id)).toMatchObject({
       kind: 'customer',
       isBlocked: false,
       isOverPlanLimit: false,
       hasPhone: true,
+      hasWhatsappPhone: false,
+      name: 'রিনা',
     });
-    expect(await repository.findRecipient(f.b, a!.id)).toBeUndefined();
+    expect(await recipients.findRecipient(f.b, a!.id)).toBeUndefined();
     await repository.changeTag(f.b, a!.id, { tag: 'vip', change: 'add' }, 50);
     expect(await repository.findTags(f.a, a!.id)).toEqual([]);
     await repository.changeTag(f.a, a!.id, { tag: 'vip', change: 'add' }, 50);
@@ -50,7 +56,7 @@ describe('contact filters without RLS assistance', () => {
     expect(await repository.findTags(f.a, a!.id)).toEqual(['vip']);
     await repository.changeTag(f.a, a!.id, { tag: 'vip', change: 'remove' }, 50);
     expect(await repository.findTags(f.a, a!.id)).toEqual([]);
-    expect(await repository.findRecipients(f.b, [a!.id, b!.id])).toEqual([
+    expect(await recipients.findRecipients(f.b, [a!.id, b!.id])).toMatchObject([
       {
         id: b!.id,
         kind: 'customer',
@@ -82,7 +88,7 @@ describe('contact filters without RLS assistance', () => {
       [f.a, a!.id, connectionId],
     );
 
-    const listed = await repository.list(f.b, { limit: 50, phone: '01711000002' });
+    const listed = await listing.list(f.b, { limit: 50, phone: '01711000002' });
     expect(listed.map((row) => row.id)).toEqual([b!.id]);
     expect(await repository.findIdentities(f.b, a!.id)).toEqual([]);
     expect(await repository.update(f.b, a!.id, { name: 'করিম' })).toBeUndefined();
@@ -112,6 +118,11 @@ describe('contact filters without RLS assistance', () => {
     } as const;
 
     expect(await repository.countMatching(f.b, rules)).toBe(1);
+    expect(await repository.countReachable(f.b, rules)).toEqual({
+      whatsapp: 0,
+      sms: 1,
+      messenger: 0,
+    });
     expect(await repository.listIdsMatching(f.b, rules, { limit: 100 })).toEqual([b!.id]);
     expect(await repository.isMatching(f.b, b!.id, rules)).toBe(true);
     expect(await repository.isMatching(f.b, a!.id, rules)).toBe(false);

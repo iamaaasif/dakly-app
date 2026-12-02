@@ -31,8 +31,10 @@ const postFields = {
   kind: posts.kind,
   caption: posts.caption,
   mediaFileIds: posts.mediaFileIds,
+  instagramPhotoPositions: posts.instagramPhotoPositions,
   linkUrl: posts.linkUrl,
   firstComment: posts.firstComment,
+  brief: posts.brief,
   isAiWritten: posts.isAiWritten,
   createdByUserId: posts.createdByUserId,
   approvedByUserId: posts.approvedByUserId,
@@ -50,6 +52,7 @@ const targetFields = {
   scheduledFor: postTargets.scheduledFor,
   publishedAt: postTargets.publishedAt,
   externalPostId: postTargets.externalPostId,
+  permalink: postTargets.permalink,
   errorCode: postTargets.errorCode,
   errorMessage: postTargets.errorMessage,
   reach: postTargets.reach,
@@ -65,6 +68,7 @@ type TargetWrite = Partial<
     | 'attempts'
     | 'containerId'
     | 'externalPostId'
+    | 'permalink'
     | 'publishedAt'
     | 'errorCode'
     | 'errorMessage'

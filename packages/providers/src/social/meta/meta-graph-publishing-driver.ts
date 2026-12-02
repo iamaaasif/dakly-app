@@ -15,7 +15,12 @@ const requestTimeoutMs = 5_000;
 const idResult = z.object({ id: z.string().min(1) });
 const storyResult = z.object({ post_id: z.string().min(1) });
 const errorResult = z.object({
-  error: z.object({ code: z.number(), is_transient: z.boolean().optional() }),
+  error: z.object({
+    code: z.number(),
+    error_subcode: z.number().optional(),
+    message: z.string().optional(),
+    is_transient: z.boolean().optional(),
+  }),
 });
 const retryableCodes = [1, 2, 4, 17, 32, 613, 80001, 80002];
 const containerStates = {
@@ -35,6 +40,11 @@ const facebookCounts = z.object({
   shares: z.object({ count }).optional(),
 });
 const instagramCounts = z.object({ like_count: count, comments_count: count });
+const permalinkResult = z.object({
+  permalink_url: z.url().optional(),
+  permalink: z.url().optional(),
+});
+const followersResult = z.object({ followers_count: count.optional() });
 const containerResult = z.object({
   status_code: z.enum(['IN_PROGRESS', 'FINISHED', 'PUBLISHED', 'ERROR', 'EXPIRED']),
 });
@@ -44,11 +54,19 @@ function responseError(status: number, payload: unknown) {
   const parsed = errorResult.safeParse(payload);
   if (!parsed.success) return new MetaPublishingError('unavailable');
   const { error } = parsed.data;
-  if ([190, 459].includes(error.code)) return new MetaPublishingError('auth_error');
-  if (status < 400 || status === 408 || status >= 500)
-    return new MetaPublishingError('unavailable');
+  const detail = {
+    code: error.code,
+    subcode: error.error_subcode ?? null,
+    message: (error.message ?? '').slice(0, 300),
+  };
+  return new MetaPublishingError(errorKind(status, error), detail);
+}
+
+function errorKind(status: number, error: z.infer<typeof errorResult>['error']) {
+  if ([190, 459].includes(error.code)) return 'auth_error';
+  if (status < 400 || status === 408 || status >= 500) return 'unavailable';
   const retryable = status === 429 || error.is_transient || retryableCodes.includes(error.code);
-  return new MetaPublishingError(retryable ? 'retryable' : 'rejected');
+  return retryable ? 'retryable' : 'rejected';
 }
 
 function insightMetrics({ kind, isStory }: MetaPostRef) {
@@ -161,6 +179,20 @@ export class MetaGraphPublishingDriver implements MetaPublishingDriver {
       shares: counts.shares ?? (insights && insightValue(insights, 'shares')),
       rejectedInsights: insights ? null : metrics,
     };
+  }
+
+  async postPermalink(account: MetaPostingAccount, post: MetaPostRef) {
+    const field = post.kind === 'facebook_page' ? 'permalink_url' : 'permalink';
+    const id = encodeURIComponent(post.externalPostId);
+    const result = await this.request(account, `${id}?fields=${field}`, permalinkResult);
+    return result.permalink_url ?? result.permalink ?? null;
+  }
+
+  // A Page and an Instagram account both report followers_count on their own node.
+  async accountFollowers(account: MetaPostingAccount) {
+    const id = encodeURIComponent(account.accountId);
+    const result = await this.request(account, `${id}?fields=followers_count`, followersResult);
+    return result.followers_count ?? null;
   }
 
   // Stories have no likes or comments counts and expire after a day.

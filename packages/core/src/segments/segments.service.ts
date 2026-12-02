@@ -7,9 +7,11 @@ import {
   MAX_SEGMENTS_PER_STORE,
   type SegmentCountResponse,
   type SegmentListQuery,
+  type SegmentListItem,
   type SegmentListResponse,
   type SegmentResponse,
   type SegmentRules,
+  type SegmentTabCountsResponse,
 } from '@dakly/contracts/segments';
 
 import { ContactsService } from '../contacts/contacts.service';
@@ -21,6 +23,11 @@ import { type Segment, SegmentsRepository } from './segments.repository';
 
 // Writes take the actor (services.md); nothing records it for segments yet.
 type Actor = AuditEntry['actor'];
+
+const ALL_CUSTOMERS: SegmentRules = {
+  match: 'all',
+  conditions: [{ field: 'kind', operator: 'is_any_of', values: ['chat_only', 'lead', 'customer'] }],
+};
 
 @Injectable()
 export class SegmentsService {
@@ -34,13 +41,47 @@ export class SegmentsService {
 
   async list(storeId: string, query: SegmentListQuery): Promise<SegmentListResponse> {
     const rows = await this.repository.list(storeId, query);
-    const items = rows.slice(0, query.limit).map(toSegmentResponse);
+    const page = rows.slice(0, query.limit);
+    const items: SegmentListItem[] = await Promise.all(
+      page.map(async (segment) => ({
+        ...toSegmentResponse(segment),
+        contactCount: await this.contacts.countMatching(storeId, segment.rules),
+      })),
+    );
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.id : null };
+  }
+
+  async tabCounts(storeId: string): Promise<SegmentTabCountsResponse> {
+    const { active, archived } = await this.repository.countByStatus(storeId);
+    return { all: active + archived, active, archived };
+  }
+
+  async archive(storeId: string, segmentId: string): Promise<SegmentResponse> {
+    return this.setArchived(storeId, segmentId, this.clock.now());
+  }
+
+  async unarchive(storeId: string, segmentId: string): Promise<SegmentResponse> {
+    return this.setArchived(storeId, segmentId, null);
+  }
+
+  // A campaign draft may only pick live segments; ids that do not exist are left to the audience
+  // checks that already refuse them.
+  async assertNotArchived(
+    storeId: string,
+    audience: { includeSegmentIds?: string[]; excludeSegmentIds?: string[] },
+  ): Promise<void> {
+    const ids = [...(audience.includeSegmentIds ?? []), ...(audience.excludeSegmentIds ?? [])];
+    if ((await this.repository.findArchivedIds(storeId, ids)).length > 0)
+      throw segmentError('SEGMENT_ARCHIVED');
   }
 
   // Counted live on each call: membership is not stored (feature 03).
   async count(storeId: string, rules: SegmentRules): Promise<SegmentCountResponse> {
-    return { count: await this.contacts.countMatching(storeId, rules) };
+    const [count, reachable] = await Promise.all([
+      this.contacts.countMatching(storeId, rules),
+      this.contacts.countReachable(storeId, rules),
+    ]);
+    return { count, reachable };
   }
 
   // Refuses a segment id that does not exist, without counting its contacts.
@@ -52,6 +93,16 @@ export class SegmentsService {
   async contactCount(storeId: string, segmentId: string): Promise<number> {
     const segment = await this.find(storeId, segmentId);
     return this.contacts.countMatching(storeId, segment.rules);
+  }
+
+  // Every customer the shop can reach out to: the "All customers" audience of a campaign. Not a
+  // customer and deleted contacts never match a rule, so they are left out here too.
+  allCustomerCount(storeId: string): Promise<number> {
+    return this.contacts.countMatching(storeId, ALL_CUSTOMERS);
+  }
+
+  allCustomerIds(storeId: string, page: { cursor?: string; limit: number }): Promise<string[]> {
+    return this.contacts.listIdsMatching(storeId, ALL_CUSTOMERS, page);
   }
 
   async contactIds(
@@ -93,6 +144,25 @@ export class SegmentsService {
     });
   }
 
+  // A one-off audience for one campaign: not counted against the limit, not listed, and its name
+  // may repeat.
+  async createOneOff(
+    storeId: string,
+    input: CreateSegmentInput,
+    actor: Actor,
+  ): Promise<SegmentResponse> {
+    return this.transaction.run(storeId, async () => {
+      const segment = await this.repository.insert(storeId, {
+        ...input,
+        createdByUserId: actor.kind === 'user' ? actor.userId : null,
+        oneOff: true,
+      });
+      if (segment === 'name_taken') throw segmentError('SEGMENT_NAME_TAKEN');
+      await this.publishSaved(storeId, segment.id, segment.updatedAt);
+      return toSegmentResponse(segment);
+    });
+  }
+
   async change(
     storeId: string,
     segmentId: string,
@@ -119,6 +189,12 @@ export class SegmentsService {
       throw segmentError('SEGMENT_NOT_FOUND');
   }
 
+  private async setArchived(storeId: string, segmentId: string, archivedAt: Date | null) {
+    const segment = await this.repository.setArchived(storeId, segmentId, archivedAt);
+    if (!segment) throw segmentError('SEGMENT_NOT_FOUND');
+    return toSegmentResponse(segment);
+  }
+
   private async find(storeId: string, segmentId: string): Promise<Segment> {
     const segment = await this.repository.find(storeId, segmentId);
     if (!segment) throw segmentError('SEGMENT_NOT_FOUND');
@@ -135,9 +211,10 @@ export class SegmentsService {
   }
 }
 
-function toSegmentResponse(segment: Segment): SegmentResponse {
+export function toSegmentResponse(segment: Segment): SegmentResponse {
   return {
     ...segment,
+    archivedAt: segment.archivedAt?.toISOString() ?? null,
     createdAt: segment.createdAt.toISOString(),
     updatedAt: segment.updatedAt.toISOString(),
   };

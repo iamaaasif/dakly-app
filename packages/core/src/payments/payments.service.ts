@@ -77,7 +77,23 @@ export class PaymentsService {
       intent.purpose === 'subscription' &&
       intent.status === 'succeeded' &&
       !intent.isSandbox;
-    return isPaid ? { amountPoisha: intent.amountPoisha } : undefined;
+    return isPaid ? { amountPoisha: intent.amountPoisha, gateway: intent.gateway } : undefined;
+  }
+
+  // The same rule for an AI top-up: only the amount Dakly verified counts, never a request.
+  async succeededAiTopUpPayment(storeId: string, intentId: string) {
+    const intent = await this.repository.find(storeId, intentId);
+    const isPaid =
+      intent?.flow === 'billing' &&
+      intent.purpose === 'ai_top_up' &&
+      intent.status === 'succeeded' &&
+      !intent.isSandbox;
+    return isPaid ? { amountPoisha: intent.amountPoisha, currency: intent.currency } : undefined;
+  }
+
+  async billingIntentStatus(storeId: string, intentId: string) {
+    const intent = await this.repository.find(storeId, intentId);
+    return intent?.flow === 'billing' ? intent.status : undefined;
   }
 
   redirected(storeId: string, intentId: string, gatewayPaymentId: string) {

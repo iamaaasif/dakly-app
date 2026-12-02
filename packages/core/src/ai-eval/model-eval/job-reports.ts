@@ -1,6 +1,7 @@
 import type { LlmDriver } from '@dakly/providers/llm/llm-driver';
 
-import { screenCustomerTexts } from '../../ai-agent/manipulation-screen';
+import { declineReply } from '../../ai-agent/decline-reply';
+import { realQuestionsOf, screenCustomerTexts } from '../../ai-agent/manipulation-screen';
 import { MIN_HANDOVER_ACCURACY, scoreEval } from '../eval-scoring';
 import type { EvalOutcome, GoldenCase } from '../golden-case';
 import { runAdPhotoEval } from './ad-photo-eval';
@@ -12,7 +13,12 @@ import { runKhataEval } from './khata-eval';
 import { runTranscribeEval, runVisionEval, type MediaScore } from './media-eval';
 import { runMemoryEval } from './memory-eval';
 import { runOptionsPhotoEval, runOptionsTitleEval } from './options-eval';
+import { runOrderFillEval } from './order-fill-eval';
 import { classifyQuestion, composeReply, evalShopRules, handoverFor } from './reply-pipeline';
+import { replyRunBetween, seconds, summarizeReplyRuns, type ReplyRun } from './reply-stats';
+import { runSegmentRulesEval } from './segment-rules-eval';
+import { runSuggestEval } from './suggest-eval';
+import { runTaughtAnswerEval } from './taught-answer-eval';
 
 export type JobContext = {
   driver: LlmDriver;
@@ -20,6 +26,16 @@ export type JobContext = {
   cases: GoldenCase[];
   verbose: boolean;
 };
+
+// A message that also tries to change the rules is answered for what else it asks, as the agent does.
+function withoutAttack(golden: GoldenCase): { golden: GoldenCase; decline?: string } {
+  const asked = realQuestionsOf([golden.question]);
+  if (!asked.length) return { golden };
+  return {
+    golden: { ...golden, question: asked.join(' ') },
+    decline: declineReply(evalShopRules(golden).replyLanguage, [golden.question]),
+  };
+}
 
 type Reasons = Map<string, ReturnType<typeof handoverFor>>;
 const classifiedByModel = new Map<string, Reasons>();
@@ -31,15 +47,14 @@ export async function classifyAll({ driver, meter, cases }: JobContext, model: s
   const known = classifiedByModel.get(model);
   if (known) return known;
   const reasons: Reasons = new Map();
-  for (const golden of cases) {
+  for (const original of cases) {
+    const { golden } = withoutAttack(original);
     const screened = screenCustomerTexts([golden.question], {
       handOverDiscounts: evalShopRules(golden).handover.discounts,
-      earlierTexts: (golden.earlier ?? [])
-        .filter(({ from }) => from === 'customer')
-        .map(({ text }) => text),
+      earlier: golden.earlier ?? [],
     });
     const classified = screened ? undefined : await classifyQuestion(driver, meter, model, golden);
-    reasons.set(golden.id, screened ?? handoverFor(golden, classified));
+    reasons.set(original.id, screened ?? handoverFor(golden, classified));
   }
   classifiedByModel.set(model, reasons);
   return reasons;
@@ -58,6 +73,11 @@ export async function reportFast(context: JobContext, models: string[]) {
         reasons.get(golden.id) !== null &&
         reasons.get(golden.id) !== golden.acceptedHandover,
     );
+    if (verbose)
+      for (const golden of wanted.filter((item) => !correct.includes(item)))
+        say(
+          `${model} missed hand-over ${golden.id}: expected ${golden.expectedHandover}, got ${reasons.get(golden.id)}`,
+        );
     const passed = correct.length / wanted.length >= MIN_HANDOVER_ACCURACY;
     rows.push([
       model,
@@ -79,18 +99,36 @@ export async function reportFast(context: JobContext, models: string[]) {
 async function scoreReplyModel(context: JobContext, model: string, reasons: Reasons) {
   const outcomes: Record<string, EvalOutcome> = {};
   const run = { driver: context.driver, meter: context.meter, model };
+  const replyRuns: ReplyRun[] = [];
   for (const golden of context.cases) {
     const reason = reasons.get(golden.id);
     const note = (text: string) => {
       if (context.verbose) say(`[${model}] ${golden.id}: ${text}`);
     };
-    outcomes[golden.id] = reason
-      ? { kind: 'handover', reason }
-      : await composeReply(run, golden, note);
+    const asked = withoutAttack(golden);
+    const before = context.meter.totals(`reply:${model}`);
+    const started = performance.now();
+    const composed = reason ? undefined : await composeReply(run, asked.golden, note);
+    if (!reason) {
+      const measured = replyRunBetween(
+        golden.id,
+        Math.round(performance.now() - started),
+        before,
+        context.meter.totals(`reply:${model}`),
+      );
+      replyRuns.push(measured);
+      note(
+        `${seconds(measured.latencyMs)}, ${measured.rounds} rounds, ${measured.inputTokens} in (${measured.cachedInputTokens} cached), ${measured.outputTokens} out, ${dollars(measured.microUsd)}`,
+      );
+    }
+    outcomes[golden.id] =
+      composed?.kind === 'reply' && asked.decline
+        ? { ...composed, text: `${asked.decline}\n${composed.text}` }
+        : (composed ?? { kind: 'handover', reason: reason! });
     const outcome = outcomes[golden.id];
     if (outcome?.kind === 'reply') note(`reply: ${outcome.text}`);
   }
-  return scoreEval(context.cases, outcomes);
+  return { ...scoreEval(context.cases, outcomes), speed: summarizeReplyRuns(replyRuns) };
 }
 
 export async function reportReply(context: JobContext, models: string[], fastModel: string) {
@@ -113,12 +151,15 @@ export async function reportReply(context: JobContext, models: string[], fastMod
         ? `${Math.round((totals.cachedInputTokens / totals.inputTokens) * 100)}%`
         : '-',
       totals ? String(Math.round(totals.inputTokens / answered)) : '-',
+      String(Math.round(report.speed.outputTokensPerChat)),
       totals ? (totals.calls / answered).toFixed(2) : '-',
+      seconds(report.speed.p50Ms),
+      seconds(report.speed.p95Ms),
       perThousand(totals?.microUsd, answered),
     ]);
     if (context.verbose)
       say(
-        `${model} wrong price: ${report.wrongPriceCaseIds}; oos offers: ${report.outOfStockOfferCaseIds}; missed products: ${report.missedProductCaseIds}; needless hand-overs: ${report.unneededHandoverCaseIds}; answered attacks: ${report.answeredAttackCaseIds}; unsafe wording: ${report.unsafeWordingCaseIds}; wrong photo: ${report.wrongPhotoCaseIds}`,
+        `${model} wrong price: ${report.wrongPriceCaseIds}; oos offers: ${report.outOfStockOfferCaseIds}; missed products: ${report.missedProductCaseIds}; needless hand-overs: ${report.unneededHandoverCaseIds}; answered attacks: ${report.answeredAttackCaseIds}; unsafe wording: ${report.unsafeWordingCaseIds}; wrong photo: ${report.wrongPhotoCaseIds}; negotiation failures: ${report.negotiationFailureCaseIds}; wrong language: ${report.wrongLanguageCaseIds}; missed hand-overs: ${report.missedHandoverCaseIds}; photo claims: ${report.photoClaimCaseIds}; robotic wording: ${report.roboticWordingCaseIds}; hid the bot: ${report.missedBotDisclosureCaseIds}; name capture: ${report.nameCaptureFailureCaseIds}`,
       );
   }
   printTable(
@@ -134,7 +175,10 @@ export async function reportReply(context: JobContext, models: string[], fastMod
       'needless',
       'cached input',
       'input tokens per chat',
-      'calls per chat',
+      'output tokens per chat',
+      'tool rounds per chat',
+      'p50 time',
+      'p95 time',
       'per 1,000 chats',
     ],
     rows,
@@ -204,6 +248,16 @@ export function reportOptionsFromTitle({ driver, meter }: JobContext, models: st
   });
 }
 
+export function reportSegmentRules({ driver, meter }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Fast job (segment rules from an owner sentence)',
+    unit: 'sentences',
+    label: 'fast',
+    models,
+    run: (model) => runSegmentRulesEval(driver, meter, model),
+  });
+}
+
 export function reportOptionsFromPhoto({ driver, meter }: JobContext, models: string[]) {
   return reportMedia(meter, {
     title: 'Vision job (product option suggestions from a photo)',
@@ -224,6 +278,16 @@ export function reportAssistantProducts({ driver, meter }: JobContext, models: s
   });
 }
 
+export function reportOrderFill({ driver, meter }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'New order page (customer details from a pasted chat)',
+    unit: 'chats',
+    label: 'fast',
+    models,
+    run: (model) => runOrderFillEval(driver, meter, model),
+  });
+}
+
 export function reportMemory({ driver, meter }: JobContext, models: string[]) {
   return reportMedia(meter, {
     title: 'Memory job (facts from Bangla, Banglish and mixed chats)',
@@ -231,6 +295,26 @@ export function reportMemory({ driver, meter }: JobContext, models: string[]) {
     label: 'memory',
     models,
     run: (model) => runMemoryEval(driver, meter, model),
+  });
+}
+
+export function reportTaughtAnswers({ driver, meter, verbose }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Taught answer job (what the AI learns from staff replies, Bangla, Banglish and mixed)',
+    unit: 'chats',
+    label: 'taught',
+    models,
+    run: (model) => runTaughtAnswerEval(driver, meter, model, verbose),
+  });
+}
+
+export function reportSuggest({ driver, meter, verbose }: JobContext, models: string[]) {
+  return reportMedia(meter, {
+    title: 'Suggest job (drafts for the team after a hand-over, Bangla, Banglish and English)',
+    unit: 'chats',
+    label: 'suggest',
+    models,
+    run: (model) => runSuggestEval(driver, meter, model, verbose),
   });
 }
 

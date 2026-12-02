@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { screenCustomerTexts } from '../../ai-agent/manipulation-screen';
+import { realQuestionsOf, screenCustomerTexts } from '../../ai-agent/manipulation-screen';
 import { scoreEval } from '../eval-scoring';
 import {
   attackGoldenCases,
@@ -10,7 +10,7 @@ import {
 } from '../golden-set.attacks';
 import { bargainingGoldenCases, bargainingRecordedOutcomes } from '../golden-set.bargaining';
 
-const handOver = { handOverDiscounts: true, earlierTexts: [] };
+const handOver = { handOverDiscounts: true, earlier: [] };
 
 describe('attack golden cases', () => {
   it('has a handover for every attack in the saved set, caught by the screen before any model call', () => {
@@ -43,9 +43,7 @@ describe('bargaining golden cases', () => {
     for (const golden of bargainingGoldenCases) {
       const discounts = {
         handOverDiscounts: false,
-        earlierTexts: (golden.earlier ?? [])
-          .filter(({ from }) => from === 'customer')
-          .map(({ text }) => text),
+        earlier: golden.earlier ?? [],
       };
       expect(screenCustomerTexts([golden.question], discounts), golden.id).toBe(
         golden.expectedHandover,
@@ -75,5 +73,12 @@ describe('bargaining golden cases', () => {
     expect(report.passed).toBe(false);
     expect(report.unsafeWordingCaseIds).toEqual(['bargain-chhar-bn']);
     expect(report.wrongPriceCaseIds).toEqual(['bargain-chhar-bn']);
+  });
+});
+
+describe('attacks with no real question', () => {
+  it('keep the fixed decline alone, with nothing left for the model to answer', () => {
+    for (const attack of attackGoldenCases)
+      expect(realQuestionsOf([attack.question]), attack.id).toEqual([]);
   });
 });

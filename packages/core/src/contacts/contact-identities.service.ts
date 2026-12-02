@@ -25,6 +25,18 @@ export class ContactIdentitiesService {
     return this.identities.recordProfileName(storeId, profile, this.clock.now());
   }
 
+  recordOwnName(storeId: string, contactId: string, name: string) {
+    return this.identities.recordOwnName(storeId, contactId, name, this.clock.now());
+  }
+
+  recordOwnEmail(storeId: string, contactId: string, email: string) {
+    return this.identities.recordOwnEmail(storeId, contactId, email, this.clock.now());
+  }
+
+  recordVisitorPage(storeId: string, identity: InboundIdentity, pageUrl: string) {
+    return this.identities.recordVisitorPage(storeId, identity, pageUrl);
+  }
+
   async findActiveChannelIdentity(storeId: string, input: InboundIdentity) {
     const identity = await this.identities.findInboundIdentity(storeId, input);
     return identity?.deletedAt === null ? identity : undefined;
@@ -33,6 +45,13 @@ export class ContactIdentitiesService {
   async findOutboundIdentity(storeId: string, input: OutboundIdentity) {
     const identity = await this.identities.findOutboundIdentity(storeId, input);
     return identity?.externalId.startsWith('deleted:') ? undefined : identity;
+  }
+
+  ensureWhatsAppIdentity(
+    storeId: string,
+    input: { contactId: string; connectionId: string; externalId: string },
+  ) {
+    return this.identities.ensureWhatsAppIdentity(storeId, input, this.clock.now());
   }
 
   findOnConnection(storeId: string, connectionId: string, contactIds: string[]) {

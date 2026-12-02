@@ -4,6 +4,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 
 import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
 import { AiService } from '@dakly/core/ai/ai.service';
@@ -24,8 +25,10 @@ import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.toke
 import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
+import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
+import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -91,13 +94,13 @@ async function smsCredits(shop: Shop, quantity: number) {
   );
   return id;
 }
-async function order(shop: Shop): Promise<string> {
+async function order(shop: Shop, number = 1001): Promise<string> {
   const id = randomUUID();
   await f.admin.pool.query(
     `insert into orders (id,store_id,number,source,created_by_type,recipient_name,
        recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
-     values($1,$2,1001,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000)`,
-    [id, shop.id, shop.owner.phone],
+     values($1,$2,$4,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000)`,
+    [id, shop.id, shop.owner.phone, number],
   );
   return id;
 }
@@ -275,12 +278,14 @@ fixture('GET /orders/catalogue', async () => {
         id: own.id,
         name: 'Panjabi',
         isStockTracked: true,
+        stockStatus: 'in_stock',
         variants: [
           {
             id: own.variants[0].id,
             title: own.variants[0].title,
             isDefault: true,
             pricePoisha: 125000,
+            compareAtPricePoisha: null,
             available: 0,
             photoUrl: null,
           },
@@ -340,6 +345,33 @@ fixture('GET /orders/catalogue/:productId', async () => {
   await hidden(a, 'GET', url, product.id);
 });
 
+fixture('GET /orders/export', async () => {
+  const { a, b } = await pair();
+  for (const [shop, productName] of [
+    [a, 'Shop A cotton scarf'],
+    [b, 'Shop B silk scarf'],
+  ] as const) {
+    const orderId = await order(shop);
+    const variantId = await orderVariant(shop);
+    await f.admin.pool.query(
+      `insert into order_items (id,store_id,order_id,variant_id,product_name,variant_title,
+        quantity,unit_price_poisha,is_stock_tracked)
+       values ($1,$2,$3,$4,$5,'Default',1,9000,false)`,
+      [randomUUID(), shop.id, orderId, variantId, productName],
+    );
+  }
+  const url = '/orders/export?format=csv';
+  for (const [shop, own, foreign] of [
+    [a, 'Shop A cotton scarf', 'Shop B silk scarf'],
+    [b, 'Shop B silk scarf', 'Shop A cotton scarf'],
+  ] as const) {
+    const result = await success(shop, 'GET', url, 200);
+    expect(result.headers['x-row-count']).toBe('1');
+    expect(result.payload).toContain(own);
+    expect(result.payload).not.toContain(foreign);
+  }
+});
+
 fixture('GET /orders/:orderId', async () => {
   const { a, b } = await pair();
   const id = await order(a);
@@ -354,6 +386,172 @@ fixture('GET /orders/:orderId', async () => {
     `${a.owner.phone.slice(0, 5)}-XXX${a.owner.phone.slice(-3)}`,
   );
   await hidden(b, 'GET', (value) => `/orders/${value}`, id);
+});
+
+fixture('GET /orders/:orderId/invoice', async () => {
+  const { a, b } = await pair();
+  const id = await order(a);
+  const url = (value: string) => `/orders/${value}/invoice`;
+  await f.admin.pool.query(
+    "update stores set name='Mirpur Shop', phone='01701000015' where id=$1",
+    [a.id],
+  );
+  const readOnlyRole = await success(a, 'POST', '/roles', 201, {
+    name: 'Print orders',
+    permissions: { ...permissions, areas: { orders: 'view' } },
+  });
+  await f.admin.pool.query('update memberships set built_in_role=null,role_id=$2 where id=$1', [
+    a.membership,
+    readOnlyRole.json().id,
+  ]);
+  const restricted = await f.request(a.member, 'GET', url(id));
+  expect(restricted.statusCode, restricted.body).toBe(200);
+  expect(restricted.json()).toMatchObject({
+    number: 1001,
+    store: { name: 'Mirpur Shop', phone: '01701000015', timeZone: 'Asia/Dhaka' },
+    recipientPhone: `${a.owner.phone.slice(0, 5)}-XXX${a.owner.phone.slice(-3)}`,
+    items: [],
+    codAmountPoisha: 9000,
+  });
+  expect((await f.request(a.member, 'GET', '/store')).statusCode).toBe(403);
+
+  const productId = randomUUID();
+  const variantId = randomUUID();
+  const returnedVariantId = randomUUID();
+  await f.admin.pool.query(
+    "insert into products (id,store_id,name,price_poisha) values ($1,$2,'পাঞ্জাবি',3500)",
+    [productId, a.id],
+  );
+  await f.admin.pool.query(
+    "insert into product_variants (id,store_id,product_id,title) values ($1,$2,$3,'M'),($4,$2,$3,'L')",
+    [variantId, a.id, productId, returnedVariantId],
+  );
+  await f.admin.pool.query(
+    `insert into order_items (id, store_id, order_id, variant_id, product_name, variant_title,
+       quantity, unit_price_poisha, line_discount_poisha, delivered_quantity,
+       delivered_line_discount_poisha, is_stock_tracked)
+     values ($1, $2, $3, $4, 'পাঞ্জাবি', 'M', 3, 3200, 600, 2, 400, false),
+            ($5, $2, $3, $6, 'পাঞ্জাবি', 'L', 1, 3200, 200, 0, 0, false)`,
+    [randomUUID(), a.id, id, variantId, randomUUID(), returnedVariantId],
+  );
+  await f.admin.pool.query(
+    `update orders set stage='partially_delivered', order_discount_poisha=900,
+       delivered_items_subtotal_poisha=6000, delivered_order_discount_poisha=600,
+       cod_amount_poisha=5400 where id=$1`,
+    [id],
+  );
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({
+    isPartialDelivery: true,
+    itemsSubtotalPoisha: 6000,
+    orderDiscountPoisha: 600,
+    codAmountPoisha: 5400,
+    items: [
+      { productName: 'পাঞ্জাবি', quantity: 2, unitPricePoisha: 3200, lineDiscountPoisha: 400 },
+    ],
+  });
+
+  await hidden(b, 'GET', url, id);
+  await f.admin.pool.query(
+    "update memberships set role_id=null,built_in_role='marketer' where id=$1",
+    [a.membership],
+  );
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
+});
+
+fixture('GET /orders/shipping-labels', async () => {
+  const { a, b } = await pair();
+  const cod = await order(a);
+  const paid = await order(a, 1002);
+  const returned = await order(a, 1003);
+  const cancelled = await order(a, 1004);
+  const foreign = await order(b);
+  const url = (...ids: string[]) => `/orders/shipping-labels?orderIds=${ids.join(',')}`;
+  const variantId = await orderVariant(a);
+  await f.admin.pool.query(
+    "update stores set name='Mirpur Shop', phone='01701000015' where id=$1",
+    [a.id],
+  );
+  await f.admin.pool.query(
+    "update orders set payment_status='cod_collected', cod_collected_poisha=9000 where id=$1",
+    [paid],
+  );
+  await f.admin.pool.query(
+    "update orders set stage='returned', payment_status='refund_due', cod_collected_poisha=9000 where id=$1",
+    [returned],
+  );
+  await f.admin.pool.query(
+    "update orders set stage='cancelled', cancel_reason='customer_cancelled' where id=$1",
+    [cancelled],
+  );
+  await f.admin.pool.query(
+    `insert into order_items (id, store_id, order_id, variant_id, product_name, variant_title,
+       quantity, unit_price_poisha, delivered_quantity, is_stock_tracked)
+     values ($1, $2, $3, $4, 'পাঞ্জাবি', 'M', 4, 3200, 2, false),
+            ($5, $2, $6, $4, 'পাঞ্জাবি', 'M', 3, 3200, null, false)`,
+    [randomUUID(), a.id, cod, variantId, randomUUID(), paid],
+  );
+  const readOnlyRole = await success(a, 'POST', '/roles', 201, {
+    name: 'Print shipping labels',
+    permissions: { ...permissions, areas: { orders: 'view' } },
+  });
+  await f.admin.pool.query('update memberships set built_in_role=null,role_id=$2 where id=$1', [
+    a.membership,
+    readOnlyRole.json().id,
+  ]);
+  const restricted = await f.request(a.member, 'GET', url(paid, cod, returned, cancelled));
+  expect(restricted.statusCode, restricted.body).toBe(403);
+  expect(restricted.json()).toEqual({
+    error: {
+      code: 'ORDER_SHIPPING_LABELS_PHONE_REQUIRED',
+      message: 'You need full phone access to print labels',
+    },
+  });
+
+  await f.admin.pool.query('update roles set can_see_full_phone=true where id=$1', [
+    readOnlyRole.json().id,
+  ]);
+  const eligible = await f.request(a.member, 'GET', url(paid, cod, returned, cancelled));
+  expect(eligible.statusCode, eligible.body).toBe(200);
+  expect(eligible.headers['cache-control']).toBe('no-store');
+  expect(eligible.json()).toMatchObject({
+    store: { name: 'Mirpur Shop', phone: '01701000015' },
+    labels: [
+      { id: paid, number: 1002, itemCount: 3, codDuePoisha: 0 },
+      {
+        id: cod,
+        number: 1001,
+        recipientName: 'রিনা',
+        recipientPhone: a.owner.phone,
+        recipientAddress: 'ধানমন্ডি',
+        recipientDistrict: 'Dhaka',
+        itemCount: 2,
+        codDuePoisha: 9000,
+      },
+      { id: returned, number: 1003, codDuePoisha: 0 },
+      { id: cancelled, number: 1004, codDuePoisha: 0 },
+    ],
+  });
+  await f.admin.pool.query('update orders set cod_collected_poisha=3000 where id=$1', [paid]);
+  expect((await success(a, 'GET', url(paid), 200)).json().labels).toMatchObject([
+    { id: paid, codDuePoisha: 6000 },
+  ]);
+  expect((await success(a, 'GET', url(cod), 200)).json().labels[0].recipientPhone).toBe(
+    a.owner.phone,
+  );
+  expect((await success(b, 'GET', url(foreign), 200)).json().labels).toMatchObject([
+    { id: foreign },
+  ]);
+  await hidden(a, 'GET', (id) => url(cod, id), foreign);
+
+  expect((await f.request(a.owner, 'GET', url('bad-id'))).statusCode).toBe(400);
+  expect((await f.request(a.owner, 'GET', url(...Array<string>(101).fill(cod)))).statusCode).toBe(
+    400,
+  );
+  await f.admin.pool.query(
+    "update memberships set role_id=null,built_in_role='marketer' where id=$1",
+    [a.membership],
+  );
+  expect((await f.request(a.member, 'GET', url(cod))).statusCode).toBe(403);
 });
 
 fixture('POST /orders/:orderId/courier', async () => {
@@ -516,6 +714,24 @@ fixture('GET /contacts', async () => {
     expect(ids).not.toContain(foreign);
   }
 });
+fixture('GET /contacts/counts', async () => {
+  const { a, b } = await pair();
+  await contact(a);
+  await contact(a);
+  await contact(b);
+  for (const [shop, expected] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    expect((await success(shop, 'GET', '/contacts/counts', 200)).json().all).toBe(expected);
+});
+fixture('GET /contacts/tags', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/contacts', 201, { name: 'own-a', phone: phone(), tags: ['only-a'] });
+  await success(b, 'POST', '/contacts', 201, { name: 'own-b', phone: phone(), tags: ['only-b'] });
+  expect((await success(a, 'GET', '/contacts/tags', 200)).json()).toEqual(['only-a']);
+  expect((await success(b, 'GET', '/contacts/tags', 200)).json()).toEqual(['only-b']);
+});
 fixture('GET /contacts/export', async () => {
   const { a, b } = await pair();
   const phones = { a: phone(), b: phone() };
@@ -543,6 +759,49 @@ fixture('GET /contacts/export', async () => {
   }
   expect((await f.request(b.member, 'GET', '/contacts/export')).statusCode).toBe(403);
   expect((await f.request(a.owner, 'GET', '/contacts/export?limit=5')).statusCode).toBe(400);
+});
+fixture('POST /contacts/bulk-tags', async () => {
+  const { a, b } = await pair(),
+    own = await contact(a),
+    foreign = await contact(b),
+    before = await f.row('contacts', foreign);
+  const result = await success(a, 'POST', '/contacts/bulk-tags', 200, {
+    contactIds: [own, foreign],
+    tag: 'eid',
+  });
+  expect(result.json()).toEqual({ changedIds: [own], unchanged: 1 });
+  expect((await f.row('contacts', own)).tags).toEqual(['eid']);
+  expect(await f.row('contacts', foreign)).toEqual(before);
+});
+fixture('POST /contacts/bulk-tags/remove', async () => {
+  const { a, b } = await pair(),
+    own = await contact(a),
+    foreign = await contact(b);
+  await f.admin.pool.query("update contacts set tags = array['eid'] where id = any($1::uuid[])", [
+    [own, foreign],
+  ]);
+  const result = await success(a, 'POST', '/contacts/bulk-tags/remove', 200, {
+    contactIds: [own, foreign],
+    tag: 'eid',
+  });
+  expect(result.json()).toEqual({ changedIds: [own], unchanged: 1 });
+  expect((await f.row('contacts', own)).tags).toEqual([]);
+  expect((await f.row('contacts', foreign)).tags).toEqual(['eid']);
+});
+fixture('POST /contacts/export-selected', async () => {
+  const { a, b } = await pair();
+  const own = await contact(a);
+  const foreign = await contact(b);
+  const { readSheet } = await import('read-excel-file/node');
+  const result = await success(a, 'POST', '/contacts/export-selected', 200, {
+    contactIds: [own, foreign],
+  });
+  expect(result.headers['x-row-count']).toBe('1');
+  expect(await readSheet(result.rawPayload)).toHaveLength(2);
+  expect(
+    (await f.request(b.member, 'POST', '/contacts/export-selected', { contactIds: [foreign] }))
+      .statusCode,
+  ).toBe(403);
 });
 async function matchSuggestion(shop: Shop) {
   const [contactId, matchedContactId] = [await contact(shop), await contact(shop)];
@@ -693,6 +952,58 @@ fixture('GET /products', async () => {
         .json()
         .items.map((row: { id: string }) => row.id),
     ).toEqual([id]);
+
+  const first = await orderVariant(a);
+  const second = await orderVariant(a);
+  const extraVariant = randomUUID();
+  await f.admin.pool.query(
+    `insert into product_variants(id,store_id,product_id,title,position)
+     select $1,store_id,product_id,'Red',1 from product_variants where store_id=$2 and id=$3`,
+    [extraVariant, a.id, first],
+  );
+  const orderId = await order(a);
+  for (const [variantId, quantity] of [
+    [first, 2],
+    [extraVariant, 1],
+    [second, 3],
+  ] as const)
+    await f.admin.pool.query(
+      `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+        unit_price_poisha,is_stock_tracked) values ($1,$2,$3,$4,'Panjabi','Default',$5,125000,false)`,
+      [randomUUID(), a.id, orderId, variantId, quantity],
+    );
+
+  const path = '/products?sort=best_selling&limit=1';
+  expect((await f.request(a.owner, 'GET', `${path}&cursor=${aId}`)).statusCode).toBe(400);
+  for (const cursor of [
+    `2_0000-11-26T00:00:00Z_${aId}`,
+    `-1_2026-11-26T00:00:00Z_${aId}`,
+    `9223372036854775808_2026-11-26T00:00:00Z_${aId}`,
+  ])
+    expect((await f.request(a.owner, 'GET', `${path}&cursor=${cursor}`)).statusCode).toBe(400);
+  const pageOne = (await success(a, 'GET', path, 200)).json();
+  expect(pageOne.nextCursor).toMatch(/^3_/);
+  expect(
+    pageOne.items.map(({ variants }: { variants: { id: string }[] }) => variants[0]?.id),
+  ).toEqual([second]);
+  const next = (cursor: string) =>
+    success(a, 'GET', `${path}&cursor=${encodeURIComponent(cursor)}`, 200);
+  expect(
+    (await f.request(a.owner, 'GET', `/products?cursor=${encodeURIComponent(pageOne.nextCursor)}`))
+      .statusCode,
+  ).toBe(400);
+  await f.admin.pool.query("update products set status='archived' where store_id=$1 and id=$2", [
+    a.id,
+    pageOne.items[0].id,
+  ]);
+  const pageTwo = (await next(pageOne.nextCursor)).json();
+  expect(pageTwo.nextCursor).toMatch(/^3_/);
+  expect(
+    pageTwo.items.map(({ variants }: { variants: { id: string }[] }) => variants[0]?.id),
+  ).toEqual([first]);
+  const pageThree = (await next(pageTwo.nextCursor)).json();
+  expect(pageThree.items.map(({ id }: { id: string }) => id)).toEqual([aId]);
+  expect(pageThree.nextCursor).toBeNull();
 });
 async function productCategory(shop: Shop, name: string) {
   return (await success(shop, 'POST', '/products/categories', 201, { name })).json().id as string;
@@ -700,6 +1011,42 @@ async function productCategory(shop: Shop, name: string) {
 async function productBrand(shop: Shop, name: string) {
   return (await success(shop, 'POST', '/products/brands', 201, { name })).json().id as string;
 }
+fixture('GET /products/tags', async () => {
+  const { a, b } = await pair();
+  for (const [shop, tag] of [
+    [a, 'Eid'],
+    [b, 'Winter'],
+  ] as const)
+    await success(shop, 'POST', '/products', 201, {
+      name: 'Panjabi',
+      pricePoisha: 1000,
+      tags: [tag],
+    });
+  const names = async (shop: Shop) =>
+    (await success(shop, 'GET', '/products/tags', 200))
+      .json()
+      .items.map((row: { name: string }) => row.name);
+  expect(await names(a)).toEqual(['Eid']);
+  expect(await names(b)).toEqual(['Winter']);
+});
+fixture('GET /products/collections', async () => {
+  const { a, b } = await pair();
+  for (const [shop, collection] of [
+    [a, 'Eid 2026'],
+    [b, 'Winter'],
+  ] as const)
+    await success(shop, 'POST', '/products', 201, {
+      name: 'Panjabi',
+      pricePoisha: 1000,
+      collections: [collection],
+    });
+  const names = async (shop: Shop) =>
+    (await success(shop, 'GET', '/products/collections', 200))
+      .json()
+      .items.map((row: { name: string }) => row.name);
+  expect(await names(a)).toEqual(['Eid 2026']);
+  expect(await names(b)).toEqual(['Winter']);
+});
 fixture('GET /products/categories', async () => {
   const { a, b } = await pair();
   await productCategory(a, 'Clothing');
@@ -820,6 +1167,23 @@ for (const method of ['PATCH', 'DELETE'] as const)
     );
     expect(await f.row('products', foreignId)).toEqual(before);
   });
+fixture('POST /products/:productId/duplicate', async () => {
+  const { a, b } = await pair(),
+    foreignId = await product(a),
+    own = await product(b);
+  const before = await f.row('products', foreignId);
+  const copy = (await success(b, 'POST', `/products/${own}/duplicate`, 201, {})).json();
+  expect(copy).toMatchObject({ status: 'hidden' });
+  expect(copy.id).not.toBe(own);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/products/${id}/duplicate`,
+    foreignId,
+    () => ({}),
+  );
+  expect(await f.row('products', foreignId)).toEqual(before);
+});
 fixture('POST /products/bulk-edits', async () => {
   const { a, b } = await pair(),
     foreignId = await product(a),
@@ -1286,6 +1650,103 @@ fixture('GET /areas', async () => {
     nameBn: 'সাভার',
   });
 });
+fixture('GET /areas/districts', async () => {
+  const { a, b } = await pair();
+  const own = (await success(a, 'GET', '/areas/districts', 200)).json();
+  expect(own.items).toContainEqual(expect.objectContaining({ id: 301, kind: 'district' }));
+  expect((await success(b, 'GET', '/areas/districts', 200)).json()).toEqual(own);
+});
+
+fixture('GET /areas/search', async () => {
+  const { a, b } = await pair();
+  const own = (await success(a, 'GET', '/areas/search?search=Savar', 200)).json();
+  expect(own.items).toContainEqual(
+    expect.objectContaining({ id: 30260072, districtName: expect.any(String) }),
+  );
+  expect((await success(b, 'GET', '/areas/search?search=Savar', 200)).json()).toEqual(own);
+});
+
+async function placeOrder(shop: Shop, variantId: string) {
+  await deliveryZone(shop);
+  await f.admin.pool.query('insert into store_counters(store_id) values ($1)', [shop.id]);
+  const created = await f.request(
+    shop.owner,
+    'POST',
+    '/orders',
+    {
+      buyer: { name: 'Rahim' },
+      recipient: { name: 'রিনা', phone: phone(), address: 'ধানমন্ডি', areaId: 301 },
+      items: [{ variantId, quantity: 1 }],
+    },
+    { 'idempotency-key': randomUUID() },
+  );
+  expect(created.statusCode, created.body).toBe(201);
+}
+
+fixture('GET /orders/catalogue/recent', async () => {
+  const { a, b } = await pair();
+  await placeOrder(a, await orderVariant(a));
+  expect((await success(b, 'GET', '/orders/catalogue/recent', 200)).json()).toEqual([]);
+  const own = await orderVariant(b);
+  await placeOrder(b, own);
+  const recent = (await success(b, 'GET', '/orders/catalogue/recent', 200)).json();
+  expect(recent.map(({ variants }: { variants: { id: string }[] }) => variants[0]!.id)).toEqual([
+    own,
+  ]);
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    b.membership,
+  ]);
+  expect((await f.request(b.member, 'GET', '/orders/catalogue/recent')).statusCode).toBe(403);
+});
+
+fixture('GET /orders/customer-lookup', async () => {
+  const { a, b } = await pair();
+  const foreignPhone = phone();
+  const ownPhone = phone();
+  const foreign = (
+    await success(a, 'POST', '/contacts', 201, { name: 'Foreign', phone: foreignPhone })
+  ).json();
+  const own = (await success(b, 'POST', '/contacts', 201, { name: 'Own', phone: ownPhone })).json();
+  const lookup = (query: string) => success(b, 'GET', `/orders/customer-lookup?${query}`, 200);
+  expect((await lookup(`phone=${foreignPhone}`)).json()).toEqual({ customer: null, openOrders: 0 });
+  expect((await lookup(`phone=${ownPhone}`)).json()).toMatchObject({
+    customer: { contactId: own.id, name: 'Own', phone: ownPhone },
+  });
+  const url = (contactId: string) => `/orders/customer-lookup?contactId=${contactId}`;
+  const denied = await f.request(b.owner, 'GET', url(foreign.id));
+  const absent = await f.request(b.owner, 'GET', url(randomUUID()));
+  expect(denied.statusCode).toBe(404);
+  expect(denied.json()).toEqual(absent.json());
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    b.membership,
+  ]);
+  expect((await f.request(b.member, 'GET', url(own.id))).statusCode).toBe(403);
+});
+
+fixture('POST /orders/fill-from-chat', async () => {
+  const { a, b } = await pair();
+  const url = '/orders/fill-from-chat';
+  const text = 'Rahim 01712345678 Road 5 Savar';
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValue({
+    kind: 'output',
+    output: { name: 'Rahim', phone: '01712345678', address: 'Road 5', area: 'Savar' },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  for (const shop of [a, b])
+    expect((await success(shop, 'POST', url, 200, { text })).json()).toMatchObject({
+      name: 'Rahim',
+      phone: '01712345678',
+      area: { id: 30260072 },
+    });
+  respond.mockRestore();
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    b.membership,
+  ]);
+  expect((await f.request(b.member, 'POST', url, { text })).statusCode).toBe(403);
+});
 async function knowledgeItem(shop: Shop, answer: string) {
   return (await success(shop, 'POST', '/knowledge-items', 201, { kind: 'policy', answer })).json()
     .id as string;
@@ -1305,6 +1766,23 @@ fixture('POST /knowledge-items', async () => {
       })
     ).statusCode,
   ).toBe(403);
+});
+fixture('POST /knowledge-items/csv', async () => {
+  const { a, b } = await pair();
+  const url = '/knowledge-items/csv';
+  const foreign = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
+  const before = await f.row('knowledge_items', foreign);
+  const csv = '\uFEFFtitle,question,answer\nডেলিভারি,ঢাকায় চার্জ কত?,ঢাকায় ৬০ টাকা।\n,,উত্তর\n';
+  expect((await success(b, 'POST', url, 201, { csv })).json()).toMatchObject({
+    createdCount: 1,
+    errors: [{ row: 3, column: 'question' }],
+  });
+  const own = await f.admin.pool.query<{ store_id: string; title: string }>(
+    "select store_id, title from knowledge_items where question='ঢাকায় চার্জ কত?'",
+  );
+  expect(own.rows).toEqual([{ store_id: b.id, title: 'ডেলিভারি' }]);
+  expect(await f.row('knowledge_items', foreign)).toEqual(before);
+  expect((await f.request(b.member, 'POST', url, { csv })).statusCode).toBe(403);
 });
 fixture('POST /knowledge-items/uploads', async () => {
   const { a, b } = await pair();
@@ -1343,6 +1821,70 @@ fixture('POST /knowledge-items/uploads', async () => {
   );
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
+fixture('POST /knowledge-items/polish', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/polish';
+  const draft = { question: 'ঢাকায় ডেলিভারি কত?', answer: 'ঢাকায় ডেলিভারি ৬০ টাকা' };
+  expect((await f.request(b.member, 'POST', url, draft)).statusCode).toBe(403);
+  await success(b, 'POST', url, 400, { answer: '   ' });
+  // Without content credits a polish is refused before any model call.
+  await success(b, 'POST', url, 409, draft);
+  const plan = await f.admin.pool.query<{ limits: object }>(
+    'select limits from plans where id=$1',
+    [f.plan],
+  );
+  await allowContentCredits();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।' },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, draft)).json()).toEqual({
+      answer: 'ঢাকায় ডেলিভারি চার্জ ৬০ টাকা।',
+    });
+    const charged = await f.admin.pool.query<{ reference: string }>(
+      "select reference from usage_events where store_id=$1 and unit='ai_content'",
+      [b.id],
+    );
+    expect(charged.rows.map(({ reference }) => reference)).toEqual([
+      expect.stringMatching(/^polish:/),
+    ]);
+  } finally {
+    // The plan is shared by every route test; later ones expect it without content credits.
+    await f.admin.pool.query('update plans set limits=$2 where id=$1', [
+      f.plan,
+      plan.rows[0]!.limits,
+    ]);
+    respond.mockRestore();
+  }
+});
+fixture('POST /knowledge-items/keywords', async () => {
+  const { b } = await pair();
+  const url = '/knowledge-items/keywords';
+  expect(
+    (await f.request(b.member, 'POST', url, { question: 'Showroom kothay?' })).statusCode,
+  ).toBe(403);
+  await success(b, 'POST', url, 400, {});
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValueOnce({
+    kind: 'output',
+    output: { keywords: ['Showroom', 'শোরুম', 'dokan kothay', 'Showroom'] },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  try {
+    expect((await success(b, 'POST', url, 200, { question: 'Showroom kothay?' })).json()).toEqual({
+      keywords: ['showroom', 'শোরুম', 'dokan kothay'],
+    });
+  } finally {
+    respond.mockRestore();
+  }
+});
 fixture('GET /knowledge-items', async () => {
   const { a, b } = await pair();
   const first = await knowledgeItem(a, 'ঢাকায় ৬০ টাকা।');
@@ -1376,6 +1918,49 @@ for (const method of ['PATCH', 'DELETE'] as const)
     await hidden(b, method, url, foreign, body ? () => body : undefined);
     expect(await f.row('knowledge_items', foreign)).toEqual(before);
   });
+async function unansweredQuestion(shop: Shop, question: string) {
+  const { rows } = await f.admin.pool.query<{ id: string }>(
+    `insert into ai_unanswered_questions
+       (id, store_id, question, embedding, embedding_model, cause, first_asked_at, last_asked_at)
+     values (gen_random_uuid(), $1, $2, array_fill(0.5::real, array[512])::vector, 'test-model',
+       'no_match', now(), now()) returning id`,
+    [shop.id, question],
+  );
+  return rows[0]!.id;
+}
+fixture('GET /ai-unanswered-questions', async () => {
+  const { a, b } = await pair();
+  const first = await unansweredQuestion(a, 'return nen?');
+  const second = await unansweredQuestion(b, 'warranty ache?');
+  expect((await success(a, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: first },
+  ]);
+  expect((await success(b, 'GET', '/ai-unanswered-questions', 200)).json().items).toMatchObject([
+    { id: second },
+  ]);
+});
+fixture('POST /ai-unanswered-questions/:id/answer', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/answer`;
+  const body = { answer: '৭ দিনের ওয়ারেন্টি।', keywords: ['warranty'] };
+  const taught = (await success(b, 'POST', url(own), 200, body)).json();
+  expect(taught).toMatchObject({ question: 'warranty ache?', answer: body.answer });
+  await hidden(b, 'POST', url, foreign, () => body);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
+fixture('POST /ai-unanswered-questions/:id/dismiss', async () => {
+  const { a, b } = await pair();
+  const foreign = await unansweredQuestion(a, 'return nen?');
+  const own = await unansweredQuestion(b, 'warranty ache?');
+  const before = await f.row('ai_unanswered_questions', foreign);
+  const url = (id: string) => `/ai-unanswered-questions/${id}/dismiss`;
+  await success(b, 'POST', url(own), 204);
+  await hidden(b, 'POST', url, foreign);
+  expect(await f.row('ai_unanswered_questions', foreign)).toEqual(before);
+});
 async function agentSettings(shop: Shop) {
   return (
     await f.admin.pool.query(
@@ -1432,6 +2017,14 @@ fixture('GET /ai-agent/settings', async () => {
     version: 0,
     isAutoReplyOn: false,
   });
+});
+fixture('GET /ai-agent/settings/usage', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b])
+    expect((await success(shop, 'GET', '/ai-agent/settings/usage', 200)).json()).toMatchObject({
+      allowance: expect.any(Number),
+      remaining: expect.any(Number),
+    });
 });
 fixture('GET /ai-agent/knowledge-summary', async () => {
   const { a, b } = await pair();
@@ -1568,6 +2161,104 @@ fixture('POST /contacts/:contactId/consents', async () => {
   );
   expect(rows.rows).toEqual([{ id: own.json().id, store_id: a.id, status: 'granted' }]);
 });
+for (const part of [
+  'summary',
+  'orders',
+  'activity',
+  'campaigns',
+  'notes',
+  'marketing-preferences',
+]) {
+  fixture(`GET /contacts/:contactId/${part}`, async () => {
+    const { a, b } = await pair(),
+      id = await contact(a);
+    await success(a, 'GET', `/contacts/${id}/${part}`, 200);
+    await hidden(b, 'GET', (value) => `/contacts/${value}/${part}`, id);
+  });
+}
+fixture('POST /contacts/:contactId/notes', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const own = await success(a, 'POST', `/contacts/${id}/notes`, 201, { body: 'শুক্রবারে ডেলিভারি' });
+  await hidden(
+    b,
+    'POST',
+    (value) => `/contacts/${value}/notes`,
+    id,
+    () => ({ body: 'অন্যের নোট' }),
+  );
+  const rows = await f.admin.pool.query(
+    'select id, store_id from contact_notes where contact_id=$1',
+    [id],
+  );
+  expect(rows.rows).toEqual([{ id: own.json().id, store_id: a.id }]);
+});
+fixture('GET /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  await success(a, 'GET', `/contacts/${id}/addresses`, 200);
+  await hidden(b, 'GET', (value) => `/contacts/${value}/addresses`, id);
+});
+const address = { label: 'Home', addressLine: 'বাড়ি ১২, মিরপুর', district: 'Dhaka', bdAreaId: null };
+fixture('POST /contacts/:contactId/addresses', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const own = await success(a, 'POST', `/contacts/${id}/addresses`, 201, address);
+  expect(own.json()).toMatchObject({ label: 'Home', isDefault: true });
+  await hidden(
+    b,
+    'POST',
+    (value) => `/contacts/${value}/addresses`,
+    id,
+    () => address,
+  );
+  const rows = await f.admin.pool.query(
+    'select store_id from contact_addresses where contact_id=$1',
+    [id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id }]);
+});
+fixture('PATCH /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await success(a, 'PATCH', `/contacts/${id}/addresses/${saved}`, 200, { label: 'Office' });
+  await hidden(
+    b,
+    'PATCH',
+    (value) => `/contacts/${value}/addresses/${saved}`,
+    id,
+    () => ({ label: 'x' }),
+  );
+  const rows = await f.admin.pool.query('select label from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([{ label: 'Office' }]);
+});
+fixture('DELETE /contacts/:contactId/addresses/:addressId', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const saved = (await success(a, 'POST', `/contacts/${id}/addresses`, 201, address)).json().id;
+  await hidden(b, 'DELETE', (value) => `/contacts/${value}/addresses/${saved}`, id);
+  await success(a, 'DELETE', `/contacts/${id}/addresses/${saved}`, 204);
+  const rows = await f.admin.pool.query('select 1 from contact_addresses where id=$1', [saved]);
+  expect(rows.rows).toEqual([]);
+});
+fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
+  const { a, b } = await pair(),
+    id = await contact(a);
+  const own = await success(a, 'PUT', `/contacts/${id}/marketing-preferences/sms`, 200, {
+    subscribed: true,
+  });
+  expect(own.json()[1]).toMatchObject({ channel: 'sms', status: 'granted' });
+  await hidden(
+    b,
+    'PUT',
+    (value) => `/contacts/${value}/marketing-preferences/sms`,
+    id,
+    () => ({ subscribed: false }),
+  );
+  const rows = await f.admin.pool.query('select status from consents where contact_id=$1', [id]);
+  expect(rows.rows).toEqual([{ status: 'granted' }]);
+});
 const khataPage = { contentType: 'image/jpeg', sizeBytes: 2_000_000 };
 async function newKhataPage(shop: Shop) {
   const created = await success(shop, 'POST', '/khata-scans/pages', 201, khataPage);
@@ -1577,7 +2268,7 @@ async function newKhataPage(shop: Shop) {
 async function allowKhataPages(quantity = 10) {
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_scan: quantity }),
+    JSON.stringify({ ai_credits: quantity * 5 }),
   ]);
 }
 fixture('POST /khata-scans/pages', async () => {
@@ -1605,7 +2296,7 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     await hidden(b, 'POST', (id) => `/khata-scans/pages/${id}/read`, foreign);
     expect(await f.row('khata_pages', foreign)).toEqual(before);
   } finally {
-    await f.admin.pool.query("update plans set limits=limits - 'ai_scan' where id=$1", [f.plan]);
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     metadata.mockRestore();
   }
 });
@@ -2027,6 +2718,126 @@ fixture('POST /segments', async () => {
   expect((await f.row('segments', own)).store_id).toBe(b.id);
   expect(await f.row('segments', id)).toEqual(before);
 });
+async function handPickedSegment(shop: Shop, contactIds: string[]) {
+  const input = { name: `বাছাই ${randomUUID()}`, contactIds };
+  return (await success(shop, 'POST', '/segments/hand-picked', 201, input)).json().id as string;
+}
+fixture('POST /segments/hand-picked', async () => {
+  const { a, b } = await pair(),
+    own = await contact(a),
+    foreign = await contact(b);
+  const id = await handPickedSegment(a, [own, foreign]);
+  const members = await success(a, 'POST', '/segments/preview', 200, {
+    rules: (await f.row('segments', id)).rules,
+  });
+  expect(members.json().count).toBe(1);
+  expect((await f.row('segments', id)).store_id).toBe(a.id);
+  const oneOff = await success(a, 'POST', '/segments/hand-picked', 201, { contactIds: [own] });
+  const listed = async (shop: Shop, query = '') =>
+    (await success(shop, 'GET', `/segments${query}`, 200))
+      .json()
+      .items.map((item: { id: string }) => item.id);
+  expect(await listed(a)).not.toContain(oneOff.json().id);
+  expect(await listed(a, `?include=${oneOff.json().id}`)).toContain(oneOff.json().id);
+  expect(await listed(b, `?include=${oneOff.json().id}`)).not.toContain(oneOff.json().id);
+});
+fixture('POST /segments/:segmentId/customers', async () => {
+  const { a, b } = await pair(),
+    ownContact = await contact(a),
+    other = await contact(a),
+    id = await handPickedSegment(a, [ownContact]),
+    before = await f.row('segments', id);
+  await hidden(
+    b,
+    'POST',
+    (value) => `/segments/${value}/customers`,
+    id,
+    () => ({
+      contactIds: [other],
+    }),
+  );
+  expect(await f.row('segments', id)).toEqual(before);
+  const added = await success(a, 'POST', `/segments/${id}/customers`, 200, {
+    contactIds: [other, await contact(b)],
+  });
+  expect(added.json().changedIds).toEqual([other]);
+});
+fixture('POST /segments/:segmentId/customers/remove', async () => {
+  const { a, b } = await pair(),
+    first = await contact(a),
+    second = await contact(a),
+    id = await handPickedSegment(a, [first, second]),
+    before = await f.row('segments', id);
+  await hidden(
+    b,
+    'POST',
+    (value) => `/segments/${value}/customers/remove`,
+    id,
+    () => ({
+      contactIds: [second],
+    }),
+  );
+  expect(await f.row('segments', id)).toEqual(before);
+  const removed = await success(a, 'POST', `/segments/${id}/customers/remove`, 200, {
+    contactIds: [second],
+  });
+  expect(removed.json().changedIds).toEqual([second]);
+});
+fixture('GET /customer-insights', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const own = (await success(shop, 'GET', '/customer-insights?source=all', 200)).json();
+    expect(own).toMatchObject({ ordersInPeriod: 0, ready: false, insights: [] });
+  }
+  await success(a, 'GET', '/customer-insights?source=bogus', 400);
+});
+fixture('POST /customer-insights/:insightId/hide', async () => {
+  const { a, b } = await pair();
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+     values($1,$2,'loyalty_steps','all','2026-09-01','2026-11-29','{}',now())`,
+    [insightId, a.id],
+  );
+  await hidden(b, 'POST', (value) => `/customer-insights/${value}/hide`, insightId);
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  const rows = await f.admin.pool.query(
+    'select hidden_at is not null as hidden from customer_insights where id=$1',
+    [insightId],
+  );
+  expect(rows.rows).toEqual([{ hidden: true }]);
+});
+fixture('POST /segments/suggest-rules', async () => {
+  const { a, b } = await pair();
+  const driver = app.get<{ respond(request: { model: string }): Promise<object> }>(LLM_DRIVER);
+  const respond = vi.spyOn(driver, 'respond').mockResolvedValue({
+    kind: 'output',
+    output: {
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['ঢাকা'] },
+        { field: 'total_spent', operator: 'at_least', amountTaka: 5000 },
+      ],
+      unusedParts: [],
+    },
+    model: 'fake',
+    responseId: randomUUID(),
+    usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 5 },
+  });
+  const sentence = 'ঢাকার যারা ৫০০০ টাকার বেশি কিনেছে';
+  for (const shop of [a, b])
+    expect(
+      (await success(shop, 'POST', '/segments/suggest-rules', 200, { sentence })).json().rules,
+    ).toEqual({
+      match: 'all',
+      conditions: [
+        { field: 'district', operator: 'is_any_of', values: ['Dhaka'] },
+        { field: 'total_spent', operator: 'at_least', amountPoisha: 500_000 },
+      ],
+    });
+  respond.mockRestore();
+  await success(a, 'POST', '/segments/suggest-rules', 400, { sentence, storeId: b.id });
+});
 fixture('POST /segments/preview', async () => {
   const { a, b } = await pair();
   await dhakaContact(a);
@@ -2037,6 +2848,40 @@ fixture('POST /segments/preview', async () => {
   expect(await count(a)).toBe(2);
   expect(await count(b)).toBe(1);
 });
+fixture('GET /segments/counts', async () => {
+  const { a, b } = await pair();
+  await segment(a);
+  await segment(a);
+  await segment(b);
+  expect((await success(a, 'GET', '/segments/counts', 200)).json()).toEqual({
+    all: 2,
+    active: 2,
+    archived: 0,
+  });
+  expect((await success(b, 'GET', '/segments/counts', 200)).json()).toEqual({
+    all: 1,
+    active: 1,
+    archived: 0,
+  });
+});
+for (const action of ['archive', 'unarchive'] as const)
+  fixture(`POST /segments/:segmentId/${action}`, async () => {
+    const { a, b } = await pair(),
+      own = await segment(b),
+      foreign = await segment(a);
+    if (action === 'unarchive') await success(b, 'POST', `/segments/${own}/archive`, 200);
+    await success(b, 'POST', `/segments/${own}/${action}`, 200);
+    expect((await f.row('segments', own)).archived_at === null).toBe(action === 'unarchive');
+    const before = await f.row('segments', foreign);
+    await hidden(
+      b,
+      'POST',
+      (id) => `/segments/${id}/${action}`,
+      foreign,
+      () => ({}),
+    );
+    expect(await f.row('segments', foreign)).toEqual(before);
+  });
 for (const method of ['PATCH', 'DELETE'] as const)
   fixture(`${method} /segments/:segmentId`, async () => {
     const { a, b } = await pair(),
@@ -2157,8 +3002,85 @@ fixture('GET /automations/:automationId/step-stats', async () => {
     [a.id, runId, contactId],
   );
   const own = await success(a, 'GET', `/automations/${id}/step-stats`, 200);
-  expect(own.json()).toEqual({ steps: { welcome: { reached: 1, sent: 1, tapped: 1 } } });
+  expect(own.json()).toEqual({
+    steps: {
+      welcome: {
+        reached: 1,
+        sent: 1,
+        delivered: 0,
+        read: 0,
+        tapped: 1,
+        orders: 0,
+        revenuePoisha: 0,
+      },
+    },
+    splits: {},
+  });
   await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
+});
+async function heldRun(shop: Shop) {
+  const { id, versionId } = await publishedAutomation(shop);
+  const contactId = randomUUID();
+  const runId = randomUUID();
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
+    [contactId, shop.id],
+  );
+  await f.admin.pool.query(
+    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,held_for_review_at)
+     values($1,$2,$3,$4,$5,'consent-1','welcome','waiting',now())`,
+    [runId, shop.id, id, versionId, contactId],
+  );
+  return { id, runId };
+}
+fixture('GET /automations/:automationId/review', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b);
+  await heldRun(a);
+  const listed = (await success(b, 'GET', `/automations/${own.id}/review`, 200)).json();
+  expect(listed.total).toBe(1);
+  expect(listed.items.map((item: { runId: string }) => item.runId)).toEqual([own.runId]);
+  await hidden(b, 'GET', (value) => `/automations/${value}/review`, (await heldRun(a)).id);
+});
+fixture('POST /automations/:automationId/review/send', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const sent = await success(b, 'POST', `/automations/${own.id}/review/send`, 200, {});
+  expect(sent.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    held_for_review_at: null,
+    review_approved_step_key: 'welcome',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/send`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
+});
+fixture('POST /automations/:automationId/review/cancel', async () => {
+  const { a, b } = await pair();
+  const own = await heldRun(b),
+    foreign = await heldRun(a);
+  const cancelled = await success(b, 'POST', `/automations/${own.id}/review/cancel`, 200, {});
+  expect(cancelled.json()).toEqual({ count: 1 });
+  expect(await f.row('automation_runs', own.runId)).toMatchObject({
+    status: 'exited',
+    exit_reason: 'review_cancelled',
+  });
+  const before = await f.row('automation_runs', foreign.runId);
+  await hidden(
+    b,
+    'POST',
+    (id) => `/automations/${id}/review/cancel`,
+    foreign.id,
+    () => ({}),
+  );
+  expect(await f.row('automation_runs', foreign.runId)).toEqual(before);
 });
 fixture('GET /automations/:automationId/trigger-preview', async () => {
   const { a, b } = await pair();
@@ -2273,6 +3195,20 @@ fixture('GET /campaigns', async () => {
   expect(ids).toEqual([bId]);
   expect((await success(a, 'GET', '/campaigns', 200)).json().items[0].id).toBe(aId);
 });
+fixture('GET /campaigns/status-counts', async () => {
+  const { a, b } = await pair();
+  await campaign(a);
+  await campaign(a);
+  await campaign(b);
+  expect((await success(a, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 2,
+    draft: 2,
+  });
+  expect((await success(b, 'GET', '/campaigns/status-counts', 200)).json()).toMatchObject({
+    all: 1,
+    draft: 1,
+  });
+});
 fixture('POST /campaigns', async () => {
   const { a, b } = await pair(),
     id = await campaign(a),
@@ -2337,6 +3273,57 @@ async function approvableCampaign(shop: Shop) {
   };
   return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
 }
+fixture('GET /campaigns/recommended-time', async () => {
+  const { a, b } = await pair();
+  const campaign = randomUUID();
+  await f.admin.pool.query(
+    "insert into campaigns(id,store_id,name,channel,content,started_at) values($1,$2,'অফার','sms','{}',now())",
+    [campaign, a.id],
+  );
+  // Thirty delivered messages are the least history that gives a suggestion.
+  await f.admin.pool.query(
+    "insert into contacts(id,store_id,name,source,kind) select gen_random_uuid(),$1,'গ্রাহক','manual','customer' from generate_series(1,30)",
+    [a.id],
+  );
+  await f.admin.pool.query(
+    `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,delivered_at)
+     select gen_random_uuid(),$1,$2,id,'sent',now() from contacts where store_id=$1`,
+    [a.id, campaign],
+  );
+  const own = (await success(a, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json();
+  expect(own).toMatchObject({ basis: 'delivered' });
+  expect(typeof own.scheduledFor).toBe('string');
+  expect((await success(b, 'GET', '/campaigns/recommended-time?channel=sms', 200)).json()).toEqual({
+    scheduledFor: null,
+    basis: null,
+  });
+});
+fixture('GET /campaigns/channel-reach', async () => {
+  const { a, b } = await pair();
+  const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
+  for (const [shop, people] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    for (let index = 0; index < people; index++)
+      await success(shop, 'POST', `/contacts/${await contact(shop)}/consents`, 201, answer);
+  for (const [shop, expected] of [
+    [a, 2],
+    [b, 1],
+  ] as const)
+    expect((await success(shop, 'GET', '/campaigns/channel-reach', 200)).json()).toEqual({
+      whatsapp: 0,
+      sms: expected,
+      messenger: 0,
+      instagram: 0,
+    });
+});
+fixture('GET /campaigns/whatsapp-templates', async () => {
+  const { b } = await pair();
+  expect((await success(b, 'GET', '/campaigns/whatsapp-templates', 200)).json()).toEqual({
+    items: [],
+  });
+});
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
@@ -2571,6 +3558,62 @@ fixture('GET /store', async () => {
   expect((await success(a, 'GET', '/store', 200)).json().id).toBe(a.id);
   expect((await success(b, 'GET', '/store', 200)).json().id).toBe(b.id);
 });
+fixture('GET /store/closure', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(a, 'GET', '/store/closure', 200)).json().status).toBe('closing');
+  expect((await success(b, 'GET', '/store/closure', 200)).json()).toEqual({
+    status: 'active',
+    deleteAfter: null,
+  });
+});
+fixture('POST /store/closure', async () => {
+  const { a, b } = await pair();
+  // The other shop's name never closes this shop.
+  const wrong = await f.request(a.owner, 'POST', '/store/closure', { storeName: `দোকান ${b.id}` });
+  expect(wrong.statusCode, wrong.body).toBe(422);
+  await success(a, 'POST', '/store/closure', 201, { storeName: `দোকান ${a.id}` });
+  expect((await success(b, 'GET', '/store/closure', 200)).json().status).toBe('active');
+});
+fixture('GET /data-requests', async () => {
+  const { a, b } = await pair();
+  const created = await success(a, 'POST', '/data-requests', 201, { kind: 'store_export' });
+  const own = (await success(a, 'GET', '/data-requests', 200)).json().requests;
+  expect(own.map((request: { id: string }) => request.id)).toEqual([created.json().id]);
+  expect((await success(b, 'GET', '/data-requests', 200)).json().requests).toEqual([]);
+});
+fixture('POST /data-requests', async () => {
+  const { a, b } = await pair();
+  // The other shop's customer cannot be named in a request.
+  const stranger = await f.request(a.owner, 'POST', '/data-requests', {
+    kind: 'contact_delete',
+    contactId: randomUUID(),
+  });
+  expect(stranger.statusCode, stranger.body).toBe(404);
+  await success(a, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+  await success(b, 'POST', '/data-requests', 201, { kind: 'store_delete' });
+});
+fixture('GET /store/product-card-buttons', async () => {
+  const { a, b } = await pair();
+  const changed = {
+    order: { enabled: true, label: 'Buy this' },
+    sizes: { enabled: false, label: 'See sizes' },
+    human: { enabled: true, label: 'Talk to a person' },
+  };
+  await success(a, 'PATCH', '/store', 200, { productCardButtons: changed });
+  expect((await success(a, 'GET', '/store/product-card-buttons', 200)).json()).toEqual(changed);
+  expect((await success(b, 'GET', '/store/product-card-buttons', 200)).json().order.label).toBe(
+    'Order now',
+  );
+  const role = (
+    await success(b, 'POST', '/roles', 201, {
+      name: 'Order desk',
+      permissions: { ...permissions, areas: { orders: 'edit' } },
+    })
+  ).json();
+  await success(b, 'PATCH', `/members/${b.membership}`, 200, { roleId: role.id });
+  expect((await f.request(b.member, 'GET', '/store/product-card-buttons')).statusCode).toBe(403);
+});
 fixture('GET /store/attribution', async () => {
   const { a, b } = await pair();
   await success(a, 'PATCH', '/store/attribution', 200, { windowDays: 3 });
@@ -2619,6 +3662,7 @@ const shopSending = {
   frequencyCap: { perChannelPerDay: 2, perSevenDays: 5 },
   onlyOwnersAndAdminsApprove: false,
   sms: { quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } },
+  whatsapp: { quietHoursOn: true, dailyLimit: { on: true, perDay: 1000 } },
 };
 for (const [path, payload, expected] of [
   [
@@ -3022,99 +4066,61 @@ async function stepStates(shop: Shop) {
 fixture('GET /setup-checklist', async () => {
   const { a, b } = await pair();
   await setupGuide(a, ['social_media'], ['chats', 'sales', 'social_auto_post']);
+  await setupGuide(b, ['social_media'], ['chats', 'sales']);
+  await success(a, 'PATCH', '/store', 200, { businessType: 'Clothing', district: 'Dhaka' });
   await orderVariant(a);
   await f.admin.pool.query(
-    "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values(gen_random_uuid(),$1,'facebook_page',gen_random_uuid()::text,'Page')",
+    "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values(gen_random_uuid(),$1,'instagram',gen_random_uuid()::text,'Shop')",
     [a.id],
   );
   expect(await stepStates(a)).toEqual({
-    connect_facebook_page: true,
-    teach_ai_answers: false,
+    add_store_details: true,
+    connect_channel: true,
     add_products: true,
-    chats_to_orders: false,
-    set_up_messaging: false,
-    send_first_campaign: false,
   });
-  // The other shop has the same answers but none of the first shop's data.
-  await setupGuide(b, ['social_media'], ['chats', 'sales']);
   expect(await stepStates(b)).toEqual({
-    connect_facebook_page: false,
-    teach_ai_answers: false,
+    add_store_details: false,
+    connect_channel: false,
     add_products: false,
-    chats_to_orders: false,
-    set_up_messaging: false,
-    send_first_campaign: false,
   });
-  await f.admin.pool.query(
-    "insert into campaigns(id,store_id,name,channel,content,status) values(gen_random_uuid(),$1,'অফার','sms','{}','sent')",
-    [a.id],
-  );
-  await f.admin.pool.query(
-    "insert into sms_sender_ids(id,store_id,sender_name,status) values(gen_random_uuid(),$1,'Rina Shop','approved')",
-    [a.id],
-  );
-  expect(await stepStates(a)).toMatchObject({ set_up_messaging: true, send_first_campaign: true });
-  expect(await stepStates(b)).toMatchObject({
-    set_up_messaging: false,
-    send_first_campaign: false,
-  });
+  await setupGuide(b, ['online_store'], ['sales']);
+  expect(await stepStates(b)).toEqual({ add_store_details: false, add_products: false });
 });
 
 fixture('PATCH /setup-checklist', async () => {
   const { a, b } = await pair();
-  const before = await f.row('stores', b.id);
-  const changed = await success(a, 'PATCH', '/setup-checklist', 200, {
-    howYouSell: ['social_media'],
-  });
-  expect(changed.json()).toMatchObject({
-    howYouSell: ['social_media'],
-    hidden: false,
-    turnedOn: ['sales', 'chats', 'social_auto_post'],
-  });
-  expect(changed.json().steps).toHaveLength(6);
-  expect(await f.row('stores', b.id)).toEqual(before);
-  expect((await f.row('stores', a.id)).extensions).toEqual(['sales', 'chats', 'social_auto_post']);
-  // Answering again turns nothing off and nothing on twice.
-  const again = await success(a, 'PATCH', '/setup-checklist', 200, {
-    howYouSell: ['online_store', 'social_media'],
-  });
-  expect(again.json().turnedOn).toEqual([]);
-  expect(again.json().steps).toHaveLength(6);
-  const staff = await f.request(a.member, 'PATCH', '/setup-checklist', {
-    howYouSell: ['online_store'],
-  });
-  expect(staff.statusCode, staff.body).toBe(403);
-  expect(staff.json().error.code).toBe('STORE_SETUP_DENIED');
-  expect((await f.row('stores', a.id)).how_you_sell).toEqual(['online_store', 'social_media']);
+  await setupGuide(a, ['social_media'], ['chats', 'sales', 'social_auto_post']);
   const open = await f.request(a.owner, 'PATCH', '/setup-checklist', { hidden: true });
   expect(open.statusCode, open.body).toBe(409);
   expect(open.json().error.code).toBe('SETUP_STEPS_OPEN');
   for (const payload of [
     {},
     { hidden: false },
-    { howYouSell: [] },
-    { howYouSell: ['online_store', 'online_store'] },
-    { howYouSell: ['online_store'], hidden: true },
-    { storeId: b.id, howYouSell: ['online_store'] },
+    { howYouSell: ['online_store'] },
+    { storeId: b.id, hidden: true },
   ])
     expect((await f.request(a.owner, 'PATCH', '/setup-checklist', payload)).statusCode).toBe(400);
-  // With every step done, the guide hides, and new answers bring it back.
+  await success(a, 'PATCH', '/store', 200, { businessType: 'Clothing', district: 'Dhaka' });
+  await orderVariant(a);
   await f.admin.pool.query(
-    "insert into campaigns(id,store_id,name,channel,content,status) values(gen_random_uuid(),$1,'অফার','sms','{}','sent')",
-    [b.id],
+    "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values(gen_random_uuid(),$1,'facebook_page',gen_random_uuid()::text,'Page')",
+    [a.id],
   );
-  await f.admin.pool.query(
-    "insert into sms_sender_ids(id,store_id,sender_name,status) values(gen_random_uuid(),$1,'Rina Shop','approved')",
-    [b.id],
+  const staff = await f.request(a.member, 'PATCH', '/setup-checklist', { hidden: true });
+  expect(staff.statusCode, staff.body).toBe(403);
+  expect(staff.json().error.code).toBe('STORE_SETUP_DENIED');
+  expect((await success(a, 'GET', '/setup-checklist', 200)).json().hidden).toBe(false);
+  expect((await success(a, 'PATCH', '/setup-checklist', 200, { hidden: true })).json().hidden).toBe(
+    true,
   );
+  expect((await success(b, 'GET', '/setup-checklist', 200)).json().hidden).toBe(false);
+
+  await setupGuide(b, ['online_store'], []);
+  await success(b, 'PATCH', '/store', 200, { businessType: 'Books', district: 'Sylhet' });
   const hiddenGuide = await success(b, 'PATCH', '/setup-checklist', 200, { hidden: true });
   expect(hiddenGuide.json().hidden).toBe(true);
   expect((await success(b, 'GET', '/setup-checklist', 200)).json().hidden).toBe(true);
-  expect((await success(a, 'GET', '/setup-checklist', 200)).json().hidden).toBe(false);
-  const reopened = await success(b, 'PATCH', '/setup-checklist', 200, {
-    howYouSell: ['online_store'],
-  });
-  expect(reopened.json().hidden).toBe(false);
+  expect((await success(a, 'GET', '/setup-checklist', 200)).json().hidden).toBe(true);
 });
 
 fixture('GET /audit-log', async () => {
@@ -3412,6 +4418,47 @@ fixture('GET /analytics/profit', async () => {
   );
 });
 
+fixture('GET /analytics/ai-agent/versions', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const conversationId = randomUUID();
+    const contactId = randomUUID();
+    const connectionId = randomUUID();
+    await f.admin.pool.query(
+      "insert into contacts(id,store_id,source,kind) values($1,$2,'messenger','chat_only')",
+      [contactId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name)
+       values($1::uuid,$2,'facebook_page',$1::text,'Versions fixture')`,
+      [connectionId, shop.id],
+    );
+    await f.admin.pool.query(
+      `insert into conversations(id,store_id,contact_id,channel_connection_id,channel)
+       values($1,$2,$3,$4,'messenger')`,
+      [conversationId, shop.id, contactId, connectionId],
+    );
+    await f.admin.pool.query(
+      `insert into ai_runs(id,store_id,purpose,tier,model,prompt_version,subject_type,subject_id,cost_poisha,outcome)
+       values(gen_random_uuid(),$1,'chat_reply','reply','m',$2,'conversation',$3,100,'sent')`,
+      [shop.id, shop === a ? 'version-a' : 'version-b', conversationId],
+    );
+  }
+  for (const [shop, version] of [
+    [a, 'version-a'],
+    [b, 'version-b'],
+  ] as const) {
+    const result = await success(shop, 'GET', '/analytics/ai-agent/versions?period=30', 200);
+    expect(
+      result.json().versions.map((row: { promptVersion: string }) => row.promptVersion),
+    ).toEqual([version]);
+  }
+  expect((await f.request(b.member, 'GET', '/analytics/ai-agent/versions')).statusCode).toBe(403);
+  expect(
+    (await f.request(a.owner, 'GET', `/analytics/ai-agent/versions?storeId=${b.id}`)).statusCode,
+  ).toBe(400);
+});
+
 fixture('GET /analytics/ai-agent', async () => {
   const { a, b } = await pair();
   for (const [shop, cost] of [
@@ -3611,6 +4658,232 @@ for (const [action, status] of [
     );
     expect(await f.row('notifications', foreignId)).toEqual(before);
   });
+fixture('GET /billing/overview', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set current_period_price_poisha=349000 where store_id=$1',
+    [a.id],
+  );
+  expect((await success(a, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 349000,
+    nextBillPoisha: 401350,
+  });
+  expect((await success(b, 'GET', '/billing/overview', 200)).json()).toMatchObject({
+    pricePoisha: 0,
+  });
+  expect((await f.request(a.member, 'GET', '/billing/overview')).statusCode).toBe(403);
+});
+fixture('GET /billing/usage', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    "insert into usage_events(id,store_id,unit,quantity,source,reference,period_start) select gen_random_uuid(),$1,'ai_conversation',1,'allowance',$2,(current_period_start at time zone 'UTC')::date from subscriptions where store_id=$1",
+    [a.id, `photo:${randomUUID()}:0`],
+  );
+  const used = (shop: Shop) =>
+    success(shop, 'GET', '/billing/usage', 200).then(
+      (response) =>
+        response.json().breakdown.find((row: { type: string }) => row.type === 'photo')
+          .used as number,
+    );
+  expect(await used(a)).toBe(1);
+  expect(await used(b)).toBe(0);
+  expect((await f.request(a.member, 'GET', '/billing/usage')).statusCode).toBe(403);
+});
+async function invoice(shop: Shop, number: string): Promise<string> {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into invoices (id,store_id,number,financial_year,lines,bill_to,subtotal_poisha,
+       vat_rate_basis_points,vat_poisha,total_poisha,status,paid_at)
+     values($1,$2,$3,'2026-27',$4,$5,10000,1500,1500,11500,'paid',now())`,
+    [
+      id,
+      shop.id,
+      number,
+      JSON.stringify([{ name: 'প্ল্যান', amountPoisha: 10000 }]),
+      JSON.stringify({ name: 'রূপা', email: null, address: null, vatBin: null }),
+    ],
+  );
+  return id;
+}
+fixture('GET /billing/invoices', async () => {
+  const { a, b } = await pair();
+  const number = `DK-ISO-${randomUUID()}`;
+  await invoice(a, number);
+  const own = (await success(a, 'GET', '/billing/invoices', 200)).json();
+  expect(own.invoices.map((row: { number: string }) => row.number)).toEqual([number]);
+  expect((await success(b, 'GET', '/billing/invoices', 200)).json()).toEqual({
+    invoices: [],
+    nextCursor: null,
+  });
+  expect((await f.request(a.member, 'GET', '/billing/invoices')).statusCode).toBe(403);
+});
+fixture('GET /billing/invoices/:invoiceId', async () => {
+  const { a, b } = await pair();
+  const id = await invoice(a, `DK-ISO-${randomUUID()}`);
+  const url = (value: string) => `/billing/invoices/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, totalPoisha: 11500 });
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(403);
+});
+const scheduled = async (shop: Shop) =>
+  (
+    await f.admin.pool.query(
+      'select is_cancellation_scheduled as cancelled, pending_plan_id as pending from subscriptions where store_id=$1',
+      [shop.id],
+    )
+  ).rows[0];
+fixture('POST /billing/cancel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/billing/cancel', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: true });
+  expect(await scheduled(b)).toMatchObject({ cancelled: false });
+  expect((await f.request(a.member, 'POST', '/billing/cancel')).statusCode).toBe(403);
+});
+fixture('POST /billing/resume', async () => {
+  const { a, b } = await pair();
+  await f.admin.pool.query(
+    'update subscriptions set is_cancellation_scheduled=true where store_id=any($1::uuid[])',
+    [[a.id, b.id]],
+  );
+  await success(a, 'POST', '/billing/resume', 204);
+  expect(await scheduled(a)).toMatchObject({ cancelled: false });
+  expect(await scheduled(b)).toMatchObject({ cancelled: true });
+  expect((await f.request(a.member, 'POST', '/billing/resume')).statusCode).toBe(403);
+});
+fixture('POST /billing/plan-change', async () => {
+  const { a, b } = await pair();
+  const planId = randomUUID();
+  await f.admin.pool.query(
+    `insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Isolation change',100,1000,'{}',true)`,
+    [planId],
+  );
+  try {
+    await success(a, 'POST', '/billing/plan-change', 200, { planCode: planId });
+    expect(await scheduled(a)).toMatchObject({ pending: planId });
+    expect(await scheduled(b)).toMatchObject({ pending: null });
+    const missing = await f.request(a.owner, 'POST', '/billing/plan-change', {
+      planCode: 'no-such-plan',
+    });
+    expect(missing.statusCode, missing.body).toBe(404);
+    expect(
+      (await f.request(a.member, 'POST', '/billing/plan-change', { planCode: planId })).statusCode,
+    ).toBe(403);
+  } finally {
+    await f.admin.pool.query('update subscriptions set pending_plan_id=null where store_id=$1', [
+      a.id,
+    ]);
+    await f.admin.pool.query('delete from plans where id=$1', [planId]);
+  }
+});
+const chosenPreferences = {
+  fixNowAlertAfterMinutes: 30,
+  fixNowAlertChannels: ['push'],
+  digest: 'weekly',
+};
+fixture('GET /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  expect((await success(a, 'GET', '/notifications/preferences', 200)).json()).toEqual(
+    chosenPreferences,
+  );
+  expect((await success(b, 'GET', '/notifications/preferences', 200)).json().digest).toBe('daily');
+});
+fixture('PUT /notifications/preferences', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/notifications/preferences', 200, chosenPreferences);
+  const before = await f.admin.pool.query(
+    'select notification_preferences from memberships where store_id=$1',
+    [b.id],
+  );
+  expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
+});
+fixture('GET /push-subscriptions/public-key', async () => {
+  const { a } = await pair();
+  const { publicKey } = (await success(a, 'GET', '/push-subscriptions/public-key', 200)).json();
+  expect(publicKey === null || typeof publicKey === 'string').toBe(true);
+});
+fixture('POST /push-subscriptions', async () => {
+  const { a } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const first = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  expect((await success(a, 'POST', '/push-subscriptions', 201, body)).json().id).toBe(first.id);
+});
+fixture('DELETE /push-subscriptions/:pushSubscriptionId', async () => {
+  const { a, b } = await pair();
+  const body = {
+    endpoint: `https://push.example/${randomUUID()}`,
+    keys: { p256dh: 'k', auth: 'a' },
+  };
+  const { id } = (await success(a, 'POST', '/push-subscriptions', 201, body)).json();
+  await hidden(b, 'DELETE', (value) => `/push-subscriptions/${value}`, id);
+  await success(a, 'DELETE', `/push-subscriptions/${id}`, 204);
+});
+fixture('GET /billing/ai-credit-packs', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b])
+    expect((await success(shop, 'GET', '/billing/ai-credit-packs', 200)).json()).toMatchObject({
+      gateways: ['nagad'],
+    });
+  expect((await f.request(a.member, 'GET', '/billing/ai-credit-packs')).statusCode).toBe(403);
+});
+fixture('POST /billing/ai-credit-quotes', async () => {
+  const { a, b } = await pair();
+  const body = { amountPoisha: 60_000 };
+  const quote = (await success(a, 'POST', '/billing/ai-credit-quotes', 201, body)).json();
+  expect(quote).toMatchObject({ credits: 1_500, totalPoisha: 60_000, vatPoisha: 0 });
+  const stored = await f.admin.pool.query('select store_id from ai_credit_quotes where id=$1', [
+    quote.quoteId,
+  ]);
+  expect(stored.rows).toEqual([{ store_id: a.id }]);
+  await success(b, 'POST', '/billing/ai-credit-quotes', 201, body);
+  expect((await f.request(a.member, 'POST', '/billing/ai-credit-quotes', body)).statusCode).toBe(
+    403,
+  );
+});
+async function aiCreditPurchase(shop: Shop): Promise<{ quoteId: string; purchaseId: string }> {
+  const quote = (
+    await success(shop, 'POST', '/billing/ai-credit-quotes', 201, { packId: 'pack-1000' })
+  ).json();
+  const intentId = randomUUID();
+  const purchaseId = randomUUID();
+  await f.admin.pool.query(
+    `insert into payment_intents (id,store_id,flow,purpose,gateway,amount_poisha,merchant_reference,expires_at,status)
+     values($1,$2,'billing','ai_top_up','nagad',$3,$4,now() + interval '30 minutes','pending')`,
+    [intentId, shop.id, quote.totalPoisha, `DK-${randomUUID()}`],
+  );
+  await f.admin.pool.query(
+    `insert into ai_credit_purchases (id,store_id,quote_id,payment_intent_id,gateway,credits,total_poisha,redirect_url)
+     values($1,$2,$3,$4,'nagad',$5,$6,'https://nagad.test/pay')`,
+    [purchaseId, shop.id, quote.quoteId, intentId, quote.credits, quote.totalPoisha],
+  );
+  return { quoteId: quote.quoteId, purchaseId };
+}
+fixture('POST /billing/ai-credit-purchases', async () => {
+  const { a, b } = await pair();
+  const { quoteId } = await aiCreditPurchase(a);
+  const payload = (value: string) => ({ quoteId: value, gateway: 'nagad' });
+  await hidden(b, 'POST', () => '/billing/ai-credit-purchases', quoteId, payload);
+  const again = await success(a, 'POST', '/billing/ai-credit-purchases', 201, payload(quoteId));
+  expect(again.json()).toMatchObject({ status: 'pending', credits: 1_000 });
+  expect(
+    (await f.request(a.member, 'POST', '/billing/ai-credit-purchases', payload(quoteId)))
+      .statusCode,
+  ).toBe(403);
+});
+fixture('GET /billing/ai-credit-purchases/:id', async () => {
+  const { a, b } = await pair();
+  const { purchaseId } = await aiCreditPurchase(a);
+  const url = (value: string) => `/billing/ai-credit-purchases/${value}`;
+  expect((await success(a, 'GET', url(purchaseId), 200)).json()).toMatchObject({
+    id: purchaseId,
+    status: 'pending',
+  });
+  await hidden(b, 'GET', url, purchaseId);
+  expect((await f.request(a.member, 'GET', url(purchaseId))).statusCode).toBe(403);
+});
 fixture('GET /wallets', async () => {
   const { a, b } = await pair();
   await smsCredits(a, 120);
@@ -3771,6 +5044,213 @@ async function rejectMetaConflict(shop: Shop, accounts: (typeof pageSelection)[]
     subscription.mockRestore();
   }
 }
+
+const whatsappSignup = {
+  code: 'dakly-local-whatsapp-code',
+  wabaId: '2001001',
+  phoneNumberId: '2002001',
+  coexistence: false,
+};
+
+fixture('GET /channel-connections/meta/whatsapp/configuration', async () => {
+  const { a } = await pair();
+  expect(
+    (await success(a, 'GET', '/channel-connections/meta/whatsapp/configuration', 200)).json(),
+  ).toEqual({ appId: 'fake-app', configId: 'fake-whatsapp-config' });
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  const denied = await f.request(
+    a.member,
+    'GET',
+    '/channel-connections/meta/whatsapp/configuration',
+  );
+  expect(denied.statusCode).toBe(403);
+});
+
+fixture('POST /channel-connections/meta/whatsapp', async () => {
+  const { a, b } = await pair();
+  const path = '/channel-connections/meta/whatsapp';
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'POST', path, whatsappSignup)).statusCode).toBe(403);
+  const wrongNumber = await f.request(a.owner, 'POST', path, {
+    ...whatsappSignup,
+    phoneNumberId: '999',
+  });
+  expect(wrongNumber.statusCode).toBe(400);
+  expect(wrongNumber.json().error.code).toBe('WHATSAPP_NUMBER_UNAVAILABLE');
+
+  const { id } = (await success(a, 'POST', path, 201, whatsappSignup)).json();
+  const saved = await f.admin.pool.query(
+    'select store_id, kind, external_account_id, status, access_token_ciphertext from channel_connections where id=$1',
+    [id],
+  );
+  expect(saved.rows).toEqual([
+    {
+      store_id: a.id,
+      kind: 'whatsapp',
+      external_account_id: '2002001',
+      status: 'active',
+      access_token_ciphertext: expect.any(Buffer),
+    },
+  ]);
+  expect(saved.rows[0].access_token_ciphertext.toString()).not.toContain(
+    'fake-whatsapp-business-credential',
+  );
+
+  // The same number cannot be held by a second store.
+  const foreign = await f.request(b.owner, 'POST', path, whatsappSignup);
+  expect(foreign.statusCode).toBe(409);
+  expect(foreign.json().error.code).toBe('META_ACCOUNT_ALREADY_CONNECTED');
+  expect((await success(b, 'GET', '/channel-connections', 200)).json()).toEqual({
+    items: [],
+    nextCursor: null,
+  });
+});
+
+const templatePath = '/whatsapp-templates';
+// Each fixture needs its own name: the fake Meta account keeps its templates between fixtures.
+function eidTemplate() {
+  return {
+    name: `eid_${randomUUID().slice(0, 8).replaceAll('-', '')}`,
+    language: 'bn',
+    category: 'marketing',
+    body: 'ঈদ মোবারক {{1}}! আজ সব পণ্যে ছাড়।',
+    bodyExamples: ['রিনা'],
+    footer: null,
+    buttons: [],
+  };
+}
+
+// The same number cannot stay connected to two stores, and other fixtures connect it too.
+async function connectWhatsApp(shop: Shop) {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp' and status <> 'disconnected'",
+  );
+  await success(shop, 'POST', '/channel-connections/meta/whatsapp', 201, whatsappSignup);
+}
+
+async function releaseWhatsApp() {
+  await f.admin.pool.query(
+    "update channel_connections set status = 'disconnected' where kind = 'whatsapp'",
+  );
+}
+
+async function denyMarketer(shop: Shop, method: 'GET' | 'POST', url: string, payload?: object) {
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    shop.membership,
+  ]);
+  expect((await f.request(shop.member, method, url, payload)).statusCode).toBe(403);
+}
+
+fixture('GET /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const own = await success(a, 'GET', templatePath, 200);
+  expect(own.json().items).toMatchObject([{ name: template.name, status: 'pending' }]);
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  expect((await success(a, 'GET', `${templatePath}?status=approved`, 200)).json().items).toEqual(
+    [],
+  );
+  await success(a, 'GET', `${templatePath}?storeId=${b.id}`, 400);
+  await denyMarketer(a, 'GET', templatePath);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', templatePath, 409, template);
+  await connectWhatsApp(a);
+  const result = await success(a, 'POST', templatePath, 201, template);
+  expect(await f.row('whatsapp_templates', result.json().id)).toMatchObject({
+    store_id: a.id,
+    name: template.name,
+    status: 'pending',
+  });
+  await success(a, 'POST', templatePath, 409, template);
+  await success(a, 'POST', templatePath, 400, { ...template, storeId: b.id });
+  await success(a, 'POST', templatePath, 400, { ...template, bodyExamples: [] });
+  await denyMarketer(a, 'POST', templatePath, template);
+  await releaseWhatsApp();
+});
+
+fixture('PUT /whatsapp-templates/:templateId', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  const fix = {
+    category: 'marketing',
+    body: 'ঈদ মোবারক {{1}}! আজকের অফার দেখুন।',
+    bodyExamples: ['রিনা'],
+    footer: null,
+    buttons: [],
+  };
+  await connectWhatsApp(a);
+  const { id } = (
+    await success(a, 'POST', templatePath, 201, {
+      ...template,
+      name: `reject_${template.name}`,
+    })
+  ).json();
+  await success(a, 'PUT', `${templatePath}/${id}`, 409, fix);
+  await success(a, 'POST', `${templatePath}/sync`, 200);
+  await hidden(
+    b,
+    'PUT',
+    (templateId) => `${templatePath}/${templateId}`,
+    id,
+    () => fix,
+  );
+  await success(a, 'PUT', `${templatePath}/${id}`, 400, { ...fix, storeId: b.id });
+  const fixed = await success(a, 'PUT', `${templatePath}/${id}`, 200, fix);
+  expect(fixed.json()).toMatchObject({ status: 'pending', rejectionReason: null });
+  expect(await f.row('whatsapp_templates', id)).toMatchObject({
+    store_id: a.id,
+    status: 'pending',
+  });
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'PUT', `${templatePath}/${id}`, fix)).statusCode).toBe(403);
+  await releaseWhatsApp();
+});
+
+fixture('POST /whatsapp-templates/header-image/upload-url', async () => {
+  const { b } = await pair();
+  const picture = { contentType: 'image/png', sizeBytes: 1024 };
+  const path = `${templatePath}/header-image/upload-url`;
+  const issued = (await success(b, 'POST', path, 200, picture)).json();
+  expect(new URL(issued.uploadUrl).pathname).toBe(
+    `/dakly-local/stores/${b.id}/whatsapp_template_headers/${issued.fileId}`,
+  );
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    b.membership,
+  ]);
+  expect((await f.request(b.member, 'POST', path, picture)).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', path, { ...picture, contentType: 'image/webp' })).statusCode,
+  ).toBe(400);
+});
+
+fixture('POST /whatsapp-templates/sync', async () => {
+  const { a, b } = await pair();
+  const template = eidTemplate();
+  await success(b, 'POST', `${templatePath}/sync`, 409);
+  await connectWhatsApp(a);
+  await success(a, 'POST', templatePath, 201, template);
+  const synced = await success(a, 'POST', `${templatePath}/sync`, 200);
+  // The fake Meta account lists every fixture's templates, so look for this one.
+  expect(synced.json().items).toContainEqual(
+    expect.objectContaining({ name: template.name, status: 'approved' }),
+  );
+  expect((await success(b, 'GET', templatePath, 200)).json()).toEqual({ items: [] });
+  await denyMarketer(a, 'POST', `${templatePath}/sync`);
+  await releaseWhatsApp();
+});
 
 fixture('POST /channel-connections/meta', async () => {
   const { a, b } = await pair();
@@ -3974,6 +5454,24 @@ fixture('POST /posts/:postId/approve', async () => {
   expect(await f.row('posts', foreign)).toEqual(before);
 });
 
+fixture('POST /posts/:postId/duplicate', async () => {
+  const { a, b } = await pair();
+  const channel = await seedChannel(b);
+  const own = await postDraft(b, channel, 'ঈদ অফার');
+  const foreign = await postDraft(a, await seedChannel(a));
+  const copy = await success(b, 'POST', `/posts/${own}/duplicate`, 201);
+  expect(copy.json().id).not.toBe(own);
+  expect(copy.json()).toMatchObject({
+    caption: 'নতুন পাঞ্জাবি',
+    createdByUserId: b.owner.id,
+    targets: [{ channelConnectionId: channel, captionOverride: 'ঈদ অফার', status: 'draft' }],
+  });
+  expect(await f.row('posts', copy.json().id)).toMatchObject({ store_id: b.id });
+  const before = await f.admin.pool.query('select count(*) from posts');
+  await hidden(b, 'POST', (id) => `/posts/${id}/duplicate`, foreign);
+  expect(await f.admin.pool.query('select count(*) from posts')).toEqual(before);
+});
+
 fixture('POST /posts/:postId/schedule', async () => {
   const { a, b } = await pair();
   const own = await aiPostDraft(a);
@@ -4041,6 +5539,17 @@ fixture('GET /posts/queue-slots', async () => {
   await hidden(b, 'GET', (id) => `/posts/queue-slots?channelConnectionId=${id}`, foreign);
 });
 
+fixture('GET /posts/queue-slots/recommended', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const result = await success(shop, 'GET', '/posts/queue-slots/recommended', 200);
+    // Neither shop has orders, so a shop never sees another shop's busy hours.
+    expect(result.json()).toMatchObject({ basis: 'default' });
+    expect(result.json().slots).toHaveLength(14);
+  }
+  expect((await f.request(a.member, 'GET', '/posts/queue-slots/recommended')).statusCode).toBe(403);
+});
+
 fixture('PUT /posts/queue-slots', async () => {
   const { a, b } = await pair();
   const own = await seedChannel(b);
@@ -4072,6 +5581,53 @@ fixture('PUT /posts/queue-slots', async () => {
   expect(audit.rows).toEqual([{ action: 'post.slots_saved' }]);
 });
 
+const websiteSettings = {
+  allowedDomains: ['shop.example.com'],
+  widget: { color: '#1a7f5a', greeting: 'Hi', hoursMessage: '', position: 'right' },
+};
+
+fixture('POST /website-channel', async () => {
+  const { a, b } = await pair();
+  const own = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  expect(own.siteKey).toMatch(/^dk_site_/);
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+  await success(a, 'POST', '/website-channel', 409, websiteSettings);
+});
+
+fixture('GET /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  const own = (await success(a, 'GET', '/website-channel', 200)).json().channel;
+  expect(own.allowedDomains).toEqual(['shop.example.com']);
+  expect(own.siteKey).toBeUndefined();
+  expect((await success(b, 'GET', '/website-channel', 200)).json()).toEqual({ channel: null });
+});
+
+fixture('PATCH /website-channel', async () => {
+  const { a, b } = await pair();
+  await success(a, 'POST', '/website-channel', 201, websiteSettings);
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const changed = { ...websiteSettings, allowedDomains: ['b.example.com'] };
+  await success(b, 'PATCH', '/website-channel', 200, changed);
+  expect((await success(a, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'shop.example.com',
+  ]);
+  expect((await success(b, 'GET', '/website-channel', 200)).json().channel.allowedDomains).toEqual([
+    'b.example.com',
+  ]);
+});
+
+fixture('POST /website-channel/rotate-key', async () => {
+  const { a, b } = await pair();
+  const first = (await success(a, 'POST', '/website-channel', 201, websiteSettings)).json();
+  await success(b, 'POST', '/website-channel', 201, websiteSettings);
+  const rotated = (await success(b, 'POST', '/website-channel/rotate-key', 200)).json();
+  expect(rotated.siteKey).not.toBe(first.siteKey);
+  const channels = app.get(WebsiteChannelService);
+  expect(await channels.resolveSiteKey(first.siteKey)).toMatchObject({ storeId: a.id });
+  expect(await channels.resolveSiteKey(rotated.siteKey)).toMatchObject({ storeId: b.id });
+});
+
 fixture('GET /channel-connections', async () => {
   const { a, b } = await pair();
   await seedChannel(a);
@@ -4090,6 +5646,8 @@ fixture('GET /channel-connections', async () => {
         connectedAt: expect.any(String),
         disconnectedAt: null,
         isAiLive: false,
+        followerCount: null,
+        whatsapp: null,
       },
     ],
   });
@@ -4158,11 +5716,57 @@ fixture('GET /conversations/counts', async () => {
   await enableChats(b);
   expect((await success(b, 'GET', '/conversations/counts', 200)).json()).toEqual({
     all: 1,
+    mine: 0,
+    unassigned: 1,
+    unreplied: 0,
+    ai_handling: 1,
+    order_request: 0,
+    not_customers: 0,
+    spam: 0,
+    unread: 0,
     needsYou: 0,
-    aiHandling: 1,
-    followUp: 0,
-    done: 0,
-    notCustomers: 0,
+    snoozed: 0,
+    resolved: 0,
+  });
+});
+
+async function seedInquiry(shop: Shop) {
+  const id = await seedConversation(shop);
+  await f.admin.pool.query("update conversations set intent_tag='price' where id=$1", [id]);
+  return id;
+}
+
+fixture('GET /orders/inquiries', async () => {
+  const { a, b } = await pair();
+  await seedInquiry(a);
+  await seedInquiry(a);
+  const own = await seedInquiry(b);
+  await enableChats(a);
+  await enableChats(b);
+  const result = (await success(b, 'GET', '/orders/inquiries', 200)).json();
+  expect(result.items).toEqual([expect.objectContaining({ conversationId: own })]);
+  expect(result.nextCursor).toBeNull();
+});
+
+fixture('GET /orders/tab-counts', async () => {
+  const { a, b } = await pair();
+  await order(a);
+  await order(a, 1002);
+  await order(b);
+  await seedInquiry(a);
+  await seedInquiry(a);
+  await seedInquiry(b);
+  await enableChats(a);
+  await enableChats(b);
+  expect((await success(b, 'GET', '/orders/tab-counts', 200)).json()).toEqual({
+    inquiries: 1,
+    to_confirm: 1,
+    on_hold: 0,
+    to_pack: 0,
+    with_courier: 0,
+    delivered: 0,
+    pending: 0,
+    returned: 0,
   });
 });
 
@@ -4266,7 +5870,7 @@ fixture('GET /conversations', async () => {
   expect(result.json()).toMatchObject({ items: [{ id: own }], nextCursor: null });
   const second = await seedConversation(b);
   await success(b, 'PATCH', `/conversations/${own}`, 200, { status: 'later' });
-  expect((await success(b, 'GET', '/conversations?status=later', 200)).json()).toMatchObject({
+  expect((await success(b, 'GET', '/conversations?state=snoozed', 200)).json()).toMatchObject({
     items: [{ id: own, status: 'later' }],
     nextCursor: null,
   });
@@ -4348,6 +5952,74 @@ fixture('PUT /ai-replies/:messageId/rating', async () => {
     [b.id, own],
   );
   expect(rows.map((row) => row.after)).toEqual([{ state: 'bad' }, { state: 'good' }]);
+});
+
+async function pendingRegressionCase(shop: Shop) {
+  await enableChats(shop);
+  const reply = await seedAiReply(shop);
+  await success(shop, 'PUT', `/ai-replies/${reply}/rating`, 204, {
+    rating: 'bad',
+    reason: 'missed_the_question',
+  });
+  const listed = await success(shop, 'GET', '/ai-regression-cases', 200);
+  return listed.json().items[0].id as string;
+}
+
+fixture('GET /ai-regression-cases', async () => {
+  const { a, b } = await pair();
+  await pendingRegressionCase(a);
+  await success(b, 'GET', '/ai-regression-cases?status=other', 400);
+  expect((await success(b, 'GET', '/ai-regression-cases', 200)).json()).toEqual({ items: [] });
+  const mine = await pendingRegressionCase(b);
+  const result = await success(b, 'GET', '/ai-regression-cases', 200);
+  expect(result.json().items).toMatchObject([
+    { id: mine, status: 'pending', question: 'Kurti M size ache?', language: 'banglish' },
+  ]);
+});
+
+fixture('GET /ai-regression-cases/export', async () => {
+  const { a, b } = await pair();
+  const foreign = await pendingRegressionCase(a);
+  const body = {
+    status: 'approved',
+    question: 'Kurti M size ache?',
+    language: 'banglish',
+    expectedHandover: null,
+    allowedAmountsTaka: [],
+  };
+  await success(a, 'PUT', `/ai-regression-cases/${foreign}`, 204, body);
+  expect((await success(b, 'GET', '/ai-regression-cases/export', 200)).json()).toEqual([]);
+  const exported = await success(a, 'GET', '/ai-regression-cases/export', 200);
+  expect(exported.json()).toMatchObject([{ id: `regression-${foreign}`, question: body.question }]);
+});
+
+fixture('PUT /ai-regression-cases/:caseId', async () => {
+  const { a, b } = await pair();
+  const foreign = await pendingRegressionCase(a);
+  const own = await pendingRegressionCase(b);
+  const body = {
+    status: 'approved',
+    question: 'Kurti M size ache? 01712345678',
+    language: 'banglish',
+    expectedHandover: null,
+    allowedAmountsTaka: [1200],
+  };
+  await hidden(
+    b,
+    'PUT',
+    (id) => `/ai-regression-cases/${id}`,
+    foreign,
+    () => body,
+  );
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 400, { ...body, storeId: a.id });
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 400, { ...body, status: 'pending' });
+  await success(b, 'PUT', `/ai-regression-cases/${own}`, 204, body);
+  expect(await f.row('ai_regression_cases', own)).toMatchObject({
+    status: 'approved',
+    question: 'Kurti M size ache? [phone]',
+    decided_by_user_id: b.owner.id,
+  });
+  expect(await f.row('ai_regression_cases', foreign)).toMatchObject({ status: 'pending' });
 });
 
 fixture('GET /ai-replies/feedback', async () => {
@@ -4719,20 +6391,9 @@ fixture('POST /conversations/:conversationId/replies', async () => {
   await success(b, 'POST', url(own), 400, { body: '   ', operationKey: randomUUID() });
   // The seeded chat has no sender yet, so nobody can be messaged.
   await success(b, 'POST', url(own), 404, reply());
-  const { contact_id: contactId, channel_connection_id: connectionId } = await f.row(
-    'conversations',
-    own,
-  );
-  await f.admin.pool.query(
-    `insert into contact_identities(id,store_id,contact_id,channel_connection_id,channel,external_id)
-     values($1::uuid,$2,$3,$4,'messenger',$1::text)`,
-    [randomUUID(), b.id, contactId, connectionId],
-  );
+  await addSender(b, own);
   await success(b, 'POST', url(own), 409, reply());
-  await f.admin.pool.query(
-    "update conversations set window_expires_at = now() + interval '1 hour' where id = $1",
-    [own],
-  );
+  await openWindow(own);
   const input = reply();
   const sent = await success(b, 'POST', url(own), 201, input);
   expect((await success(b, 'POST', url(own), 201, input)).json()).toEqual(sent.json());
@@ -4747,6 +6408,95 @@ fixture('POST /conversations/:conversationId/replies', async () => {
     (await f.admin.pool.query('select 1 from messages where conversation_id = $1', [foreign]))
       .rowCount,
   ).toBe(0);
+});
+
+fixture('GET /conversations/reopen-templates', async () => {
+  const { b } = await pair();
+  await enableChats(b);
+  expect((await success(b, 'GET', '/conversations/reopen-templates', 200)).json()).toEqual({
+    items: [],
+  });
+});
+
+fixture('POST /conversations/:conversationId/template-replies', async () => {
+  const { a, b } = await pair();
+  await enableChats(b);
+  const url = (id: string) => `/conversations/${id}/template-replies`;
+  const foreign = await seedConversation(a);
+  const own = await seedConversation(b);
+  const input = () => ({ templateId: randomUUID(), parameters: [], operationKey: randomUUID() });
+  await hidden(b, 'POST', url, foreign, input);
+  await success(b, 'POST', url(own), 400, { ...input(), parameters: ['a\nb'] });
+  // A template restarts WhatsApp chats only; the seeded chat is on Messenger.
+  await success(b, 'POST', url(own), 422, input());
+});
+
+async function addSender(shop: Shop, conversationId: string) {
+  const { contact_id: contactId, channel_connection_id: connectionId } = await f.row(
+    'conversations',
+    conversationId,
+  );
+  await f.admin.pool.query(
+    `insert into contact_identities(id,store_id,contact_id,channel_connection_id,channel,external_id)
+     values($1::uuid,$2,$3,$4,'messenger',$1::text)`,
+    [randomUUID(), shop.id, contactId, connectionId],
+  );
+}
+
+async function openWindow(conversationId: string) {
+  await f.admin.pool.query(
+    "update conversations set window_expires_at = now() + interval '1 hour' where id = $1",
+    [conversationId],
+  );
+}
+
+fixture('POST /conversations/:conversationId/products', async () => {
+  const { a, b } = await pair();
+  await enableChats(b);
+  const url = (id: string) => `/conversations/${id}/products`;
+  const foreign = await seedConversation(a);
+  const own = await seedConversation(b);
+  await addSender(b, own);
+  await openWindow(own);
+  const ownProduct = await product(b);
+  const press = (productId: string) => ({ productId, operationKey: randomUUID() });
+  await hidden(b, 'POST', url, foreign, () => press(ownProduct));
+  await hidden(b, 'POST', () => url(own), await product(a), press);
+  const input = press(ownProduct);
+  const sent = await success(b, 'POST', url(own), 201, input);
+  expect((await success(b, 'POST', url(own), 201, input)).json()).toEqual(sent.json());
+  const messages = await f.admin.pool.query(
+    "select author_user_id, status from messages where conversation_id = $1 and direction = 'out'",
+    [own],
+  );
+  expect(messages.rows).toEqual([{ author_user_id: b.owner.id, status: 'queued' }]);
+  expect(
+    (await f.admin.pool.query('select 1 from messages where conversation_id = $1', [foreign]))
+      .rowCount,
+  ).toBe(0);
+});
+
+fixture('POST /conversations/:conversationId/reply-drafts', async () => {
+  const { a, b } = await pair();
+  await enableChats(b);
+  const url = (id: string) => `/conversations/${id}/reply-drafts`;
+  const foreign = await seedConversation(a);
+  const own = await seedConversation(b);
+  await hidden(b, 'POST', url, foreign, () => ({ mode: 'write' }));
+  await success(b, 'POST', url(own), 400, { mode: 'rewrite', text: '  ' });
+  // The seeded chat has no customer message, so there is nothing to answer yet.
+  await success(b, 'POST', url(own), 409, { mode: 'write' });
+});
+
+fixture('GET /order-links/:productId', async () => {
+  const { a, b } = await pair();
+  const url = (id: string) => `/order-links/${id}`;
+  const own = await product(b);
+  await success(b, 'GET', url(own), 404);
+  const slug = `shop-${randomUUID().slice(0, 8)}`;
+  await f.admin.pool.query('update stores set slug = $1 where id = $2', [slug, b.id]);
+  expect((await success(b, 'GET', url(own), 200)).json().url).toMatch(`/o/${slug}/${own}`);
+  await hidden(b, 'GET', url, await product(a));
 });
 
 fixture('POST /conversations/:conversationId/notes', async () => {
@@ -4871,41 +6621,27 @@ fixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
   );
   expect(f.sms).toHaveLength(sent);
 });
-// Nest's SSE stream needs a real socket, which app.inject does not provide.
-fixture('GET /events/stream', async () => {
+fixture('POST /realtime/poll', async () => {
   const { a, b } = await pair();
-  await app.listen(0, '127.0.0.1');
-  const url = await app.getUrl();
-  const streams = await Promise.all(
-    [a, b].map(async (shop) => {
-      const abort = new AbortController();
-      const response = await fetch(`${url}/events/stream`, {
-        headers: { cookie: shop.owner.cookie },
-        signal: abort.signal,
-      });
-      expect(response.status).toBe(200);
-      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-      const read = { text: '' };
-      void (async () => {
-        for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-          read.text += chunk.value;
-      })().catch(() => undefined);
-      return { shop, abort, read };
-    }),
+  const opened = await Promise.all(
+    [a, b].map(async (shop) => (await success(shop, 'POST', '/realtime/poll', 200, {})).json()),
   );
-  // Nest sends headers while Valkey is still subscribing; the server sends this comment once joined.
-  for (const { read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(': ready'), { timeout: 2_000 });
   const ids = new Map<string, string>();
   for (const shop of [a, b]) {
     ids.set(shop.id, await notification(shop));
     await app.get(NotificationStreamService).announce(shop.id, ids.get(shop.id)!, shop.owner.id);
   }
-  for (const { shop, read } of streams)
-    await vi.waitFor(() => expect(read.text).toContain(`id: ${ids.get(shop.id)}`));
-  expect(streams[0]!.read.text).not.toContain(ids.get(b.id));
-  expect(streams[1]!.read.text).not.toContain(ids.get(a.id));
-  for (const { abort } of streams) abort.abort();
+  for (const [index, shop] of [a, b].entries()) {
+    const answer = (
+      await success(shop, 'POST', '/realtime/poll', 200, { pollId: opened[index].pollId })
+    ).json();
+    expect(answer.frames.map((frame: { id: string }) => frame.id)).toEqual([ids.get(shop.id)]);
+  }
+  // A poll id from another shop is not a mailbox of this one: it starts fresh and says so.
+  const stolen = await success(a, 'POST', '/realtime/poll', 200, { pollId: opened[1].pollId });
+  expect(stolen.json()).toMatchObject({ reset: true, frames: [] });
+  expect(stolen.json().pollId).not.toBe(opened[1].pollId);
+  expect(stolen.body).not.toContain(ids.get(b.id));
 });
 fixture('GET /account-recovery-history', async () => {
   const { a, b } = await pair(),
@@ -4968,6 +6704,18 @@ fixture('POST /products/:productId/photos/upload-url', async () => {
       })
     ).statusCode,
   ).toBe(400);
+});
+fixture('POST /conversations/:conversationId/photos/upload-url', async () => {
+  const { a, b } = await pair();
+  await enableChats(b);
+  const url = (id: string) => `/conversations/${id}/photos/upload-url`;
+  const foreign = await seedConversation(a);
+  const own = await seedConversation(b);
+  const issued = (await success(b, 'POST', url(own), 200, photoInput)).json();
+  expect(new URL(issued.uploadUrl).pathname).toBe(
+    `/dakly-local/stores/${b.id}/chat_photos/${issued.fileId}`,
+  );
+  await hidden(b, 'POST', url, foreign, () => photoInput);
 });
 fixture('POST /products/:productId/photos/confirm', async () => {
   const { a, b } = await pair(),
@@ -5173,6 +6921,52 @@ fixture('DELETE /products/:productId/variants/:variantId/photos/:fileId', async 
   expect(await f.row('files', foreignPhoto.fileId)).toEqual(before);
 });
 
+async function uploadedProductPhoto(shop: Shop) {
+  const issued = (await success(shop, 'POST', '/product-media/upload-url', 200, photoInput)).json();
+  const response = await fetch(issued.uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': photoInput.contentType },
+    body: new Uint8Array([137, 80, 78, 71]),
+  });
+  expect(response.status).toBe(200);
+  return { ...photoInput, fileId: issued.fileId as string };
+}
+
+fixture('POST /product-media/upload-url', async () => {
+  const { b } = await pair();
+  const issued = (await success(b, 'POST', '/product-media/upload-url', 200, photoInput)).json();
+  expect(new URL(issued.uploadUrl).pathname).toBe(
+    `/dakly-local/stores/${b.id}/products/${issued.fileId}`,
+  );
+  expect(await f.row('files', issued.fileId)).toBeUndefined();
+  expect(
+    (
+      await f.request(b.owner, 'POST', '/product-media/upload-url', {
+        ...photoInput,
+        sizeBytes: 5242881,
+      })
+    ).statusCode,
+  ).toBe(400);
+});
+
+fixture('POST /product-media/confirm', async () => {
+  const { a, b } = await pair();
+  const foreign = await uploadedProductPhoto(a);
+  const own = await uploadedProductPhoto(b);
+  await success(a, 'POST', '/product-media/confirm', 201, foreign);
+  const confirmed = (await success(b, 'POST', '/product-media/confirm', 201, own)).json();
+  expect(confirmed.id).toBe(own.fileId);
+  expect(await f.row('files', own.fileId)).toMatchObject({
+    store_id: b.id,
+    purpose: 'product_image',
+    status: 'ready',
+  });
+  expect((await f.row('files', own.fileId)).expires_at).not.toBeNull();
+  expect((await f.request(b.owner, 'POST', '/product-media/confirm', foreign)).statusCode).toBe(
+    400,
+  );
+});
+
 async function uploadedPostPhoto(shop: Shop) {
   const issued = (await success(shop, 'POST', '/post-media/upload-url', 200, photoInput)).json();
   const response = await fetch(issued.uploadUrl, {
@@ -5229,6 +7023,8 @@ fixture('POST /post-media/confirm', async () => {
 const brandProfile = {
   voice: 'Warm',
   audience: 'Parents',
+  languages: ['bn'],
+  hashtags: ['#handmade'],
   preferredWords: ['made by hand'],
   wordsToAvoid: ['cheap'],
   callToActionBn: 'অর্ডার করুন',
@@ -5254,6 +7050,44 @@ fixture('PUT /brand-profile', async () => {
   expect((await success(b, 'PUT', '/brand-profile', 200, change)).json()).toEqual(change);
   expect((await success(a, 'GET', '/brand-profile', 200)).json()).toEqual(brandProfile);
   expect((await f.request(b.member, 'PUT', '/brand-profile', change)).statusCode).toBe(403);
+});
+
+fixture('GET /social/platform-interests', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect((await success(a, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: [],
+  });
+});
+
+fixture('PUT /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  const again = await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  expect(again.json()).toEqual({ platforms: ['tiktok'] });
+  const rows = await f.admin.pool.query(
+    'select store_id, user_id from platform_interests where store_id=$1',
+    [a.id],
+  );
+  expect(rows.rows).toEqual([{ store_id: a.id, user_id: a.owner.id }]);
+  expect((await f.request(a.owner, 'PUT', '/social/platform-interests/threads')).statusCode).toBe(
+    400,
+  );
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json().platforms).toEqual([]);
+});
+
+fixture('DELETE /social/platform-interests/:platform', async () => {
+  const { a, b } = await pair();
+  await success(a, 'PUT', '/social/platform-interests/tiktok', 200);
+  await success(b, 'PUT', '/social/platform-interests/tiktok', 200);
+  const removed = await success(a, 'DELETE', '/social/platform-interests/tiktok', 200);
+  expect(removed.json()).toEqual({ platforms: [] });
+  expect((await success(b, 'GET', '/social/platform-interests', 200)).json()).toEqual({
+    platforms: ['tiktok'],
+  });
 });
 
 const libraryPiece = { kind: 'sms', language: 'bn', body: 'অর্ডার করুন' };
@@ -5364,7 +7198,7 @@ function scriptWriter(write: (input: string) => string[]) {
 async function allowContentCredits(quantity = 20) {
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_content: quantity }),
+    JSON.stringify({ ai_credits: quantity * 5 }),
   ]);
 }
 
@@ -5395,9 +7229,73 @@ fixture('GET /content-pieces/credits', async () => {
     expect(new Date((await credits(a)).resetsAt).getTime()).toBeGreaterThan(Date.now());
     expect((await f.request(a.member, 'GET', '/content-pieces/credits')).statusCode).toBe(403);
   } finally {
-    await f.admin.pool.query("update plans set limits=limits - 'ai_content' where id=$1", [f.plan]);
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     model.mockRestore();
   }
+});
+
+fixture('POST /content-pieces/weekly-plan', async () => {
+  const { a, b } = await pair();
+  const url = '/content-pieces/weekly-plan';
+  const driver = app.get<{
+    respond(request: { input: string; model: string }): Promise<WriterResponse>;
+  }>(LLM_DRIVER);
+  const model = vi.spyOn(driver, 'respond').mockImplementation(async ({ input, model }) => {
+    const { days } = JSON.parse(input) as { days: string[] };
+    const item = (day: string | undefined) => ({
+      day,
+      kind: 'facebook_post',
+      idea: 'New arrival',
+      title: 'Show the new cotton scarves',
+      productId: null,
+    });
+    return {
+      kind: 'output',
+      output: { items: [item(days[1]), item(days[3]), item(days[5])] },
+      model,
+      responseId: randomUUID(),
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 20 },
+    };
+  });
+  try {
+    const empty = await f.request(a.owner, 'POST', url);
+    expect(empty.statusCode, empty.body).toBe(409);
+    expect(model).not.toHaveBeenCalled();
+    await allowContentCredits(4);
+    const planned = await success(a, 'POST', url, 200);
+    expect(planned.json().items).toHaveLength(3);
+    expect(planned.json().items[0]).toMatchObject({ kind: 'facebook_post', productName: null });
+    expect(await contentCharges(a)).toEqual([1]);
+    expect(await contentCharges(b)).toEqual([]);
+    expect((await f.request(a.member, 'POST', url)).statusCode).toBe(403);
+  } finally {
+    await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
+    model.mockRestore();
+  }
+});
+
+fixture('POST /post-pictures', async () => {
+  const { a, b } = await pair();
+  const url = '/post-pictures';
+  const request = (productId: string) => ({
+    productId,
+    style: 'clean',
+    language: 'english',
+    discountPercent: null,
+    instructions: [],
+  });
+  const own = await product(b);
+  // A product with no photo stops before any AI call is made or any credit is taken.
+  const noPhoto = await f.request(b.owner, 'POST', url, request(own));
+  expect(noPhoto.statusCode, noPhoto.body).toBe(409);
+  expect(noPhoto.json().error.code).toBe('POST_PICTURE_NO_PHOTO');
+  // The other shop's product is not found, not even as a refusal that names it.
+  const foreign = await f.request(b.owner, 'POST', url, request(await product(a)));
+  expect(foreign.statusCode, foreign.body).toBe(404);
+  expect((await f.request(b.member, 'POST', url, request(own))).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', url, { ...request(own), style: 'neon' })).statusCode,
+  ).toBe(400);
 });
 
 fixture('POST /content-pieces/generate', async () => {
@@ -5558,7 +7456,7 @@ fixture('POST /assistant/messages', async () => {
   const { a, b } = await pair();
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [
     f.plan,
-    JSON.stringify({ ai_ask: 5 }),
+    JSON.stringify({ ai_credits: 10 }),
   ]);
   const reports = app.get(AnalyticsService);
   const { current } = await reports.periods(a.id, 30);
@@ -5675,6 +7573,8 @@ fixture('POST /assistant/messages', async () => {
 
 let logs: ReturnType<typeof captureRequestLogs>;
 
+type ProductResponse = Awaited<ReturnType<ProductsService['getById']>>;
+
 describe('every production shop route isolates its data', () => {
   beforeEach(() => logs.beginTest());
   beforeAll(async () => {
@@ -5727,6 +7627,46 @@ describe('every production shop route isolates its data', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  // The socket is not a Fastify route, so the inventory does not list it; it gets its own check.
+  it('GET /realtime gives each shop its own notification and inbox signal and never the other shop’s', async () => {
+    const { a, b } = await pair();
+    await app.listen(0, '127.0.0.1');
+    const url = (await app.getUrl()).replace('http', 'ws');
+    const opened = await Promise.all(
+      [a, b].map(async (shop) => {
+        const socket = new WebSocket(`${url}/realtime`, {
+          headers: { cookie: shop.owner.cookie, origin: loadEnv().WEB_ORIGINS[0]! },
+        });
+        const text = { received: '' };
+        socket.on('message', (data) => (text.received += `${data.toString()}\n`));
+        await new Promise<void>((resolve, reject) => {
+          socket.once('open', resolve);
+          socket.once('error', reject);
+        });
+        socket.send(JSON.stringify({ type: 'resume' }));
+        await vi.waitFor(() => expect(text.received).toContain('"ready"'), { timeout: 2_000 });
+        return { shop, socket, text };
+      }),
+    );
+    const stream = app.get(NotificationStreamService);
+    const sent = new Map<string, { notification: string; conversation: string }>();
+    for (const shop of [a, b]) {
+      const entry = { notification: await notification(shop), conversation: randomUUID() };
+      sent.set(shop.id, entry);
+      await stream.announce(shop.id, entry.notification, shop.owner.id);
+      await stream.announceInbox(shop.id, entry.conversation);
+    }
+    for (const { shop, text } of opened)
+      await vi.waitFor(() => {
+        expect(text.received).toContain(sent.get(shop.id)!.notification);
+        expect(text.received).toContain(sent.get(shop.id)!.conversation);
+      });
+    const [first, second] = opened;
+    for (const id of Object.values(sent.get(b.id)!)) expect(first!.text.received).not.toContain(id);
+    for (const id of Object.values(sent.get(a.id)!))
+      expect(second!.text.received).not.toContain(id);
+    for (const { socket } of opened) socket.close();
+  });
   it('requires an executable fixture or a named boundary proof for every actual Fastify route', () => {
     inventory.assertCovered([...fixtures.keys(), ...isolationBoundaries.keys()]);
   });
@@ -5752,7 +7692,12 @@ describe('every production shop route isolates its data', () => {
     // The worker indexes after commit; here the same service runs inline.
     const ai = app.get(AiService, { strict: false });
     const repository = app.get(KnowledgeRepository, { strict: false });
-    const indexer = new KnowledgeIndexService(repository, undefined as never, ai);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      undefined as never,
+      ai,
+      undefined as never,
+    );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',
       [shop.id],
@@ -5763,11 +7708,18 @@ describe('every production shop route isolates its data', () => {
         finalAttempt: true,
       });
     const taught = items.find((item) => item.question === 'Panjabi er kapor ki?').id;
-    const search = new KnowledgeSearchService(repository, ai);
+    const search = new KnowledgeSearchService(repository, ai, undefined as never);
+    // The relevance judge has no script in the fake model; it says the first passage answers.
+    const judge = vi.spyOn(ai, 'run').mockResolvedValue({
+      kind: 'output',
+      output: { answering: [1] },
+      aiRunId: randomUUID(),
+    } as never);
     // None of these is the question the customer typed; each reaches the answer by a word the
     // team added, in Bangla letters, English letters or both.
     for (const question of ['কাপড়', 'kapor', 'fabric', 'panjabi কাপড়'])
-      expect((await search.search(shop.id, question, 1))[0]?.itemId, question).toBe(taught);
+      expect((await search.search(shop.id, question, 1, false))[0]?.itemId, question).toBe(taught);
+    judge.mockRestore();
   });
   it('returns the phone limit error to a masked member on contact search, create and edit', async () => {
     const shop = await f.shop();
@@ -5991,6 +7943,55 @@ describe('every production shop route isolates its data', () => {
       expect(created.json()).toMatchObject({ error: { code: 'PRODUCT_VARIANT_NOT_FOUND' } });
     }
   });
+  it('PATCH /products/:productId reorders options without changing variant IDs, stock or prices', async () => {
+    const shop = await f.shop();
+    const created = (
+      await success(shop, 'POST', '/products', 201, {
+        name: 'Cotton T-shirt',
+        pricePoisha: 120000,
+        options: [
+          { name: 'Color', values: ['Black', 'White'] },
+          { name: 'Size', values: ['S', 'M'] },
+        ],
+        variants: [
+          {
+            optionValues: { Color: 'Black', Size: 'M' },
+            sku: 'BLACK-M',
+            priceOverridePoisha: 135000,
+          },
+          { optionValues: { Color: 'White', Size: 'S' }, sku: 'WHITE-S' },
+        ],
+      })
+    ).json<ProductResponse>();
+    await success(shop, 'POST', `/variants/${created.variants[0]!.id}/stock-adjustments`, 204, {
+      quantity: 7,
+      reason: 'Counted the shelf',
+    });
+
+    const url = `/products/${created.id}`;
+    await success(shop, 'PATCH', url, 200, {
+      options: [...created.options].reverse(),
+      variants: [...created.variants]
+        .reverse()
+        .map(({ id, optionValues, sku, priceOverridePoisha, costPoisha, lowStockThreshold }) => ({
+          id,
+          optionValues,
+          sku,
+          priceOverridePoisha,
+          costPoisha,
+          lowStockThreshold,
+        })),
+    });
+
+    const updated = (await success(shop, 'GET', url, 200)).json<ProductResponse>();
+    expect(updated.options.map(({ name }) => name)).toEqual(['Size', 'Color']);
+    expect(updated.variants.map(({ title }) => title)).toEqual(['S / White', 'M / Black']);
+    expect(updated.variants).toMatchObject([
+      { id: created.variants[1]!.id, sku: 'WHITE-S', pricePoisha: 120000, onHand: 0 },
+      { id: created.variants[0]!.id, sku: 'BLACK-M', pricePoisha: 135000, onHand: 7 },
+    ]);
+  });
+
   it('PATCH /products/:productId keeps a variant that an open order uses', async () => {
     const { b } = await pair();
     const created = await success(b, 'POST', '/products', 201, {
@@ -6324,4 +8325,61 @@ describe('every production shop route isolates its data', () => {
   });
 
   for (const [route, run] of fixtures) it(route, run);
+});
+
+async function seedSuggestion(shop: Shop) {
+  const conversationId = await seedConversation(shop);
+  const { rows } = await f.admin.pool.query(
+    `insert into answer_suggestions(id,store_id,conversation_id,status,question,answer,keywords)
+     values(gen_random_uuid(),$1,$2,'pending','Exchange kora jabe?','জি, সাত দিনের মধ্যে এক্সচেঞ্জ করা যায়।','{exchange}')
+     returning id`,
+    [shop.id, conversationId],
+  );
+  return rows[0].id as string;
+}
+
+fixture('GET /ai-agent/suggested-answers', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const items = (await success(b, 'GET', '/ai-agent/suggested-answers', 200)).json().items;
+  expect(items.map((item: { id: string }) => item.id)).toEqual([own]);
+  expect(items.map((item: { id: string }) => item.id)).not.toContain(foreign);
+});
+
+fixture('POST /ai-agent/suggested-answers/:id/approve', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const url = (id: string) => `/ai-agent/suggested-answers/${id}/approve`;
+  const body = () => ({
+    question: 'Exchange kora jabe?',
+    answer: 'জি, সাত দিনের মধ্যে এক্সচেঞ্জ করা যায়।',
+    keywords: ['exchange'],
+  });
+  await hidden(b, 'POST', url, foreign, body);
+  await success(b, 'POST', url(own), 400, { ...body(), storeId: a.id });
+  await success(b, 'POST', url(own), 204, body());
+  const { rows: taught } = await f.admin.pool.query(
+    'select question from knowledge_items where store_id = $1',
+    [b.id],
+  );
+  expect(taught).toEqual([{ question: 'Exchange kora jabe?' }]);
+  expect(await f.row('answer_suggestions', own)).toMatchObject({ status: 'approved' });
+  expect(await f.row('answer_suggestions', foreign)).toMatchObject({ status: 'pending' });
+  await success(b, 'POST', url(own), 409, body());
+});
+
+fixture('POST /ai-agent/suggested-answers/:id/dismiss', async () => {
+  const { a, b } = await pair();
+  const foreign = await seedSuggestion(a);
+  const own = await seedSuggestion(b);
+  const url = (id: string) => `/ai-agent/suggested-answers/${id}/dismiss`;
+  await hidden(b, 'POST', url, foreign);
+  await success(b, 'POST', url(own), 204);
+  expect(await f.row('answer_suggestions', own)).toMatchObject({ status: 'dismissed' });
+  expect(await f.row('answer_suggestions', foreign)).toMatchObject({ status: 'pending' });
+  await success(b, 'POST', url(own), 409);
+  const items = (await success(b, 'GET', '/ai-agent/suggested-answers', 200)).json().items;
+  expect(items).toEqual([]);
 });

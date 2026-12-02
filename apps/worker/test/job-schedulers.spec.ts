@@ -53,8 +53,10 @@ describe('Worker job schedulers', () => {
     expect(sync.schedulers).toEqual([
       scheduler('recover-post-targets', 60000),
       scheduler('queue-post-metrics-refreshes', 3600000),
+      scheduler('queue-follower-refreshes', 86400000),
       scheduler('recover-post-targets', 60000),
       scheduler('queue-post-metrics-refreshes', 3600000),
+      scheduler('queue-follower-refreshes', 86400000),
     ]);
   });
 
@@ -86,6 +88,7 @@ describe('Worker job schedulers', () => {
       scheduler('staff-alert-relay'),
       scheduler('relay-outbox', 1000),
       scheduler('wake-snoozed-notifications'),
+      scheduler('escalate-unopened-fix-now', 60000),
       scheduler('recover-webhook-events', 60000),
     ];
     expect(transactional.schedulers).toEqual([...sweeps, ...sweeps]);
@@ -100,6 +103,7 @@ describe('Worker job schedulers', () => {
       scheduler('erase-deleted-contacts', { pattern: '30 1 * * *', tz: 'UTC' }),
       scheduler('sweep-contact-stats', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('sweep-automation-birthdays', { pattern: '0 * * * *', tz: 'UTC' }),
+      scheduler('sweep-customer-insights', { pattern: '0 20 * * *', tz: 'UTC' }),
       scheduler('sweep-analytics', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('purge-webhook-events', { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduler('run-golden-eval', { pattern: '0 20 * * *', tz: 'UTC' }),
@@ -110,9 +114,11 @@ describe('Worker job schedulers', () => {
     ]);
     expect(sync.schedulers).toEqual([
       scheduler('queue-channel-token-checks', 86400000),
+      scheduler('queue-whatsapp-template-syncs', 21600000),
       scheduler('reconcile-meta-page-subscriptions', 86400000),
       scheduler('queue-conversation-returns', 60000),
       scheduler('queue-channel-token-checks', 86400000),
+      scheduler('queue-whatsapp-template-syncs', 21600000),
       scheduler('reconcile-meta-page-subscriptions', 86400000),
       scheduler('queue-conversation-returns', 60000),
     ]);

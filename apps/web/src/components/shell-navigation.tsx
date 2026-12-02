@@ -1,10 +1,13 @@
 'use client';
 import {
   BookOpen,
+  Bot,
   CalendarDays,
   ChartLine,
+  Contact,
   House,
   Layers,
+  FileText,
   LogOut,
   MessageSquare,
   Megaphone,
@@ -60,14 +63,13 @@ export function ShellNavigation({
     .filter((group) => group.links.length > 0);
   const settings = {
     href: '/settings',
-    label: 'Settings',
+    label: 'Account',
     icon: Settings,
     related: ['/security', '/team/ownership', '/support-access', '/activity'],
   };
   const linkProps = { collapsed, onNavigate };
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <NavigationLogo collapsed={collapsed} />
       <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col">
         <NavigationGroups groups={groups} {...linkProps} />
         <div className="shrink-0 space-y-1 border-t border-border p-3">
@@ -78,7 +80,12 @@ export function ShellNavigation({
             title={collapsed ? 'Log out' : undefined}
             className="flex min-h-10 w-full min-w-10 items-center gap-3 rounded-md p-2 font-medium text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            <LogOut aria-hidden="true" size={20} strokeWidth={1.75} className="shrink-0" />
+            <LogOut
+              aria-hidden="true"
+              size={collapsed ? 16 : 20}
+              strokeWidth={1.75}
+              className="shrink-0"
+            />
             <span className={cn(collapsed && 'sr-only')}>Log out</span>
           </button>
           {onCollapse ? <CollapseNavigation collapsed={collapsed} onCollapse={onCollapse} /> : null}
@@ -97,11 +104,7 @@ function NavigationItem({
   collapsed,
   onNavigate,
 }: NavigationLink & Pick<ShellNavigationProps, 'collapsed' | 'onNavigate'>) {
-  const current = currentState(
-    { href, related, nested },
-    usePathname(),
-    useSearchParams().get('tab'),
-  );
+  const current = currentState({ href, related, nested }, usePathname(), useSearchParams());
   return (
     <Link
       href={href}
@@ -109,7 +112,7 @@ function NavigationItem({
       title={collapsed ? label : undefined}
       aria-current={current}
       className={cn(
-        'flex min-h-10 min-w-10 items-center gap-3 rounded-md p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+        'flex min-h-10 min-w-10 items-center gap-3 rounded-md p-2 text-text-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
         current === 'page' && 'bg-primary-soft font-semibold text-action-hover',
         current === 'location' && 'font-semibold text-action-hover hover:bg-surface-muted',
         !current && 'hover:bg-surface-muted',
@@ -131,7 +134,7 @@ function NavigationLinkContent({
   const { pending } = useLinkStatus();
   return (
     <>
-      <Icon aria-hidden="true" size={20} strokeWidth={1.75} className="shrink-0" />
+      <Icon aria-hidden="true" size={collapsed ? 16 : 20} strokeWidth={1.75} className="shrink-0" />
       <span className={cn(collapsed && 'sr-only')} data-pending={pending}>
         {label}
       </span>
@@ -139,75 +142,54 @@ function NavigationLinkContent({
   );
 }
 
-// Groups follow the design order.
+// Groups follow the order the owner gave: Inbox, Growth, Shop, Social, then Set up.
 export function navigationGroups(session: SessionContext): NavigationGroup[] {
   const store = session.currentStore;
   return [
     {
       heading: 'Workspace',
-      links: [
-        { href: '/dashboard', label: 'Dashboard', icon: House, visible: Boolean(store) },
-        { href: '/chats', label: 'Chats', icon: MessageSquare, visible: store?.canViewChats },
-      ],
+      links: [{ href: '/dashboard', label: 'Dashboard', icon: House, visible: Boolean(store) }],
     },
     {
-      heading: 'Customers',
+      heading: 'Inbox',
       links: [
-        {
-          href: '/customers',
-          label: 'All customers',
-          icon: Users,
-          visible: store?.canViewCustomers,
-        },
-        { href: '/segments', label: 'Segments', icon: Layers, visible: store?.canViewSegments },
+        { href: '/chats', label: 'Chat', icon: MessageSquare, visible: store?.canViewChats },
+        { href: '/ai-agent', label: 'Sales Agent', icon: Bot, visible: store?.canViewChats },
       ],
     },
-    {
-      heading: 'Sales',
-      links: [
-        { href: '/orders', label: 'Orders', icon: Truck, visible: store?.canViewOrders },
-        {
-          href: '/products',
-          label: 'Products',
-          icon: Package,
-          visible: store?.canViewProducts,
-          nested: true,
-        },
-      ],
-    },
-    physicalShopGroup(store),
-    marketingGroup(store),
+    growthGroup(store),
+    shopGroup(store),
     socialGroup(store),
-    {
-      heading: 'Intelligence',
-      links: [
-        {
-          href: '/analytics',
-          label: 'Analytics',
-          icon: ChartLine,
-          visible: store?.canViewAnalytics,
-        },
-      ],
-    },
-    ...settingsGroups(store),
+    setUpGroup(store),
   ];
 }
 
-function physicalShopGroup(store: SessionContext['currentStore']): NavigationGroup {
+function growthGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
-    heading: 'Physical shop',
+    heading: 'Growth',
     links: [
-      { href: '/due-book', label: 'Due book', icon: BookOpen, visible: store?.canViewDueBook },
+      { href: '/contacts', label: 'Contacts', icon: Contact, visible: store?.canViewCustomers },
+      { href: '/segments', label: 'Segments', icon: Layers, visible: store?.canViewSegments },
+      { href: '/campaigns', label: 'Campaign', icon: Megaphone, visible: store?.canViewCampaigns },
+      { href: '/automations', label: 'Automation', icon: Zap, visible: store?.canViewAutomations },
     ],
   };
 }
 
-function marketingGroup(store: SessionContext['currentStore']): NavigationGroup {
+function shopGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
-    heading: 'Marketing',
+    heading: 'Shop',
     links: [
-      { href: '/campaigns', label: 'Campaigns', icon: Megaphone, visible: store?.canViewCampaigns },
-      { href: '/automations', label: 'Automations', icon: Zap, visible: store?.canViewAutomations },
+      {
+        href: '/products',
+        label: 'Products',
+        icon: Package,
+        visible: store?.canViewProducts,
+        nested: true,
+      },
+      { href: '/orders', label: 'Order', icon: Truck, visible: store?.canViewOrders },
+      { href: '/customers', label: 'Customers', icon: Users, visible: store?.canViewCustomers },
+      { href: '/due-book', label: 'Due book', icon: BookOpen, visible: store?.canViewDueBook },
     ],
   };
 }
@@ -217,69 +199,32 @@ function socialGroup(store: SessionContext['currentStore']): NavigationGroup {
   return {
     heading: 'Social auto post',
     links: [
-      { href: '/social', label: 'Social hub', icon: Send, visible },
-      { href: '/social/posts', label: 'My posts', icon: CalendarDays, visible },
+      { href: '/social', label: 'Social Studio', icon: Send, visible },
+      { href: '/social/posts', label: 'My Posts', icon: CalendarDays, visible },
       { href: '/content-studio', label: 'AI Content Studio', icon: PenLine, visible },
     ],
   };
 }
 
-function settingsGroups(store: SessionContext['currentStore']): NavigationGroup[] {
-  return [
-    {
-      heading: 'Store information',
-      links: [
-        {
-          href: '/settings?tab=store',
-          label: 'Store settings',
-          icon: Store,
-          visible: store?.canViewStoreSettings,
-        },
-        {
-          href: '/team',
-          label: 'Team and permissions',
-          icon: UsersRound,
-          visible: store?.canViewTeam,
-        },
-      ],
-    },
-    {
-      heading: 'Configuration',
-      links: [
-        {
-          href: '/extensions',
-          label: 'Extensions',
-          icon: Puzzle,
-          visible: store?.canViewStoreSettings,
-        },
-        {
-          href: '/integrations',
-          label: 'Integrations',
-          icon: Plug,
-          visible: store?.canViewStoreSettings,
-        },
-      ],
-    },
-  ];
-}
-
-function NavigationLogo({ collapsed }: Pick<ShellNavigationProps, 'collapsed'>) {
-  return (
-    <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4 max-md:pr-16">
-      <span
-        aria-hidden="true"
-        className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-md font-bold text-on-primary"
-      >
-        D
-      </span>
-      <div className={cn('min-w-0', collapsed && 'sr-only')}>
-        <p className="text-md leading-5 font-bold">
-          Dakly <span className="text-primary">AI</span>
-        </p>
-        <p className="truncate text-xs text-text-muted">Call customers. Grow sales.</p>
-      </div>
-    </div>
-  );
+function setUpGroup(store: SessionContext['currentStore']): NavigationGroup {
+  const settings = store?.canViewStoreSettings;
+  return {
+    heading: 'Set up',
+    links: [
+      { href: '/extensions', label: 'Extensions', icon: Puzzle, visible: settings },
+      { href: '/integrations', label: 'Integrations', icon: Plug, visible: settings },
+      { href: '/team', label: 'Team Access', icon: UsersRound, visible: store?.canViewTeam },
+      { href: '/settings?tab=store', label: 'Settings', icon: Store, visible: settings },
+      { href: '/billing', label: 'Billing', icon: Zap, visible: store?.canViewBilling },
+      {
+        href: '/billing/invoices',
+        label: 'Payments and invoices',
+        icon: FileText,
+        visible: store?.canViewBilling,
+      },
+      { href: '/analytics', label: 'My Report', icon: ChartLine, visible: store?.canViewAnalytics },
+    ],
+  };
 }
 
 function NavigationGroups({
@@ -289,13 +234,20 @@ function NavigationGroups({
 }: { groups: NavigationGroup[] } & Pick<ShellNavigationProps, 'collapsed' | 'onNavigate'>) {
   const groupId = useId();
   return (
-    <div className="flex-1 space-y-4 overflow-y-auto p-3">
+    // Relative keeps the collapsed rail's screen-reader labels inside this scroll box.
+    <div
+      className={cn(
+        'relative min-h-0 flex-1 overflow-y-auto p-3',
+        collapsed ? 'space-y-2' : 'space-y-4',
+      )}
+    >
       {groups.map((group, index) => (
         <div
           key={group.heading}
           role="group"
           aria-labelledby={`${groupId}-${index}`}
-          className="space-y-1"
+          // The rail has no room for headings, so a rule separates the groups instead.
+          className={cn('space-y-1', collapsed && index > 0 && 'border-t border-border pt-2')}
         >
           <p
             id={`${groupId}-${index}`}
@@ -325,12 +277,15 @@ function NavigationGroups({
 export function currentState(
   { href, related, nested }: Pick<NavigationLink, 'href' | 'related' | 'nested'>,
   pathname: string,
-  tab: string | null,
+  search: Pick<URLSearchParams, 'get'>,
 ) {
-  const [path, query] = href.split('?');
-  const linkTab = new URLSearchParams(query).get('tab');
+  const link = new URL(href, 'http://link.invalid');
+  const path = link.pathname;
+  const linkParams = [...link.searchParams];
   if (nested && pathname.startsWith(`${path}/`)) return 'page';
   if (pathname !== path) return related?.includes(pathname) ? 'location' : undefined;
-  if (linkTab) return tab === linkTab ? 'page' : undefined;
-  return related && tab ? 'location' : 'page';
+  if (linkParams.length) {
+    return linkParams.every(([key, value]) => search.get(key) === value) ? 'page' : undefined;
+  }
+  return related && search.get('tab') ? 'location' : 'page';
 }

@@ -41,6 +41,7 @@ jobs:
       - run: pnpm lint:duplicates
       - run: pnpm lint:docs
       - run: pnpm audit --prod --audit-level high
+      - run: sudo apt-get install -y age && bash ops/test/run.sh
 
   unit:
     runs-on: ubuntu-24.04
@@ -99,6 +100,8 @@ jobs:
         run: |
           psql "$DATABASE_ADMIN_URL" -f packages/db/local-init.sql
           pnpm --filter @dakly/db db:migrate
+          # A fresh database only has partitions from the month it was migrated; see the file.
+          psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql
       # A service container cannot take SeaweedFS's command flags, so it runs from the compose file.
       - run: docker compose up -d --wait seaweedfs
       - run: pnpm test:int
@@ -153,10 +156,14 @@ jobs:
         run: |
           psql "$DATABASE_ADMIN_URL" -f packages/db/local-init.sql
           pnpm --filter @dakly/db db:migrate
+          # A fresh database only has partitions from the month it was migrated; see the file.
+          psql "$DATABASE_ADMIN_URL" -f packages/db/test-partitions.sql
       - name: Install Chromium
         run: pnpm --filter @dakly/web exec playwright install --with-deps chromium
       - run: docker compose up -d --wait seaweedfs
       - run: pnpm test:e2e
+      # The widget on a phone with a slow or broken network, against a fake chat server.
+      - run: pnpm --filter @dakly/widget test:e2e
       - name: Upload browser test evidence
         if: always()
         uses: actions/upload-artifact@v6.0.0

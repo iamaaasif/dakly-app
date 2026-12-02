@@ -1,46 +1,69 @@
 'use client';
+import { RefreshCw } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 
-import type { ProductFormValues, ProductResponse } from '@dakly/contracts/products';
-import { Button } from '@dakly/ui/button';
+import type {
+  ProductFormValues,
+  ProductPhotoResponse,
+  ProductResponse,
+} from '@dakly/contracts/products';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 
-import { withSuggestions } from '../product-variant-grid';
+import { availableStock } from '../product-variant-grid';
 import { ProductInputField } from './product-input-field';
 import { ProductOptionEditor, useGridOptions } from './product-option-editor';
-import { ProductSuggestOptions } from './product-suggest-options';
+import { ProductTrackStock } from './product-track-stock';
 import { ProductVariantTable } from './product-variant-table';
 import { ProductWarnAtField } from './product-warn-at-field';
+import { RemoveVariationsDialog } from './remove-variations-dialog';
 
-type ProductVariantsCardProps = { product?: ProductResponse };
+type ProductVariantsCardProps = {
+  product?: ProductResponse;
+  stagedPhotos?: ProductPhotoResponse[];
+  readOnly?: boolean;
+  onOptionDraftChange: (editing: boolean) => void;
+};
 
-export function ProductVariantsCard({ product }: ProductVariantsCardProps) {
+export function ProductVariantsCard({
+  product,
+  stagedPhotos,
+  readOnly,
+  onOptionDraftChange,
+}: ProductVariantsCardProps) {
   const form = useFormContext<ProductFormValues>();
-  const { options, setOptions } = useGridOptions();
+  const { options, clearOptions } = useGridOptions();
+  const [removal, setRemoval] = useState<{ afterConfirm?: () => void } | null>(null);
+  const onRemoveAll = (afterConfirm?: () => void) => setRemoval({ afterConfirm });
   const errors = form.formState.errors.variants;
   const error = errors?.message ?? errors?.root?.message;
-  const addOption = () => setOptions([...options, { name: '', values: [] }]);
-  const hasOptions = options.length > 0;
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold text-text">Variants</h2>
-      {hasOptions ? null : <PlainStock />}
-      <div className="flex flex-wrap items-center gap-2">
-        {hasOptions ? null : <AddOptionsButton onClick={addOption} />}
-        <ProductSuggestOptions
+      <h2 className="text-base font-semibold text-text">Variations</h2>
+      <fieldset disabled={readOnly} className="min-w-0">
+        <ProductOptionEditor
           product={product}
-          onAdd={(suggested) => setOptions(withSuggestions(options, suggested))}
+          onDraftChange={onOptionDraftChange}
+          onRemoveAll={onRemoveAll}
         />
-      </div>
-      {hasOptions ? (
-        <OptionsAndGrid product={product} onAddOption={addOption} />
-      ) : (
-        <p className="text-sm text-text-muted">
-          This product has no sizes or colours. Adding the first option turns this stock and code
-          into the first grid row. Nothing is lost.
-        </p>
-      )}
+      </fieldset>
+      {options.length ? (
+        <ProductVariantTable
+          {...{ product, readOnly, stagedPhotos }}
+          onRemoveAll={() => onRemoveAll()}
+        />
+      ) : null}
+      {removal && options.length && !readOnly ? (
+        <RemoveVariationsDialog
+          onClose={() => setRemoval(null)}
+          onRemove={() => {
+            clearOptions();
+            removal.afterConfirm?.();
+            setRemoval(null);
+          }}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="text-danger">
           {error}
@@ -50,69 +73,91 @@ export function ProductVariantsCard({ product }: ProductVariantsCardProps) {
   );
 }
 
-type OptionsAndGridProps = { product?: ProductResponse; onAddOption: () => void };
-
-function OptionsAndGrid({ product, onAddOption }: OptionsAndGridProps) {
-  const { options } = useGridOptions();
+export function ProductInventory({ product }: { product?: ProductResponse }) {
+  const form = useFormContext<ProductFormValues>();
+  const tracked = form.watch('isStockTracked');
+  const hasOptions = Boolean(form.watch('options')?.length);
   return (
     <>
-      <ProductOptionEditor onAddOption={onAddOption} />
-      {options.some((option) => option.values.length) ? (
-        <ProductVariantTable product={product} />
-      ) : (
-        <p className="text-sm text-text-muted">Type a value above and the grid builds itself.</p>
-      )}
+      <ProductTrackStock />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {tracked && !hasOptions ? <ProductStockField product={product} /> : null}
+        {tracked ? <ProductWarnAtField /> : null}
+        {hasOptions ? null : (
+          <>
+            <ProductSkuField />
+            <ProductInputField name="barcode" label="Barcode" placeholder="e.g. 8901234567890" />
+          </>
+        )}
+      </div>
     </>
   );
 }
 
-function AddOptionsButton({ onClick }: { onClick: () => void }) {
+function ProductStockField({ product }: { product?: ProductResponse }) {
+  const { watch, setValue } = useFormContext<ProductFormValues>();
+  const [id, initialStock] = watch(['variants.0.id', 'variants.0.initialStock']);
+  const reserved = product?.variants.find((variant) => variant.id === id)?.reserved ?? 0;
   return (
-    <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={onClick}>
-      Add options
-    </Button>
+    <FormField
+      name="variants.0.initialStock"
+      label="Available stock"
+      hint="Enter the quantity available for sale."
+    >
+      {(control) => (
+        <Input
+          {...control}
+          inputMode="numeric"
+          value={String(availableStock({ initialStock }, reserved))}
+          onChange={(event) => {
+            const available = Number(event.target.value.replace(/\D/g, ''));
+            setValue('variants.0.initialStock', available + reserved, { shouldDirty: true });
+          }}
+        />
+      )}
+    </FormField>
   );
 }
 
-function PlainStock() {
+function ProductSkuField() {
   const form = useFormContext<ProductFormValues>();
-  const stock = form.watch('variants.0.initialStock');
-  if (form.watch('isStockTracked') === false)
-    return (
-      <ProductInputField
-        name="variants.0.sku"
-        label="Product code"
-        placeholder="e.g. UT-PJ-01"
-        optional
-      />
-    );
+  const input = useRef<HTMLInputElement | null>(null);
+  const { ref, ...registered } = form.register('variants.0.sku');
+  function handleGenerate() {
+    const code = crypto.randomUUID().slice(0, 12).replace('-', '').toUpperCase();
+    form.setValue('variants.0.sku', `SKU-${code}`, { shouldDirty: true, shouldValidate: true });
+    // The code is selected so one more key press replaces it.
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.select();
+    });
+  }
   return (
-    <div className="grid gap-3 md:grid-cols-3">
-      <FormField name="variants.0.initialStock" label="Stock">
-        {(control) => (
-          <Input
-            {...control}
-            inputMode="numeric"
-            value={String(stock ?? 0)}
-            onChange={(event) =>
-              form.setValue(
-                'variants.0.initialStock',
-                Number(event.target.value.replace(/\D/g, '')) || 0,
-                {
-                  shouldDirty: true,
-                },
-              )
-            }
-          />
-        )}
-      </FormField>
-      <ProductInputField
-        name="variants.0.sku"
-        label="Product code"
-        placeholder="e.g. UT-PJ-01"
-        optional
-      />
-      <ProductWarnAtField />
-    </div>
+    <FormField
+      name="variants.0.sku"
+      label="SKU (stock keeping unit)"
+      action={
+        <button
+          type="button"
+          onClick={handleGenerate}
+          className="inline-flex items-center gap-1 rounded-md px-1 text-sm font-medium text-action hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <RefreshCw aria-hidden="true" size={14} strokeWidth={1.75} />
+          Generate
+        </button>
+      }
+    >
+      {(control) => (
+        <Input
+          {...control}
+          {...registered}
+          ref={(element) => {
+            ref(element);
+            input.current = element;
+          }}
+          placeholder="e.g. UT-PJ-01"
+        />
+      )}
+    </FormField>
   );
 }

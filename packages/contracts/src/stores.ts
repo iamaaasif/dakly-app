@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { billingCycles } from './billing';
 import { bdMobileSchema } from './phone';
+import { productCardButtonsSchema, type ProductCardButtons } from './product-card';
 import { MAX_STOCK_QUANTITY } from './products';
 
 // Allowed values for the stores and team tables. The database CHECK constraints are built
@@ -27,23 +28,34 @@ export const builtInRoles = ['owner', 'admin', 'marketer', 'support_agent'] as c
 export const membershipStatuses = ['invited', 'active', 'removed'] as const;
 
 // Per member, per store. Fix now cards go out as push or SMS when unopened (NOTIF-R2).
+export const fixNowAlertMinutes = { min: 15, max: 1440 } as const;
 export const notificationPreferencesSchema = z.strictObject({
-  fixNowAlertAfterMinutes: z.number().int().min(15).max(1440).default(120),
+  fixNowAlertAfterMinutes: z
+    .number()
+    .int()
+    .min(fixNowAlertMinutes.min)
+    .max(fixNowAlertMinutes.max)
+    .default(120),
   fixNowAlertChannels: z.array(z.enum(['push', 'sms'])).default(['push', 'sms']),
   digest: z.enum(['off', 'daily', 'weekly']).default('daily'),
 });
 export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
-const smsDailyLimitSchema = z.strictObject({
-  on: z.boolean().default(true),
-  perDay: z.number().int().min(1).max(1_000_000).default(2000),
-});
-// SMS rules from the SMS settings tab. Off for quiet hours only frees marketing SMS; the other
-// channels keep their hours. The limit counts marketing SMS sent since local midnight.
-const smsSendingSchema = z.strictObject({
-  quietHoursOn: z.boolean().default(true),
-  dailyLimit: smsDailyLimitSchema.default({ on: true, perDay: 2000 }),
-});
+const dailyLimitSchema = (perDay: number) =>
+  z.strictObject({
+    on: z.boolean().default(true),
+    perDay: z.number().int().min(1).max(1_000_000).default(perDay),
+  });
+// Rules from the SMS and WhatsApp settings tabs. Off for quiet hours only frees that channel's
+// marketing; the other channels keep their hours. The limit counts marketing sent since local
+// midnight.
+const channelSendingSchema = (perDay: number) =>
+  z.strictObject({
+    quietHoursOn: z.boolean().default(true),
+    dailyLimit: dailyLimitSchema(perDay).default({ on: true, perDay }),
+  });
+const smsSendingSchema = channelSendingSchema(2000);
+const whatsappSendingSchema = channelSendingSchema(1000);
 
 // The settings.sending section. Quiet hours are whole hours in store time and always span
 // midnight (feature 09 allows 8-10 pm to 8-10 am); the cap follows CAMP-R3 and D41.
@@ -63,6 +75,10 @@ export const sendingSettingsSchema = z.strictObject({
   // Feature 09: while on, only an Owner or Admin approves a campaign.
   onlyOwnersAndAdminsApprove: z.boolean().default(true),
   sms: smsSendingSchema.default({ quietHoursOn: true, dailyLimit: { on: true, perDay: 2000 } }),
+  whatsapp: whatsappSendingSchema.default({
+    quietHoursOn: true,
+    dailyLimit: { on: true, perDay: 1000 },
+  }),
 });
 export type SendingSettings = z.infer<typeof sendingSettingsSchema>;
 
@@ -102,6 +118,8 @@ export type CreateStoreInput = z.infer<typeof createStoreSchema>;
 // The setup screen still asks for both.
 export const setupStoreSchema = createStoreSchema.required({ businessType: true, district: true });
 export type SetupProfile = {
+  businessType: string | null;
+  district: string | null;
   howYouSell: (typeof howYouSellOptions)[number][];
   extensions: string[];
   guideHidden: boolean;
@@ -127,11 +145,15 @@ export const changeStoreSettingsSchema = z
     sending: sendingSettingsSchema
       .required()
       .extend({
-        sms: smsSendingSchema.required().extend({ dailyLimit: smsDailyLimitSchema.required() }),
+        sms: smsSendingSchema.required().extend({ dailyLimit: dailyLimitSchema(2000).required() }),
+        whatsapp: whatsappSendingSchema
+          .required()
+          .extend({ dailyLimit: dailyLimitSchema(1000).required() }),
       })
       .optional(),
     stock: stockSettingsSchema.required().optional(),
     dueBook: dueBookSettingsSchema.required().optional(),
+    productCardButtons: productCardButtonsSchema.optional(),
   })
   .refine(
     (input) => Object.values(input).some((value) => value !== undefined),
@@ -150,6 +172,7 @@ export type ChangeStoreExtensionsInput = z.infer<typeof changeStoreExtensionsSch
 export type StoreSettingsResponse = StoreResponse & {
   legalName: string | null;
   businessType: string | null;
+  websiteUrl: string | null;
   phone: string | null;
   email: string | null;
   address: string | null;
@@ -159,6 +182,7 @@ export type StoreSettingsResponse = StoreResponse & {
   sending: SendingSettings;
   stock: StockSettings;
   dueBook: DueBookSettings;
+  productCardButtons: ProductCardButtons;
 };
 
 export const attributionWindowSchema = z.union([z.literal(1), z.literal(3), z.literal(7)]);
@@ -173,3 +197,9 @@ export type AttributionSettingsResponse = {
   rebuilding: boolean;
   processedOrders: number | null;
 };
+
+// Closing the business: the Owner types the store name, and data is deleted 30 days later (ACC-R7).
+export const closeStoreSchema = z.strictObject({ storeName: z.string().trim().min(1).max(100) });
+export type CloseStoreInput = z.infer<typeof closeStoreSchema>;
+export type StoreClosureResponse =
+  { status: 'active'; deleteAfter: null } | { status: 'closing'; deleteAfter: string };

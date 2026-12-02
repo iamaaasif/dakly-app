@@ -162,6 +162,63 @@ describe('Meta webhook intake', () => {
     expect(await job?.getState()).toBe('waiting');
   });
 
+  it('routes a signed Facebook comment into the inbox and queues a single reply event', async () => {
+    const storeId = randomUUID();
+    const pageId = randomUUID();
+    const timestamp = Math.floor(Date.now() / 1000);
+    const commentId = randomUUID();
+    const payload = JSON.stringify({
+      object: 'page',
+      entry: [
+        {
+          id: pageId,
+          time: timestamp,
+          changes: [
+            {
+              field: 'feed',
+              value: {
+                item: 'comment',
+                verb: 'add',
+                from: { id: randomUUID() },
+                created_time: timestamp,
+                post_id: 'test-post',
+                comment_id: commentId,
+                message: 'দাম কত?',
+              },
+            },
+          ],
+        },
+      ],
+    });
+    await admin.pool.query("insert into stores (id, name) values ($1, 'Comment routing test')", [
+      storeId,
+    ]);
+    try {
+      await admin.pool.query(
+        `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+         values ($1, $2, 'facebook_page', $3, 'Comment routing test', $4)`,
+        [randomUUID(), storeId, pageId, new Date((timestamp - 120) * 1000)],
+      );
+      expect((await post(payload)).statusCode).toBe(200);
+      const [received] = await stored(payload);
+      const job = app.get(ProcessWebhookEventJob);
+      await job.handle({ webhookEventId: received?.id }, true);
+      await job.handle({ webhookEventId: received?.id }, true);
+      expect(await stored(payload)).toMatchObject([{ status: 'processed', payload: null }]);
+      const { rows } = await admin.pool.query(
+        `select c.external_comment_id, c.body from social_comments c
+         join outbox_events e on e.store_id=c.store_id and e.payload->>'commentId'=c.id::text
+         where c.store_id=$1 and e.type='comment.received'`,
+        [storeId],
+      );
+      expect(rows).toEqual([{ external_comment_id: commentId, body: 'দাম কত?' }]);
+    } finally {
+      for (const table of ['outbox_events', 'social_comments', 'channel_connections'])
+        await admin.pool.query(`delete from ${table} where store_id=$1`, [storeId]);
+      await admin.pool.query('delete from stores where id=$1', [storeId]);
+    }
+  });
+
   it('keeps exhausted deliveries out of recovery and purges them after seven days', async () => {
     const now = new Date('2000-01-10T09:00:00Z');
     const clock = vi
@@ -790,6 +847,232 @@ describe('Meta webhook intake', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       vi.stubEnv('REDIS_URL', redisUrl);
       resetEnvForTests();
+    }
+  });
+
+  it('stores what the owner typed in the WhatsApp app as a staff message once and asks the AI to step back', async () => {
+    const storeId = randomUUID();
+    const connectionId = randomUUID();
+    const contactId = randomUUID();
+    const identityId = randomUUID();
+    const customer = '8801711112222';
+    const phoneNumberId = `echo-${connectionId}`;
+    const connectedAt = new Date(Date.now() - 3_600_000);
+    const sentAt = Math.floor(Date.now() / 1000) - 30;
+    const echo = (id: string, to: string, at: number) =>
+      JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: '2001001',
+            changes: [
+              {
+                field: 'smb_message_echoes',
+                value: {
+                  metadata: { phone_number_id: phoneNumberId },
+                  message_echoes: [
+                    {
+                      id,
+                      from: '8801700000000',
+                      to,
+                      timestamp: String(at),
+                      type: 'text',
+                      text: { body: 'জি, কালকে পাবেন' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    const handler = app.get(ProcessWebhookEventJob);
+    async function process(body: string) {
+      expect((await post(body)).statusCode).toBe(200);
+      const [received] = await stored(body);
+      await handler.handle({ webhookEventId: received!.id }, true);
+      return (await stored(body))[0];
+    }
+    await admin.pool.query('insert into stores (id, name) values ($1, $2)', [storeId, 'Echo shop']);
+    try {
+      await admin.pool.query(
+        `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+         values ($1, $2, 'whatsapp', $3, 'Echo number', $4)`,
+        [connectionId, storeId, phoneNumberId, connectedAt],
+      );
+      await admin.pool.query(
+        "insert into contacts (id, store_id, source, kind) values ($1, $2, 'whatsapp', 'chat_only')",
+        [contactId, storeId],
+      );
+      await admin.pool.query(
+        `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+         values ($1, $2, $3, $4, 'whatsapp', $5)`,
+        [identityId, storeId, contactId, connectionId, customer],
+      );
+      await admin.pool.query(
+        `insert into conversations (id, store_id, contact_id, channel_connection_id, channel)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp')`,
+        [storeId, contactId, connectionId],
+      );
+
+      const first = echo('wamid.owner-1', customer, sentAt);
+      expect((await process(first))?.status).toBe('processed');
+      // Meta delivers some echoes twice; the repeat adds nothing.
+      expect((await process(first.replace('"8801700000000"', '"8801700000001"')))?.status).toBe(
+        'processed',
+      );
+      const messages = await admin.pool.query(
+        `select direction, author_type, author_user_id, body, status, source_type, external_id, sent_at
+         from messages where store_id = $1`,
+        [storeId],
+      );
+      expect(messages.rows).toEqual([
+        {
+          direction: 'out',
+          author_type: 'user',
+          author_user_id: null,
+          body: 'জি, কালকে পাবেন',
+          status: 'sent',
+          source_type: 'owner_app',
+          external_id: 'wamid.owner-1',
+          sent_at: new Date(sentAt * 1000),
+        },
+      ]);
+      const chat = await admin.pool.query(
+        'select last_message_preview, last_outbound_at from conversations where store_id = $1',
+        [storeId],
+      );
+      expect(chat.rows).toEqual([
+        { last_message_preview: 'জি, কালকে পাবেন', last_outbound_at: new Date(sentAt * 1000) },
+      ]);
+      const events = await admin.pool.query(
+        "select type from outbox_events where store_id = $1 and type in ('message.sent', 'message.owner_replied') order by type",
+        [storeId],
+      );
+      expect(events.rows).toEqual([{ type: 'message.owner_replied' }, { type: 'message.sent' }]);
+
+      // A reply to someone who never wrote, and one from before the number was connected, are not stored.
+      const stranger = await process(echo('wamid.owner-2', '8801733334444', sentAt));
+      expect(stranger?.status).toBe('ignored');
+      const history = await process(
+        echo('wamid.owner-3', customer, Math.floor(connectedAt.getTime() / 1000) - 600),
+      );
+      expect(history?.status).toBe('ignored');
+      const count = await admin.pool.query(
+        'select count(*)::int as n from messages where store_id = $1',
+        [storeId],
+      );
+      expect(count.rows).toEqual([{ n: 1 }]);
+    } finally {
+      for (const table of [
+        'outbox_events',
+        'messages',
+        'conversations',
+        'contact_identities',
+        'contacts',
+        'channel_connections',
+      ])
+        await admin.pool.query(`delete from ${table} where store_id = $1`, [storeId]);
+      await admin.pool.query('delete from stores where id = $1', [storeId]);
+    }
+  });
+
+  it('turns a failed WhatsApp status into a failed message and an event naming Meta’s reason', async () => {
+    const storeId = randomUUID();
+    const connectionId = randomUUID();
+    const contactId = randomUUID();
+    const messageId = randomUUID();
+    const customer = '8801711113333';
+    const phoneNumberId = `failed-${connectionId}`;
+    const status = (id: string) =>
+      JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: '2001001',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  metadata: { phone_number_id: phoneNumberId },
+                  statuses: [
+                    {
+                      id,
+                      status: 'failed',
+                      timestamp: String(Math.floor(Date.now() / 1000) - 30),
+                      recipient_id: customer,
+                      errors: [{ code: 131049, title: 'Marketing limit' }],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    await admin.pool.query('insert into stores (id, name) values ($1, $2)', [
+      storeId,
+      'Failed shop',
+    ]);
+    try {
+      await admin.pool.query(
+        `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+         values ($1, $2, 'whatsapp', $3, 'Failed number', now() - interval '1 hour')`,
+        [connectionId, storeId, phoneNumberId],
+      );
+      await admin.pool.query(
+        "insert into contacts (id, store_id, source, kind) values ($1, $2, 'whatsapp', 'chat_only')",
+        [contactId, storeId],
+      );
+      await admin.pool.query(
+        `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp', $4)`,
+        [storeId, contactId, connectionId, customer],
+      );
+      await admin.pool.query(
+        `insert into conversations (id, store_id, contact_id, channel_connection_id, channel)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp')`,
+        [storeId, contactId, connectionId],
+      );
+      await admin.pool.query(
+        `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body,
+            status, external_id, sent_at, send_category, recipient_identity_id)
+         select $2, c.store_id, c.id, 'out', 'system', 'text', 'অফার', 'sent', 'wamid.limited', now(),
+            'marketing', i.id
+         from conversations c join contact_identities i
+           on i.store_id = c.store_id and i.contact_id = c.contact_id
+         where c.store_id = $1`,
+        [storeId, messageId],
+      );
+
+      const body = status('wamid.limited');
+      expect((await post(body)).statusCode).toBe(200);
+      const [received] = await stored(body);
+      await app.get(ProcessWebhookEventJob).handle({ webhookEventId: received!.id }, true);
+
+      const message = await admin.pool.query(
+        'select status, error_code from messages where id = $1',
+        [messageId],
+      );
+      expect(message.rows).toEqual([{ status: 'failed', error_code: 'meta_user_limit' }]);
+      const events = await admin.pool.query(
+        "select type, payload->>'externalMessageId' as external, payload->>'errorCode' as code from outbox_events where store_id = $1",
+        [storeId],
+      );
+      expect(events.rows).toEqual([
+        { type: 'message.failed', external: 'wamid.limited', code: 'meta_user_limit' },
+      ]);
+    } finally {
+      for (const table of [
+        'outbox_events',
+        'messages',
+        'conversations',
+        'contact_identities',
+        'contacts',
+        'channel_connections',
+      ])
+        await admin.pool.query(`delete from ${table} where store_id = $1`, [storeId]);
+      await admin.pool.query('delete from stores where id = $1', [storeId]);
     }
   });
 

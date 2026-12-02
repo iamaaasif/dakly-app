@@ -36,6 +36,10 @@ export type MetaPublishingDriver = {
   publishInstagram(account: MetaPostingAccount, containerId: string): Promise<string>;
   comment(account: MetaPostingAccount, postId: string, message: string): Promise<void>;
   postMetrics(account: MetaPostingAccount, post: MetaPostRef): Promise<MetaPostMetrics>;
+  // Null when Meta gives no follower count for the account.
+  accountFollowers(account: MetaPostingAccount): Promise<number | null>;
+  // Null when Meta gives no address for the post.
+  postPermalink(account: MetaPostingAccount, post: MetaPostRef): Promise<string | null>;
 };
 
 const messages = {
@@ -45,8 +49,14 @@ const messages = {
   unavailable: 'Meta did not confirm the result',
 };
 
+export type MetaErrorDetail = { code: number; subcode: number | null; message: string };
+
 export class MetaPublishingError extends Error {
-  constructor(readonly code: keyof typeof messages) {
+  // Meta's own reason, kept off `message` so it never reaches an API response.
+  constructor(
+    readonly code: keyof typeof messages,
+    readonly detail: MetaErrorDetail | null = null,
+  ) {
     super(messages[code]);
   }
 }

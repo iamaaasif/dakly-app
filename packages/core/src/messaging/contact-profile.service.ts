@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -18,7 +19,7 @@ export class ContactProfileService {
   async fetchName(storeId: string, contactId: string): Promise<void> {
     const unnamed = await this.identities.findUnnamedMetaIdentities(storeId, contactId);
     for (const identity of unnamed) {
-      if (identity.channel === 'whatsapp') continue;
+      if (!isMetaChatChannel(identity.channel)) continue;
       const credential = await this.credential(storeId, identity.connectionId, identity.channel);
       if (!credential) continue;
       let profile;

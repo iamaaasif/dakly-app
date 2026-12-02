@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Queue, Worker } from 'bullmq';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { ScheduledPostTarget } from '@dakly/contracts/social';
@@ -68,6 +69,11 @@ describe('SocialPublishingService', () => {
         sizeBytes: 42,
       })),
       createDownloadUrl: vi.fn(() => 'https://storage.test/photo.jpg'),
+      readBytes: vi.fn<FileStorageDriver['readBytes']>(async () => ({
+        kind: 'found',
+        bytes: await jpeg(1080, 1080),
+      })),
+      writeBytes: vi.fn<FileStorageDriver['writeBytes']>(async () => {}),
     };
     const notify = vi.fn();
     const isActive = vi.fn(async () => true);
@@ -150,6 +156,84 @@ describe('SocialPublishingService', () => {
     );
     return postId;
   }
+
+  async function jpeg(width: number, height: number) {
+    return sharp({ create: { width, height, channels: 3, background: 'white' } })
+      .jpeg()
+      .toBuffer();
+  }
+
+  it('sends an Instagram crop and keeps the original Facebook photo', async () => {
+    const driver = new FakeMetaPublishingDriver();
+    const facebook = vi.spyOn(driver, 'uploadFacebookPhotos');
+    const instagram = vi.spyOn(driver, 'createInstagramContainer');
+    vi.spyOn(driver, 'instagramContainerState').mockResolvedValueOnce('processing');
+    const { service, accounts, storage, clock } = publishing(driver);
+    const postId = await post();
+    const page = await setupTarget(accounts, 'facebook_page', postId);
+    const ig = await setupTarget(accounts, 'instagram', postId);
+    await fixture.connection.pool.query(
+      'update posts set instagram_photo_positions=jsonb_build_object(media_file_ids[1]::text, 100) where id=$1',
+      [postId],
+    );
+    const widePhoto = await sharp(await jpeg(1280, 650))
+      .composite([
+        {
+          input: { create: { width: 30, height: 650, channels: 3, background: 'black' } },
+          left: 0,
+          top: 0,
+        },
+      ])
+      .jpeg()
+      .toBuffer();
+    storage.readBytes.mockResolvedValue({ kind: 'found', bytes: widePhoto });
+    storage.createDownloadUrl.mockImplementation((key?: string) => `https://storage.test/${key}`);
+
+    await service.publishTarget(fixture.a, page, true);
+    await expect(service.publishTarget(fixture.a, ig, false)).rejects.toMatchObject({
+      code: 'POST_CONTAINER_PROCESSING',
+    });
+    clock.now.mockReturnValue(new Date(now.getTime() + MINUTE_MS));
+    storage.readBytes.mockRejectedValue(new Error('Storage unavailable during retry'));
+    await service.publishTarget(fixture.a, ig, true);
+    expect(await fixture.row('post_targets', ig.postTargetId)).toMatchObject({
+      status: 'published',
+    });
+
+    const photos = facebook.mock.calls[0]?.[1];
+    const [key, bytes] = storage.writeBytes.mock.calls[0] ?? [];
+    expect(photos).toEqual([expect.stringMatching(/storage\.test\/[a-f0-9-]+$/)]);
+    expect(key).toEqual(expect.stringContaining('/instagram-crops/'));
+    const cropped = sharp(bytes);
+    expect(await cropped.metadata()).toMatchObject({ width: 1241, height: 650 });
+    const topLeft = await cropped
+      .extract({ left: 0, top: 0, width: 1, height: 1 })
+      .raw()
+      .toBuffer();
+    expect([...topLeft]).toEqual([255, 255, 255]);
+    expect(instagram.mock.calls[0]?.[1].photoUrls).toEqual([`https://storage.test/${key}`]);
+  });
+
+  it('rejects PNG bytes declared as JPEG before creating an Instagram container', async () => {
+    const driver = new FakeMetaPublishingDriver();
+    const instagram = vi.spyOn(driver, 'createInstagramContainer');
+    const { service, accounts, storage } = publishing(driver);
+    const target = await setupTarget(accounts, 'instagram', await post());
+    const png = await sharp({
+      create: { width: 500, height: 500, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    storage.readBytes.mockResolvedValue({ kind: 'found', bytes: png });
+
+    await service.publishTarget(fixture.a, target, true);
+
+    expect(await fixture.row('post_targets', target.postTargetId)).toMatchObject({
+      status: 'failed',
+      error_code: 'POST_INSTAGRAM_PHOTO_FORMAT',
+    });
+    expect(instagram).not.toHaveBeenCalled();
+  });
 
   it('publishes Facebook while Instagram fails after three retries on the same post', async () => {
     const driver = new FakeMetaPublishingDriver();

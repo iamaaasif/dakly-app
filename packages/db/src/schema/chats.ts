@@ -23,6 +23,7 @@ import {
   conversationResponders,
   conversationStatuses,
   handoverReasons,
+  chatIntents,
   leadTemperatures,
   messageAuthorTypes,
   messageDirections,
@@ -62,10 +63,13 @@ export const conversations = pgTable(
     responder: text('responder', { enum: conversationResponders }).notNull().default('ai'),
     assigneeUserId: uuid('assignee_user_id').references(() => users.id),
     handoverReason: text('handover_reason', { enum: handoverReasons }),
+    // What the AI collected for staff at hand-over; cleared with the reason when the chat leaves it.
+    handoverSummary: text('handover_summary'),
+    suggestedReply: text('suggested_reply'),
     handedOverAt: timestamptz('handed_over_at'),
     // When the AI takes the chat back after a person's last message (return timer).
     aiResumesAt: timestamptz('ai_resumes_at'),
-    intentTag: text('intent_tag'),
+    intentTag: text('intent_tag', { enum: chatIntents }),
     leadTemperature: text('lead_temperature', { enum: leadTemperatures }),
     // Q7: Inquiry is a chat flag, not an order stage, until Asif decides.
     hasBuyingInterest: boolean('has_buying_interest').notNull().default(false),
@@ -135,6 +139,11 @@ export const conversations = pgTable(
     check('conversations_responder', isOneOf(table.responder, conversationResponders)),
     check('conversations_handover_reason', isOneOf(table.handoverReason, handoverReasons)),
     check('conversations_lead_temperature', isOneOf(table.leadTemperature, leadTemperatures)),
+    check('conversations_intent_tag', isOneOf(table.intentTag, chatIntents)),
+    check(
+      'conversations_suggested_reply_length',
+      sql`char_length(${table.suggestedReply}) <= 2000`,
+    ),
   ],
 );
 
@@ -160,6 +169,9 @@ export const messages = pgTable(
     attachments: jsonb('attachments'),
     // A product card or carousel sent as a Meta template; body holds the same facts as plain text.
     card: jsonb('card'),
+    // The approved WhatsApp template this message was sent as, which is the only way to message a
+    // customer after the 24-hour window; body holds the same words as plain text.
+    template: jsonb('template'),
     // Voice transcript or image description, so staff and the AI read the same text.
     mediaText: text('media_text'),
     externalId: text('external_id'),
@@ -184,6 +196,8 @@ export const messages = pgTable(
     sentAt: timestamptz('sent_at'),
     deliveredAt: timestamptz('delivered_at'),
     readAt: timestamptz('read_at'),
+    // Set when the customer unsends the message on Instagram; body, media and attachments are cleared.
+    removedAt: timestamptz('removed_at'),
     createdAt: createdAt(),
   },
   (table) => [
@@ -244,7 +258,7 @@ export const messages = pgTable(
     check('messages_ai_rating', isOneOf(table.aiRating, aiRatings)),
     check(
       'messages_user_author',
-      sql`(${table.authorType} = 'user') = (${table.authorUserId} is not null)`,
+      sql`(${table.authorType} = 'user') = (${table.authorUserId} is not null) or ${table.sourceType} = 'owner_app'`,
     ),
   ],
 );
@@ -265,9 +279,13 @@ export const socialComments = pgTable(
     externalCommentId: text('external_comment_id').notNull(),
     parentExternalCommentId: text('parent_external_comment_id'),
     contactId: uuid('contact_id').references(() => contacts.id),
+    // Lets a send look the commenter up again; the contact above is only who they were when the comment arrived.
+    authorExternalId: text('author_external_id'),
     authorName: text('author_name'),
     body: text('body'),
     classification: text('classification', { enum: commentClassifications }),
+    // Set by an automation that answers this comment; the AI then stays quiet on it.
+    automationClaimedAt: timestamptz('automation_claimed_at'),
     status: text('status', { enum: commentStatuses }).notNull().default('new'),
     publicReplyExternalId: text('public_reply_external_id'),
     privateRepliedAt: timestamptz('private_replied_at'),

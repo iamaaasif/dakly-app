@@ -9,28 +9,43 @@ import { TenantDatabase } from '../platform/database/tenant-database';
 export class ProductOrderVariantsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
+  lockProducts(storeId: string, productIds: string[]) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          id: products.id,
+          version: products.version,
+          pricePoisha: products.pricePoisha,
+          status: products.status,
+          negotiationEnabled: products.negotiationEnabled,
+          negotiationOpeningPoisha: products.negotiationOpeningPoisha,
+          negotiationFloorPoisha: products.negotiationFloorPoisha,
+        })
+        .from(products)
+        .where(and(eq(products.storeId, storeId), inArray(products.id, productIds)))
+        .orderBy(products.id)
+        .for('no key update'),
+    );
+  }
+
   lockArchiveVariants(storeId: string, productId: string) {
     return this.database.forStore(storeId, async (tx) => {
       // Product edits already lock the product before changing its variants.
-      const [product] = await tx
-        .select({ id: products.id })
-        .from(products)
-        .where(
-          and(
-            eq(products.storeId, storeId),
-            eq(products.id, productId),
-            ne(products.status, 'archived'),
-          ),
-        )
-        .for('no key update');
+      const [product] = await this.lockProducts(storeId, [productId]);
       if (!product) return null;
+      if (product.status === 'archived')
+        return { version: product.version, status: product.status, variantIds: [] };
       const variants = await tx
         .select({ id: productVariants.id })
         .from(productVariants)
         .where(and(eq(productVariants.storeId, storeId), eq(productVariants.productId, productId)))
         .orderBy(productVariants.id)
         .for('no key update');
-      return variants.map(({ id }) => id);
+      return {
+        variantIds: variants.map(({ id }) => id),
+        version: product.version,
+        status: product.status,
+      };
     });
   }
 
@@ -80,7 +95,7 @@ export class ProductOrderVariantsRepository {
     );
   }
 
-  orderVariants(storeId: string, variantIds: string[]) {
+  orderVariants(storeId: string, variantIds: string[], publishedOnly: boolean) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -88,11 +103,12 @@ export class ProductOrderVariantsRepository {
           productName: products.name,
           variantTitle: productVariants.title,
           unitPricePoisha:
-            sql<number>`coalesce(${productVariants.priceOverridePoisha}, ${products.pricePoisha})`.mapWith(
+            sql<number>`coalesce(${productVariants.salePricePoisha}, ${productVariants.priceOverridePoisha}, ${products.pricePoisha})`.mapWith(
               Number,
             ),
           unitCostPoisha: productVariants.costPoisha,
           isStockTracked: products.isStockTracked,
+          stockStatus: products.stockStatus,
         })
         .from(productVariants)
         .innerJoin(
@@ -103,7 +119,7 @@ export class ProductOrderVariantsRepository {
           and(
             eq(productVariants.storeId, storeId),
             inArray(productVariants.id, variantIds),
-            ne(products.status, 'archived'),
+            publishedOnly ? eq(products.status, 'active') : ne(products.status, 'archived'),
             ne(productVariants.status, 'archived'),
           ),
         ),

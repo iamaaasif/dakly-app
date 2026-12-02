@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
 import { StaffAlertsModule } from '../admin/staff-alerts.module';
+import { InvoicesModule } from '../invoices/invoices.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -18,6 +19,7 @@ import { SubscriptionRenewalService } from './subscription-renewal.service';
     BullModule.registerQueue({ name: QUEUES.payments }),
     BillingModule,
     ClockModule,
+    InvoicesModule,
     OutboxModule,
     PaymentsModule,
     StaffAlertsModule,

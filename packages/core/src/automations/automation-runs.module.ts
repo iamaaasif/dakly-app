@@ -1,8 +1,10 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { CommentsModule } from '../comments/comments.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { LinksModule } from '../links/links.module';
+import { InboxModule } from '../messaging/inbox.module';
 import { MessagingModule } from '../messaging/messaging.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ClockModule } from '../platform/clock.module';
@@ -13,9 +15,12 @@ import { SegmentsModule } from '../segments/segments.module';
 import { SendingModule } from '../sending/sending.module';
 import { StoresModule } from '../stores/stores.module';
 import { WalletsModule } from '../wallets/wallets.module';
+import { WhatsAppTemplateLookupModule } from '../whatsapp-templates/whatsapp-template-lookup.module';
+import { AutomationActionsService } from './automation-actions.service';
 import { AutomationBirthdaySweepService } from './automation-birthday-sweep.service';
 import { AutomationBirthdaysService } from './automation-birthdays.service';
 import { AutomationConditionsService } from './automation-conditions.service';
+import { AutomationConfirmationTapService } from './automation-confirmation-tap.service';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
@@ -25,6 +30,7 @@ import { AutomationRunsService } from './automation-runs.service';
 import { AutomationSendRetryService } from './automation-send-retry.service';
 import { AutomationSmsDeliveryService } from './automation-sms-delivery.service';
 import { AutomationsModule } from './automations.module';
+import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confirmation-tap.job';
 
 // Only the worker runs workflows; the API's AutomationsModule edits and publishes them.
 @Module({
@@ -32,9 +38,11 @@ import { AutomationsModule } from './automations.module';
     AutomationsModule,
     BullModule.registerQueue({ name: QUEUES.bulk }),
     ClockModule,
+    CommentsModule,
     ContactsModule,
     ErrorReportingModule,
     OutboxModule,
+    InboxModule,
     LinksModule,
     MessagingModule,
     OrdersModule,
@@ -42,9 +50,13 @@ import { AutomationsModule } from './automations.module';
     SendingModule,
     StoresModule,
     WalletsModule,
+    WhatsAppTemplateLookupModule,
   ],
   providers: [
+    AutomationActionsService,
     AutomationConditionsService,
+    AutomationConfirmationTapService,
+    AnswerAutomationConfirmationTap,
     AutomationOrderTextService,
     AutomationRunsRepository,
     AutomationRunsService,

@@ -11,9 +11,12 @@ import { ContactExportRepository } from './contact-export.repository';
 import { ContactExportService } from './contact-export.service';
 import { ContactIdentitiesRepository } from './contact-identities.repository';
 import { ContactIdentitiesService } from './contact-identities.service';
+import { ContactListRepository } from './contact-list.repository';
+import { ContactListService } from './contact-list.service';
 import { ContactMatchSuggestionsController } from './contact-match-suggestions.controller';
 import { ContactMatchSuggestionsService } from './contact-match-suggestions.service';
 import { ContactPhoneAccessService } from './contact-phone-access.service';
+import { ContactRecipientsRepository } from './contact-recipients.repository';
 import { ContactSearchRepository } from './contact-search.repository';
 import { ContactTagsRepository } from './contact-tags.repository';
 import { ContactTagsService } from './contact-tags.service';
@@ -28,6 +31,8 @@ import { OrderContactsRepository } from './order-contacts.repository';
   imports: [AuditModule, CacheModule, ClockModule, OutboxModule, TeamModule, ContactErasureModule],
   controllers: [ContactsController, ContactMatchSuggestionsController],
   providers: [
+    ContactListRepository,
+    ContactListService,
     ContactSearchRepository,
     ContactTagsRepository,
     ContactTagsService,
@@ -37,6 +42,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
     ContactExportService,
     ContactExportRepository,
     ContactsRepository,
+    ContactRecipientsRepository,
     ContactIdentitiesRepository,
     ContactIdentitiesService,
     ContactMatchSuggestionsService,
@@ -46,6 +52,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
   ],
   exports: [
     ContactsService,
+    ContactListService,
     ContactTagsService,
     KhataCustomersService,
     ContactIdentitiesService,

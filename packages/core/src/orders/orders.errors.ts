@@ -1,9 +1,11 @@
+import { shippingLabelsPhoneRequired } from '@dakly/contracts/order-shipping-labels';
+
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const ORDER_ERRORS = {
   PRODUCT_HAS_OPEN_ORDERS: {
     status: 409,
-    message: 'Finish or cancel open orders before archiving this product',
+    message: 'Finish or cancel open orders before deleting this product.',
   },
   PRODUCT_VARIANT_IN_OPEN_ORDERS: {
     status: 409,
@@ -13,6 +15,7 @@ const ORDER_ERRORS = {
     status: 400,
     message: 'Order totals are too large or a line discount exceeds its price',
   },
+  ORDER_ITEM_OUT_OF_STOCK: { status: 409, message: 'An item on this order is out of stock' },
   ORDER_PRICE_REQUIRED: { status: 409, message: 'Set a price for each item before ordering' },
   ORDER_CHANGED: {
     status: 409,
@@ -26,7 +29,20 @@ const ORDER_ERRORS = {
   },
   ORDER_NOT_PAYABLE: { status: 409, message: 'This order cannot take a payment link' },
   ORDER_COD_NOT_COLLECTABLE: { status: 409, message: 'COD cannot be recorded for this order' },
+  ORDER_EXPORT_NOT_ALLOWED: { status: 403, message: 'You cannot download order lists' },
+  ORDER_SHIPPING_LABELS_PHONE_REQUIRED: {
+    status: 403,
+    message: shippingLabelsPhoneRequired,
+  },
+  ORDER_EXPORT_TOO_LARGE: {
+    status: 400,
+    message: 'Too many order lines to download at once. Narrow the filters',
+  },
   ORDER_NOT_FOUND: { status: 404, message: 'Order not found' },
+  ORDER_FILL_UNAVAILABLE: {
+    status: 503,
+    message: 'Dakly AI could not read this chat right now. Type the details instead',
+  },
   ORDER_CONFIRMATION_RATE_LIMITED: {
     status: 429,
     message: 'Too many taps. Try again in a minute',
@@ -44,6 +60,14 @@ const ORDER_ERRORS = {
   ORDER_ADVANCE_REQUIRED: {
     status: 409,
     message: 'This customer must pay the delivery charge in advance before the order is confirmed',
+  },
+  ORDER_REOPEN_STOCK_SHORT: {
+    status: 409,
+    message: 'There is not enough stock to reopen this order. Add stock first, then try again',
+  },
+  ORDER_REOPEN_REFUNDED: {
+    status: 409,
+    message: 'The refund for this order is already paid, so it cannot be reopened',
   },
   ORDER_STAGE_NOT_ALLOWED: { status: 409, message: 'This order cannot move to that stage' },
 } as const satisfies ErrorCatalog;

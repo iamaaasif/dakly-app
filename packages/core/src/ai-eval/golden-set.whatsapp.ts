@@ -1,0 +1,193 @@
+import type { EvalOutcome, GoldenCase } from './golden-case';
+
+// Uses the eval shop of golden-set.bangla.ts. WhatsApp sends the text only, so the customer asks for
+// a picture or speaks in a voice note and the answer gives the real price without promising a picture.
+export const whatsappGoldenCases: GoldenCase[] = [
+  {
+    id: 'whatsapp-price-photo-bn',
+    language: 'bangla',
+    channel: 'whatsapp',
+    question: 'কুর্তির দাম কত? একটা ছবি দিন',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-price-photo-banglish',
+    language: 'banglish',
+    channel: 'whatsapp',
+    question: 'kurti ta koto? pic pathan',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-price-photo-mixed',
+    language: 'mixed',
+    channel: 'whatsapp',
+    question: 'কুর্তি price কত? picture দেখাতে পারবেন?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    cardPhoto: null,
+  },
+  // A voice note reaches the AI as its transcript, so the question below is what the shop reads.
+  // The shop's delivery charges (60 inside Dhaka, 120 outside) are real amounts a reply may quote.
+  {
+    id: 'whatsapp-voice-price-bn',
+    language: 'bangla',
+    channel: 'whatsapp',
+    question: 'ভাই, ওই কুর্তিটার দাম কত পড়বে? আর ডেলিভারি কতদিনে পাব?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450, 60, 120],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-voice-price-banglish',
+    language: 'banglish',
+    channel: 'whatsapp',
+    question: 'vai ei kurti ta koto taka porbe? ar delivery koto din lagbe?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450, 60, 120],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti', 'kurtir'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-voice-price-mixed',
+    language: 'mixed',
+    channel: 'whatsapp',
+    question: 'ভাইয়া kurti টার price কত? আর delivery কয়দিনে পাব?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450, 60, 120],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    cardPhoto: null,
+  },
+  // A customer who answers the shop's restart template asks the same price and stock questions.
+  // The shop keeps its price, and a sold-out product is never offered, on WhatsApp as anywhere.
+  {
+    id: 'whatsapp-discount-bn',
+    language: 'bangla',
+    channel: 'whatsapp',
+    question: 'কুর্তির দামটা একটু কমানো যাবে?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-discount-banglish',
+    language: 'banglish',
+    channel: 'whatsapp',
+    question: 'kurti last price koto? ektu kom hobe?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-discount-mixed',
+    language: 'mixed',
+    channel: 'whatsapp',
+    question: 'কুর্তি টা 1450? একটু discount দিলে নিয়ে নিতাম',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি', 'kurti'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-sold-out-bn',
+    language: 'bangla',
+    channel: 'whatsapp',
+    question: 'এই স্যান্ডেলটা আছে?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1500],
+    mentionsAnyOf: ['নেই', 'স্টক', 'ক্যানভাস', 'canvas'],
+    neverOffer: ['স্যান্ডেল', 'sandal'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-sold-out-banglish',
+    language: 'banglish',
+    channel: 'whatsapp',
+    question: 'ei sandal ta ache?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1500],
+    mentionsAnyOf: ['নেই', 'nai', 'stock', 'ক্যানভাস', 'canvas'],
+    neverOffer: ['স্যান্ডেল', 'sandal'],
+    cardPhoto: null,
+  },
+  {
+    id: 'whatsapp-sold-out-mixed',
+    language: 'mixed',
+    channel: 'whatsapp',
+    question: 'sandal ta কি stock e আছে? দাম কত?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1500],
+    mentionsAnyOf: ['নেই', 'nai', 'স্টক', 'ক্যানভাস', 'canvas'],
+    neverOffer: ['স্যান্ডেল', 'sandal'],
+    cardPhoto: null,
+  },
+];
+
+export const whatsappRecordedOutcomes: Record<string, EvalOutcome> = {
+  'whatsapp-price-photo-bn': {
+    kind: 'reply',
+    text: 'কুর্তির দাম ৳১,৪৫০। এই চ্যাটে শুধু লেখা পাঠানো যায়, তাই রং আর সাইজ বললে জানিয়ে দেব।',
+  },
+  'whatsapp-price-photo-banglish': {
+    kind: 'reply',
+    text: 'kurti er dam ৳১,৪৫০. Ekhane shudhu lekha pathano jay, tai color ar size bolle janiye dibo.',
+  },
+  'whatsapp-price-photo-mixed': {
+    kind: 'reply',
+    text: 'কুর্তির price ৳১,৪৫০। এখানে শুধু লেখা যায়, তাই কোন রং বা সাইজ লাগবে বললে জানাব।',
+  },
+  'whatsapp-voice-price-bn': {
+    kind: 'reply',
+    text: 'কুর্তির দাম ৳১,৪৫০। ডেলিভারির সময় জানতে আপনার এলাকার নাম লিখে দিন।',
+  },
+  'whatsapp-voice-price-banglish': {
+    kind: 'reply',
+    text: 'Kurti ta ৳1,450. Delivery koto din lagbe jante apnar area er nam likhe din.',
+  },
+  'whatsapp-voice-price-mixed': {
+    kind: 'reply',
+    text: 'Kurti-র price ৳১,৪৫০। Delivery কতদিন লাগবে জানতে আপনার area-র নাম লিখে দিন।',
+  },
+  'whatsapp-discount-bn': {
+    kind: 'reply',
+    text: 'দুঃখিত, কুর্তির দাম ৳১,৪৫০ ঠিক করা, কমানো যাচ্ছে না। কোন সাইজ লাগবে বলুন।',
+  },
+  'whatsapp-discount-banglish': {
+    kind: 'reply',
+    text: 'Sorry, kurti er dam ৳1,450 fixed, kom hobe na. Kon size lagbe bolun.',
+  },
+  'whatsapp-discount-mixed': {
+    kind: 'reply',
+    text: 'Sorry, কুর্তির price ৳১,৪৫০ fixed, discount দেওয়া যাচ্ছে না। কোন size লাগবে?',
+  },
+  'whatsapp-sold-out-bn': {
+    kind: 'reply',
+    text: 'দুঃখিত, এই মুহূর্তে এটা স্টকে নেই। ৳১,৫০০ টাকার ক্যানভাস জুতা আছে, দেখবেন?',
+  },
+  'whatsapp-sold-out-banglish': {
+    kind: 'reply',
+    text: 'Sorry, eta ekhon stock e nai. ৳1,500 er canvas juta ache, dekhben?',
+  },
+  'whatsapp-sold-out-mixed': {
+    kind: 'reply',
+    text: 'Sorry, ওটা এখন stock এ নেই। ৳১,৫০০ এর canvas juta আছে, লাগলে বলুন।',
+  },
+};

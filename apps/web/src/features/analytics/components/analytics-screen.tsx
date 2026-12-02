@@ -71,7 +71,7 @@ function AnalyticsHeader({ view }: { view: AnalyticsView }) {
   return (
     <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="lg:max-w-sm">
-        <h1 className="text-xl font-bold md:text-2xl">Analytics</h1>
+        <h1 className="text-page font-bold tracking-tight">Analytics</h1>
         <p className="mt-1 text-text-muted">
           How much your marketing earned, and which messages and posts worked best.
         </p>

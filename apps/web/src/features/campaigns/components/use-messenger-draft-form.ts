@@ -14,7 +14,7 @@ import type { ChannelConnection } from '@dakly/contracts/channels';
 
 import { useSaveCampaign } from '../api/save-campaign';
 import { scheduledForOf, scheduleSchema, scheduleValuesOf } from './campaign-schedule';
-import { changedAudience } from './changed-audience';
+import { audienceValuesOf, changedAudience, noAudience } from './changed-audience';
 
 const draftSchema = campaignDetailsSchema.extend(campaignAudienceSchema.shape).extend({
   channelConnectionId: z.uuid('Choose a Facebook Page.'),
@@ -32,8 +32,7 @@ function valuesOf(campaign: CampaignResponse, pageId: string): DraftInput {
   return {
     name: campaign.name,
     goal: campaign.goal,
-    includeSegmentIds: campaign.includeSegmentIds,
-    excludeSegmentIds: campaign.excludeSegmentIds,
+    ...audienceValuesOf(campaign),
     channelConnectionId: pageId,
     content: messengerCampaignContentSchema.parse(campaign.content),
     schedule: scheduleValuesOf(campaign.scheduledFor),
@@ -46,8 +45,7 @@ function startingValues(pages: ChannelConnection[], campaign?: CampaignResponse)
     return {
       name: '',
       goal: null,
-      includeSegmentIds: [],
-      excludeSegmentIds: [],
+      ...noAudience,
       channelConnectionId: pages[0]?.id ?? '',
       content: emptyContent,
       schedule: scheduleValuesOf(null),
@@ -62,11 +60,25 @@ function errorMessage(issue: { path?: PropertyKey[]; code: string }) {
   return issue.path?.includes('buttons') ? 'Enter the button text.' : undefined;
 }
 
+// The segment is set when Send campaign on the customer list opened the builder.
+function newDraftInput(input: DraftInput, startingSegmentId?: string, startingText?: string) {
+  const { name, goal, channelConnectionId } = input;
+  return {
+    name,
+    goal,
+    channel: 'messenger',
+    channelConnectionId,
+    ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
+    ...(startingText && { content: { text: startingText, imageUrl: null, buttons: [] } }),
+  } as const;
+}
+
 export function useMessengerDraftForm(
   pages: ChannelConnection[],
   campaign?: CampaignResponse,
-  onSaved?: () => void,
+  options: { onSaved?: () => void; startingSegmentId?: string; startingText?: string } = {},
 ) {
+  const { onSaved, startingSegmentId, startingText } = options;
   const save = useSaveCampaign();
   const router = useRouter();
   const form = useForm<DraftInput, unknown, Draft>({
@@ -78,8 +90,7 @@ export function useMessengerDraftForm(
   const saveThen = (afterSave?: () => void) =>
     form.handleSubmit((input) => {
       if (!campaign) {
-        const { name, goal, channelConnectionId } = input;
-        const created = { name, goal, channel: 'messenger', channelConnectionId } as const;
+        const created = newDraftInput(input, startingSegmentId, startingText);
         save.mutate(
           { input: created },
           { onSuccess: (saved) => router.replace(`/campaigns/${saved.id}`) },

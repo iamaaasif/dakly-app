@@ -2,6 +2,29 @@
 // Keep the owning integration proof beside each group; a newly registered route is never ignored.
 const groups = [
   {
+    evidence: 'website-chat/website-chat.int.spec.ts',
+    boundary:
+      'public website visitor routes: the store comes from the site key or signed visitor token',
+    routes: [
+      'GET /public/website-chat/bot-check',
+      'OPTIONS /public/website-chat/session',
+      'POST /public/website-chat/session',
+      'OPTIONS /public/website-chat/messages',
+      'POST /public/website-chat/messages',
+      'GET /public/website-chat/messages',
+      'OPTIONS /public/website-chat/poll',
+      'POST /public/website-chat/poll',
+      'OPTIONS /public/website-chat/phone',
+      'POST /public/website-chat/phone',
+      'OPTIONS /public/website-chat/identify',
+      'POST /public/website-chat/identify',
+      'OPTIONS /public/website-chat/callback',
+      'POST /public/website-chat/callback',
+      'OPTIONS /public/website-chat/uploads',
+      'POST /public/website-chat/uploads',
+    ],
+  },
+  {
     evidence: 'channels/meta-webhooks.int.spec.ts',
     boundary: 'public Meta verification and signed intake before store routing',
     routes: ['GET /webhooks/meta', 'POST /webhooks/meta'],
@@ -108,6 +131,19 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/refund.int.spec.ts',
+    boundary:
+      'audited staff refunds of billing payments, manual records and pending settlement, read and written inside the store named in the path; another shop payment is refused',
+    routes: [
+      'GET /admin/stores/:storeId/refunds/payments',
+      'POST /admin/stores/:storeId/refunds',
+      'POST /admin/stores/:storeId/refunds/record',
+      'GET /admin/stores/:storeId/refunds/pending',
+      'POST /admin/stores/:storeId/refunds/:refundId/resolve',
+      'GET /admin/reconciliation/refunds',
+    ],
+  },
+  {
     evidence: 'admin/shops.int.spec.ts',
     boundary:
       'staff shop list and detail through metadata-only definer functions, with the view audited',
@@ -134,12 +170,34 @@ const groups = [
   {
     evidence: 'admin/plan-catalogue.int.spec.ts',
     boundary: 'audited staff edits of the global plan catalogue, which holds no shop data',
-    routes: ['GET /admin/plans', 'PUT /admin/plans/:code'],
+    routes: [
+      'GET /admin/plans',
+      'POST /admin/plans',
+      'PUT /admin/plans/:code',
+      'POST /admin/plans/:code/retire',
+    ],
+  },
+  {
+    evidence: 'admin/admin-pricing.service.spec.ts',
+    boundary: 'staff read of the pricing config files, which hold no shop data',
+    routes: ['GET /admin/pricing'],
   },
   {
     evidence: 'ai-rate/ai-rate.int.spec.ts',
     boundary: 'audited staff change of the global AI exchange rate, which holds no shop data',
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
+  },
+  {
+    evidence: 'admin/data-requests.int.spec.ts',
+    boundary:
+      'audited staff handling of data requests across shops through definer functions, and store reopen inside the shop transaction',
+    routes: [
+      'GET /admin/data-requests',
+      'POST /admin/data-requests/:requestId/claim',
+      'POST /admin/data-requests/:requestId/complete',
+      'POST /admin/data-requests/:requestId/reject',
+      'POST /admin/stores/:storeId/reopen',
+    ],
   },
   {
     evidence: 'admin/reconciliation.int.spec.ts',

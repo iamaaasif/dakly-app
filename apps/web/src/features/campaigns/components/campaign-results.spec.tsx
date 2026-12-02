@@ -15,11 +15,15 @@ const sent: CampaignResponse = {
   channel: 'sms',
   content: { text: 'Come back this week for our Puja collection.' },
   channelConnectionId: null,
+  whatsappTemplateId: null,
   includeSegmentIds: [],
   excludeSegmentIds: [],
+  audienceAll: false,
+  skipRecentBuyerDays: null,
   source: null,
   scheduledFor: null,
   status: 'sent',
+  pauseReason: null,
   approval: null,
   approvalFailureCode: null,
   startedAt: '2026-11-01T04:00:00Z',
@@ -80,5 +84,28 @@ describe('Campaign results', () => {
     render(<CampaignResults campaign={{ ...sent, attribution: undefined }} />);
     expect(within(card('Orders')!).getByText('0')).toBeTruthy();
     expect(within(card('Revenue')!).getByText('৳0')).toBeTruthy();
+  });
+  it('says why a campaign paused for its WhatsApp template and how it starts again', () => {
+    render(
+      <CampaignResults
+        campaign={{
+          ...sent,
+          channel: 'whatsapp',
+          status: 'paused',
+          pauseReason: 'template_rejected',
+        }}
+      />,
+    );
+    expect(screen.getByText('Paused: WhatsApp template', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Meta rejected, paused or disabled');
+    expect(screen.getByRole('link', { name: 'Open your templates' }).getAttribute('href')).toBe(
+      '/integrations/whatsapp-templates',
+    );
+  });
+
+  it('adds no notice to a pause the owner made', () => {
+    render(<CampaignResults campaign={{ ...sent, status: 'paused', pauseReason: 'manual' }} />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('Paused')).toBeTruthy();
   });
 });

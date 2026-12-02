@@ -14,3 +14,17 @@ const writeErrors = {
 export function contentWriteError(code: keyof typeof writeErrors): AppError {
   return new AppError(code, writeErrors[code]);
 }
+
+export function writingFailure(code: string) {
+  switch (code) {
+    case 'AI_OUTPUT_MISMATCH':
+      return contentWriteError('CONTENT_INVALID');
+    case 'USAGE_ALLOWANCE_EXCEEDED':
+      return contentWriteError('CONTENT_CREDITS_UNAVAILABLE');
+    case 'LLM_TIMEOUT':
+    case 'LLM_ABORTED':
+      return contentWriteError('CONTENT_TIMEOUT');
+    default:
+      return contentWriteError('CONTENT_UNAVAILABLE');
+  }
+}
