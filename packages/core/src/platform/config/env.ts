@@ -34,8 +34,11 @@ const envSchema = z.object({
   META_WHATSAPP_CONFIG_ID: z.string().min(1).optional(),
   META_OAUTH_REDIRECT_URI: z.url().optional(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
-  // Continue with Facebook reuses the Meta app id and secret; only the return address differs.
+  // Continue with Facebook needs the email permission, which a Facebook Login for Business app
+  // cannot grant. Set a separate consumer app here; unset, it uses META_APP_ID and META_APP_SECRET.
   FACEBOOK_IDENTITY_DRIVER: z.enum(['fake', 'facebook']).optional(),
+  META_LOGIN_APP_ID: z.string().min(1).optional(),
+  META_LOGIN_APP_SECRET: z.string().min(1).optional(),
   META_LOGIN_REDIRECT_URI: z.url().optional(),
   LLM_DRIVER: z.enum(['openai', 'fake']).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
@@ -221,11 +224,18 @@ function assertGoogleEnv(env: z.infer<typeof envSchema>): void {
 function assertFacebookEnv(env: z.infer<typeof envSchema>): void {
   if (env.NODE_ENV === 'production' && env.FACEBOOK_IDENTITY_DRIVER === 'fake')
     throw new Error('Fake Facebook identity is not allowed in production');
+  // A login app id with the channels app's secret would fail at Meta with a confusing error.
+  if (Boolean(env.META_LOGIN_APP_ID) !== Boolean(env.META_LOGIN_APP_SECRET))
+    throw new Error('Set META_LOGIN_APP_ID and META_LOGIN_APP_SECRET together');
   if (
     env.FACEBOOK_IDENTITY_DRIVER === 'facebook' &&
-    !(env.META_APP_ID && env.META_APP_SECRET && env.META_LOGIN_REDIRECT_URI)
+    !(
+      (env.META_LOGIN_APP_ID ?? env.META_APP_ID) &&
+      (env.META_LOGIN_APP_SECRET ?? env.META_APP_SECRET) &&
+      env.META_LOGIN_REDIRECT_URI
+    )
   )
-    throw new Error('META_APP_ID, META_APP_SECRET and META_LOGIN_REDIRECT_URI are required');
+    throw new Error('A Meta app id, secret and META_LOGIN_REDIRECT_URI are required');
 }
 
 function assertLlmEnv(env: z.infer<typeof envSchema>): void {
