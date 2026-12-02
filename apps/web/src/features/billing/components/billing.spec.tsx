@@ -130,7 +130,7 @@ describe('Plan and usage', () => {
     show();
     expect(await screen.findByText('· ৳3,490 / month')).toBeTruthy();
     expect(screen.getByText('Next bill ৳4,013.50 including VAT')).toBeTruthy();
-    expect(screen.getByText(/Renews Dec 1, 2026 · bKash auto-pay/)).toBeTruthy();
+    expect(screen.getByText(/Renews Dec 1, 2026 · One-time payment link/)).toBeTruthy();
   });
 
   it('shows one AI credit pool with the plan and purchased parts', async () => {

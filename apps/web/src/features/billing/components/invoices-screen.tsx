@@ -27,7 +27,7 @@ export function InvoicesScreen() {
   const invoices = useInvoices();
   const rows = invoices.data?.pages.flatMap((page) => page.invoices);
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 overflow-x-clip p-4 md:p-8">
       <PageHeader
         title="Payments and invoices"
         description="How you pay Dakly and your invoices."

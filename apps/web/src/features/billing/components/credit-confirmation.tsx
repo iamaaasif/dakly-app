@@ -4,8 +4,10 @@ import type { AiCreditPurchase, AiCreditQuote } from '@dakly/contracts/ai-credit
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { ApiError } from '@dakly/ui/api-client';
 import { Button } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 
 import { useStartCreditPurchase } from '../api/ai-credit-purchases';
+import { billingGatewayChoices } from '../billing-data';
 import { SessionDialog } from '@/components/session-dialog';
 
 export function CreditConfirmation({
@@ -84,15 +86,26 @@ function CreditQuoteDetails({ quote }: { quote: AiCreditQuote }) {
       </dl>
       <fieldset className="my-4 space-y-2 text-sm">
         <legend className="font-semibold">Payment method</legend>
-        <label className="block">
-          <input type="radio" name="credit-payment" checked readOnly /> Nagad
-        </label>
-        <label className="block text-text-muted">
-          <input type="radio" name="credit-payment" disabled /> bKash · Coming soon
-        </label>
-        <label className="block text-text-muted">
-          <input type="radio" name="credit-payment" disabled /> Bangla QR · Coming soon
-        </label>
+        {billingGatewayChoices.map(({ name, available }) => (
+          <label
+            key={name}
+            className={cn(
+              'flex min-h-10 items-center gap-3 rounded-lg border px-3 py-2',
+              available ? 'bg-action-soft border-action' : 'border-border text-text-muted',
+            )}
+          >
+            <input
+              className="accent-action"
+              type="radio"
+              name="credit-payment"
+              checked={available}
+              disabled={!available}
+              readOnly
+            />{' '}
+            {name}
+            {!available && ' · Coming soon'}
+          </label>
+        ))}
       </fieldset>
     </>
   );

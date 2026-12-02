@@ -1,3 +1,5 @@
+import { releaseOnePaymentGateways } from './payments.js';
+
 // AI top-up prices until the admin panel can edit them. Every number is a placeholder from the
 // design; the pricing calculation task replaces them. Money is in poisha. Plan prices are in the
 // plan pricing file.
@@ -11,8 +13,7 @@ export const aiTopUpPricing = {
   custom: { minPoisha: 20_000, maxPoisha: 2_000_000, stepPoisha: 10_000, creditsPerStep: 250 },
   vatRateBasisPoints: 0,
   quoteValidMinutes: 30,
-  // Only Nagad is live for top-ups. Add a gateway here once its driver is ready.
-  enabledGateways: ['nagad'],
+  enabledGateways: releaseOnePaymentGateways,
   // Staff can refund a top-up only while it is fully unused. The window and the switch are
   // placeholders like the prices above.
   refund: { isEnabled: true, windowDays: 7 },
