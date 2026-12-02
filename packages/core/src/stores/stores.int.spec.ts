@@ -467,6 +467,33 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
     await app.get(SessionsService).setActiveStore(member.userId, member.sessionId, storeId);
     return member.cookies[0]!;
   }
+  it('normalizes, keeps and clears the website for the current store', async () => {
+    const { cookie } = await settingsStore();
+    const other = await settingsStore();
+    const changed = await patch(cookie, { websiteUrl: '  shop.example.test/catalog  ' });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json().websiteUrl).toBe('https://shop.example.test/catalog');
+    expect((await patch(cookie, { legalName: 'Shop Ltd' })).json().websiteUrl).toBe(
+      'https://shop.example.test/catalog',
+    );
+    expect((await settings(other.cookie)).json().websiteUrl).toBeNull();
+    expect((await patch(cookie, { websiteUrl: null })).statusCode).toBe(200);
+    expect((await settings(cookie)).json().websiteUrl).toBeNull();
+  });
+
+  it('rejects unsafe website values and requires permission to edit them', async () => {
+    const { cookie, storeId } = await settingsStore();
+    expect((await patch(cookie, { websiteUrl: 'javascript:alert(1)' })).statusCode).toBe(400);
+    expect((await patch(cookie, { websiteUrl: 'https://user@shop.example.test' })).statusCode).toBe(
+      400,
+    );
+    const viewer = await staff(storeId, null, 'view');
+    expect((await patch(viewer, { websiteUrl: 'shop.example.test' })).statusCode).toBe(403);
+    const editor = await staff(storeId, null, 'edit');
+    expect((await patch(editor, { websiteUrl: 'shop.example.test' })).statusCode).toBe(200);
+    expect((await settings(cookie)).json().websiteUrl).toBe('https://shop.example.test');
+  });
+
   it('reads and changes settings, preserving omitted fields and clearing optional values', async () => {
     const { cookie, storeId } = await settingsStore();
     expect((await settings(cookie)).json()).toMatchObject({

@@ -131,6 +131,7 @@ export const changeStoreSettingsSchema = z
     name: createStoreSchema.shape.name.optional(),
     legalName: z.string().trim().min(1).max(200).nullable().optional(),
     businessType: createStoreSchema.shape.businessType.nullable().optional(),
+    websiteUrl: websiteUrlSchema.nullable().optional(),
     phone: bdMobileSchema.nullable().optional(),
     email: z.email().max(254).nullable().optional(),
     address: z.string().trim().min(1).max(1000).nullable().optional(),
