@@ -60,6 +60,9 @@ describe('setup guide', () => {
     const connect = within(steps).getByRole('link', { name: 'Connect a channel' });
     expect(connect.className).toContain('bg-action');
     expect(connect.getAttribute('href')).toBe('/integrations');
+    await userEvent.click(
+      within(steps).getByRole('heading', { name: 'Create your first product' }),
+    );
     expect(
       within(steps).getByRole('link', { name: 'Create your first product' }).getAttribute('href'),
     ).toBe('/products/new');

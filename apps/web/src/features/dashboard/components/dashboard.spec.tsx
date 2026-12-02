@@ -57,7 +57,10 @@ describe('Dashboard', () => {
     );
     expect(screen.getByRole('heading', { name: 'Good morning, Rina' })).toBeTruthy();
     const overview = screen.getByRole('region', { name: 'Shop overview' });
-    expect(within(overview).getByText('৳2,100 in sales since yesterday.')).toBeTruthy();
+    expect(within(overview).getByText('Today at a glance')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '14 days' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
     const shortcuts = screen.getByRole('region', { name: 'Quick actions' });
     expect(
       within(shortcuts).getByRole('link', { name: 'Order management' }).getAttribute('href'),
@@ -80,7 +83,7 @@ describe('Dashboard', () => {
     );
     expect(screen.getByRole('status').textContent).toContain('Loading your dashboard');
     expect(screen.queryByRole('region', { name: 'Shop overview' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Your to-do list' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Needs your attention' })).toBeNull();
   });
 
   it('shows live work that needs attention and links to the matching queues', () => {
@@ -93,7 +96,7 @@ describe('Dashboard', () => {
         support={support}
       />,
     );
-    const tasks = screen.getByRole('region', { name: 'Your to-do list' });
+    const tasks = screen.getByRole('region', { name: 'Needs your attention' });
     expect(within(tasks).getByText('Reply to 2 customers')).toBeTruthy();
     expect(within(tasks).getByText('Confirm 1 order')).toBeTruthy();
     expect(within(tasks).getByText('Pack 3 orders')).toBeTruthy();
@@ -115,10 +118,10 @@ describe('Dashboard', () => {
           support={support}
         />,
       );
-      const tasks = screen.getByRole('region', { name: 'Your to-do list' });
+      const tasks = screen.getByRole('region', { name: 'Needs your attention' });
       expect(within(tasks).queryByRole('link', { name: 'Open chats' })).toBeNull();
       expect(within(tasks).queryByRole('link', { name: 'Review' })).toBeNull();
-      expect(screen.getByRole('link', { name: /New orders/ })).toBeTruthy();
+      expect(screen.getByText('New orders today')).toBeTruthy();
     } finally {
       session.currentStore = previous;
     }

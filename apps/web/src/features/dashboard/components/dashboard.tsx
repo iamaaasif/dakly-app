@@ -8,6 +8,7 @@ import { QueryError } from '@dakly/ui/query-error';
 import { useDashboard } from '../api/dashboard';
 import { DashboardActions, type DashboardSupportLink } from './dashboard-actions';
 import { DashboardOverview, type DashboardActivity } from './dashboard-overview';
+import { DashboardSales } from './dashboard-sales';
 import { DashboardSkeleton } from './dashboard-skeleton';
 import { formatCalendarDate, localHour } from '@/lib/format-date';
 import { useSessionContext } from '@/lib/session-context';
@@ -28,36 +29,35 @@ export function Dashboard({
   const { data: session } = useSessionContext();
   const store = session?.currentStore;
   const report = useDashboard(period, Boolean(store));
-  const { data } = report;
+  const { data, error, isLoading, refetch } = report;
+  const loading = isLoading || activityLoading;
   if (!store) return null;
 
   const firstName = session.user.name.trim().split(/\s+/)[0];
+  const sales = renderSales(data, period);
   const reportPeriod = data?.period ?? period;
   return (
     <main className="px-3.5 py-5 sm:px-6 sm:py-6">
       <div className="@container/dashboard mx-auto max-w-300 space-y-5">
-        {report.isLoading || activityLoading ? (
+        {loading ? (
           <DashboardSkeleton />
         ) : (
           <>
             <DashboardGreeting data={data} name={firstName} />
-            {report.error && (
-              <QueryError
-                message={report.error.message}
-                onRetry={() => report.refetch()}
-                retryLabel="Retry dashboard"
-              />
+            {error && (
+              <QueryError message={error.message} onRetry={refetch} retryLabel="Retry dashboard" />
             )}
+            {setupCard}
             <DashboardOverview
               data={data}
               period={reportPeriod}
               activity={activity}
               store={store}
             />
-            {setupCard}
             <DashboardActions
               activity={activity}
               store={store}
+              sales={sales}
               stoppedBuying={data?.lifecycle?.stopped_buying}
               support={support}
             />
@@ -66,6 +66,11 @@ export function Dashboard({
       </div>
     </main>
   );
+}
+
+function renderSales(data: DashboardResponse | undefined, period: DashboardQuery['period']) {
+  if (!data?.cards.sales) return null;
+  return <DashboardSales data={data} initialDays={period === 7 ? 7 : 14} />;
 }
 
 function DashboardGreeting({ data, name }: { data?: DashboardResponse; name?: string }) {
