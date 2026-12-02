@@ -27,7 +27,7 @@ export function InvoicesScreen() {
   const invoices = useInvoices();
   const rows = invoices.data?.pages.flatMap((page) => page.invoices);
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 overflow-x-clip p-4 md:p-8">
       <PageHeader
         title="Payments and invoices"
         description="How you pay Dakly and your invoices."
@@ -66,7 +66,7 @@ function NextPayment({ overview }: { overview: PlanOverview }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4">
-        <span className="bg-action-soft rounded-md p-3 text-action">
+        <span className="rounded-md bg-primary-soft p-3 text-action">
           <CalendarDays size={20} aria-hidden="true" />
         </span>
         <div>

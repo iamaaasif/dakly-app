@@ -34,7 +34,7 @@ describe('Order payment links (Postgres)', () => {
     credentialId = randomUUID();
     await f.connection.pool.query(
       `insert into payment_gateway_credentials (id,store_id,gateway,mode,account_label,ciphertext,key_version)
-       values ($1,$2,'bkash','live','Shop merchant','\\x00',1)`,
+       values ($1,$2,'nagad','live','Shop merchant','\\x00',1)`,
       [credentialId, f.a],
     );
   });
@@ -68,7 +68,7 @@ describe('Order payment links (Postgres)', () => {
     links.create(
       f.a,
       orderId,
-      { gateway: 'bkash', credentialId, kind: 'advance', expiresInHours: 24, ...input } as never,
+      { gateway: 'nagad', credentialId, kind: 'advance', expiresInHours: 24, ...input } as never,
       f.userA,
     );
 
@@ -90,6 +90,17 @@ describe('Order payment links (Postgres)', () => {
     );
     await links.recordPaid(f.a, intentId);
   }
+
+  it.each(['bkash', 'city_bank'])(
+    'refuses a new %s payment link before changing the order',
+    async (gateway) => {
+      const orderId = await order();
+      await expect(link(orderId, { gateway })).rejects.toMatchObject({
+        code: 'PAYMENT_GATEWAY_COMING_SOON',
+      });
+      expect(await f.row('orders', orderId)).toMatchObject({ payment_status: 'cod_pending' });
+    },
+  );
 
   it('asks for the delivery charge and marks the order as waiting for an advance', async () => {
     const orderId = await order();

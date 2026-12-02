@@ -626,7 +626,7 @@ async function paymentCredential(shop: Shop) {
   const id = randomUUID();
   await f.admin.pool.query(
     `insert into payment_gateway_credentials (id,store_id,gateway,mode,account_label,ciphertext,key_version)
-     values ($1,$2,'bkash','live','Shop merchant','\\x00',1)`,
+     values ($1,$2,'nagad','live','Shop merchant','\\x00',1)`,
     [id, shop.id],
   );
   return id;
@@ -638,7 +638,7 @@ fixture('POST /orders/:orderId/payment-links', async () => {
   const own = await order(b);
   const credentialId = await paymentCredential(b);
   const url = (id: string) => `/orders/${id}/payment-links`;
-  const input = { gateway: 'bkash', credentialId, kind: 'advance', amountPoisha: 3000 };
+  const input = { gateway: 'nagad', credentialId, kind: 'advance', amountPoisha: 3000 };
   const before = await f.row('orders', foreign);
   expect((await success(b, 'POST', url(own), 201, input)).json()).toMatchObject({
     amountPoisha: 3000,
@@ -659,7 +659,7 @@ fixture('GET /orders/:orderId/payment-links', async () => {
   const id = await order(a);
   const credentialId = await paymentCredential(a);
   await success(a, 'POST', `/orders/${id}/payment-links`, 201, {
-    gateway: 'bkash',
+    gateway: 'nagad',
     credentialId,
     kind: 'full',
   });
@@ -677,7 +677,7 @@ fixture('POST /orders/:orderId/payment-links/:intentId/void', async () => {
   const make = async (shop: Shop, orderId: string, credentialId: string) =>
     (
       await success(shop, 'POST', `/orders/${orderId}/payment-links`, 201, {
-        gateway: 'bkash',
+        gateway: 'nagad',
         credentialId,
         kind: 'full',
       })
