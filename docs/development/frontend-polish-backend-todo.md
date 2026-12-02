@@ -42,3 +42,51 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Expected API: `POST /contacts/bulk-tags` with up to 100 contact ids and one tag, appending when missing and emitting `contact.tag_added` for each; ids as a filter for segment, campaign and export.
 - Status: Add tag and Export selected are built (CUS-18). Add to segment and Send campaign are built (CUS-19) on a hand-picked segment condition.
 - Workaround in the UI: the bar shows the count, Add tag, Export selected and Clear.
+
+### Conversation reporting
+
+- Screen: Reports, Figma frame 192:5124.
+- Missing: Message and reply counts by actor, first response time, comment replies, orders and revenue from chats, peak messaging hours, topics, and team performance. Reports cannot filter conversation metrics by channel or export them.
+- Why: Shop owners need to see where replies slow down and which conversations lead to orders.
+- Expected API: GET /analytics/conversations with period (7, 30 or 90) and channel (all, messenger, instagram or whatsapp). Return current and previous totals, daily series, status counts, activity buckets in shop time, topics, and team rows. Add a conversation file to the existing analytics export workflow with the same filters and permissions. Define order attribution, reply timing, and data retention before implementing.
+- Workaround in the UI: Chats shows live inbox counts for users with chat access. Sales, campaigns, automations and existing exports still use the current analytics API.
+
+### Store list, business identity and profile
+
+- Screen: Settings, Figma frames 128:23511 and 128:24403.
+- Missing: The account’s store list lacks plan, website, creation time and access role. Creating another store is also unavailable for an existing owner. The profile cannot change the account name or avatar, and the store settings API does not accept website changes.
+- Why: Members can identify the right shop and keep the account information their team sees up to date.
+- Expected API: Add role, plan, websiteUrl and createdAt to GET /me/stores where the membership permits disclosure. Define authorized creation of an additional store separately from onboarding. Extend PATCH /store to accept validated websiteUrl. Define PATCH /me/profile with name and avatar uploaded through an authorized upload flow, returning the saved profile.
+- Workaround in the UI: Members can switch among existing stores and use the verified email and phone flows. Profile identity shows the values already available to the account.
+
+### Notification preferences by event and channel
+
+- Screen: Settings, Figma frame 128:28184.
+- Missing: Per-event delivery rules, notification language, quiet hours, urgent exceptions, digest schedules, and test delivery. The current settings support digest frequency, delay, browser push and urgent SMS.
+- Why: Members can direct time-sensitive alerts to the channels they watch and mute routine alerts outside work hours.
+- Expected API: Extend GET and PUT /notifications/preferences with event/channel rules, quiet hours with a time zone and exceptions, preferred language and digest scheduling. Define POST /notifications/preferences/test for permitted destinations. Team defaults need a separate permission review.
+- Workaround in the UI: The current preferences remain editable.
+
+### Notification card details and bulk read
+
+- Screen: Notifications, Figma frame 152:57416.
+- Missing: Opportunity counts, estimated revenue and related people require structured event data. Bulk read is tracked separately under HOME-8.
+- Why: Owners can evaluate an opportunity and clear notifications they have already seen.
+- Expected API: Extend GET /notifications items with event-specific fields after producers supply them. POST /notifications/seen marks unread notifications seen for the current member in the current store and returns 204.
+- Workaround in the UI: Cards use actual alert text, actions and status. Bulk read requires HOME-8 to be deployed first.
+
+### Dashboard and team reporting details
+
+- Screen: Dashboard/Home and Team and permissions, Figma frames 219:488, 142:48890 and 142:53640.
+- Missing: The dashboard cannot show the oldest waiting chat or today's AI reply count and share. The team API does not support cross-page member search or member counts by role.
+- Why: Owners can judge how long a queue has been waiting and find colleagues without paging through results.
+- Expected API: Add the oldest waiting timestamp and an authorized daily AI reply summary to GET /dashboard. Add search and role/status filters to GET /members and a membership count to GET /roles when the corresponding team view or edit permission allows it.
+- Workaround in the UI: Dashboard presents live queue and sales totals. Team uses the existing member and role data.
+
+### Security and billing design differences
+
+- Screen: Settings Security and Payments and invoices, Figma frames 128:27525 and 142:32199.
+- Missing: SMS and WhatsApp second factors in the mockup require a product and security decision. Payment method and invoice profile work is already tracked under PAY-9.
+- Why: The UI must describe the sign-in and billing controls that people can use today.
+- Expected API: The existing authenticator app flow stays in use. Billing changes are tracked in [Billing](../features/07-payments-and-billing.md).
+- Workaround in the UI: Settings links to the supported account security and billing screens.

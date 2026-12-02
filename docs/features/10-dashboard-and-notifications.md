@@ -302,3 +302,11 @@ Listens to most events to create notifications: `conversation.handed_over`, `pay
 ## Open questions
 
 None.
+
+## Dashboard, notifications and video guide in the app
+
+Dashboard places the setup checklist first when it is visible. Its daily summary uses the shop's live order, chat, customer and due book data. The Sales card shows the last 7 or 14 days in shop time. Tasks and shortcut links keep their existing permissions.
+
+The notification drawer separates To do and Done. Category filters remain available, and Mark all as read changes unread cards to seen. Seen and snoozed cards stay in To do until completed.
+
+Video guide is available under Support in the sidebar. It groups written lessons by topic and links to the matching app screens. Playback needs published video sources and captions.
