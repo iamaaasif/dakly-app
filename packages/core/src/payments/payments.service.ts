@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { CreatePaymentIntent } from '@dakly/contracts/payments';
+import { releaseOnePaymentGateways, type CreatePaymentIntent } from '@dakly/contracts/payments';
 import type {
   PaymentCallback,
   PaymentGateway,
@@ -33,6 +33,11 @@ export class PaymentsService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
+
+  requireAvailableGateway(gateway: PaymentGateway): void {
+    if (!releaseOnePaymentGateways.includes(gateway))
+      throw new AppError('PAYMENT_GATEWAY_COMING_SOON', PAYMENT_ERRORS.PAYMENT_GATEWAY_COMING_SOON);
+  }
 
   create(storeId: string, input: CreatePaymentIntent, createdByUserId?: string) {
     return this.transaction.run(storeId, async () => {

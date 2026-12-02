@@ -12,10 +12,10 @@
 
 Dakly takes money in two ways that must never mix.
 
-| Flow             | Merchant                        | Who pays     | For                                                |
-| ---------------- | ------------------------------- | ------------ | -------------------------------------------------- |
-| A. Dakly billing | Dakly's own merchant accounts   | Shop owner   | Plan, Chats AI add-on, SMS packs, WhatsApp balance |
-| B. Shop payments | The shop's own merchant account | The customer | COD advances and full payments for orders          |
+| Flow             | Merchant                        | Who pays     | For                                       |
+| ---------------- | ------------------------------- | ------------ | ----------------------------------------- |
+| A. Dakly billing | Dakly's own merchant accounts   | Shop owner   | Plan and AI credit top-ups                |
+| B. Shop payments | The shop's own merchant account | The customer | COD advances and full payments for orders |
 
 Dakly never holds shop money (D14): collecting for others needs a Bangladesh Bank PSO licence.
 
@@ -24,7 +24,7 @@ Dakly never holds shop money (D14): collecting for others needs a Bangladesh Ban
 The product requirements below are the PRD text from 12 November 2026. Where a later decision changed it, the decision wins:
 
 - D20: payment receipts, invoices, renewal reminders and failed-payment alerts may go by email when the owner has a verified email, in addition to SMS and WhatsApp. The PRD's "no email in release 1" no longer applies.
-- D14: gateways at launch are bKash, Nagad and City Bank. SSLCommerz and Rocket are not built.
+- D51: Nagad is the release 1 gateway for Dakly billing and shop payments. bKash, City Bank cards, Bangla QR and SMS packs are coming soon. Renewal uses a one-time pay link, with reminders by email and in-app as planned in PAY-16. Earlier requirements below for SMS notices, bKash auto-renew and card tokenisation are deferred. D44 leaves WhatsApp charges with Meta.
 - D1: the Shop counter staff column in the permissions table applies from release 2.
 
 ## Product requirements
@@ -317,13 +317,15 @@ Captured from the prototype on 13 Nov 2026 by opening each button, tab and dialo
 
 ## Engineering
 
+New checkouts and new order payment links reject a gateway that is coming soon with `PAYMENT_GATEWAY_COMING_SOON`. Callbacks and verification use the gateway stored on the intent so existing bKash payments can still settle.
+
 ### Screens in release 1
 
 ![Plan and usage](../design/screenshots/plan-and-usage.webp)
 
 ![Payments and invoices](../design/screenshots/payments-and-invoices.webp)
 
-The prototype shows Rocket; release 1 has bKash, Nagad and City Bank cards only. Settings › Payment methods (flow B), the request payment drawer and the customer payment page are not in the prototype.
+The prototype shows Rocket. The release 1 payment choices offer Nagad and label bKash, City Bank cards and Bangla QR Coming soon. Settings › Payment methods (flow B), the request payment drawer and the customer payment page are not in the prototype.
 
 ### How it works
 

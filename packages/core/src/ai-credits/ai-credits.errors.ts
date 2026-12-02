@@ -10,10 +10,6 @@ const AI_CREDITS_ERRORS = {
   },
   AI_TOP_UP_QUOTE_NOT_FOUND: { status: 404, message: 'Quote not found' },
   AI_TOP_UP_QUOTE_EXPIRED: { status: 409, message: 'This price has expired. Get a new one' },
-  AI_TOP_UP_GATEWAY_UNAVAILABLE: {
-    status: 409,
-    message: 'This payment method is not available for AI credits yet',
-  },
   AI_TOP_UP_PURCHASE_NOT_FOUND: { status: 404, message: 'Purchase not found' },
 } as const satisfies ErrorCatalog;
 
