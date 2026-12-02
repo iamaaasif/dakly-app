@@ -1156,8 +1156,9 @@ The callback ends in a redirect: `/dashboard` (or `/setup` for a new account, wh
 `/sign-in?facebook=<reason>` (`cancelled`, `terms_required`, `email_required`, `expired`,
 `unavailable`, `conflict`, `disabled`, `rate_limited`, `failed`, or `totp` with a `challenge`).
 
-Settings: `META_APP_ID` and `META_APP_SECRET` (the Meta app already used for channels) and
-`META_LOGIN_REDIRECT_URI`, which must be `https://<web origin>/api/auth/facebook/callback` and
+Settings: `META_LOGIN_APP_ID` and `META_LOGIN_APP_SECRET` (a consumer Meta app with the Facebook
+Login use case, because a Facebook Login for Business app cannot grant `email`; unset, they fall
+back to `META_APP_ID` and `META_APP_SECRET`) and `META_LOGIN_REDIRECT_URI`, which must be `https://<web origin>/api/auth/facebook/callback` and
 listed under Valid OAuth Redirect URIs in Facebook Login settings. The app needs the
 `public_profile` and `email` permissions and Live mode. `FACEBOOK_IDENTITY_DRIVER=fake` is for
 local and test use only. With no Meta settings in production, the Facebook route answers
