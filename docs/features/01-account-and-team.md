@@ -1001,6 +1001,10 @@ to sign in again. The recovery receipt explains that its reference and completio
 key must be kept safely before leaving; neither is saved in browser storage.
 Authenticated `/security` combines account management and security history in the final ACC-8 slice below.
 
+## Team member filters (ACC-21)
+
+`GET /members` accepts `status` (`active` or `invited`) and one optional role filter, either `builtInRole` or the custom role's `roleId`. The API combines filters before paging in the session's active store. A caller can reuse a returned cursor with the same filters. The seat total still applies to the whole shop.
+
 ## Team web screens (ACC-8, second slice)
 
 `/team?tab=members|roles` checks current Team View on every server page render,

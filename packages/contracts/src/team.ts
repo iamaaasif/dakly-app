@@ -59,10 +59,17 @@ export const inviteMemberSchema = z
   .refine(oneRole, 'Choose one role')
   .refine((value) => Boolean(value.phone) !== Boolean(value.email), 'Choose one recipient');
 export const acceptInviteSchema = z.strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/) });
-export const memberListQuerySchema = z.strictObject({
+const teamPageQueryShape = {
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+};
+export const memberListQuerySchema = z
+  .strictObject({
+    ...teamPageQueryShape,
+    ...roleFields,
+    status: z.enum(['active', 'invited']).optional(),
+  })
+  .refine(({ builtInRole, roleId }) => !builtInRole || !roleId, 'Choose one role filter');
 export type MemberRoleInput = z.infer<typeof memberRoleSchema>;
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 export type MemberListQuery = z.infer<typeof memberListQuerySchema>;
@@ -97,7 +104,7 @@ export const changeRoleSchema = createRoleSchema
     (input) => input.name !== undefined || input.permissions !== undefined,
     'Provide a name or permissions',
   );
-export const roleListQuerySchema = z.strictObject(memberListQuerySchema.shape);
+export const roleListQuerySchema = z.strictObject(teamPageQueryShape);
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
 export type RoleListQuery = z.infer<typeof roleListQuerySchema>;

@@ -422,6 +422,73 @@ describe('team membership over Fastify and Postgres', () => {
     expect((await accepted).statusCode).toBe(200);
     await request(`/members/${response.json().id}`, {}, owner.cookie, 'DELETE');
   });
+  it('filters the active shop member list before paginating', async () => {
+    const filterStore = await shop();
+    const otherStore = await shop();
+    const [ownRole, customRole] = await admin.db
+      .insert(roles)
+      .values([
+        { storeId: filterStore, name: 'Local team role', permissions: {} },
+        { storeId: otherStore, name: 'Other team role', permissions: {} },
+      ])
+      .returning({ id: roles.id });
+    const [first, second, ownCustom] = await admin.db
+      .insert(memberships)
+      .values([
+        {
+          storeId: filterStore,
+          builtInRole: 'support_agent',
+          status: 'invited',
+          invitePhone: phone(),
+          createdAt: new Date('2020-01-02'),
+        },
+        {
+          storeId: filterStore,
+          builtInRole: 'support_agent',
+          status: 'invited',
+          invitePhone: phone(),
+          createdAt: new Date('2020-01-03'),
+        },
+        { storeId: filterStore, roleId: ownRole!.id, status: 'invited', invitePhone: phone() },
+        {
+          storeId: filterStore,
+          builtInRole: 'marketer',
+          status: 'invited',
+          invitePhone: phone(),
+          createdAt: new Date('2020-01-01'),
+        },
+        {
+          storeId: otherStore,
+          roleId: customRole!.id,
+          status: 'invited',
+          invitePhone: phone(),
+          createdAt: new Date('2020-01-01'),
+        },
+      ])
+      .returning({ id: memberships.id });
+    const list = (query: string) =>
+      app.inject({ url: `/members?${query}`, headers: { cookie: owner.cookie } });
+    try {
+      await request('/me/active-store', { storeId: filterStore });
+      const query = 'limit=1&builtInRole=support_agent&status=invited';
+      const page = await list(query);
+      expect(page.statusCode).toBe(200);
+      expect(page.json()).toMatchObject({ nextCursor: first!.id, items: [{ id: first!.id }] });
+      expect((await list(`${query}&cursor=${first!.id}`)).json()).toMatchObject({
+        nextCursor: null,
+        items: [{ id: second!.id }],
+      });
+      expect((await list('builtInRole=support_agent&status=active')).json().items).toEqual([]);
+      expect((await list(`roleId=${ownRole!.id}&status=invited`)).json().items).toMatchObject([
+        { id: ownCustom!.id },
+      ]);
+      expect((await list(`roleId=${customRole!.id}`)).json().items).toEqual([]);
+      expect((await list('status=removed')).statusCode).toBe(400);
+      expect((await list(`builtInRole=owner&roleId=${customRole!.id}`)).statusCode).toBe(400);
+    } finally {
+      await request('/me/active-store', { storeId });
+    }
+  });
   it('paginates by creation time and id without losing sub-millisecond ties', async () => {
     const other = await shop();
     const ids = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002'];
