@@ -5,6 +5,7 @@ import {
   editWhatsAppTemplate,
   listWhatsAppTemplates,
   submitWhatsAppTemplate,
+  uploadWhatsAppTemplateExample,
 } from './whatsapp-templates';
 
 const content = {
@@ -121,6 +122,68 @@ describe('WhatsApp templates', () => {
     await expect(listWhatsAppTemplates('business-credential', '555')).rejects.toMatchObject({
       code: 'invalid_response',
     });
+  });
+
+  it('puts the image header with its upload handle before the body', async () => {
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const components = ((await new Request(url, init).json()) as { components: unknown[] })
+        .components;
+      expect(components[0]).toEqual({
+        type: 'HEADER',
+        format: 'IMAGE',
+        example: { header_handle: ['4::handle'] },
+      });
+      expect(components[1]).toMatchObject({ type: 'BODY' });
+      return Response.json({ id: '99', status: 'PENDING' });
+    });
+    await submitWhatsAppTemplate('business-credential', '555', {
+      ...content,
+      name: 'eid_offer',
+      headerHandle: '4::handle',
+    });
+  });
+
+  it('opens an upload session for the app, then sends the bytes and returns the handle', async () => {
+    const calls: { path: string; query: string; method: string; headers: Headers; size: number }[] =
+      [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const request = new Request(url, init);
+      calls.push({
+        path: url.pathname,
+        query: url.search,
+        method: request.method,
+        headers: request.headers,
+        size: (await request.arrayBuffer()).byteLength,
+      });
+      return Response.json(
+        calls.length === 1 ? { id: 'upload:MTphdHRhY2htZW50Ojk=?sig=ARZ' } : { h: '4::handle' },
+      );
+    });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    await expect(
+      uploadWhatsAppTemplateExample('777', 'business-credential', {
+        bytes,
+        contentType: 'image/png',
+      }),
+    ).resolves.toBe('4::handle');
+    expect(calls[0]?.path).toMatch(/\/777\/uploads$/);
+    expect(calls[0]?.query).toContain('file_length=4');
+    expect(calls[0]?.query).toContain('file_type=image%2Fpng');
+    expect(calls[1]?.path).toMatch(/\/upload%3AMTphdHRhY2htZW50Ojk%3D$/);
+    expect(calls[1]?.query).toBe('?sig=ARZ');
+    expect(calls[1]?.headers.get('authorization')).toBe('OAuth business-credential');
+    expect(calls[1]?.headers.get('file_offset')).toBe('0');
+    expect(calls[1]?.size).toBe(4);
+  });
+
+  it('fails when Meta answers the upload without a handle', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ id: 'upload:abc' }));
+    await expect(
+      uploadWhatsAppTemplateExample('777', 'business-credential', {
+        bytes: new Uint8Array([1]),
+        contentType: 'image/jpeg',
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
   it('submits the body with its examples, footer and buttons', async () => {

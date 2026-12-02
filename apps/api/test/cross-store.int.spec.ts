@@ -5219,6 +5219,23 @@ fixture('PUT /whatsapp-templates/:templateId', async () => {
   await releaseWhatsApp();
 });
 
+fixture('POST /whatsapp-templates/header-image/upload-url', async () => {
+  const { b } = await pair();
+  const picture = { contentType: 'image/png', sizeBytes: 1024 };
+  const path = `${templatePath}/header-image/upload-url`;
+  const issued = (await success(b, 'POST', path, 200, picture)).json();
+  expect(new URL(issued.uploadUrl).pathname).toBe(
+    `/dakly-local/stores/${b.id}/whatsapp_template_headers/${issued.fileId}`,
+  );
+  await f.admin.pool.query("update memberships set built_in_role='marketer' where id=$1", [
+    b.membership,
+  ]);
+  expect((await f.request(b.member, 'POST', path, picture)).statusCode).toBe(403);
+  expect(
+    (await f.request(b.owner, 'POST', path, { ...picture, contentType: 'image/webp' })).statusCode,
+  ).toBe(400);
+});
+
 fixture('POST /whatsapp-templates/sync', async () => {
   const { a, b } = await pair();
   const template = eidTemplate();

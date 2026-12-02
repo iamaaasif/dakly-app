@@ -264,8 +264,13 @@ export type WhatsAppTemplateDriver = {
   submitTemplate(
     accessToken: string,
     wabaId: string,
-    template: WhatsAppTemplateContent & { name: string },
+    template: WhatsAppTemplateContent & { name: string; headerHandle?: string },
   ): Promise<{ externalId: string; status: WhatsAppTemplate['status'] }>;
+  // Meta's resumable upload: the handle it returns is the example picture of an image header.
+  uploadTemplateExample(
+    accessToken: string,
+    file: { bytes: Uint8Array; contentType: 'image/jpeg' | 'image/png' },
+  ): Promise<string>;
   // Meta re-reviews an edited template; the name and language cannot change.
   editTemplate(
     accessToken: string,

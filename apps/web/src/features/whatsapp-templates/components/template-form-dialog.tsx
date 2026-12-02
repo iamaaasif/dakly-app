@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
   Controller,
   FormProvider,
@@ -21,7 +22,12 @@ import { Input } from '@dakly/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 import { Textarea } from '@dakly/ui/textarea';
 
-import { useFixWhatsAppTemplate, useSubmitWhatsAppTemplate } from '../api/whatsapp-templates';
+import {
+  useFixWhatsAppTemplate,
+  useSubmitWhatsAppTemplate,
+  useUploadTemplateHeaderImage,
+} from '../api/whatsapp-templates';
+import { HeaderImageField } from './template-header-image-field';
 import { fillExamples } from './template-labels';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
 import { formError } from '@/lib/form-error';
@@ -50,14 +56,32 @@ function defaults(template: WhatsAppTemplate | null): SubmitWhatsAppTemplateInpu
   };
 }
 
+// A new template uploads its header picture first, then names it in the submit.
+function useSaveTemplate(template: WhatsAppTemplate | null, headerFile: File | null) {
+  const submit = useSubmitWhatsAppTemplate();
+  const fix = useFixWhatsAppTemplate(template?.id ?? '');
+  const upload = useUploadTemplateHeaderImage();
+  return {
+    pending: submit.isPending || fix.isPending || upload.isPending,
+    async save(input: SubmitWhatsAppTemplateInput) {
+      if (template) {
+        const { category, body, bodyExamples, footer, buttons } = input;
+        await fix.mutateAsync({ category, body, bodyExamples, footer, buttons });
+        return;
+      }
+      const headerImage = headerFile ? await upload.mutateAsync(headerFile) : undefined;
+      await submit.mutateAsync({ ...input, headerImage });
+    },
+  };
+}
+
 export function TemplateFormDialog({ template, onClose }: Props) {
   const form = useForm<SubmitWhatsAppTemplateInput>({
     resolver: zodResolver(submitWhatsAppTemplateSchema),
     defaultValues: defaults(template),
   });
-  const submit = useSubmitWhatsAppTemplate();
-  const fix = useFixWhatsAppTemplate(template?.id ?? '');
-  const pending = submit.isPending || fix.isPending;
+  const [headerFile, setHeaderFile] = useState<File | null>(null);
+  const { save, pending } = useSaveTemplate(template, headerFile);
   return (
     <Dialog
       open
@@ -71,10 +95,7 @@ export function TemplateFormDialog({ template, onClose }: Props) {
           noValidate
           onSubmit={form.handleSubmit(async (input) => {
             try {
-              if (template) {
-                const { category, body, bodyExamples, footer, buttons } = input;
-                await fix.mutateAsync({ category, body, bodyExamples, footer, buttons });
-              } else await submit.mutateAsync(input);
+              await save(input);
               onClose();
             } catch (error) {
               formError(error, form.setError);
@@ -87,11 +108,12 @@ export function TemplateFormDialog({ template, onClose }: Props) {
             </p>
           ) : null}
           <IdentityFields locked={Boolean(template)} />
+          {template ? null : <HeaderImageField file={headerFile} onChange={setHeaderFile} />}
           <BodyField />
           <ExampleFields control={form.control} />
           <FooterField />
           <ButtonFields control={form.control} />
-          <Preview control={form.control} />
+          <Preview control={form.control} headerFile={headerFile} />
           {form.formState.errors.root ? (
             <p role="alert" className="text-sm text-danger">
               {form.formState.errors.root.message}
@@ -319,7 +341,20 @@ function ButtonFields({ control }: { control: Control<SubmitWhatsAppTemplateInpu
   );
 }
 
-function Preview({ control }: { control: Control<SubmitWhatsAppTemplateInput> }) {
+function Preview({
+  control,
+  headerFile,
+}: {
+  control: Control<SubmitWhatsAppTemplateInput>;
+  headerFile: File | null;
+}) {
+  const [headerUrl, setHeaderUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!headerFile) return setHeaderUrl(null);
+    const url = URL.createObjectURL(headerFile);
+    setHeaderUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [headerFile]);
   const [body, examples, footer, buttons] = useWatch({
     control,
     name: ['body', 'bodyExamples', 'footer', 'buttons'],
@@ -328,6 +363,13 @@ function Preview({ control }: { control: Control<SubmitWhatsAppTemplateInput> })
     <section aria-label="Preview" className="rounded-md bg-surface-muted p-3">
       <p className="mb-2 text-xs text-text-muted">What your customer sees</p>
       <div className="shadow-sm max-w-xs space-y-2 rounded-md bg-surface p-3 text-sm">
+        {headerUrl ? (
+          <img
+            src={headerUrl}
+            alt="Header picture"
+            className="max-h-40 w-full rounded-md object-cover"
+          />
+        ) : null}
         <p className="whitespace-pre-line">{fillExamples(body, examples) || 'Your message'}</p>
         {footer ? <p className="text-xs text-text-muted">{footer}</p> : null}
         {buttons.map((button, index) => (

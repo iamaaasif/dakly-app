@@ -14,9 +14,12 @@ import {
 import {
   fixWhatsAppTemplateSchema,
   submitWhatsAppTemplateSchema,
+  templateHeaderImageSchema,
   whatsappTemplateListQuerySchema,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
+  type TemplateHeaderImageUploadInput,
+  type TemplateHeaderImageUploadResponse,
   type WhatsAppTemplateListQuery,
 } from '@dakly/contracts/whatsapp-templates';
 
@@ -46,6 +49,16 @@ export class WhatsAppTemplatesController {
   @RequirePermission('storeSettings.edit')
   sync(@CurrentStore() storeId: string) {
     return this.templates.sync(storeId);
+  }
+
+  @Post('header-image/upload-url')
+  @HttpCode(200)
+  @RequirePermission('storeSettings.edit')
+  requestHeaderImageUpload(
+    @CurrentStore() storeId: string,
+    @Body(new ZodValidationPipe(templateHeaderImageSchema)) input: TemplateHeaderImageUploadInput,
+  ): TemplateHeaderImageUploadResponse {
+    return this.templates.requestHeaderImageUpload(storeId, input);
   }
 
   @Post()

@@ -22,6 +22,25 @@ describe('submitWhatsAppTemplateSchema', () => {
     expect(submitWhatsAppTemplateSchema.safeParse(valid).success).toBe(true);
   });
 
+  it('takes a JPEG or PNG header picture up to 5 MB and no header by default', () => {
+    const picture = { fileId: '5f0b7a52-3a3b-4a6e-9d8b-2f2f2f2f2f2f', contentType: 'image/png' };
+    expect(submitWhatsAppTemplateSchema.parse(valid).headerImage).toBeUndefined();
+    expect(
+      submitWhatsAppTemplateSchema.safeParse({
+        ...valid,
+        headerImage: { ...picture, sizeBytes: 5 * 1024 * 1024 },
+      }).success,
+    ).toBe(true);
+    for (const bad of [
+      { ...picture, sizeBytes: 5 * 1024 * 1024 + 1 },
+      { ...picture, contentType: 'image/webp', sizeBytes: 1000 },
+      { ...picture, contentType: 'video/mp4', sizeBytes: 1000 },
+    ])
+      expect(submitWhatsAppTemplateSchema.safeParse({ ...valid, headerImage: bad }).success).toBe(
+        false,
+      );
+  });
+
   it('rejects a Banglish name with capitals or spaces', () => {
     expect(issueMessages({ ...valid, name: 'Eid Offer' })).toContain(
       'Use lowercase letters, digits and underscores',

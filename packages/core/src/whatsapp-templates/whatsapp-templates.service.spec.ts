@@ -8,6 +8,7 @@ import {
   fakeWhatsAppAccountId,
   FakeMetaChannelDriver,
 } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import type { AuditService } from '../audit/audit.service';
 import type { WhatsAppAccountService } from '../channels/whatsapp-account.service';
@@ -90,17 +91,99 @@ function build({ connected = true } = {}) {
       };
     },
   } as unknown as WhatsAppAccountService;
+  const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const storage = {
+    createUploadUrl: (key: string) => `https://files.example.test/${key}`,
+    getObjectMetadata: async (key: string) => {
+      const object = objects.get(key);
+      return object && { contentType: object.contentType, sizeBytes: object.bytes.byteLength };
+    },
+    readBytes: async (key: string) => {
+      const object = objects.get(key);
+      return object
+        ? { kind: 'found' as const, bytes: object.bytes }
+        : { kind: 'missing' as const };
+    },
+    deleteObject: async (key: string) => void objects.delete(key),
+  } as unknown as FileStorageDriver;
   const service = new WhatsAppTemplatesService(
     repository,
     connections,
     { run: (_storeId: string, work: () => unknown) => work() } as unknown as StoreTransaction,
     { record: async () => undefined } as unknown as AuditService,
     { now: () => now } as Clock,
+    storage,
   );
-  return { service, driver, rows };
+  return { service, driver, rows, objects };
 }
 
 describe('WhatsAppTemplatesService', () => {
+  describe('header image', () => {
+    const fileId = '5f0b7a52-3a3b-4a6e-9d8b-2f2f2f2f2f2f';
+    const headerImage = { fileId, contentType: 'image/jpeg', sizeBytes: 3 } as const;
+    const key = `stores/store-1/whatsapp_template_headers/${fileId}`;
+
+    it("asks the browser to upload into the shop's own folder", () => {
+      const { service } = build();
+      const issued = service.requestHeaderImageUpload('store-1', {
+        contentType: 'image/png',
+        sizeBytes: 10,
+      });
+      expect(issued.uploadUrl).toContain(
+        `stores/store-1/whatsapp_template_headers/${issued.fileId}`,
+      );
+    });
+
+    it('submits the uploaded picture as an image header and removes the stored copy', async () => {
+      const { service, objects, driver } = build();
+      objects.set(key, { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
+      const template = await service.submit('store-1', actor, { ...eidOffer, headerImage });
+      expect(template).toMatchObject({
+        hasMediaHeader: true,
+        headerFormat: 'image',
+        status: 'pending',
+      });
+      expect(await driver.listTemplates(business, fakeWhatsAppAccountId)).toMatchObject([
+        { name: 'eid_offer', hasMediaHeader: true, headerFormat: 'image' },
+      ]);
+      expect(objects.has(key)).toBe(false);
+    });
+
+    it('refuses a picture that is missing or differs from what the browser described', async () => {
+      const { service, objects } = build();
+      await expect(
+        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
+      objects.set(key, { bytes: new Uint8Array([1, 2]), contentType: 'image/jpeg' });
+      await expect(
+        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
+    });
+
+    it('removes the stored picture when Meta refuses the template', async () => {
+      const { service, objects, driver } = build();
+      objects.set(key, { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
+      driver.submitTemplate = async () => {
+        throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
+      };
+      await expect(
+        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NAME_TAKEN' });
+      expect(objects.has(key)).toBe(false);
+    });
+
+    it("does not read another shop's upload", async () => {
+      const { service, objects } = build();
+      objects.set(`stores/store-2/whatsapp_template_headers/${fileId}`, {
+        bytes: new Uint8Array([1, 2, 3]),
+        contentType: 'image/jpeg',
+      });
+      await expect(
+        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+      ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
+    });
+  });
+
   it('submits a template to Meta and shows it as in review', async () => {
     const { service } = build();
     const template = await service.submit('store-1', actor, eidOffer);

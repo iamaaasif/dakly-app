@@ -35,10 +35,17 @@ const template = (overrides: Partial<WhatsAppTemplate>): WhatsAppTemplate => ({
   ...overrides,
 });
 
+const headerFileId = '5f0b7a52-3a3b-4a6e-9d8b-2f2f2f2f2f2f';
 const requests: { method: string; url: string; body?: string }[] = [];
 function show(items: WhatsAppTemplate[], canEdit = true) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     requests.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined });
+    if (url.endsWith('/header-image/upload-url'))
+      return Response.json(
+        { fileId: headerFileId, uploadUrl: 'https://files.example.test/upload' },
+        { headers: { 'x-session-context': 'verified' } },
+      );
+    if (url === 'https://files.example.test/upload') return new Response(null, { status: 200 });
     return Response.json(url.endsWith('/sync') ? { items } : { items }, {
       headers: { 'x-session-context': 'verified' },
     });
@@ -171,4 +178,60 @@ it('warns that editing an approved template pauses campaigns that use it', async
       'Campaigns using this template wait until Meta approves the change.',
     ),
   ).toBeTruthy();
+});
+
+it('uploads the chosen header picture and names it when the template is sent', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, { createObjectURL: () => 'blob:preview', revokeObjectURL: () => {} }),
+  );
+  show([]);
+  await user.click(await screen.findByRole('button', { name: /New template/ }));
+  const dialog = screen.getByRole('dialog');
+  await user.upload(
+    within(dialog).getByLabelText('Header picture'),
+    new File(['abc'], 'eid.jpg', { type: 'image/jpeg' }),
+  );
+  expect(within(dialog).getByText('eid.jpg')).toBeTruthy();
+  expect(within(dialog).getByRole('img', { name: 'Header picture' })).toBeTruthy();
+  await user.type(within(dialog).getByLabelText('Template name'), 'eid_offer');
+  await user.click(within(dialog).getByLabelText('Message'));
+  await user.paste('ঈদ মোবারক! আজ সব পণ্যে ছাড়।');
+  await user.click(within(dialog).getByRole('button', { name: 'Send to Meta for review' }));
+  await waitFor(() =>
+    expect(
+      requests.some(({ method, url }) => method === 'POST' && url.endsWith('/whatsapp-templates')),
+    ).toBe(true),
+  );
+  const upload = requests.find(({ url }) => url.endsWith('/header-image/upload-url'));
+  expect(JSON.parse(upload?.body ?? '{}')).toEqual({ contentType: 'image/jpeg', sizeBytes: 3 });
+  const sent = requests.find(
+    ({ method, url }) => method === 'POST' && url.endsWith('/whatsapp-templates'),
+  );
+  expect(JSON.parse(sent?.body ?? '{}').headerImage).toEqual({
+    fileId: headerFileId,
+    contentType: 'image/jpeg',
+    sizeBytes: 3,
+  });
+});
+
+it('refuses a header picture that is not a JPEG or PNG', async () => {
+  const user = userEvent.setup({ applyAccept: false });
+  show([]);
+  await user.click(await screen.findByRole('button', { name: /New template/ }));
+  const dialog = screen.getByRole('dialog');
+  await user.upload(
+    within(dialog).getByLabelText('Header picture'),
+    new File(['abc'], 'eid.webp', { type: 'image/webp' }),
+  );
+  expect(await within(dialog).findByText('Choose a JPEG or PNG picture up to 5 MB.')).toBeTruthy();
+  expect(within(dialog).queryByText('eid.webp')).toBeNull();
+});
+
+it('has no header picture field when fixing a template', async () => {
+  const user = userEvent.setup();
+  show([template({ status: 'rejected' })]);
+  await user.click(await screen.findByRole('button', { name: 'Fix and send again' }));
+  expect(within(screen.getByRole('dialog')).queryByLabelText('Header picture')).toBeNull();
 });
