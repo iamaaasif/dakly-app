@@ -44,9 +44,9 @@ Milestones follow the build order in [development/build-order.md](development/bu
 
 ## Release tracker
 
-| ID    | Task                                                                         | Status      | Depends | PR  | Notes |
-| ----- | ---------------------------------------------------------------------------- | ----------- | ------- | --- | ----- |
-| TRK-8 | Reconcile the tracker with merged PRs and record the release 1 scope changes | In progress |         |     |       |
+| ID    | Task                                                                         | Status | Depends | PR   | Notes |
+| ----- | ---------------------------------------------------------------------------- | ------ | ------- | ---- | ----- |
+| TRK-8 | Reconcile the tracker with merged PRs and record the release 1 scope changes | Done   |         | #951 |       |
 
 ## M1. Account, stores and team
 
