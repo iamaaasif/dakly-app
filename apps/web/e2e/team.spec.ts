@@ -50,7 +50,10 @@ test('invites a new recipient, changes live access and transfers ownership to th
     await page.getByRole('button', { name: 'Save role', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Team reader', exact: true })).toBeVisible();
+    await pictures(page, 'team-roles');
     await page.getByRole('link', { name: 'Members', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
+    await pictures(page, 'team-members');
     await pausedDialog(page);
     await dialogKeyboard(page);
     await invite(page, fixture.phone, 'Team reader');
@@ -100,7 +103,8 @@ test('invites a new recipient, changes live access and transfers ownership to th
       await recipientContext.request.get('/api/me/context')
     ).json()) as SessionContext;
     await page.goto('/team?tab=roles');
-    await page.getByRole('button', { name: 'Edit role', exact: true }).click();
+    await page.getByRole('button', { name: 'Actions for Team reader' }).click();
+    await page.getByRole('menuitem', { name: 'Edit role', exact: true }).click();
     await page.getByRole('group', { name: 'Team' }).getByText('No access', { exact: true }).click();
     await page.getByRole('button', { name: 'Save role', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -133,7 +137,6 @@ test('invites a new recipient, changes live access and transfers ownership to th
     ).toBe(1);
     await page.goto('/team');
     await expect(page.getByRole('heading', { name: fixture.name, exact: true })).toBeVisible();
-    await pictures(page, 'team-members');
     await emailInvitation(page, recipient, { fixture, seen });
   } finally {
     await scrubPage(page);
@@ -147,7 +150,7 @@ async function invite(page: Page, target: string, role: string) {
   await page.getByRole('button', { name: 'Invite member', exact: true }).click();
   if (target.includes('@')) await page.getByLabel('Invite by').selectOption('email');
   await privateInput(page, target.includes('@') ? 'email' : 'phone', target);
-  await page.getByLabel('Role', { exact: true }).selectOption({ label: role });
+  await page.getByRole('radio', { name: new RegExp(`^${role}(?:$| )`) }).check();
   await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 }
@@ -157,6 +160,8 @@ async function dialogKeyboard(page: Page) {
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await pictures(page, 'team-invite');
+  await page.setViewportSize({ width: 360, height: 900 });
   await dialog.getByRole('button', { name: 'Close dialog' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(dialog.getByRole('button', { name: 'Send invitation' })).toBeFocused();
@@ -188,7 +193,7 @@ async function transfer(
   await expect(owner.getByText(/Recipient account/)).toHaveCount(0);
   await recipient
     .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Account', exact: true })
+    .getByRole('link', { name: 'Settings', exact: true })
     .click();
   await recipient.getByRole('link', { name: 'Ownership transfer' }).click();
   await expect(recipient.getByRole('button', { name: 'Send ownership code' })).toBeHidden();
@@ -239,7 +244,7 @@ async function emailInvitation(
   await expect(recipient.getByText('Invitation accepted.')).toBeVisible();
 }
 async function pictures(page: Page, name: string) {
-  for (const width of [360, 1280]) {
+  for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

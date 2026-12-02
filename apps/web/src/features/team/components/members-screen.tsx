@@ -1,39 +1,42 @@
 'use client';
-import { UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { UsersRound } from 'lucide-react';
 
-import type { MemberResponse } from '@dakly/contracts/team';
-import { Button } from '@dakly/ui/button';
+import type { MemberListResponse, RoleListResponse } from '@dakly/contracts/team';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
+import { Table, TableBody, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
 import { useMembers } from '../api/members';
-import { InviteForm } from './invite-form';
+import {
+  filterMembers,
+  memberFilterParams,
+  type MemberFilters as FilterValues,
+} from '../member-filters';
+import { roleLabels } from '../role-label';
 import { MemberCard } from './member-card';
+import { MemberFilters } from './member-filters';
 import { TeamLoading } from './team-loading';
 import { TeamPagination } from './team-pagination';
-import { SessionDialog as Dialog } from '@/components/session-dialog';
 import { useSessionContext } from '@/lib/session-context';
 
-function MemberSeatsCard({ seats }: { seats: { used: number; limit: number } }) {
+export function MemberSeatsCard({ seats }: { seats: { used: number; limit: number } }) {
   return (
-    <Card className="space-y-2 p-4">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-text">
-          {seats.used} of {seats.limit} seats used
-        </span>
-      </div>
+    <Card className="space-y-2 p-4 shadow-none">
+      <p className="text-sm font-semibold tabular-nums">
+        {seats.used} of {seats.limit} seats used
+      </p>
       <div
         role="meter"
         aria-valuemin={0}
         aria-valuemax={seats.limit}
         aria-valuenow={seats.used}
         aria-label="Team seats"
-        className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
       >
         <div
-          className="h-full rounded-full bg-action"
-          style={{ width: `${Math.min(100, Math.max(0, (seats.used / seats.limit) * 100))}%` }}
+          className="h-full rounded-full bg-primary"
+          style={{ width: `${seats.limit ? Math.min(100, (seats.used / seats.limit) * 100) : 0}%` }}
         />
       </div>
       {seats.used >= seats.limit ? (
@@ -46,89 +49,147 @@ function MemberSeatsCard({ seats }: { seats: { used: number; limit: number } }) 
   );
 }
 
-function MemberList({
-  items,
-  canEdit,
-  currentUserId,
-}: {
-  items: MemberResponse[];
-  canEdit: boolean;
-  currentUserId?: string;
-}) {
-  if (!items.length) {
-    return (
-      <p className="text-text-muted">
-        No members on this page. Return to the first page or invite a member.
-      </p>
-    );
-  }
-  return (
-    <Card className="divide-y divide-border overflow-hidden p-0">
-      {items.map((member) => (
-        <MemberCard
-          key={member.id}
-          member={member}
-          canEdit={canEdit}
-          currentUserId={currentUserId}
-        />
-      ))}
-    </Card>
-  );
-}
-
-export function MembersScreen({
-  cursor,
-  inviteChannel = 'email',
-}: {
+type MembersScreenProps = {
   cursor?: string;
-  inviteChannel?: 'phone' | 'email';
-}) {
-  const members = useMembers(cursor);
-  const { data: context } = useSessionContext();
-  const [inviting, setInviting] = useState(false);
+  showSeats?: boolean;
+  filters?: FilterValues;
+  roles?: RoleListResponse;
+  onChangeFilters?: (next: FilterValues) => void;
+};
 
+export function MembersScreen(props: MembersScreenProps) {
+  const members = useMembers(props.cursor);
   if (members.isPending) return <TeamLoading />;
   if (members.error)
     return (
-      <QueryError
-        message={members.error.message}
-        onRetry={() => void members.refetch()}
-        retryLabel="Retry members"
-      />
+      <div className="p-4">
+        <QueryError
+          message={members.error.message}
+          onRetry={() => void members.refetch()}
+          retryLabel="Retry members"
+        />
+      </div>
     );
-  const { seats, items, nextCursor } = members.data;
-  const canEdit = Boolean(context?.currentStore?.canEditTeam);
+  return <MemberResults {...props} result={members.data} />;
+}
+
+function MemberResults({
+  cursor,
+  showSeats = true,
+  filters = {},
+  roles,
+  onChangeFilters,
+  result,
+}: MembersScreenProps & { result: MemberListResponse }) {
+  const { canEdit, currentUserId } = useMemberListAccess();
+  const { seats, items, nextCursor } = result;
+  const shown = filterMembers(items, filters);
+  const customRoleNames = readRoleNames(roles);
+  const hasPages = Boolean(cursor || nextCursor);
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-lg font-semibold">Members ({seats.used})</h2>
-        {canEdit ? (
-          <Button
-            disabled={seats.used >= seats.limit}
-            onClick={() => setInviting(true)}
-            className="self-start sm:self-auto"
-          >
-            <UserPlus className="size-4" aria-hidden="true" />
-            Invite member
-          </Button>
-        ) : (
-          <p className="text-sm text-text-muted">
-            You can view the team. Team editing is not available with your current access.
-          </p>
-        )}
-      </div>
-
-      <MemberSeatsCard seats={seats} />
-
-      {inviting ? (
-        <Dialog open title="Invite a team member" onClose={() => setInviting(false)}>
-          <InviteForm defaultChannel={inviteChannel} onDone={() => setInviting(false)} />
-        </Dialog>
+    <section aria-label="Team members">
+      {showSeats ? <MemberSeatsCard seats={seats} /> : null}
+      {!canEdit ? (
+        <p className="border-b border-border px-4 py-3 text-sm text-text-muted">
+          You can view the team. Team editing is not available with your current access.
+        </p>
       ) : null}
-
-      <MemberList items={items} canEdit={canEdit} currentUserId={context?.user?.id} />
-      <TeamPagination path="/team?tab=members" cursor={cursor} nextCursor={nextCursor} />
+      {onChangeFilters ? (
+        <MemberFilters
+          filters={filters}
+          roles={roleOptions(customRoleNames)}
+          partial={hasPages}
+          onChange={onChangeFilters}
+        />
+      ) : null}
+      {shown.length ? (
+        <MemberTable
+          items={shown}
+          canEdit={canEdit}
+          currentUserId={currentUserId}
+          customRoleNames={customRoleNames}
+        />
+      ) : (
+        <EmptyMembers hasMembers={items.length > 0} />
+      )}
+      {hasPages ? (
+        <div className="border-t border-border px-4">
+          <TeamPagination
+            path={`/team?${memberFilterParams(filters)}`}
+            cursor={cursor}
+            nextCursor={nextCursor}
+          />
+        </div>
+      ) : null}
     </section>
   );
+}
+
+function EmptyMembers({ hasMembers }: { hasMembers: boolean }) {
+  return (
+    <EmptyState
+      icon={UsersRound}
+      title={hasMembers ? 'No matching members' : 'No members on this page'}
+      description={
+        hasMembers
+          ? 'Try a different search or filter.'
+          : 'Return to the first page to see more team members.'
+      }
+    />
+  );
+}
+
+function MemberTable({
+  items,
+  canEdit,
+  currentUserId,
+  customRoleNames,
+}: {
+  items: MemberListResponse['items'];
+  canEdit: boolean;
+  currentUserId?: string;
+  customRoleNames: Map<string, string>;
+}) {
+  return (
+    <Table bare className="block lg:table">
+      <caption className="sr-only">Team members</caption>
+      <TableHeader className="sr-only lg:not-sr-only lg:table-header-group">
+        <TableRow>
+          <TableHead scope="col" className="pl-4">
+            Member name
+          </TableHead>
+          <TableHead scope="col">Role</TableHead>
+          <TableHead scope="col">Status and activity</TableHead>
+          <TableHead scope="col" className="pr-4 text-right">
+            Actions
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody className="block lg:table-row-group">
+        {items.map((member) => (
+          <MemberCard
+            key={member.id}
+            member={member}
+            canEdit={canEdit}
+            currentUserId={currentUserId}
+            customRoleName={customRoleNames.get(member.roleId ?? '')}
+          />
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function roleOptions(custom: Map<string, string>) {
+  return [...Object.entries(roleLabels), ...custom].map(([value, label]) => ({ value, label }));
+}
+
+function useMemberListAccess() {
+  const { data } = useSessionContext();
+  return { canEdit: Boolean(data?.currentStore?.canEditTeam), currentUserId: data?.user.id };
+}
+
+function readRoleNames(roles?: RoleListResponse) {
+  return new Map(roles?.items.map(({ id, name }) => [id, name]));
 }

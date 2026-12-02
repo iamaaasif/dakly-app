@@ -1,34 +1,55 @@
-import { useState } from 'react';
+import { EllipsisVertical } from 'lucide-react';
 
 import type { MemberResponse } from '@dakly/contracts/team';
 import { Button } from '@dakly/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dakly/ui/dropdown-menu';
 
 import { useRemoveMember } from '../api/remove-member';
 import { useResendInvite } from '../api/resend-invite';
+import { useTeamRowDialog } from '../hooks/use-team-row-dialog';
 import { MemberRoleForm } from './member-role-form';
 import { TeamError } from './team-error';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
 
 export function MemberActions({ member, name }: { member: MemberResponse; name: string }) {
-  const [action, setAction] = useState<'role' | 'remove' | null>(null);
+  const { action, setAction, trigger } = useTeamRowDialog<'role' | 'remove'>();
   const remove = useRemoveMember(member.id);
   const resend = useResendInvite(member.id);
   const removal = member.status === 'invited' ? 'Cancel invitation' : 'Remove member';
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => setAction('role')}>
-          Change role
-        </Button>
-        {member.status === 'invited' ? (
-          <Button variant="secondary" loading={resend.isPending} onClick={() => resend.mutate()}>
-            Resend invitation
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={trigger}
+            variant="secondary"
+            className="px-2"
+            aria-label={`Actions for ${name}`}
+          >
+            <EllipsisVertical size={16} aria-hidden="true" />
           </Button>
-        ) : null}
-        <Button variant="danger" onClick={() => setAction('remove')}>
-          {removal}
-        </Button>
-      </div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          onCloseAutoFocus={(event) => {
+            if (action) event.preventDefault();
+          }}
+        >
+          <DropdownMenuItem onSelect={() => setAction('role')}>Change role</DropdownMenuItem>
+          {member.status === 'invited' ? (
+            <DropdownMenuItem disabled={resend.isPending} onSelect={() => resend.mutate()}>
+              Resend invitation
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem className="text-danger" onSelect={() => setAction('remove')}>
+            {removal}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <TeamError message={resend.error?.message} />
       {action === 'role' ? (
         <Dialog open title={`Change role for ${name}`} onClose={() => setAction(null)}>

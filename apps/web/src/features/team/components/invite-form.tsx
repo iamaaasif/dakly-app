@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Send } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -51,6 +52,7 @@ export function InviteForm({
         form={form}
       />
       <RolePicker
+        presentation="cards"
         value={form.watch()}
         error={form.formState.errors.builtInRole ?? form.formState.errors.roleId}
         onChange={(role) => {
@@ -60,14 +62,7 @@ export function InviteForm({
       />
       <InviteInstructions recommendEmail={defaultChannel === 'email' && channel === 'phone'} />
       <TeamError message={form.formState.errors.root?.message} />
-      <div className="flex justify-end gap-3 pt-2">
-        <Button variant="secondary" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" loading={invite.isPending}>
-          Send invitation
-        </Button>
-      </div>
+      <InviteActions pending={invite.isPending} onDone={onDone} />
     </form>
   );
 }
@@ -79,5 +74,19 @@ function InviteInstructions({ recommendEmail }: { recommendEmail: boolean }) {
       until they expire or are cancelled.
       {recommendEmail ? ' Invite by email if the recipient needs to create an account.' : null}
     </p>
+  );
+}
+
+function InviteActions({ pending, onDone }: { pending: boolean; onDone: () => void }) {
+  return (
+    <div className="flex justify-end gap-3 border-t border-border pt-4">
+      <Button variant="secondary" onClick={onDone}>
+        Cancel
+      </Button>
+      <Button type="submit" loading={pending}>
+        <Send size={16} aria-hidden="true" />
+        Send invitation
+      </Button>
+    </div>
   );
 }

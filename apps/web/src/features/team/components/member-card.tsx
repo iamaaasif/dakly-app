@@ -2,6 +2,7 @@ import { Lock } from 'lucide-react';
 
 import type { MemberResponse } from '@dakly/contracts/team';
 import { Badge } from '@dakly/ui/badge';
+import { TableCell, TableRow } from '@dakly/ui/table';
 
 import { roleLabels } from '../role-label';
 import { MemberActions } from './member-actions';
@@ -9,7 +10,13 @@ import { formatDateTime } from '@/lib/format-date';
 import { formatPhone } from '@/lib/format-phone';
 import { initialsOf } from '@/lib/initials';
 
-function MemberRoleDisplay({ member }: { member: MemberResponse }) {
+function MemberRoleDisplay({
+  member,
+  customRoleName,
+}: {
+  member: MemberResponse;
+  customRoleName?: string;
+}) {
   if (member.builtInRole === 'owner') {
     return (
       <span className="inline-flex items-center gap-1.5 text-text">
@@ -20,7 +27,7 @@ function MemberRoleDisplay({ member }: { member: MemberResponse }) {
   }
   return (
     <span className="text-text">
-      {member.builtInRole ? roleLabels[member.builtInRole] : 'Custom role'}
+      {member.builtInRole ? roleLabels[member.builtInRole] : (customRoleName ?? 'Custom role')}
     </span>
   );
 }
@@ -46,18 +53,20 @@ const statusLabels: Record<MemberResponse['status'], string> = {
 };
 
 function MemberStatusBadge({ status }: { status: MemberResponse['status'] }) {
-  const variant = status === 'active' ? 'success' : 'warning';
-  return <Badge variant={variant}>{statusLabels[status]}</Badge>;
+  const variant = { active: 'success', invited: 'warning', removed: 'neutral' } as const;
+  return <Badge variant={variant[status]}>{statusLabels[status]}</Badge>;
 }
 
 export function MemberCard({
   member,
   canEdit,
   currentUserId,
+  customRoleName,
 }: {
   member: MemberResponse;
   canEdit: boolean;
   currentUserId?: string;
+  customRoleName?: string;
 }) {
   const contact = member.phone ? formatPhone(member.phone) : member.email;
   const name = member.name || contact || 'Invited member';
@@ -65,34 +74,36 @@ export function MemberCard({
   const showActions = canEdit && member.builtInRole !== 'owner' && member.status !== 'removed';
 
   return (
-    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-text">
-          {initialsOf(name)}
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate font-semibold text-text">{name}</h3>
-            {isCurrentUser ? <Badge variant="neutral">You</Badge> : null}
+    <TableRow className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 p-4 lg:table-row lg:p-0">
+      <TableCell className="col-span-full min-w-0 p-0 lg:p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-semibold text-action-hover"
+          >
+            {initialsOf(name)}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <h3 className="font-semibold break-words text-text">{name}</h3>
+              {isCurrentUser ? <Badge variant="neutral">You</Badge> : null}
+            </div>
+            {contact ? <p className="text-sm break-all text-text-muted">{contact}</p> : null}
           </div>
-          <p className="truncate text-sm text-text-muted">{contact}</p>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-6">
-        <div className="text-sm font-medium">
-          <MemberRoleDisplay member={member} />
-        </div>
-
-        <div className="text-left sm:text-right">
+      </TableCell>
+      <TableCell className="p-0 font-medium lg:p-3">
+        <MemberRoleDisplay member={member} customRoleName={customRoleName} />
+      </TableCell>
+      <TableCell className="p-0 lg:p-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
           <MemberStatusBadge status={member.status} />
-          <div className="mt-0.5 text-xs text-text-muted">
-            <MemberActivity member={member} />
-          </div>
+          <MemberActivity member={member} />
         </div>
-
+      </TableCell>
+      <TableCell className="col-span-full p-0 text-right lg:pr-4">
         {showActions ? <MemberActions member={member} name={name} /> : null}
-      </div>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }
