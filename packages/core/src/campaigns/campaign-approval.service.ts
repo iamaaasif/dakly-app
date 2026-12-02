@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { CampaignApprovalFailureCode } from '@dakly/contracts/campaigns';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -185,5 +186,7 @@ function approvalRefusal(
   now: Date,
 ): CampaignApprovalFailureCode | null {
   if (state.scheduledFor && state.scheduledFor <= now) return 'CAMPAIGN_SEND_TIME_PASSED';
-  return queued === 0 ? 'CAMPAIGN_NO_RECIPIENTS' : null;
+  return queued === 0 || !releaseOneMessagingChannels.includes(state.channel)
+    ? 'CAMPAIGN_NO_RECIPIENTS'
+    : null;
 }
