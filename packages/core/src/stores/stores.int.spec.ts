@@ -487,6 +487,11 @@ describe('Store onboarding and settings (Fastify and Postgres)', () => {
     expect((await patch(cookie, { websiteUrl: 'https://user@shop.example.test' })).statusCode).toBe(
       400,
     );
+    const controlCharacter = String.fromCharCode(0);
+    expect(
+      (await patch(cookie, { websiteUrl: 'https://shop.example.test/a' + controlCharacter }))
+        .statusCode,
+    ).toBe(400);
     const viewer = await staff(storeId, null, 'view');
     expect((await patch(viewer, { websiteUrl: 'shop.example.test' })).statusCode).toBe(403);
     const editor = await staff(storeId, null, 'edit');

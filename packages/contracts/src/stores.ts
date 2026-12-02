@@ -100,6 +100,7 @@ export const websiteUrlSchema = z
   .trim()
   .max(300)
   .regex(/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i)
+  .refine((value) => !/\p{Cc}/u.test(value), 'Enter a valid website URL')
   .transform((value) => (/^https?:\/\//i.test(value) ? value : `https://${value}`));
 
 export const createStoreSchema = z.strictObject({
