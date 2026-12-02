@@ -5,6 +5,7 @@ import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form';
 
 import type { AiCreditPacksResponse, AiCreditPurchase } from '@dakly/contracts/ai-credits';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
+import { releaseOnePaymentGateways } from '@dakly/contracts/payments';
 import { takaInput } from '@dakly/contracts/products';
 import { ApiError } from '@dakly/ui/api-client';
 import { Button } from '@dakly/ui/button';
@@ -53,7 +54,9 @@ function CreditPacks({ catalogue }: { catalogue: AiCreditPacksResponse }) {
   const request = selected
     ? { packId: selected.id }
     : customCreditRequest(selection, amount, catalogue.custom);
-  const nagadAvailable = catalogue.gateways.includes('nagad');
+  const nagadAvailable = releaseOnePaymentGateways.some((gateway) =>
+    catalogue.gateways.includes(gateway),
+  );
   const canQuote = nagadAvailable && request;
 
   return (

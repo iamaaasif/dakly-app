@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const gateways = ['bkash', 'nagad', 'city_bank'] as const;
+export const releaseOnePaymentGateways: readonly (typeof gateways)[number][] = ['nagad'];
 export const paymentGatewaySchema = z.enum(gateways);
 export const paymentGateways = [...gateways, 'manual'] as const;
 export const gatewayModes = ['live', 'sandbox'] as const;

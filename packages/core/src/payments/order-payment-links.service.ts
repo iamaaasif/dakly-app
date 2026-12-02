@@ -29,7 +29,8 @@ export class OrderPaymentLinksService {
   ) {}
 
   // A new link voids the unpaid ones for the order, so only one amount is ever open (PAY-R7).
-  create(storeId: string, orderId: string, input: CreateOrderPaymentLink, userId: string) {
+  async create(storeId: string, orderId: string, input: CreateOrderPaymentLink, userId: string) {
+    this.payments.requireAvailableGateway(input.gateway);
     return this.transaction.run(storeId, async () => {
       const order = await this.orders.requestAdvance(storeId, orderId);
       const amountPoisha = orderLinkAmount(input, order);

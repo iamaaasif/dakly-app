@@ -25,6 +25,7 @@ export class BillingPaymentStartService {
     const intent = await this.repository.find(storeId, intentId);
     if (!intent || intent.flow !== 'billing')
       throw new AppError('PAYMENT_INTENT_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_INTENT_NOT_FOUND);
+    if (intent.gateway !== 'manual') this.payments.requireAvailableGateway(intent.gateway);
     const driver = this.drivers.find((candidate) => candidate.gateway === intent.gateway);
     if (!driver)
       throw new AppError('PAYMENT_GATEWAY_UNAVAILABLE', PAYMENT_ERRORS.PAYMENT_GATEWAY_UNAVAILABLE);
