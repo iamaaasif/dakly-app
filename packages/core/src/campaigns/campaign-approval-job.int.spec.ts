@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 import { createCampaignSchema } from '@dakly/contracts/campaigns';
 import type { StoreAccess } from '@dakly/contracts/team';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { createDatabase } from '@dakly/db/client';
 
 import { runApprovalJob } from '../../test/approve-campaign';
@@ -274,6 +275,30 @@ describe('Campaign approval job (Postgres)', () => {
     expect(await frozen(campaignId)).toEqual({ total: 0, contacts: 0 });
     expect(await reservations()).toBe(reservedBefore);
     await letGo();
+  });
+
+  it('unfreezes SMS recipients without reserving credits when the release disallows SMS', async () => {
+    const campaignId = await draft();
+    await service.approve(storeId, campaignId, owner);
+    vi.spyOn(WalletService.prototype, 'reserve').mockRejectedValueOnce(new Error('worker stopped'));
+    await expect(runApprovalJob(approval, admin.pool, storeId, campaignId)).rejects.toThrow(
+      'worker stopped',
+    );
+    expect(await frozen(campaignId)).toEqual({ total: AUDIENCE, contacts: AUDIENCE });
+
+    const reservedBefore = await reservations();
+    const includes = releaseOneMessagingChannels.includes.bind(releaseOneMessagingChannels);
+    vi.spyOn(releaseOneMessagingChannels, 'includes').mockImplementation(
+      (channel) => channel !== 'sms' && includes(channel),
+    );
+
+    await runApprovalJob(approval, admin.pool, storeId, campaignId);
+    expect(await service.get(storeId, campaignId)).toMatchObject({
+      status: 'draft',
+      approvalFailureCode: 'CAMPAIGN_NO_RECIPIENTS',
+    });
+    expect(await frozen(campaignId)).toEqual({ total: 0, contacts: 0 });
+    expect(await reservations()).toBe(reservedBefore);
   });
 
   it('finishes undoing a failed approval after a crash instead of approving it', async () => {
