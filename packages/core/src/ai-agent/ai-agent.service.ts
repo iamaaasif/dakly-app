@@ -41,6 +41,7 @@ import { outageRetryDelay, retryAt } from './reply-retry';
 import { type ComposedReply, type ComposeInput, SalesAgentService } from './sales-agent.service';
 import type { ShopRules } from './shop-rules';
 import { DEFAULT_DEBOUNCE_SECONDS, UnreadBurstService } from './unread-burst.service';
+import { WhatsAppRestartService } from './whatsapp-restart.service';
 
 export const REPLY_TO_CUSTOMER = 'reply-to-customer';
 // Past this a stuck copy or reading no longer holds the reply back.
@@ -83,6 +84,7 @@ export class AiAgentService {
     @Inject(ReplyEligibilityService) private readonly eligibility: ReplyEligibilityService,
     @Inject(ReplyAllowanceService) private readonly allowance: ReplyAllowanceService,
     @Inject(CardTapRepliesService) private readonly tapReplies: CardTapRepliesService,
+    @Inject(WhatsAppRestartService) private readonly restarts: WhatsAppRestartService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(Clock) private readonly clock: Clock,
@@ -157,7 +159,7 @@ export class AiAgentService {
 
   async reply(storeId: string, conversationId: string, messageId: string) {
     const candidate = await this.eligibleTurn(storeId, conversationId);
-    if (!candidate) return this.unread.announce(storeId, conversationId, messageId);
+    if (!candidate) return this.unanswered(storeId, conversationId, messageId);
     const { turn, debounceSeconds } = candidate;
     // A later event may have arrived while an older subscriber was adding its job.
     if (turn.latest.id !== messageId) return this.schedule(storeId, conversationId, turn.latest.id);
@@ -189,6 +191,13 @@ export class AiAgentService {
       return this.stop(storeId, conversationId, candidate, { ...composed, texts: burst.texts });
     const reply = { ...composed, text: afterDecline(asked.decline, composed.text) };
     return this.send(storeId, conversationId, candidate, reply);
+  }
+
+  private async unanswered(storeId: string, conversationId: string, messageId: string) {
+    const testers = (await this.enabledSettings(storeId))?.testers;
+    const restarted =
+      testers && (await this.restarts.restart(storeId, conversationId, messageId, testers));
+    return restarted ? undefined : this.unread.announce(storeId, conversationId, messageId);
   }
 
   // The reads for the reply run while the hand-over check waits for its model. They only read,

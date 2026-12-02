@@ -6,6 +6,7 @@ import {
   bodyOnlyTemplate,
   campaignSendableTemplate,
   bodyVariableCount,
+  renderTemplateBody,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
   type WhatsAppTemplate,
@@ -161,6 +162,22 @@ export class WhatsAppTemplatesService {
     };
   }
 
+  // The AI fills no variables, so it restarts a chat only with an approved utility template that
+  // has none: fixed words the shop wrote and Meta approved. The newest one wins.
+  async restartTemplate(storeId: string, connectionId: string) {
+    const rows = await this.repository.list(storeId, 'approved');
+    const fixed = rows
+      .filter(
+        (row) =>
+          row.channelConnectionId === connectionId &&
+          row.category === 'utility' &&
+          bodyVariableCount(templateComponentsSchema.parse(row.components).body) === 0 &&
+          bodyOnlyTemplate(templateComponentsSchema.parse(row.components)),
+      )
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+    return fixed && this.forReopen(storeId, { templateId: fixed.id, connectionId, parameters: [] });
+  }
+
   // What a campaign editor may pick; they need no access to the template screen.
   async listForCampaigns(storeId: string) {
     const { items } = await this.list(storeId, 'approved');
@@ -197,10 +214,7 @@ export class WhatsAppTemplatesService {
       name: template.name,
       language: template.language,
       parameters: input.parameters,
-      text: body.replace(
-        /\{\{(\d+)\}\}/g,
-        (_, number: string) => input.parameters[Number(number) - 1] ?? '',
-      ),
+      text: renderTemplateBody(body, input.parameters),
     };
   }
 
