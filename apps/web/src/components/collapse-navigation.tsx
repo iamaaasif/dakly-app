@@ -1,7 +1,5 @@
 import { PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 
-import { cn } from '@dakly/ui/cn';
-
 export function CollapseNavigation({
   collapsed,
   onCollapse,
@@ -12,7 +10,7 @@ export function CollapseNavigation({
   return (
     <button
       type="button"
-      className="flex min-h-10 min-w-10 items-center gap-3 rounded-md p-2 text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="grid size-10 shrink-0 place-items-center rounded-md text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       onClick={onCollapse}
       aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
       title={collapsed ? 'Expand navigation' : undefined}
@@ -23,7 +21,6 @@ export function CollapseNavigation({
       ) : (
         <PanelLeftClose aria-hidden="true" size={20} strokeWidth={1.75} className="shrink-0" />
       )}
-      <span className={cn(collapsed && 'sr-only')}>Collapse</span>
     </button>
   );
 }

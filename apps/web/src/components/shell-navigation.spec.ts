@@ -38,6 +38,15 @@ describe('currentState', () => {
   it('marks Extensions as the page on its own route', () => {
     expect(currentState(extensions, '/extensions', new URLSearchParams())).toBe('page');
   });
+  it('keeps the parent Settings destinations active on related tabs', () => {
+    const account = { href: '/settings?tab=stores', relatedTabs: ['notifications'] };
+    const store = { href: '/settings?tab=store', relatedTabs: ['', 'sms', 'whatsapp'] };
+    expect(currentState(account, '/settings', new URLSearchParams('tab=notifications'))).toBe(
+      'location',
+    );
+    expect(currentState(store, '/settings', new URLSearchParams('tab=whatsapp'))).toBe('location');
+    expect(currentState(store, '/settings', new URLSearchParams())).toBe('location');
+  });
   it('marks Settings as the location on the screens it leads to', () => {
     expect(currentState(settings, '/security', new URLSearchParams())).toBe('location');
     expect(currentState(team, '/team/ownership', new URLSearchParams())).toBeUndefined();
@@ -96,85 +105,77 @@ describe('navigationGroups', () => {
     };
   }
 
-  it('orders the groups as Inbox, Growth, Shop, Social and Set up', () => {
+  it('follows the branded sidebar sections', () => {
     const groups = navigationGroups(makeSession({ canViewOrders: true, canViewProducts: true }));
     expect(groups.map((group) => group.heading)).toEqual([
       'Workspace',
-      'Inbox',
+      'Commerce',
       'Growth',
-      'Shop',
-      'Social auto post',
-      'Set up',
+      'Manage',
+      'Support',
     ]);
   });
 
-  it('puts Chat and Sales Agent under Inbox', () => {
+  it('keeps customer and inbox destinations in Workspace', () => {
     const links = navigationGroups(makeSession({}))
-      .find((group) => group.heading === 'Inbox')
+      .find((group) => group.heading === 'Workspace')
       ?.links.filter((link) => link.visible)
-      .map((link) => ({ href: link.href, label: link.label }));
+      .map((link) => link.href);
     expect(links).toEqual([
-      { href: '/chats', label: 'Chat' },
-      { href: '/ai-agent', label: 'Sales Agent' },
-    ]);
-  });
-
-  it('lists Contacts and Segments first under Growth, then Campaign and Automation by permission', () => {
-    const links = (permissions: Parameters<typeof makeSession>[0]) =>
-      navigationGroups(makeSession(permissions))
-        .find((group) => group.heading === 'Growth')
-        ?.links.filter((link) => link.visible)
-        .map((link) => link.href);
-    expect(links({ canViewCampaigns: true, canViewAutomations: true })).toEqual([
+      '/dashboard',
+      '/chats',
+      '/customers',
       '/contacts',
       '/segments',
-      '/campaigns',
-      '/automations',
+      '/ai-agent',
     ]);
-    expect(links({})).toEqual(['/contacts', '/segments']);
   });
 
   it.each([
-    [{ canViewOrders: true, canViewProducts: true }, ['/products', '/orders', '/customers']],
-    [{ canViewOrders: false, canViewProducts: true }, ['/products', '/customers']],
-    [
-      { canViewOrders: false, canViewProducts: false, canViewDueBook: true },
-      ['/customers', '/due-book'],
-    ],
-  ])('shows the Shop links for %o', (permissions, expected) => {
+    [{ canViewOrders: true, canViewProducts: true }, ['/orders', '/products']],
+    [{ canViewDueBook: true }, ['/due-book']],
+    [{}, []],
+  ])('shows the permitted Commerce destinations for %o', (permissions, expected) => {
     const links = navigationGroups(makeSession(permissions))
-      .find((group) => group.heading === 'Shop')
+      .find((group) => group.heading === 'Commerce')
       ?.links.filter((link) => link.visible)
       .map((link) => link.href);
     expect(links).toEqual(expected);
   });
 
-  it('shows Social Studio, My Posts and AI Content Studio only to people who can view social posts', () => {
-    const links = (canViewSocial: boolean) =>
-      navigationGroups(makeSession({ canViewSocial }))
-        .find((group) => group.heading === 'Social auto post')
+  it('keeps campaign and social links permission-aware', () => {
+    const links = (permissions: Parameters<typeof makeSession>[0]) =>
+      navigationGroups(makeSession(permissions))
+        .find((group) => group.heading === 'Growth')
         ?.links.filter((link) => link.visible)
         .map((link) => link.href);
-    expect(links(true)).toEqual(['/social', '/social/posts', '/content-studio']);
-    expect(links(false)).toEqual([]);
+    expect(
+      links({ canViewCampaigns: true, canViewAutomations: true, canViewSocial: true }),
+    ).toEqual(['/campaigns', '/automations', '/social', '/social/posts', '/content-studio']);
+    expect(links({})).toEqual([]);
   });
 
-  it('lists the Set up links in the owner order', () => {
+  it('exposes settings and help to members', () => {
     const links = navigationGroups(makeSession({}))
-      .find((group) => group.heading === 'Set up')
-      ?.links.filter((link) => link.visible)
-      .map((link) => link.label);
-    expect(links).toEqual(['Extensions', 'Integrations', 'Team Access', 'Settings']);
+      .filter((group) => group.heading === 'Manage' || group.heading === 'Support')
+      .flatMap((group) => group.links.filter((link) => link.visible))
+      .map((link) => link.href);
+    expect(links).toEqual([
+      '/settings?tab=store',
+      '/team',
+      '/integrations',
+      '/settings?tab=stores',
+      '/video-guide',
+    ]);
   });
 
-  it('handles session without active store', () => {
+  it('handles a session without an active store', () => {
     const groups = navigationGroups({
       user: { id: 'user-1', name: 'Test User' },
       hasMemberships: false,
       currentStore: null,
       contextTag: 'tag-1',
     });
-    const shop = groups.find((group) => group.heading === 'Shop');
-    expect(shop?.links.every((link) => !link.visible)).toBe(true);
+    expect(groups.flatMap((group) => group.links).every((link) => !link.visible)).toBe(true);
   });
 });

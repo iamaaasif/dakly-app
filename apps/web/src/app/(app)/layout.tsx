@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { AppShell } from '@/components/app-shell';
+import { AppWorkspace } from './app-workspace';
 import { AskDaklyButton } from '@/features/assistant/components/ask-dakly-button';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
 import { requireSession } from '@/lib/require-session';
@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // A user with no shop at all creates one in onboarding; the redirect happens before any paint.
   if (!session.hasMemberships && path !== '/security') redirect('/sign-up/business');
   return (
-    <AppShell
+    <AppWorkspace
       initialContext={session}
       actions={
         <>
@@ -23,6 +23,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       }
     >
       {children}
-    </AppShell>
+    </AppWorkspace>
   );
 }
