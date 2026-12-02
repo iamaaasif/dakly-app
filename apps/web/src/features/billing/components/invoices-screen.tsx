@@ -66,7 +66,7 @@ function NextPayment({ overview }: { overview: PlanOverview }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4">
-        <span className="bg-action-soft rounded-md p-3 text-action">
+        <span className="rounded-md bg-primary-soft p-3 text-action">
           <CalendarDays size={20} aria-hidden="true" />
         </span>
         <div>

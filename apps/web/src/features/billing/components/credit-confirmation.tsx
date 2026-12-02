@@ -91,7 +91,7 @@ function CreditQuoteDetails({ quote }: { quote: AiCreditQuote }) {
             key={name}
             className={cn(
               'flex min-h-10 items-center gap-3 rounded-lg border px-3 py-2',
-              available ? 'bg-action-soft border-action' : 'border-border text-text-muted',
+              available ? 'border-action bg-primary-soft' : 'border-border text-text-muted',
             )}
           >
             <input
