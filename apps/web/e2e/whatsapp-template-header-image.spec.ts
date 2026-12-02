@@ -30,18 +30,23 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
   page.on('console', (message) => seen.push(`console ${message.type()} ${message.text()}`));
   let submitted: Record<string, unknown> | null = null;
   let uploadedBytes = 0;
+  // The app only accepts an answer that echoes its session context tag.
   await page.route('**/api/whatsapp-templates**', async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith('/header-image/upload-url'))
-      return route.fulfill({
-        json: { fileId, uploadUrl: 'https://files.example.test/header-upload' },
+    const reply = (json: unknown, status = 200) =>
+      route.fulfill({
+        status,
+        json,
+        headers: { 'x-session-context': request.headers()['x-session-context'] ?? '' },
       });
+    if (pathname.endsWith('/header-image/upload-url'))
+      return reply({ fileId, uploadUrl: 'https://files.example.test/header-upload' });
     if (request.method() === 'POST' && pathname.endsWith('/whatsapp-templates')) {
       submitted = request.postDataJSON() as Record<string, unknown>;
-      return route.fulfill({ status: 201, json: {} });
+      return reply({}, 201);
     }
-    return route.fulfill({ json: { items: [] } });
+    return reply({ items: [] });
   });
   // The browser sends the picture straight to storage, so the stub answers the preflight too.
   await page.route('https://files.example.test/**', (route) => {
