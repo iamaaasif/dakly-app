@@ -10,7 +10,7 @@ import { burstText } from './reply-burst';
 // Used when the shop has no AI settings turned on, so the burst window matches the AI default.
 export const DEFAULT_DEBOUNCE_SECONDS = 3;
 
-// A burst the AI agent will not read (AI replies off, a chat with a person, WhatsApp) still
+// A burst the AI agent will not read (AI replies off, a chat with a person, a closed window) still
 // reaches automations, announced once and with no intent.
 @Injectable()
 export class UnreadBurstService {

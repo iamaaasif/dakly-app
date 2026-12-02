@@ -20,6 +20,7 @@ import { ProductsModule } from '../products/products.module';
 import { SocialModule } from '../social/social.module';
 import { StoresModule } from '../stores/stores.module';
 import { UsageModule } from '../usage/usage.module';
+import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
 import { AiAgentSettingsRepository } from './ai-agent-settings.repository';
 import { AiAgentService } from './ai-agent.service';
 import { CardTapRepliesService } from './card-tap-replies.service';
@@ -37,6 +38,7 @@ import { ReplyEligibilityService } from './reply-eligibility.service';
 import { SalesAgentModule } from './sales-agent.module';
 import { SuggestedReplyService } from './suggested-reply.service';
 import { UnreadBurstService } from './unread-burst.service';
+import { WhatsAppRestartService } from './whatsapp-restart.service';
 
 @Module({
   imports: [
@@ -60,10 +62,12 @@ import { UnreadBurstService } from './unread-burst.service';
     SocialModule,
     StoresModule,
     UsageModule,
+    WhatsAppTemplatesModule,
   ],
   providers: [
     AiAgentSettingsRepository,
     AiAgentService,
+    WhatsAppRestartService,
     CardTapRepliesService,
     CommentAutoReplyService,
     ChatClassifierService,

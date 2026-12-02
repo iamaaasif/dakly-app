@@ -104,6 +104,7 @@ afterAll(async () => {
       'conversations',
       'contact_identities',
       'contacts',
+      'whatsapp_templates',
       'channel_connections',
     ])
       await admin.pool.query(`delete from ${table} where store_id = any($1::uuid[])`, [storeIds]);
@@ -202,10 +203,16 @@ async function shop(allowance = 1, autoReply = true, isLive = true) {
 
 type Shop = Awaited<ReturnType<typeof shop>>;
 
-async function receive(shop: Shop, content: string, sender = 'customer', at = new Date()) {
+async function receive(
+  shop: Shop,
+  content: string,
+  sender = 'customer',
+  at = new Date(),
+  kind: 'facebook_page' | 'whatsapp' = 'facebook_page',
+) {
   const externalMessageId = randomUUID();
   const outcome = await app.get(MessagingService).receiveInboundMessage(shop.storeId, {
-    kind: 'facebook_page',
+    kind,
     externalAccountId: shop.connectionId,
     externalMessageId,
     externalSenderId: sender,
@@ -557,6 +564,55 @@ it('stops before classifying when AI is off, the window closes, consent is withd
     runs: [],
     usage: [],
   });
+});
+
+it('restarts a WhatsApp chat with the shop template when the reply job runs a day late, once', async () => {
+  const late = await shop();
+  {
+    const { storeId, connectionId } = late;
+    await admin.pool.query("update channel_connections set kind = 'whatsapp' where id = $1", [
+      connectionId,
+    ]);
+    await admin.pool.query(
+      `insert into whatsapp_templates (id, store_id, channel_connection_id, name, language, category,
+         components, meta_template_id, status)
+       values (gen_random_uuid(), $1, $2, 'reply_ready', 'bn', 'utility', $3::jsonb, 'meta-1', 'approved')`,
+      [
+        storeId,
+        connectionId,
+        JSON.stringify({
+          headerText: null,
+          hasMediaHeader: false,
+          body: 'আপনার মেসেজের উত্তর দিতে আমরা প্রস্তুত।',
+          bodyExamples: [],
+          footer: null,
+          buttons: [],
+        }),
+      ],
+    );
+  }
+  const hour = 60 * 60 * 1000;
+  const old = await receive(
+    late,
+    'দাম কত?',
+    'customer',
+    new Date(Date.now() - 30 * hour),
+    'whatsapp',
+  );
+  await agent.reply(late.storeId, old.conversation_id, old.id);
+  await agent.reply(late.storeId, old.conversation_id, old.id);
+  const sent = await admin.pool.query(
+    "select body, author_type, template from messages where store_id = $1 and direction = 'out'",
+    [late.storeId],
+  );
+  expect(sent.rows).toEqual([
+    {
+      body: 'আপনার মেসেজের উত্তর দিতে আমরা প্রস্তুত।',
+      author_type: 'system',
+      template: expect.objectContaining({ name: 'reply_ready', language: 'bn', parameters: [] }),
+    },
+  ]);
+  expect(await observe(late)).toMatchObject({ runs: [], usage: [] });
 });
 
 it('announces a burst with no intent when AI replies are off, once for the whole burst', async () => {
