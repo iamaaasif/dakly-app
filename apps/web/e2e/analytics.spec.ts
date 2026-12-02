@@ -191,7 +191,7 @@ test('shows the overview from the glossary reports and keeps the period and togg
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/analytics');
 
-    await expect(page.getByRole('heading', { name: 'Analytics', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
     await expect(page.getByText(/^from \d+ orders in the last 30 days$/)).toBeVisible();
     await expect(page.getByText('came back for every ৳1 you spent on messages')).toBeVisible();
     const figures = page.getByRole('region', { name: 'Key figures' });

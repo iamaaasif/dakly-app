@@ -13,6 +13,7 @@ import { useAttributionSettings } from '../api/analytics-attribution';
 import { analyticsHref, useAnalyticsOverview } from '../api/analytics-overview';
 import { AnalyticsDownloadButton } from './analytics-download-button';
 import { AnalyticsReport } from './analytics-report';
+import { AnalyticsTabs } from './analytics-tabs';
 import { HowDaklyCountsOrders } from './how-dakly-counts-orders';
 import { UrlLink } from '@/components/url-link';
 import { useSessionContext } from '@/lib/session-context';
@@ -29,8 +30,9 @@ export function AnalyticsScreen(initial: { view: AnalyticsView }) {
   const [isCountingOpen, setIsCountingOpen] = useState(false);
   const isRebuilding = attribution.data?.rebuilding === true;
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-6 md:p-8">
+    <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <AnalyticsHeader view={view} />
+      <AnalyticsTabs view={view} />
       {overview.isPending && (
         <div role="status" className="space-y-4">
           <span className="sr-only">Loading analytics</span>
@@ -69,11 +71,11 @@ export function AnalyticsScreen(initial: { view: AnalyticsView }) {
 function AnalyticsHeader({ view }: { view: AnalyticsView }) {
   const router = useUrlRouter();
   return (
-    <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <header className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-5 xl:flex-row xl:items-center xl:justify-between">
       <div className="lg:max-w-sm">
-        <h1 className="text-page font-bold tracking-tight">Analytics</h1>
+        <h1 className="text-xl font-bold tracking-tight">Reports</h1>
         <p className="mt-1 text-text-muted">
-          How much your marketing earned, and which messages and posts worked best.
+          See what your marketing earned and which messages and posts worked best.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-4 lg:shrink-0 lg:flex-nowrap">

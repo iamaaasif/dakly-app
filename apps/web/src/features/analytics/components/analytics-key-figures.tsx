@@ -34,11 +34,14 @@ export function AnalyticsKeyFigures({
   onOpenCounting: () => void;
 }) {
   return (
-    <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <section
+      aria-label="Key figures"
+      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
+    >
       {figuresFor(data, view.compare, windowDays).map(
         ({ title, icon: Icon, tone, value, change, note }) => (
-          <Card key={title} className="flex min-w-0 flex-col gap-3 p-4">
-            <h2 className="flex items-center gap-2 font-semibold">
+          <Card key={title} className="flex min-w-0 flex-col gap-2.5 p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
               <span className={cn('shrink-0 rounded-md p-2', tone)}>
                 <Icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
               </span>
