@@ -194,11 +194,10 @@ export class AiAgentService {
   }
 
   private async unanswered(storeId: string, conversationId: string, messageId: string) {
-    const settings = await this.enabledSettings(storeId);
-    const testers = settings?.testers;
-    if (testers && (await this.restarts.restart(storeId, conversationId, messageId, testers)))
-      return;
-    return this.unread.announce(storeId, conversationId, messageId);
+    const testers = (await this.enabledSettings(storeId))?.testers;
+    const restarted =
+      testers && (await this.restarts.restart(storeId, conversationId, messageId, testers));
+    return restarted ? undefined : this.unread.announce(storeId, conversationId, messageId);
   }
 
   // The reads for the reply run while the hand-over check waits for its model. They only read,
