@@ -1,12 +1,10 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 
-import type { UserStorePage, SessionContext } from '@dakly/contracts/sessions';
+import type { SessionContext } from '@dakly/contracts/sessions';
 import { Button } from '@dakly/ui/button';
 
-import { storeSwitcherKeys } from './store-switcher-keys';
-import { apiRequest } from '@/lib/api-client';
+import { useStoreOptions } from './use-store-options';
 import { initialsOf } from '@/lib/initials';
 
 type StoreSwitcherProps = {
@@ -87,24 +85,4 @@ function ShopListStatus({ shops }: { shops: ReturnType<typeof useStoreOptions>['
       ) : null}
     </div>
   );
-}
-
-function useStoreOptions(session: SessionContext) {
-  const shops = useInfiniteQuery({
-    queryKey: storeSwitcherKeys.stores(session.contextTag),
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) =>
-      apiRequest<UserStorePage>(`/me/stores?limit=50${pageParam ? `&after=${pageParam}` : ''}`, {
-        signal,
-        contextTag: session.contextTag,
-      }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: session.hasMemberships,
-    retry: false,
-  });
-  const options = shops.data?.pages.flatMap((page) => page.items) ?? [];
-  const current = session.currentStore;
-  if (current && !options.some((shop) => shop.storeId === current.storeId))
-    options.unshift(current);
-  return { shops, options };
 }

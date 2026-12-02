@@ -8,7 +8,6 @@ import { formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
-import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
@@ -18,6 +17,7 @@ import { usePlanOverview } from '../api/plan-overview';
 import { cycleLabels } from '../billing-data';
 import { invoicePaymentDetails, invoicePeriod } from './payment-history';
 import { PaymentMethods } from './payment-methods';
+import { SettingsWorkspace } from '@/components/settings-workspace';
 import { formatLongDate } from '@/lib/format-date';
 
 const statusLabels = { paid: 'Paid', open: 'Open', void: 'Void' } as const;
@@ -27,15 +27,14 @@ export function InvoicesScreen() {
   const invoices = useInvoices();
   const rows = invoices.data?.pages.flatMap((page) => page.invoices);
   return (
-    <main className="space-y-6 p-4 md:p-8">
-      <PageHeader
-        title="Payments and invoices"
-        description="How you pay Dakly and your invoices."
-      />
+    <SettingsWorkspace active="invoices">
       {overview.data ? <NextPayment overview={overview.data} /> : null}
       <PaymentMethods />
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold">Invoices</h2>
+        <div>
+          <h2 className="text-md font-semibold">Invoices</h2>
+          <p className="text-sm text-text-muted">All amounts include applicable VAT.</p>
+        </div>
         {invoices.isError && (
           <QueryError message="Could not load invoices." onRetry={() => void invoices.refetch()} />
         )}
@@ -56,7 +55,7 @@ export function InvoicesScreen() {
           </Button>
         )}
       </Card>
-    </main>
+    </SettingsWorkspace>
   );
 }
 

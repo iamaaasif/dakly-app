@@ -1,3 +1,5 @@
+import { LockKeyhole, Shield } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import type { AccountProfile } from '@dakly/contracts/sessions';
@@ -13,8 +15,8 @@ import { initialsOf } from '@/lib/initials';
 
 function ProfileAvatarHeader({ name }: { name: string }) {
   return (
-    <div className="flex items-center gap-4 border-b border-border pb-4">
-      <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-muted text-base font-bold text-text">
+    <div className="flex items-center gap-4">
+      <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-soft text-md font-bold text-action-hover">
         {initialsOf(name)}
       </div>
     </div>
@@ -33,10 +35,10 @@ export function ProfilePanel({ profile }: { profile: AccountProfile }) {
     void refresh();
   }
   return (
-    <section className="space-y-6">
-      <Card className="space-y-6">
+    <section className="space-y-4">
+      <Card className="space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-text">My profile</h2>
+          <h2 className="text-md font-semibold text-text">My profile</h2>
           <p className="text-xs text-text-muted">How you appear in Dakly.</p>
         </div>
 
@@ -46,11 +48,10 @@ export function ProfilePanel({ profile }: { profile: AccountProfile }) {
 
         <div className="flex flex-wrap gap-3 border-t border-border pt-4">
           <Button onClick={() => setEditing('email')}>{emailLabel}</Button>
-          <Button variant="secondary" onClick={() => setEditing('password')}>
-            {profile.hasPassword ? 'Change password' : 'Set password'}
-          </Button>
         </div>
       </Card>
+
+      <ProfilePassword profile={profile} onEdit={() => setEditing('password')} />
 
       {saved ? (
         <p role="status" className="text-sm text-success">
@@ -71,5 +72,30 @@ export function ProfilePanel({ profile }: { profile: AccountProfile }) {
         </SessionDialog>
       ) : null}
     </section>
+  );
+}
+
+function ProfilePassword({ profile, onEdit }: { profile: AccountProfile; onEdit: () => void }) {
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="flex items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-success-soft text-success">
+          <LockKeyhole size={17} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold">Password and login</h2>
+          <Link
+            className="inline-flex min-h-10 items-center gap-1 text-sm text-action underline-offset-2 hover:underline"
+            href="/security?tab=two-step"
+          >
+            <Shield size={14} aria-hidden="true" />
+            Two-step verification is {profile.isTotpEnabled ? 'on' : 'off'}
+          </Link>
+        </div>
+      </div>
+      <Button variant="secondary" onClick={onEdit}>
+        {profile.hasPassword ? 'Change password' : 'Set password'}
+      </Button>
+    </Card>
   );
 }

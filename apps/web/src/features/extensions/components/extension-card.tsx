@@ -2,7 +2,6 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { Badge } from '@dakly/ui/badge';
-import { Card } from '@dakly/ui/card';
 import { Switch } from '@dakly/ui/switch';
 
 import type { ExtensionCard as ExtensionCardData } from './extension-catalog';
@@ -20,39 +19,32 @@ export function ExtensionCard({
   saving: boolean;
   onToggle: (on: boolean) => void;
 }) {
-  const Icon = card.icon;
   const titleId = `extension-${card.name}`;
   return (
-    <Card className="flex flex-col gap-4 p-5" aria-labelledby={titleId} role="group">
-      <div className="flex items-start gap-4">
-        <span
-          aria-hidden="true"
-          className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary"
-        >
-          <Icon size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id={titleId} className="text-md font-semibold">
-              {card.title}
-            </h2>
-            <StatusBadge on={on} />
-          </div>
-          <p className="mt-1 text-sm text-text-muted">{card.description}</p>
+    <div
+      className="flex flex-wrap items-center gap-3 py-4 sm:flex-nowrap sm:gap-4"
+      aria-labelledby={titleId}
+      role="group"
+    >
+      <div className="basis-full sm:min-w-0 sm:flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id={titleId} className="text-base font-semibold">
+            {card.title}
+          </h3>
+          <StatusBadge on={on} />
         </div>
-        <Switch
-          checked={on}
-          disabled={!canChange || saving}
-          onCheckedChange={onToggle}
-          id={`${titleId}-switch`}
-          aria-labelledby={titleId}
-        />
+        <p className="mt-1 text-sm text-text-muted">{card.description}</p>
+        <p className="mt-1 text-xs text-text-muted">Adds: {card.adds}</p>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
-        <p className="text-sm text-text-muted">Adds: {card.adds}</p>
-        <OpenLink href={card.href} enabled={on} />
-      </div>
-    </Card>
+      <OpenLink href={card.href} enabled={on} />
+      <Switch
+        checked={on}
+        disabled={!canChange || saving}
+        onCheckedChange={onToggle}
+        id={`${titleId}-switch`}
+        aria-labelledby={titleId}
+      />
+    </div>
   );
 }
 
