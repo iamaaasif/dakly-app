@@ -1,4 +1,4 @@
-import { Check, Copy, StickyNote } from 'lucide-react';
+import { Check, Copy, Reply, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 
 import type { ConversationMessageResponse } from '@dakly/contracts/chats';
@@ -43,7 +43,13 @@ function bubbleStyle({ kind, direction }: ConversationMessageResponse) {
     : 'border border-border bg-surface text-text';
 }
 
-export function MessageBubble({ message }: { message: ConversationMessageResponse }) {
+export function MessageBubble({
+  message,
+  onQuote,
+}: {
+  message: ConversationMessageResponse;
+  onQuote?: (body: string) => void;
+}) {
   if (message.kind === 'system')
     return (
       <li className="mx-auto w-fit max-w-full rounded-full bg-surface-muted px-3 py-1 text-center text-xs text-text-muted">
@@ -71,12 +77,18 @@ export function MessageBubble({ message }: { message: ConversationMessageRespons
           message.body || kindLabels[message.kind] || ''
         )}
       </div>
-      <MessageMeta message={message} />
+      <MessageMeta message={message} onQuote={onQuote} />
     </li>
   );
 }
 
-function MessageMeta({ message }: { message: ConversationMessageResponse }) {
+function MessageMeta({
+  message,
+  onQuote,
+}: {
+  message: ConversationMessageResponse;
+  onQuote?: (body: string) => void;
+}) {
   const delivery = message.direction === 'out' && message.kind !== 'note';
   return (
     <div className="flex items-center gap-2 px-1 text-xs text-text-muted">
@@ -90,8 +102,30 @@ function MessageMeta({ message }: { message: ConversationMessageResponse }) {
             : statusLabels[message.status]}
         </span>
       ) : null}
+      {onQuote ? <QuoteMessageButton message={message} onQuote={onQuote} /> : null}
       {message.body ? <CopyMessageButton body={message.body} /> : null}
     </div>
+  );
+}
+
+function QuoteMessageButton({
+  message,
+  onQuote,
+}: {
+  message: ConversationMessageResponse;
+  onQuote: (body: string) => void;
+}) {
+  const body = message.body?.trim();
+  if (message.authorType !== 'customer' || message.removedAt || !body) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Quote customer message"
+      className="inline-flex size-10 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+      onClick={() => onQuote(body)}
+    >
+      <Reply aria-hidden="true" size={14} />
+    </button>
   );
 }
 

@@ -5,6 +5,7 @@ import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { TeamModule } from '../team/team.module';
+import { ContactClassificationService } from './contact-classification.service';
 import { ContactDeletionService } from './contact-deletion.service';
 import { ContactErasureModule } from './contact-erasure.module';
 import { ContactExportRepository } from './contact-export.repository';
@@ -31,6 +32,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
   imports: [AuditModule, CacheModule, ClockModule, OutboxModule, TeamModule, ContactErasureModule],
   controllers: [ContactsController, ContactMatchSuggestionsController],
   providers: [
+    ContactClassificationService,
     ContactListRepository,
     ContactListService,
     ContactSearchRepository,
@@ -51,6 +53,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
     OrderContactsRepository,
   ],
   exports: [
+    ContactClassificationService,
     ContactsService,
     ContactListService,
     ContactTagsService,

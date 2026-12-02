@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
-test.use({ screenshot: 'off' });
+test.use({ screenshot: 'off', deviceScaleFactor: 1 });
 
 const people = [
   ['Sadia Islam', 'messenger', 'ai', 'open', 'Price koto? Mirpur e delivery charge koto?', 3],
@@ -115,6 +115,11 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
       );
     }
     await database.pool.query(
+      `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body, status)
+       values ($1, $2, $3, 'out', 'system', 'system', 'Order created', 'received')`,
+      [randomUUID(), storeId, firstConversationId],
+    );
+    await database.pool.query(
       'insert into ai_agent_settings (store_id, is_auto_reply_on) values ($1, true)',
       [storeId],
     );
@@ -211,6 +216,23 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await inboxToggle.click();
     await expect(inboxToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('navigation', { name: 'Chat folders' })).toBeVisible();
+    const quoteHistory = chat.getByRole('region', { name: 'Message history' });
+    await expect(quoteHistory.getByText('Order created')).toBeVisible();
+    await quoteHistory.getByRole('button', { name: 'Quote customer message' }).last().click();
+    await expect(replyBox).toHaveValue(
+      '> Price koto? Mirpur e delivery charge koto?\n\nUnsent reply',
+    );
+    const quoteEvidence = resolve('e2e-artifacts/chat-11');
+    await mkdir(quoteEvidence, { recursive: true });
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(replyBox).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      await page.screenshot({ path: resolve(quoteEvidence, `quote-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1600, height: 900 });
     await replyBox.clear();
     await capture(page, 'thread');
     await expect(page.getByText('Dakly AI is handling this chat')).toBeVisible();

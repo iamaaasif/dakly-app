@@ -12,8 +12,9 @@ import { chatChannelLabels } from '../chat-filters';
 import { contactDisplayName } from '../contact-name';
 import {
   type AttachedPhoto,
+  conversationReplyMaxLength,
   type ComposerMode,
-  useComposerDrafts,
+  type useComposerDrafts,
 } from '../hooks/use-composer-drafts';
 import { AiWritingTool } from './ai-writing-tool';
 import { AttachedPhotoChip, AttachPhotoButton } from './attach-photo';
@@ -22,23 +23,24 @@ import { OrderLinkTool, SendProductTool } from './product-reply-tools';
 import { SavedRepliesPicker } from './saved-replies-picker';
 import { SuggestedReply } from './suggested-reply-card';
 import { TemplateReplyPanel } from './template-reply-panel';
-import { useSessionContext } from '@/lib/session-context';
 
 const modeLabels: Record<ComposerMode, string> = { reply: 'Reply', note: 'Internal note' };
 
-export function ChatComposer({ conversation }: { conversation: ConversationResponse }) {
-  const { data: session } = useSessionContext();
-  if (!session?.currentStore?.canEditChats)
+export function ChatComposer({
+  conversation,
+  composer,
+  canEdit,
+}: {
+  conversation: ConversationResponse;
+  composer: Composer;
+  canEdit: boolean;
+}) {
+  if (!canEdit)
     return (
       <p className="border-t border-border p-3 text-text-muted">
         You can read this chat. Replying needs Edit Chats access.
       </p>
     );
-  return <EditableComposer conversation={conversation} />;
-}
-
-function EditableComposer({ conversation }: { conversation: ConversationResponse }) {
-  const composer = useComposerDrafts(conversation);
   const { mode, changeDraft, window } = composer;
   return (
     <>
@@ -198,7 +200,7 @@ const boxCopy = {
   reply: {
     label: 'Write a reply',
     placeholder: undefined,
-    maxLength: 2000,
+    maxLength: conversationReplyMaxLength,
     sendLabel: 'Send reply',
     send: 'Send',
   },

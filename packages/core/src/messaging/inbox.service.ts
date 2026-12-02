@@ -8,7 +8,6 @@ import type {
   ConversationListQuery,
   ConversationSummaryResponse,
   ConversationMessageListQuery,
-  ConversationMessageResponse,
   ConversationResponse,
   CreateConversationNoteInput,
   TakeOverConversationInput,
@@ -27,16 +26,30 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS, startOfDayIn } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
-import { conversationResponse } from './conversation-response';
+import { conversationResponse, messageResponse, type ConversationRow } from './inbox-responses';
 import { InboxShownProductsRepository } from './inbox-shown-products.repository';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
 import { StaffReplyRepository } from './staff-reply.repository';
+import { SystemMessagesService } from './system-messages.service';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
-type ConversationRow = NonNullable<Awaited<ReturnType<InboxRepository['find']>>>;
-type MessageRow = Awaited<ReturnType<InboxRepository['messages']>>[number];
 type UserActor = Extract<AuditEntry['actor'], { kind: 'user' }>;
+
+const handoverLabels: Record<(typeof handoverReasons)[number], string> = {
+  asked_for_person: 'Asked for a person',
+  complaint: 'Complaint',
+  refund: 'Refund or exchange',
+  discount: 'Discount request',
+  angry: 'Upset customer',
+  out_of_scope: 'Not in Knowledge',
+  ready_to_buy: 'Ready to buy',
+  ai_unavailable: 'AI could not answer',
+  allowance_used: 'AI replies used up',
+  ai_paused: 'AI paused by Dakly',
+  store_read_only: 'Plan unpaid',
+  other: 'Hand-over rule',
+};
 
 // Counted from when the person replied, so a late job does not push the return back; a longer
 // timer already running stays.
@@ -62,6 +75,7 @@ export class InboxService {
     private readonly shownProducts: InboxShownProductsRepository,
     @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
     @Inject(StaffReplyRepository) private readonly staffReplies: StaffReplyRepository,
+    @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
   ) {}
 
   async list(storeId: string, query: ConversationListQuery, access: StoreAccess, actor: UserActor) {
@@ -147,8 +161,8 @@ export class InboxService {
     };
   }
 
-  // The AI's view of the chat, newest first: notes left out, read photo and voice text and the
-  // sources of each AI reply kept, which the inbox screen does not need.
+  // The AI's view of the chat leaves out notes and system lines, keeps photo and voice text, and
+  // includes the sources of each AI reply.
   async replyHistory(storeId: string, id: string, limit: number) {
     await this.requireChats(storeId);
     await this.find(storeId, id);
@@ -331,7 +345,15 @@ export class InboxService {
         },
         { now },
       );
-      if (after) await this.recordChange(storeId, { kind: 'system' }, before, after);
+      if (after) {
+        await this.recordChange(storeId, { kind: 'system' }, before, after);
+        await this.systemMessages.append(storeId, {
+          conversationId: id,
+          contactId: after.contactId,
+          body: `Dakly AI called your team · ${handoverLabels[reason]}`,
+          createdAt: now,
+        });
+      }
       return after;
     });
   }
@@ -422,25 +444,4 @@ export class InboxService {
       },
     });
   }
-}
-
-const failureReasons = {
-  auth_error: 'permission_missing',
-  rejected: 'send_rejected',
-  window_closed: 'window_closed',
-  recipient_unreachable: 'recipient_unreachable',
-  connection_unavailable: 'connection_unavailable',
-} as const;
-
-function messageResponse({ errorCode, ...row }: MessageRow): ConversationMessageResponse {
-  const failureReason =
-    row.status === 'failed' && errorCode && errorCode in failureReasons
-      ? failureReasons[errorCode as keyof typeof failureReasons]
-      : null;
-  return {
-    ...row,
-    sentAt: row.sentAt?.toISOString() ?? null,
-    removedAt: row.removedAt?.toISOString() ?? null,
-    failureReason,
-  };
 }

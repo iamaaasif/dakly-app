@@ -6,6 +6,8 @@ import type { ConfirmProductPhotoInput } from '@dakly/contracts/products';
 import { useAddNote, useSendReply } from '../api/conversation-thread';
 import { replyWindow } from '../reply-window';
 
+export const conversationReplyMaxLength = 2000;
+
 export type ComposerMode = 'reply' | 'note';
 export type AttachedPhoto = { name: string; upload: ConfirmProductPhotoInput };
 
@@ -23,6 +25,18 @@ export function useComposerDrafts(conversation: ConversationResponse) {
   const attached = mode === 'reply' ? photo : undefined;
   const changeDraft = (target: ComposerMode, change: (draft: string) => string) =>
     setDrafts((previous) => ({ ...previous, [target]: change(previous[target]) }));
+
+  function quoteReply(body: string) {
+    const quoted = body
+      .split('\n')
+      .map((line) => '> ' + line)
+      .join('\n');
+    setMode('reply');
+    changeDraft('reply', (draft) => {
+      const room = conversationReplyMaxLength - draft.length - 2;
+      return room > 2 ? quoted.slice(0, room).trimEnd() + '\n\n' + draft : draft;
+    });
+  }
 
   function send() {
     const body = drafts[mode].trim();
@@ -51,6 +65,7 @@ export function useComposerDrafts(conversation: ConversationResponse) {
     photo: attached,
     setPhoto,
     send,
+    quoteReply,
     sending,
     sendReply,
     blocked,

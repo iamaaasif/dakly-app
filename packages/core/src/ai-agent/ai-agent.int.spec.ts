@@ -788,7 +788,7 @@ async function sellingShop(allowance = 1) {
 
 async function sent({ storeId }: Shop) {
   const { rows } = await admin.pool.query(
-    "select body, author_type, ai_run_id, ai_sources from messages where store_id = $1 and direction = 'out' order by created_at, id",
+    "select body, author_type, ai_run_id, ai_sources from messages where store_id = $1 and direction = 'out' and kind <> 'system' order by created_at, id",
     [storeId],
   );
   return rows;
