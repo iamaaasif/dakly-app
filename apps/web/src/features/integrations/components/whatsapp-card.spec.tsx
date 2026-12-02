@@ -12,11 +12,17 @@ import { sessionContextKey } from '@/lib/session-context';
 
 const sdk = vi.hoisted(() => ({
   code: undefined as ((code: string | undefined) => void) | undefined,
+  keepBusinessApp: undefined as boolean | undefined,
 }));
 vi.mock('./facebook-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof FacebookSdk>()),
   loadFacebookSdk: async () => ({}),
-  openSignup: (_sdk: unknown, _configId: string, onCode: (code: string | undefined) => void) => {
+  openSignup: (
+    _sdk: unknown,
+    options: { configId: string; keepBusinessApp: boolean },
+    onCode: (code: string | undefined) => void,
+  ) => {
+    sdk.keepBusinessApp = options.keepBusinessApp;
     sdk.code = onCode;
   },
 }));
@@ -106,11 +112,46 @@ it('asks to reconnect a number Meta no longer accepts and hides buttons from mem
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it('warns that the number stops working in the WhatsApp Business app', async () => {
+it('lets the shop choose between a new number and its WhatsApp Business app number', async () => {
   const user = userEvent.setup();
   show([]);
   await user.click(screen.getByRole('button', { name: 'Connect WhatsApp' }));
-  await screen.findByText(/stop working in the WhatsApp Business app once connected/);
+  const dialog = await screen.findByRole('dialog', { name: 'Connect WhatsApp' });
+  expect(within(dialog).getByText(/stops working in the WhatsApp Business app/)).toBeTruthy();
+  expect(
+    (within(dialog).getByRole('radio', { name: /A new number for Dakly/ }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  await user.click(within(dialog).getByRole('radio', { name: /My WhatsApp Business app number/ }));
+  expect(within(dialog).getByText(/Your phone with the latest WhatsApp Business app/)).toBeTruthy();
+});
+
+it('opens the pop-up in coexistence mode and connects the number the app keeps', async () => {
+  const user = userEvent.setup();
+  const { onNotice } = show([]);
+  await user.click(screen.getByRole('button', { name: 'Connect WhatsApp' }));
+  await user.click(await screen.findByRole('radio', { name: /My WhatsApp Business app number/ }));
+  const button = screen.getByRole('button', { name: /Continue with Facebook/ });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  await user.click(button);
+  expect(sdk.keepBusinessApp).toBe(true);
+
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.facebook.com',
+        data: JSON.stringify({
+          type: 'WA_EMBEDDED_SIGNUP',
+          event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARD',
+          data: { phone_number_id: '2002001', waba_id: '2001001' },
+        }),
+      }),
+    );
+  });
+  act(() => sdk.code?.('popup-code'));
+  await waitFor(() => expect(onNotice).toHaveBeenCalledWith('WhatsApp number connected.'));
+  const post = requests.find(({ method }) => method === 'POST');
+  expect(JSON.parse(post!.body!)).toMatchObject({ coexistence: true });
 });
 
 it('connects the number once Meta reports the account and hands over the code', async () => {
@@ -120,6 +161,7 @@ it('connects the number once Meta reports the account and hands over the code', 
   const button = await screen.findByRole('button', { name: /Continue with Facebook/ });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   await user.click(button);
+  expect(sdk.keepBusinessApp).toBe(false);
   await screen.findByRole('dialog', { name: 'Waiting for Facebook…' });
 
   act(() => {

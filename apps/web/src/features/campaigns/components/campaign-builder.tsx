@@ -29,6 +29,7 @@ import { CampaignGoalCards } from './campaign-goal-cards';
 import { CampaignPageHeader } from './campaign-page-header';
 import { MessengerDraft } from './messenger-draft';
 import { SmsDraft } from './sms-draft';
+import { WhatsAppDraft } from './whatsapp-draft';
 import { formatDateTime } from '@/lib/format-date';
 import { useSessionContext } from '@/lib/session-context';
 
@@ -74,10 +75,18 @@ export function CampaignBuilder({
 function DraftEditor({ campaign }: { campaign: CampaignResponse }) {
   const pages = useMessengerPages();
   if (campaign.channel === 'sms') return <SmsDraft campaign={campaign} />;
+  if (campaign.channel === 'whatsapp') return <WhatsAppDraft campaign={campaign} />;
   if (pages.isPending) return <p role="status">Loading…</p>;
   if (pages.isError) return <p role="alert">Your Facebook Pages could not load. Try again soon.</p>;
   return <MessengerDraft pages={pages.data} campaign={campaign} />;
 }
+
+type NewCampaignStep = 'start' | 'details' | 'whatsapp' | 'messenger' | 'channels';
+// The steps that ask for a name and goal, and the channel each one creates.
+const detailsChannels: Partial<Record<NewCampaignStep, 'sms' | 'whatsapp'>> = {
+  details: 'sms',
+  whatsapp: 'whatsapp',
+};
 
 const newCampaignSubtitle = 'AI campaign builder · nothing is sent until you approve';
 
@@ -88,15 +97,17 @@ function NewCampaignBuilder({
   startingSegmentId?: string;
   startingPieceId?: string;
 }) {
-  const [step, setStep] = useState<'start' | 'details' | 'messenger' | 'channels'>('start');
+  const [step, setStep] = useState<NewCampaignStep>('start');
+  const detailsChannel = detailsChannels[step];
   const pages = useMessengerPages().data ?? [];
   const reach = useChannelReach();
   const startingText = useStartingText(startingPieceId);
   if (startingPieceId && startingText.isPending) return <p role="status">Loading…</p>;
   return (
     <main className="space-y-6 p-6 md:p-8">
-      {step === 'details' && (
+      {detailsChannel && (
         <CampaignDetailsForm
+          channel={detailsChannel}
           startingSegmentId={startingSegmentId}
           startingText={startingText.data}
           onBack={() => setStep('channels')}
@@ -110,7 +121,7 @@ function NewCampaignBuilder({
           onBack={() => setStep('channels')}
         />
       )}
-      {step !== 'details' && step !== 'messenger' && (
+      {!detailsChannel && step !== 'messenger' && (
         <>
           <CampaignPageHeader title="Choose campaign type" subtitle={newCampaignSubtitle} />
           {startingPieceId && <StartingTextNote failed={startingText.isError} />}
@@ -119,6 +130,7 @@ function NewCampaignBuilder({
             focusSms={step === 'channels'}
             hasMessengerPage={pages.length > 0}
             onChooseSms={() => setStep('details')}
+            onChooseWhatsApp={() => setStep('whatsapp')}
             onChooseMessenger={() => setStep('messenger')}
           />
         </>
@@ -139,7 +151,11 @@ function StartingTextNote({ failed }: { failed: boolean }) {
   );
 }
 
-function useCampaignDetailsForm(startingSegmentId?: string, startingText?: string) {
+function useCampaignDetailsForm(
+  channel: 'sms' | 'whatsapp',
+  startingSegmentId?: string,
+  startingText?: string,
+) {
   const save = useSaveCampaign();
   const router = useRouter();
   const form = useForm<DetailsInput, unknown, Details>({
@@ -156,9 +172,10 @@ function useCampaignDetailsForm(startingSegmentId?: string, startingText?: strin
       {
         input: {
           ...input,
-          channel: 'sms',
           ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
-          ...(startingText && { content: { text: startingText } }),
+          ...(channel === 'whatsapp'
+            ? { channel }
+            : { channel, ...(startingText && { content: { text: startingText } }) }),
         },
       },
       { onSuccess: (saved) => router.replace(`/campaigns/${saved.id}`) },
@@ -168,16 +185,22 @@ function useCampaignDetailsForm(startingSegmentId?: string, startingText?: strin
 }
 
 function CampaignDetailsForm({
+  channel,
   onBack,
   startingSegmentId,
   startingText,
 }: {
+  channel: 'sms' | 'whatsapp';
   onBack: () => void;
   startingSegmentId?: string;
   startingText?: string;
 }) {
   const formId = useId();
-  const { form, submit, save, opening } = useCampaignDetailsForm(startingSegmentId, startingText);
+  const { form, submit, save, opening } = useCampaignDetailsForm(
+    channel,
+    startingSegmentId,
+    startingText,
+  );
   const busy = save.isPending || opening;
   return (
     <>
@@ -205,7 +228,7 @@ function CampaignDetailsForm({
           className="max-w-xl space-y-4 rounded-lg border border-border bg-surface p-5"
         >
           <fieldset className="min-w-0 space-y-4" disabled={busy}>
-            <CampaignFields />
+            <CampaignFields channel={channel} />
           </fieldset>
           {save.error && (
             <p role="alert" className="text-danger">
@@ -219,7 +242,7 @@ function CampaignDetailsForm({
   );
 }
 
-function CampaignFields() {
+function CampaignFields({ channel }: { channel: 'sms' | 'whatsapp' }) {
   const { register } = useFormContext<DetailsInput>();
   return (
     <>
@@ -227,8 +250,12 @@ function CampaignFields() {
         <span className="inline-flex size-10 items-center justify-center rounded-md bg-primary-soft text-action">
           <MessageSquare aria-hidden="true" size={20} strokeWidth={1.75} />
         </span>
-        <h2 className="text-md font-semibold">SMS</h2>
-        <p className="text-text-muted">Send a short text to customers who agreed to receive SMS.</p>
+        <h2 className="text-md font-semibold">{campaignChannelLabels[channel]}</h2>
+        <p className="text-text-muted">
+          {channel === 'sms'
+            ? 'Send a short text to customers who agreed to receive SMS.'
+            : 'Send a Meta-approved template to customers who agreed to WhatsApp messages. You pick the template next.'}
+        </p>
       </div>
       <FormField name="name" label="Campaign name">
         {(control) => (
@@ -280,7 +307,7 @@ function CampaignSummary({ campaign }: { campaign: CampaignResponse }) {
             </dd>
           </div>
         )}
-        {campaign.content.text && (
+        {'text' in campaign.content && campaign.content.text && (
           <div>
             <dt className="text-sm text-text-muted">Message</dt>
             <dd className="break-words whitespace-pre-wrap">{campaign.content.text}</dd>

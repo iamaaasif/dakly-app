@@ -28,6 +28,10 @@ const AUTOMATION_ERRORS = {
     status: 409,
     message: 'A message step has no channel the store can send on',
   },
+  AUTOMATION_TEMPLATE_UNUSABLE: {
+    status: 409,
+    message: 'A message step uses a WhatsApp template that cannot be sent',
+  },
   AUTOMATION_ACTION_UNAVAILABLE: {
     status: 409,
     message: 'The store does not have this action yet',

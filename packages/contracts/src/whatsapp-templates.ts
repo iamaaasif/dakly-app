@@ -34,6 +34,11 @@ export function bodyVariableCount(body: string): number | 'invalid' {
   return distinct.length;
 }
 
+// The words a message shows once each {{n}} has its value.
+export function renderTemplateBody(body: string, values: string[]): string {
+  return body.replace(/\{\{(\d+)\}\}/g, (_, number: string) => values[Number(number) - 1] ?? '');
+}
+
 // The send carries body variables only, so a template whose header or button needs its own
 // component (a media header, or a variable in the header or a button link) would fail at Meta.
 export function bodyOnlyTemplate(template: {
@@ -46,6 +51,19 @@ export function bodyOnlyTemplate(template: {
     !template.headerText?.includes('{{') &&
     !template.buttons.some((button) => button.type === 'url' && button.url.includes('{{'))
   );
+}
+
+// A campaign also fills the picture of an image header, so that header is allowed.
+export function campaignSendableTemplate(template: {
+  hasMediaHeader: boolean;
+  headerFormat: WhatsAppTemplate['headerFormat'];
+  headerText: string | null;
+  buttons: WhatsAppTemplateButton[];
+}) {
+  return bodyOnlyTemplate({
+    ...template,
+    hasMediaHeader: template.hasMediaHeader && template.headerFormat !== 'image',
+  });
 }
 
 const templateContentShape = {
@@ -126,6 +144,8 @@ export type WhatsAppTemplate = {
   headerText: string | null;
   // An image, video or document header made in Meta's own tools. Dakly shows it but cannot edit it.
   hasMediaHeader: boolean;
+  // Set when the header is a picture, so a campaign asks for the image it sends.
+  headerFormat: 'image' | 'video' | 'document' | null;
   body: string;
   bodyExamples: string[];
   footer: string | null;

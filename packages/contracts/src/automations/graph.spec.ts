@@ -292,6 +292,36 @@ describe('automationGraphSchema', () => {
     expect(isChannelSendable('instagram')).toBe(true);
   });
 
+  describe('WhatsApp template steps', () => {
+    const whatsappTemplate = {
+      templateId: '0193a3c4-5d1e-7b8f-9a0b-3c4d5e6f7a8b',
+      variables: ['রিনা', '#1042'],
+    };
+    const templated = (channels: string[], message = {}) =>
+      workflow({
+        start: { ...send, channels, message: { ...send.message, whatsappTemplate, ...message } },
+        end: { kind: 'exit' },
+      });
+
+    it('is sendable and takes a template on a WhatsApp step', () => {
+      expect(isChannelSendable('whatsapp')).toBe(true);
+      expect(automationGraphSchema.safeParse(templated(['whatsapp', 'sms'])).success).toBe(true);
+    });
+
+    it('refuses a template on a step with no WhatsApp channel', () => {
+      expect(automationGraphSchema.safeParse(templated(['sms'])).success).toBe(false);
+    });
+
+    it('refuses an order field in a variable when no order starts the workflow', () => {
+      const variables = ['রিনা', '{order_number}'];
+      expect(
+        automationGraphSchema.safeParse(
+          templated(['whatsapp'], { whatsappTemplate: { ...whatsappTemplate, variables } }),
+        ).success,
+      ).toBe(false);
+    });
+  });
+
   it('accepts order fields only when an order starts the workflow', () => {
     const steps = {
       start: {

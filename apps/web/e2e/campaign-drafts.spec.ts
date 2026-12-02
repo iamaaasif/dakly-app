@@ -95,8 +95,9 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
     }
     await expect(page.getByText('Connect first', { exact: true })).toHaveCount(1);
-    // Instagram DM waits for release 2 and WhatsApp campaigns are not built yet.
-    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(2);
+    // Instagram DM waits for release 2.
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Create WhatsApp message' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Create Instagram DM' })).toBeDisabled();
     // The three seeded customers agreed to SMS, so the SMS card counts at least them.
     const smsReach = page

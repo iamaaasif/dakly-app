@@ -46,20 +46,6 @@ export type Contact = {
   createdAt: Date;
 };
 
-// What the send gate needs; the phone itself stays here.
-export type ContactRecipient = {
-  kind: ContactKind;
-  isBlocked: boolean;
-  isOverPlanLimit: boolean;
-  hasPhone: boolean;
-};
-
-// An audience check also freezes the phone as each recipient's SMS destination.
-export type AudienceRecipient = Omit<ContactRecipient, 'hasPhone'> & {
-  id: string;
-  phone: string | null;
-};
-
 export type TagChange = { tag: string; change: 'add' | 'remove' };
 
 export type NewContact = {
@@ -103,22 +89,6 @@ export class ContactsRepository {
     return rows[0];
   }
 
-  async findRecipient(storeId: string, id: string): Promise<ContactRecipient | undefined> {
-    const rows = await this.database.forStore(storeId, (tx) =>
-      tx
-        .select({
-          kind: contacts.kind,
-          isBlocked: contacts.isBlocked,
-          isOverPlanLimit: contacts.isOverPlanLimit,
-          hasPhone: sql<boolean>`${contacts.phone} is not null`,
-        })
-        .from(contacts)
-        .where(and(eq(contacts.storeId, storeId), eq(contacts.id, id), isNull(contacts.deletedAt)))
-        .limit(1),
-    );
-    return rows[0];
-  }
-
   // A deleted contact has none.
   async findTags(storeId: string, id: string): Promise<string[]> {
     const [row] = await this.database.forStore(storeId, (tx) =>
@@ -129,23 +99,6 @@ export class ContactsRepository {
         .limit(1),
     );
     return row?.tags ?? [];
-  }
-
-  findRecipients(storeId: string, ids: string[]): Promise<AudienceRecipient[]> {
-    return this.database.forStore(storeId, (tx) =>
-      tx
-        .select({
-          id: contacts.id,
-          kind: contacts.kind,
-          isBlocked: contacts.isBlocked,
-          isOverPlanLimit: contacts.isOverPlanLimit,
-          phone: contacts.phone,
-        })
-        .from(contacts)
-        .where(
-          and(eq(contacts.storeId, storeId), inArray(contacts.id, ids), isNull(contacts.deletedAt)),
-        ),
-    );
   }
 
   async findIdentities(storeId: string, contactId: string): Promise<ContactIdentityResponse[]> {

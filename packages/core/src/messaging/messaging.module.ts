@@ -18,10 +18,13 @@ import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { InboundRemovalService } from './inbound-removal.service';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
+import { OwnerAppMessagesRepository } from './owner-app-messages.repository';
+import { OwnerAppMessagesService } from './owner-app-messages.service';
 import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
 import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
 import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
+import { WhatsAppChatService } from './whatsapp-chat.service';
 
 @Module({
   imports: [
@@ -39,12 +42,15 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   providers: [
     MessagingService,
+    WhatsAppChatService,
     InboundRemovalService,
     ChannelDispatchService,
     InboundMessagingRepository,
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
     ChannelReceiptsService,
+    OwnerAppMessagesRepository,
+    OwnerAppMessagesService,
     WebsiteVisitorHistoryRepository,
     WebsiteVisitorHistoryService,
     WebsiteVisitorMessagingService,
@@ -52,10 +58,12 @@ import { WebsiteVisitorSignalsService } from './website-visitor-signals.service'
   ],
   exports: [
     MessagingService,
+    WhatsAppChatService,
     InboundRemovalService,
     WebsiteVisitorMessagingService,
     ChannelDispatchService,
     ChannelReceiptsService,
+    OwnerAppMessagesService,
     WebsiteVisitorHistoryService,
     WebsiteVisitorSignalsService,
   ],

@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { isMetaChatChannel } from '@dakly/contracts/channels';
 import { messageAttachmentsSchema, sentMessageTemplateSchema } from '@dakly/contracts/chats';
 import { productCarouselSchema } from '@dakly/contracts/product-card';
 import { MetaRequestError, type OutboundCard } from '@dakly/providers/channel/channel-driver';
@@ -187,6 +186,7 @@ export class ChannelDispatchService {
           name: parsed.data.name,
           language: parsed.data.language,
           parameters: parsed.data.parameters,
+          headerImageUrl: parsed.data.headerImageUrl,
         }
       : undefined;
   }
@@ -269,7 +269,7 @@ export class ChannelDispatchService {
   private prepareCampaignDispatch(storeId: string, messageId: string) {
     return this.transaction.runLocked(storeId, async () => {
       const row = await this.outbound.findForDispatch(storeId, messageId);
-      if (!row || !isMetaChatChannel(row.channel)) return;
+      if (!row || row.channel === 'website') return;
       const { identityId, body, channel } = row;
       if (!identityId || body === null) return;
       const message = { ...row, channel };

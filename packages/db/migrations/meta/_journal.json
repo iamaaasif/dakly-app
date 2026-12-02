@@ -1135,6 +1135,34 @@
       "when": 1796127511991,
       "tag": "0161_message_template",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1796132619563,
+      "tag": "0162_whatsapp_owner_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1796133619563,
+      "tag": "0163_whatsapp_template_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1796140357679,
+      "tag": "0164_campaign_template_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1796141793330,
+      "tag": "0165_consent_meta_opt_out",
+      "breakpoints": true
     }
   ]
 }

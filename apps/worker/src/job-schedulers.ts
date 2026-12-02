@@ -35,11 +35,12 @@ import {
 } from '@dakly/core/platform/outbox/jobs/relay-outbox.job';
 import { scheduleJob } from '@dakly/core/platform/queue/job-schedule';
 import { QUEUES } from '@dakly/core/platform/queue/queues';
-import { DAY_MS, MINUTE_MS } from '@dakly/core/platform/time';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '@dakly/core/platform/time';
 import { START_PRODUCT_SEARCH_BACKFILL } from '@dakly/core/product-search/jobs/start-product-search-backfill.job';
 import { START_PRODUCT_PHOTO_TAG_BACKFILL } from '@dakly/core/products/jobs/start-product-photo-tag-backfill.job';
 import { QUEUE_POST_METRICS_REFRESHES } from '@dakly/core/social/jobs/queue-post-metrics-refreshes.job';
 import { RECOVER_POST_TARGETS } from '@dakly/core/social/jobs/recover-post-targets.job';
+import { QUEUE_WHATSAPP_TEMPLATE_SYNCS } from '@dakly/core/whatsapp-templates/jobs/queue-whatsapp-template-syncs.job';
 
 @Injectable()
 export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
@@ -77,6 +78,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       scheduleJob(this.bulk, SWEEP_CONTACT_STATS, { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduleJob(this.bulk, SWEEP_AUTOMATION_BIRTHDAYS, { pattern: '0 * * * *', tz: 'UTC' }),
       scheduleJob(this.sync, QUEUE_CHANNEL_TOKEN_CHECKS, DAY_MS),
+      scheduleJob(this.sync, QUEUE_WHATSAPP_TEMPLATE_SYNCS, 6 * HOUR_MS),
       scheduleJob(this.sync, RECONCILE_META_PAGE_SUBSCRIPTIONS, DAY_MS),
       scheduleJob(this.sync, QUEUE_CONVERSATION_RETURNS, MINUTE_MS),
       scheduleJob(this.bulk, QUEUE_CONVERSATION_MEMORIES, 10 * MINUTE_MS),

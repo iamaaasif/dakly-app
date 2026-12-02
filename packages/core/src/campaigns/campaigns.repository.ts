@@ -6,7 +6,7 @@ import type {
   CampaignChannel,
   CampaignGoal,
   CampaignListQuery,
-  campaignPauseReasons,
+  CampaignPauseReason,
   CampaignSourceOutcome,
   CampaignStatus,
   recipientSkipReasons,
@@ -25,6 +25,7 @@ export type Campaign = {
   channel: CampaignChannel;
   content: CampaignContent;
   channelConnectionId: string | null;
+  whatsappTemplateId: string | null;
   audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
@@ -33,6 +34,7 @@ export type Campaign = {
   sourceOutcome: CampaignSourceOutcome | null;
   scheduledFor: Date | null;
   status: CampaignStatus;
+  pauseReason: CampaignPauseReason | null;
   approvalCheckedCount: number;
   approvalEstimatedTotal: number;
   approvalFailureCode: CampaignApprovalFailureCode | null;
@@ -55,6 +57,7 @@ export type CampaignDraft = Pick<
   | 'goal'
   | 'content'
   | 'channelConnectionId'
+  | 'whatsappTemplateId'
   | 'audienceAll'
   | 'includeSegmentIds'
   | 'excludeSegmentIds'
@@ -83,8 +86,6 @@ export type CampaignApproval = Pick<Campaign, 'status' | 'updatedAt'> & {
   skippedCount: number;
 };
 
-type CampaignPauseReason = (typeof campaignPauseReasons)[number];
-
 // The state a change starts from; resume also needs the pause to be a manual one.
 export type CampaignStatusGuard = { status: CampaignStatus; pauseReason?: CampaignPauseReason };
 
@@ -112,6 +113,7 @@ export const campaignColumns = {
   channel: campaigns.channel,
   content: campaigns.content,
   channelConnectionId: campaigns.channelConnectionId,
+  whatsappTemplateId: campaigns.whatsappTemplateId,
   audienceAll: campaigns.audienceAll,
   includeSegmentIds: campaigns.includeSegmentIds,
   excludeSegmentIds: campaigns.excludeSegmentIds,
@@ -120,6 +122,7 @@ export const campaignColumns = {
   sourceOutcome: campaigns.sourceOutcome,
   scheduledFor: campaigns.scheduledFor,
   status: campaigns.status,
+  pauseReason: campaigns.pauseReason,
   approvalCheckedCount: campaigns.approvalCheckedCount,
   approvalEstimatedTotal: campaigns.approvalEstimatedTotal,
   approvalFailureCode: campaigns.approvalFailureCode,
@@ -297,7 +300,6 @@ export class CampaignsRepository {
           shortLinkBase: campaigns.shortLinkBase,
           settlementPendingAt: campaigns.settlementPendingAt,
           balancePauseRevision: campaigns.balancePauseRevision,
-          pauseReason: campaigns.pauseReason,
         })
         .from(campaigns)
         .where(and(eq(campaigns.storeId, storeId), eq(campaigns.id, id)))

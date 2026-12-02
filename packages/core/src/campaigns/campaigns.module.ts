@@ -21,6 +21,7 @@ import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
+import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
 import { CampaignAnalyticsRepository } from './campaign-analytics.repository';
 import { CampaignApprovalQueueService } from './campaign-approval-queue.service';
 import { CampaignApprovalRepository } from './campaign-approval.repository';
@@ -47,7 +48,10 @@ import { CampaignSourceService } from './campaign-source.service';
 import { CampaignStatusCountsRepository } from './campaign-status-counts.repository';
 import { CampaignStatusCountsService } from './campaign-status-counts.service';
 import { CampaignSweepService } from './campaign-sweep.service';
+import { CampaignTemplatePauseService } from './campaign-template-pause.service';
+import { CampaignTemplateService } from './campaign-template.service';
 import { CampaignTestSendService } from './campaign-test-send.service';
+import { CampaignWhatsAppSender } from './campaign-whatsapp-sender.service';
 import { CampaignsController } from './campaigns.controller';
 import { CampaignsRepository } from './campaigns.repository';
 import { CampaignsService } from './campaigns.service';
@@ -73,6 +77,7 @@ import { CampaignsService } from './campaigns.service';
     TeamModule,
     UsersModule,
     WalletsModule,
+    WhatsAppTemplatesModule,
   ],
   controllers: [CampaignsController],
   providers: [
@@ -96,6 +101,9 @@ import { CampaignsService } from './campaigns.service';
     CampaignSourceAudienceRepository,
     CampaignSourceService,
     CampaignSmsService,
+    CampaignTemplateService,
+    CampaignTemplatePauseService,
+    CampaignWhatsAppSender,
     CampaignTestSendService,
     CampaignsService,
     CampaignMessengerSender,

@@ -19,6 +19,7 @@ function template(overrides: Partial<TemplateToSave> = {}): TemplateToSave {
     components: {
       headerText: null,
       hasMediaHeader: false,
+      headerFormat: null,
       body: 'হ্যালো {{1}}, আপনার অর্ডার রওনা হয়েছে।',
       bodyExamples: ['রিনা'],
       footer: null,

@@ -2,8 +2,10 @@ import type {
   CampaignApprovalFailureCode,
   CampaignChannel,
   CampaignGoal,
+  CampaignResponse,
   CampaignStatus,
 } from '@dakly/contracts/campaigns';
+import { formatCount } from '@dakly/contracts/money';
 import type { BadgeProps } from '@dakly/ui/badge';
 
 export const campaignChannelLabels: Record<CampaignChannel, string> = {
@@ -30,6 +32,17 @@ export const campaignStatusLabels: Record<CampaignStatus, string> = {
   cancelled: 'Cancelled',
   failed: 'Failed',
 };
+
+// A pause Meta caused says so on the badge, so the list tells it apart from one the owner made.
+export function campaignStatusLabel({
+  status,
+  pauseReason,
+}: Pick<CampaignResponse, 'status' | 'pauseReason'>): string {
+  if (status !== 'paused') return campaignStatusLabels[status];
+  if (pauseReason === 'template_rejected' || pauseReason === 'whatsapp_quality')
+    return 'Paused: WhatsApp template';
+  return campaignStatusLabels.paused;
+}
 
 export const campaignStatusColors: Record<CampaignStatus, BadgeProps['variant']> = {
   draft: 'neutral',
@@ -68,3 +81,9 @@ export const approvalFailureText: Record<CampaignApprovalFailureCode, string> = 
   SEGMENT_NOT_FOUND:
     'A segment in this audience was deleted. Choose the audience again, then approve it.',
 };
+
+// Meta bills a WhatsApp template message to the shop's own account, so Dakly shows no price.
+export function campaignCostLabel(channel: CampaignChannel, smsCredits: number): string {
+  if (channel === 'sms') return `${formatCount(smsCredits)} SMS credits`;
+  return channel === 'whatsapp' ? 'Billed by Meta' : 'Free';
+}

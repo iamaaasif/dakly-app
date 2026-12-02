@@ -256,6 +256,18 @@ describe('MetaGraphChannelDriver', () => {
   });
 
   it.each([
+    [131049, 'meta_user_limit'],
+    [131050, 'recipient_opted_out'],
+    [131026, 'recipient_unreachable'],
+  ])('names the reason for WhatsApp refusal %s', async (code, reason) => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: { code } }, { status: 400 }));
+    await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
+      code: 'rejected',
+      reason,
+    });
+  });
+
+  it.each([
     [100, 2018001],
     [551, undefined],
   ])('reports an unreachable recipient for Graph error %s/%s', async (code, error_subcode) => {
@@ -588,6 +600,28 @@ describe('MetaGraphChannelDriver', () => {
       await driver.send(credentials, {
         ...reply,
         template: { name: 'we_replied', language: 'en', parameters: [] },
+      });
+    });
+
+    it('puts the header image before the body values', async () => {
+      vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).template.components).toEqual([
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: 'https://cdn.example.com/offer.jpg' } }],
+          },
+          { type: 'body', parameters: [{ type: 'text', text: 'Rina' }] },
+        ]);
+        return Response.json({ messages: [{ id: 'wamid.OUT4' }] });
+      });
+      await driver.send(credentials, {
+        ...reply,
+        template: {
+          name: 'offer',
+          language: 'en',
+          parameters: ['Rina'],
+          headerImageUrl: 'https://cdn.example.com/offer.jpg',
+        },
       });
     });
 

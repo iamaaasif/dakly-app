@@ -47,6 +47,18 @@ export type InboundRemoval = {
   occurredAt: Date;
 };
 
+// A message the shop owner typed in the WhatsApp Business app on the phone that shares the number
+// (coexistence). Meta sends it as an echo; it was not sent through Dakly.
+export type OwnerAppMessage = {
+  channel: 'whatsapp';
+  accountExternalId: string;
+  recipientExternalId: string;
+  externalMessageId: string;
+  // Null for a picture, voice note or other media: only text is stored.
+  text: string | null;
+  sentAt: Date;
+};
+
 export type ChannelReceipt = {
   accountExternalId: string;
   recipientExternalId: string;
@@ -55,6 +67,8 @@ export type ChannelReceipt = {
   | ({ channel: ChannelKind; kind: 'delivered' | 'read' } & (
       { externalMessageIds: string[] } | { through: Date }
     ))
+  // Meta accepted the send and then could not deliver it; the code is Meta's own error code.
+  | { channel: 'whatsapp'; kind: 'failed'; externalMessageIds: string[]; failureCode: number }
   | {
       channel: Exclude<ChannelKind, 'whatsapp'>;
       kind: 'echo';
@@ -65,7 +79,13 @@ export type ChannelReceipt = {
 );
 
 // An approved template with its body variables, sent when the 24-hour window is closed.
-export type WhatsAppSendTemplate = { name: string; language: string; parameters: string[] };
+export type WhatsAppSendTemplate = {
+  name: string;
+  language: string;
+  parameters: string[];
+  // The https link of the picture a template with an image header carries.
+  headerImageUrl?: string;
+};
 
 export type OutboundButton = { title: string; payload: string };
 
@@ -162,6 +182,7 @@ export type ChannelDriver = {
   parseReceipts(payload: unknown): ChannelReceipt[];
   parsePostbacks(payload: unknown): InboundPostback[];
   parseRemovals(payload: unknown): InboundRemoval[];
+  parseOwnerMessages(payload: unknown): OwnerAppMessage[];
   send(credentials: ChannelCredentials, message: OutboundMessage): Promise<SendResult>;
   // Shows "typing" to the customer for up to 20 seconds, or until the next message arrives.
   showTyping(
@@ -234,6 +255,8 @@ export type WhatsAppTemplate = Omit<WhatsAppTemplateContent, 'category' | 'langu
   qualityRating: 'green' | 'yellow' | 'red' | 'unknown';
   headerText: string | null;
   hasMediaHeader: boolean;
+  // The kind of picture, video or file a template header carries; null for a text or no header.
+  headerFormat: 'image' | 'video' | 'document' | null;
 };
 
 export type WhatsAppTemplateDriver = {
@@ -254,6 +277,15 @@ export type WhatsAppTemplateDriver = {
   ): Promise<void>;
 };
 
+// A review result or a new rating for one template, named by the business account's id.
+export type WhatsAppTemplateEvent = {
+  accountExternalId: string;
+  externalTemplateId: string;
+} & (
+  | { status: WhatsAppTemplate['status']; rejectionReason: string | null }
+  | { qualityRating: WhatsAppTemplate['qualityRating'] }
+);
+
 export type MetaTokenHealthDriver = {
   isTokenValid(accessToken: string): Promise<boolean>;
 };
@@ -263,7 +295,8 @@ export class MetaRequestError extends Error {
     readonly code: 'auth_error' | 'unavailable' | 'invalid_response' | 'rejected',
     // Graph error code and subcode, kept so logs and the inbox show the real refusal reason.
     readonly graphError?: { code: number; subcode?: number },
-    readonly reason?: 'window_closed' | 'recipient_unreachable',
+    readonly reason?:
+      'window_closed' | 'recipient_unreachable' | 'meta_user_limit' | 'recipient_opted_out',
   ) {
     super('Meta request failed');
     this.name = 'MetaRequestError';

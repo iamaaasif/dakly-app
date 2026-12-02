@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseMetaWebhook } from '../meta/meta-webhook';
-import { parseWhatsAppMessages, parseWhatsAppReceipts } from './whatsapp-webhook';
+import { parseMetaOwnerMessages, parseMetaWebhook } from '../meta/meta-webhook';
+import {
+  parseWhatsAppMessages,
+  parseWhatsAppOwnerMessages,
+  parseWhatsAppReceipts,
+} from './whatsapp-webhook';
 
 function delivery(messages: unknown[]) {
   return {
@@ -134,7 +138,7 @@ describe('WhatsApp webhook messages', () => {
 });
 
 describe('WhatsApp webhook statuses', () => {
-  const status = (value: string) => ({
+  const status = (value: string, errors?: { code: number; title: string }[]) => ({
     object: 'whatsapp_business_account',
     entry: [
       {
@@ -150,6 +154,7 @@ describe('WhatsApp webhook statuses', () => {
                   status: value,
                   timestamp: '1795053660',
                   recipient_id: '8801711111111',
+                  errors,
                 },
               ],
             },
@@ -173,8 +178,81 @@ describe('WhatsApp webhook statuses', () => {
     expect(parseWhatsAppReceipts(status('delivered'))).toHaveLength(1);
   });
 
-  it('ignores sent and failed statuses', () => {
+  it('turns a failed status into a receipt with Meta’s error code', () => {
+    const failed = status('failed', [{ code: 131049, title: 'Marketing limit' }]);
+    expect(parseWhatsAppReceipts(failed)).toEqual([
+      {
+        channel: 'whatsapp',
+        kind: 'failed',
+        failureCode: 131049,
+        accountExternalId: '2002001',
+        recipientExternalId: '8801711111111',
+        externalMessageIds: ['wamid.S1'],
+        occurredAt: new Date(1795053660000),
+      },
+    ]);
+  });
+
+  it('ignores sent statuses and failed ones without an error code', () => {
     expect(parseWhatsAppReceipts(status('sent'))).toEqual([]);
     expect(parseWhatsAppReceipts(status('failed'))).toEqual([]);
+  });
+});
+
+describe('WhatsApp owner echoes', () => {
+  function echoes(items: unknown[]) {
+    return {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: '2001001',
+          changes: [
+            {
+              field: 'smb_message_echoes',
+              value: {
+                messaging_product: 'whatsapp',
+                metadata: { display_phone_number: '8801700000000', phone_number_id: '2002001' },
+                message_echoes: items,
+              },
+            },
+          ],
+        },
+      ],
+    };
+  }
+  const echo = {
+    from: '8801700000000',
+    to: '8801711111111',
+    id: 'wamid.E1',
+    timestamp: '1795053600',
+    type: 'text',
+    text: { body: 'জি, কালকে পাবেন' },
+  };
+
+  it('reads what the owner typed in the app, addressed to the customer', () => {
+    expect(parseMetaOwnerMessages(echoes([echo]))).toEqual([
+      {
+        channel: 'whatsapp',
+        accountExternalId: '2002001',
+        recipientExternalId: '8801711111111',
+        externalMessageId: 'wamid.E1',
+        text: 'জি, কালকে পাবেন',
+        sentAt: new Date(1795053600 * 1000),
+      },
+    ]);
+  });
+
+  it('keeps a picture as a message without text', () => {
+    const [message] = parseWhatsAppOwnerMessages(
+      echoes([{ ...echo, type: 'image', text: undefined }]),
+    );
+    expect(message?.text).toBeNull();
+  });
+
+  it('skips malformed echoes and does not read them as customer messages', () => {
+    const payload = echoes([{ ...echo, to: 'abc' }, { id: 'x' }]);
+    expect(parseWhatsAppOwnerMessages(payload)).toEqual([]);
+    expect(parseWhatsAppMessages(echoes([echo]))).toEqual([]);
+    expect(parseWhatsAppReceipts(echoes([echo]))).toEqual([]);
   });
 });

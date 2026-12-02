@@ -11,27 +11,37 @@ import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-s
 import type { LockedCampaign } from './campaigns.repository';
 
 export type MessengerPayload = {
+  channel: 'messenger';
   connectionId: string;
   identityId: string;
   imageUrl: string | undefined;
   buttons: { title: string; payload: string }[];
 };
+type ChatMessage = Parameters<MessagingService['sendCampaignMessage']>[1];
+export type WhatsAppPayload = {
+  channel: 'whatsapp';
+  connectionId: string;
+  identityId: string;
+  template: NonNullable<ChatMessage['template']>;
+};
+// What the chat transport needs to send one recipient's message; it stores it in the chat too.
+export type ChatPayload = MessengerPayload | WhatsAppPayload;
 export type PageRoute = {
   connectionId: string;
   identityId: string | null;
   address: string | null;
   windowClosesAt: Date | null;
 };
-type MessengerSubmission = {
+type ChatSubmission = {
   campaignId: string;
   recipient: ClaimableRecipient;
   claimedAt: Date;
   body: string;
-  messenger: MessengerPayload;
+  chat: ChatPayload;
 };
 
-// The Messenger half of the campaign sender: which identity and window a recipient has on the
-// Page, and the send itself through the chat transport.
+// The chat half of the campaign sender: which identity and window a recipient has on the Page,
+// and the send itself through the chat transport, for Messenger and for a WhatsApp template.
 @Injectable()
 export class CampaignMessengerSender {
   constructor(
@@ -48,7 +58,7 @@ export class CampaignMessengerSender {
     campaign: LockedCampaign,
     recipient: ClaimableRecipient,
   ): Promise<PageRoute | undefined> {
-    if (!campaign.channelConnectionId) return undefined;
+    if (campaign.channel !== 'messenger' || !campaign.channelConnectionId) return undefined;
     const current = (
       await this.messaging.pageAudience(storeId, campaign.channelConnectionId, [
         recipient.contactId,
@@ -59,25 +69,22 @@ export class CampaignMessengerSender {
       connectionId: campaign.channelConnectionId,
       identityId: frozen?.identityId ?? null,
       address: frozen?.address ?? null,
-      windowClosesAt: frozen?.lastInboundAt
-        ? new Date(frozen.lastInboundAt.getTime() + MESSENGER_CAMPAIGN_WINDOW_MS)
-        : null,
+      windowClosesAt: windowEnd(frozen?.lastInboundAt),
     };
   }
 
   // The message is queued and sent in one call, so an uncertain result is final: sending again
   // could show the shopper the image twice. Returns true when the send was refused before
   // reaching Meta and the recipient should be put back.
-  async deliver(storeId: string, submission: MessengerSubmission): Promise<boolean> {
-    const { campaignId, recipient, body, claimedAt, messenger } = submission;
+  async deliver(storeId: string, submission: ChatSubmission): Promise<boolean> {
+    const { campaignId, recipient, body, claimedAt, chat } = submission;
     const recipientId = recipient.id;
     let result: CampaignSendResult;
     try {
       result = await this.messaging.sendCampaignMessage(storeId, {
-        channel: 'messenger',
         contactId: recipient.contactId,
         content: body,
-        ...messenger,
+        ...chat,
         operationKey: `campaign-${recipientId}`,
       });
     } catch (error) {
@@ -136,7 +143,8 @@ export function messengerBody(campaign: LockedCampaign, recipient: ClaimableReci
     redirectLinkCodes: null,
     createdLinks: false,
     sender: undefined,
-    messenger: {
+    chat: {
+      channel: 'messenger' as const,
       connectionId: campaign.channelConnectionId!,
       identityId: recipient.contactIdentityId!,
       imageUrl: imageUrl ?? undefined,
@@ -146,4 +154,8 @@ export function messengerBody(campaign: LockedCampaign, recipient: ClaimableReci
       })),
     },
   };
+}
+
+function windowEnd(lastInboundAt: Date | null | undefined): Date | null {
+  return lastInboundAt ? new Date(lastInboundAt.getTime() + MESSENGER_CAMPAIGN_WINDOW_MS) : null;
 }

@@ -4,7 +4,9 @@ import type { AuditEntry } from '@dakly/contracts/audit';
 import type { templateStatuses } from '@dakly/contracts/campaigns';
 import {
   bodyOnlyTemplate,
+  campaignSendableTemplate,
   bodyVariableCount,
+  renderTemplateBody,
   type FixWhatsAppTemplateInput,
   type SubmitWhatsAppTemplateInput,
   type WhatsAppTemplate,
@@ -12,6 +14,7 @@ import {
 import {
   MetaRequestError,
   type WhatsAppTemplateDriver,
+  type WhatsAppTemplateEvent,
 } from '@dakly/providers/channel/channel-driver';
 
 import { AuditService } from '../audit/audit.service';
@@ -47,6 +50,42 @@ export class WhatsAppTemplatesService {
   async list(storeId: string, status?: TemplateStatus) {
     const rows = await this.repository.list(storeId, status);
     return { items: rows.map(toTemplate) };
+  }
+
+  // What a campaign needs to judge and send one template.
+  async forCampaign(storeId: string, id: string) {
+    const row = await this.repository.find(storeId, id);
+    if (!row) throw whatsappTemplateError('WHATSAPP_TEMPLATE_NOT_FOUND');
+    const template = toTemplate(row);
+    // 'invalid' is kept: a body with gaps in its numbers cannot be filled, so a campaign refuses it.
+    return {
+      ...template,
+      connectionId: row.channelConnectionId,
+      variableCount: bodyVariableCount(template.body),
+    };
+  }
+
+  storesWithWhatsApp(after: string | null) {
+    return this.repository.storesWithWhatsApp(after);
+  }
+
+  storeForAccount(accountId: string) {
+    return this.repository.storeForAccount(accountId);
+  }
+
+  // A review result or a new rating from Meta's webhook. A template Dakly does not know yet
+  // arrives with the next sync.
+  async applyMetaEvent(storeId: string, event: WhatsAppTemplateEvent) {
+    const values =
+      'status' in event
+        ? { status: event.status, rejectionReason: event.rejectionReason }
+        : { qualityRating: event.qualityRating };
+    return this.repository.updateFromMeta(
+      storeId,
+      event.externalTemplateId,
+      values,
+      this.clock.now(),
+    );
   }
 
   // Meta decides approval, so the screen reads Meta again instead of waiting for a webhook.
@@ -92,7 +131,12 @@ export class WhatsAppTemplatesService {
           status: result.status,
           rejectionReason: null,
           qualityRating: 'unknown',
-          components: componentsOf({ headerText: null, hasMediaHeader: false, ...input }),
+          components: componentsOf({
+            headerText: null,
+            hasMediaHeader: false,
+            headerFormat: null,
+            ...input,
+          }),
         },
         this.clock.now(),
       );
@@ -134,6 +178,19 @@ export class WhatsAppTemplatesService {
     return fixed && this.forReopen(storeId, { templateId: fixed.id, connectionId, parameters: [] });
   }
 
+  // What a campaign editor may pick; they need no access to the template screen.
+  async listForCampaigns(storeId: string) {
+    const { items } = await this.list(storeId, 'approved');
+    return {
+      items: items.filter(
+        (template) =>
+          template.category === 'marketing' &&
+          template.qualityRating !== 'red' &&
+          campaignSendableTemplate(template),
+      ),
+    };
+  }
+
   // A template that restarts a chat must be approved and utility: marketing templates need consent
   // and a campaign. The words Meta will show are returned so the chat keeps the same text.
   async forReopen(
@@ -157,10 +214,7 @@ export class WhatsAppTemplatesService {
       name: template.name,
       language: template.language,
       parameters: input.parameters,
-      text: body.replace(
-        /\{\{(\d+)\}\}/g,
-        (_, number: string) => input.parameters[Number(number) - 1] ?? '',
-      ),
+      text: renderTemplateBody(body, input.parameters),
     };
   }
 
@@ -219,8 +273,8 @@ export class WhatsAppTemplatesService {
 }
 
 function componentsOf(source: TemplateComponents): TemplateComponents {
-  const { headerText, hasMediaHeader, body, bodyExamples, footer, buttons } = source;
-  return { headerText, hasMediaHeader, body, bodyExamples, footer, buttons };
+  const { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons } = source;
+  return { headerText, hasMediaHeader, headerFormat, body, bodyExamples, footer, buttons };
 }
 
 type TemplateRow = Awaited<ReturnType<WhatsAppTemplatesRepository['list']>>[number];

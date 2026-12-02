@@ -32,6 +32,7 @@ export const campaignPauseReasons = [
   'template_rejected',
   'provider_error',
 ] as const;
+export type CampaignPauseReason = (typeof campaignPauseReasons)[number];
 export const recipientStatuses = [
   'skipped',
   'queued',
@@ -123,6 +124,20 @@ export const messengerCampaignContentSchema = z.strictObject({
     .nullable(),
   buttons: z.array(z.strictObject({ title: z.string().trim().min(1).max(20) })).max(3),
 });
+// One value for each {{n}} in the template's body, in order. A first name falls back to the
+// owner's word when the contact has no name. A draft may hold fewer than the template needs.
+export const whatsappCampaignVariableSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('first_name'), fallback: z.string().trim().min(1).max(40) }),
+  z.strictObject({ kind: z.literal('text'), text: z.string().trim().min(1).max(200) }),
+]);
+export const whatsappCampaignContentSchema = z.strictObject({
+  variables: z.array(whatsappCampaignVariableSchema).max(20),
+  // The picture of a template with an image header, at an https link the shop hosts.
+  imageUrl: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
+});
 const segmentIdsSchema = z
   .array(z.uuid())
   .max(10)
@@ -177,14 +192,26 @@ export const createCampaignSchema = z.discriminatedUnion('channel', [
     channelConnectionId: z.uuid(),
     content: messengerCampaignContentSchema.default({ text: '', imageUrl: null, buttons: [] }),
   }),
+  z.strictObject({
+    ...newDraftShape,
+    channel: z.literal('whatsapp'),
+    // The template is chosen on the Templates step, so a draft can start without one.
+    whatsappTemplateId: z.uuid().nullable().default(null),
+    content: whatsappCampaignContentSchema.default({ variables: [] }),
+  }),
 ]);
 // The content must fit the campaign's channel; the service checks that, as the channel is not
 // part of a change.
 export const changeCampaignSchema = z
   .strictObject({
     ...campaignDraftShape,
-    content: z.union([smsCampaignContentSchema, messengerCampaignContentSchema]),
+    content: z.union([
+      smsCampaignContentSchema,
+      messengerCampaignContentSchema,
+      whatsappCampaignContentSchema,
+    ]),
     channelConnectionId: z.uuid(),
+    whatsappTemplateId: z.uuid().nullable(),
   })
   .partial()
   .refine(
@@ -239,9 +266,8 @@ export const campaignStatusCountsQuerySchema = z.strictObject({
   channel: z.enum(campaignChannels).optional(),
 });
 
-// Only channels with a send time the shop picks; WhatsApp joins when its campaigns exist.
 export const campaignRecommendedTimeQuerySchema = z.strictObject({
-  channel: z.enum(['sms', 'messenger']),
+  channel: z.enum(campaignChannels),
 });
 
 export const campaignOutcomes = [
@@ -265,7 +291,10 @@ export type CampaignStatus = (typeof campaignStatuses)[number];
 export type CampaignApprovalFailureCode = (typeof campaignApprovalFailureCodes)[number];
 export type SmsCampaignContent = z.infer<typeof smsCampaignContentSchema>;
 export type MessengerCampaignContent = z.infer<typeof messengerCampaignContentSchema>;
-export type CampaignContent = SmsCampaignContent | MessengerCampaignContent;
+export type WhatsappCampaignContent = z.infer<typeof whatsappCampaignContentSchema>;
+export type WhatsappCampaignVariable = z.infer<typeof whatsappCampaignVariableSchema>;
+export type CampaignContent =
+  SmsCampaignContent | MessengerCampaignContent | WhatsappCampaignContent;
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type ChangeCampaignInput = z.infer<typeof changeCampaignSchema>;
 export type CampaignEstimateQuery = z.infer<typeof campaignEstimateQuerySchema>;
@@ -287,6 +316,8 @@ export type CampaignResponse = {
   content: CampaignContent;
   // The Facebook Page of a Messenger campaign; null for SMS.
   channelConnectionId: string | null;
+  // The approved template of a WhatsApp campaign; null for other channels and for a new draft.
+  whatsappTemplateId: string | null;
   audienceAll: boolean;
   includeSegmentIds: string[];
   excludeSegmentIds: string[];
@@ -295,6 +326,8 @@ export type CampaignResponse = {
   source: { campaignId: string; outcome: CampaignSourceOutcome } | null;
   scheduledFor: string | null;
   status: CampaignStatus;
+  // Why a paused campaign stopped; null in every other status.
+  pauseReason: CampaignPauseReason | null;
   // Set while the status is approving. The total is an upper bound: segments can overlap and
   // exclusions apply, so it can be higher than the final recipient count.
   approval: { checked: number; estimatedTotal: number } | null;

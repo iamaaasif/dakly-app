@@ -47,6 +47,13 @@ export class ContactIdentitiesService {
     return identity?.externalId.startsWith('deleted:') ? undefined : identity;
   }
 
+  ensureWhatsAppIdentity(
+    storeId: string,
+    input: { contactId: string; connectionId: string; externalId: string },
+  ) {
+    return this.identities.ensureWhatsAppIdentity(storeId, input, this.clock.now());
+  }
+
   findOnConnection(storeId: string, connectionId: string, contactIds: string[]) {
     return this.identities.findOnConnection(storeId, connectionId, contactIds);
   }

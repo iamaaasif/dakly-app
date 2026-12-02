@@ -16,6 +16,7 @@ import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
 import { ChannelDispatchService, type CampaignMessageContent } from './channel-dispatch.service';
+import { consentConfirmation } from './consent-confirmation';
 import {
   type InboundAttachmentInput,
   inboundAttachments,
@@ -25,6 +26,8 @@ import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
+
+type MetaChannel = 'messenger' | 'instagram' | 'whatsapp';
 
 export type InboundMessageInput = InboundAttachmentInput & {
   kind: (typeof channelConnectionKinds)[number];
@@ -216,7 +219,12 @@ export class MessagingService {
       },
       now,
     );
-    if (input.content) await this.recordStop(storeId, contactId, channel, input.content);
+    if (input.content)
+      await this.applyConsentKeyword(
+        storeId,
+        { channel, contactId, connectionId, identityId: senderIdentityId },
+        { id: message.id, text: input.content },
+      );
     await this.publishInbound(
       storeId,
       input,
@@ -310,8 +318,8 @@ export class MessagingService {
     );
   }
 
-  // A workflow is not tied to a Page or Instagram account: it answers where the contact wrote last.
-  async latestChatRoute(storeId: string, contactId: string, channel: 'messenger' | 'instagram') {
+  // A workflow answers on the Page, account or number where the contact wrote last.
+  async latestChatRoute(storeId: string, contactId: string, channel: MetaChannel) {
     const latest = await this.inbound.findLatestInbound(storeId, contactId, channel);
     if (!latest?.connectionId || !latest.lastInboundAt) return undefined;
     const [identity] = await this.identities.findOnConnection(storeId, latest.connectionId, [
@@ -391,25 +399,27 @@ export class MessagingService {
     }
   }
 
-  private async recordStop(
+  // A customer's own "stop" or "start" changes consent and gets a one-line answer. Marketing
+  // already skips a withdrawn contact, so nothing else is needed.
+  private async applyConsentKeyword(
     storeId: string,
-    contactId: string,
-    channel: (typeof chatChannels)[number],
-    text: string,
+    saved: Pick<OutgoingChannelMessage, 'channel' | 'contactId' | 'connectionId' | 'identityId'>,
+    message: { id: string; text: string },
   ) {
-    if (channel !== 'messenger' && channel !== 'whatsapp') return;
-    const keyword = text.trim().toLowerCase();
-    if (keyword !== 'stop' && keyword !== 'বন্ধ') return;
-    await this.consent.record(
+    if (saved.channel === 'website') return;
+    const { contactId, channel } = saved;
+    const result = await this.consent.applyChatKeyword(storeId, contactId, channel, message.text);
+    if (!result) return;
+    await this.queueMessage(
       storeId,
       {
-        contactId,
-        channel,
-        status: 'withdrawn',
-        source: 'stop_keyword',
-        evidence: keyword,
+        ...saved,
+        category: 'transactional',
+        content: consentConfirmation[result.change][result.language],
+        operationKey: `consent-keyword:${message.id}`,
+        actor: { kind: 'system' },
       },
-      { kind: 'system' },
+      true,
     );
   }
 

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CustomerProfilePageQuery } from '@dakly/contracts/customer-profile';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { ConsentService } from '../consents/consent.service';
 import { DatabaseModule } from '../platform/database/database.module';
 import { ContactNotesRepository } from './contact-notes.repository';
 import { CustomerProfileModule } from './customer-profile.module';
@@ -443,5 +444,19 @@ describe('Customer profile (Postgres)', () => {
     expect(
       await walk((query) => service.activity(fixture.a, contactId, fullAccess, query), 3),
     ).toEqual(all);
+  });
+
+  it('shows a Messenger STOP on the profile with its source and keeps it read only', async () => {
+    await app.get(ConsentService).applyChatKeyword(fixture.a, contactId, 'messenger', 'stop');
+    const rows = await service.marketingPreferences(fixture.a, contactId, fullAccess);
+    expect(rows.map((p) => [p.channel, p.status, p.canSwitch])).toContainEqual([
+      'messenger',
+      'withdrawn',
+      false,
+    ]);
+    expect(rows.find((p) => p.channel === 'messenger')).toMatchObject({
+      source: 'stop_keyword',
+    });
+    expect(rows.some((p) => p.channel === 'instagram')).toBe(false);
   });
 });

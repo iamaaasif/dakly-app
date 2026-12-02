@@ -21,21 +21,30 @@ type WhatsAppReply = {
 
 function messageContent({ text, template }: Pick<WhatsAppReply, 'text' | 'template'>) {
   if (!template) return { type: 'text', text: { body: text, preview_url: false } };
+  const components = [
+    ...(template.headerImageUrl
+      ? [
+          {
+            type: 'header',
+            parameters: [{ type: 'image', image: { link: template.headerImageUrl } }],
+          },
+        ]
+      : []),
+    ...(template.parameters.length > 0
+      ? [
+          {
+            type: 'body',
+            parameters: template.parameters.map((value) => ({ type: 'text', text: value })),
+          },
+        ]
+      : []),
+  ];
   return {
     type: 'template',
     template: {
       name: template.name,
       language: { code: template.language },
-      ...(template.parameters.length > 0
-        ? {
-            components: [
-              {
-                type: 'body',
-                parameters: template.parameters.map((value) => ({ type: 'text', text: value })),
-              },
-            ],
-          }
-        : {}),
+      ...(components.length > 0 ? { components } : {}),
     },
   };
 }

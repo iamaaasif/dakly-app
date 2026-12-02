@@ -6,6 +6,7 @@ import type {
   InboundAttachmentKind,
   InboundMessage,
   InboundReferral,
+  OwnerAppMessage,
 } from '../channel-driver';
 import { whatsAppMediaLookupUrl } from './whatsapp-media';
 
@@ -138,6 +139,7 @@ const statusSchema = z.looseObject({
   status: z.string(),
   timestamp: z.coerce.number().int().nonnegative().max(8.64e12),
   recipient_id: z.string().regex(/^\d{5,20}$/),
+  errors: z.array(z.looseObject({ code: z.number().int() })).optional(),
 });
 
 const statusesChangeSchema = z.object({
@@ -148,8 +150,8 @@ const statusesChangeSchema = z.object({
   }),
 });
 
-// Only delivered and read are kept: a send is recorded when Meta accepts it, and a failure is
-// answered by the send itself.
+// A send is recorded when Meta accepts it, so only delivered, read and failed are kept. A failed
+// status without an error code says nothing useful and is dropped.
 export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
   const delivery = deliverySchema.safeParse(payload).data;
   if (!delivery) return [];
@@ -157,17 +159,62 @@ export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
     entry.changes.flatMap((rawChange) => {
       const change = statusesChangeSchema.safeParse(rawChange).data;
       if (!change) return [];
-      return change.value.statuses.flatMap((rawStatus) => {
+      return change.value.statuses.flatMap((rawStatus): ChannelReceipt[] => {
         const status = statusSchema.safeParse(rawStatus).data;
-        if (!status || (status.status !== 'delivered' && status.status !== 'read')) return [];
+        if (!status) return [];
+        const base = {
+          channel: 'whatsapp' as const,
+          accountExternalId: change.value.metadata.phone_number_id,
+          recipientExternalId: status.recipient_id,
+          externalMessageIds: [status.id],
+          occurredAt: new Date(status.timestamp * 1000),
+        };
+        const failureCode = status.errors?.[0]?.code;
+        if (status.status === 'failed')
+          return failureCode ? [{ ...base, kind: 'failed' as const, failureCode }] : [];
+        if (status.status !== 'delivered' && status.status !== 'read') return [];
+        return [{ ...base, kind: status.status }];
+      });
+    }),
+  );
+}
+
+const echoSchema = z.looseObject({
+  id: z.string().min(1),
+  to: z.string().regex(/^\d{5,20}$/),
+  timestamp: z.coerce.number().int().nonnegative().max(8.64e12),
+  type: z.string(),
+  text: z.object({ body: z.string() }).optional(),
+});
+
+const echoesChangeSchema = z.object({
+  field: z.literal('smb_message_echoes'),
+  value: z.object({
+    metadata: z.object({ phone_number_id: z.string().min(1) }),
+    message_echoes: z.array(z.unknown()).default([]),
+  }),
+});
+
+// With coexistence, what the owner types in the WhatsApp Business app arrives as an echo.
+export function parseWhatsAppOwnerMessages(payload: unknown): OwnerAppMessage[] {
+  const delivery = deliverySchema.safeParse(payload).data;
+  if (!delivery) return [];
+  return delivery.entry.flatMap((entry) =>
+    entry.changes.flatMap((rawChange) => {
+      const change = echoesChangeSchema.safeParse(rawChange).data;
+      if (!change) return [];
+      return change.value.message_echoes.flatMap((rawEcho) => {
+        const echo = echoSchema.safeParse(rawEcho).data;
+        if (!echo) return [];
+        const body = echo.type === 'text' ? echo.text?.body.trim() : undefined;
         return [
           {
             channel: 'whatsapp' as const,
-            kind: status.status,
             accountExternalId: change.value.metadata.phone_number_id,
-            recipientExternalId: status.recipient_id,
-            externalMessageIds: [status.id],
-            occurredAt: new Date(status.timestamp * 1000),
+            recipientExternalId: echo.to,
+            externalMessageId: echo.id,
+            text: body || null,
+            sentAt: new Date(echo.timestamp * 1000),
           },
         ];
       });

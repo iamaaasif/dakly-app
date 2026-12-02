@@ -297,6 +297,17 @@ describe('WhatsAppTemplatesService', () => {
       await expect(service.listSendable('store-1')).resolves.toEqual({ items: [] });
     });
 
+    it('lists only approved marketing templates the send can fill for a campaign', async () => {
+      const { service, rows, id } = await approved('marketing');
+      const second = await service.submit('store-1', actor, { ...utility, name: 'order_two' });
+      rows.set(second.id, { ...rows.get(second.id)!, status: 'approved' });
+      await expect(service.listForCampaigns('store-1')).resolves.toMatchObject({
+        items: [{ id }],
+      });
+      rows.set(id, { ...rows.get(id)!, qualityRating: 'red' });
+      await expect(service.listForCampaigns('store-1')).resolves.toEqual({ items: [] });
+    });
+
     it('refuses a template of another WhatsApp number', async () => {
       const { service, id } = await approved();
       await expect(

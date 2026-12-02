@@ -39,16 +39,6 @@ describe('checkWorkflow', () => {
     expect(checkWorkflow(graph, numberOf).filter((check) => check.level === 'block')).toEqual([]);
   });
 
-  it('blocks a message step with no channel that can send yet', () => {
-    const [key, step] = Object.entries(template.steps).find(([, item]) => item.kind === 'send')!;
-    const graph = {
-      ...template,
-      steps: { ...template.steps, [key]: { ...step, channels: ['whatsapp'] } as never },
-    };
-    const checks = checkWorkflow(graph, number);
-    expect(checks.find((check) => check.id === `no-channel:${key}`)?.level).toBe('block');
-  });
-
   it('blocks a workflow whose trigger the shop cannot use yet', () => {
     const unavailable = Object.values(automationTemplates).find(
       (item) => !isTriggerAvailable(item.graph.trigger.key),

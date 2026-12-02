@@ -258,7 +258,7 @@ export const messages = pgTable(
     check('messages_ai_rating', isOneOf(table.aiRating, aiRatings)),
     check(
       'messages_user_author',
-      sql`(${table.authorType} = 'user') = (${table.authorUserId} is not null)`,
+      sql`(${table.authorType} = 'user') = (${table.authorUserId} is not null) or ${table.sourceType} = 'owner_app'`,
     ),
   ],
 );

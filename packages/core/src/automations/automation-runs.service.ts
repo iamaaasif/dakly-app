@@ -279,12 +279,6 @@ export class AutomationRunsService {
       contactId,
       lockedContactExists,
     );
-    // WhatsApp sends with CHN-3.
-    if (!checked) {
-      const checkedAt = await this.repository.schedulerTime(storeId);
-      const late = await this.readLateGateResult(facts, checkedAt);
-      return late ?? { decision: { action: 'skip', reason: 'window_closed' } };
-    }
     const { decision, destination, at } = checked;
     const exitReason = await this.conditions.refreshExitReason(facts, step, at);
     if (exitReason) return { exitReason, at };
@@ -313,12 +307,10 @@ export class AutomationRunsService {
     { storeId, contactId }: RunFacts,
     step: SendStep,
   ): Promise<boolean | undefined> {
-    let contactExists = false;
     if (step.channels.includes('sms'))
       await this.wallets.lockForReservation(storeId, 'sms_credits');
     // Entry locks the contact before the workflow, so use the same order for dispatch.
-    if (step.channels.some((channel) => channel !== 'whatsapp'))
-      contactExists = await this.sendPolicy.lockForDispatch(storeId, contactId);
+    const contactExists = await this.sendPolicy.lockForDispatch(storeId, contactId);
     const held = await this.repository.moveRunIfLive(
       storeId,
       claim,

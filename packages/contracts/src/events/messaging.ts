@@ -88,6 +88,14 @@ export const messageSentEventSchema = z.strictObject({
   payload: messagePayloadSchema,
 });
 
+// The owner answered from the WhatsApp Business app; the AI steps back like it does for staff.
+export const messageOwnerRepliedEventSchema = z.strictObject({
+  type: z.literal('message.owner_replied'),
+  storeId: z.uuid(),
+  occurredAt: z.iso.datetime(),
+  payload: messagePayloadSchema,
+});
+
 export const messageDeliveredEventSchema = z.strictObject({
   type: z.literal('message.delivered'),
   storeId: z.uuid(),
@@ -102,11 +110,15 @@ export const messageReadEventSchema = z.strictObject({
   payload: messagePayloadSchema,
 });
 
+// A failure Meta reports after it accepted the message names that message and why it failed.
 export const messageFailedEventSchema = z.strictObject({
   type: z.literal('message.failed'),
   storeId: z.uuid(),
   occurredAt: z.iso.datetime(),
-  payload: messagePayloadSchema,
+  payload: messagePayloadSchema.extend({
+    externalMessageId: z.string().min(1).optional(),
+    errorCode: z.string().min(1).optional(),
+  }),
 });
 
 const trackedLinkPayloadSchema = z.strictObject({

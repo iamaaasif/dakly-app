@@ -1,4 +1,4 @@
-import type { ConsentStatus } from '@dakly/contracts/contacts';
+import type { ConsentSource, ConsentStatus } from '@dakly/contracts/contacts';
 import type {
   CustomerSummaryResponse,
   MarketingPreferenceResponse,
@@ -10,6 +10,7 @@ import { useMarketingPreferences, useSwitchMarketing } from '../api/customer-pro
 import { channelLabels } from '../customer-labels';
 import { ConsentForm } from './consent-form';
 import { PartError, RowsSkeleton } from './profile-parts';
+import { formatDateWithYear } from '@/lib/format-date';
 
 const statusLabels: Record<ConsentStatus, string> = {
   granted: 'Subscribed',
@@ -17,11 +18,25 @@ const statusLabels: Record<ConsentStatus, string> = {
   not_answered: 'Not asked yet',
 };
 
+const sourceLabels: Record<ConsentSource, string> = {
+  checkout: 'at checkout',
+  chat_opt_in: 'in chat',
+  manual: 'noted by staff',
+  import: 'from an import',
+  pos: 'at the shop',
+  store_sync: 'from the store',
+  opt_out_link: 'with the opt-out link',
+  stop_keyword: 'by replying STOP',
+  meta_opt_out: 'by stopping marketing messages in WhatsApp',
+  page_blocked: 'by blocking the page',
+};
+
 function reachedAt(
   channel: MarketingPreferenceResponse['channel'],
   summary: CustomerSummaryResponse,
 ) {
   if (channel === 'email') return summary.email;
+  if (channel === 'messenger' || channel === 'instagram') return null;
   return channel === 'whatsapp' ? (summary.whatsappPhone ?? summary.phone) : summary.phone;
 }
 
@@ -86,6 +101,11 @@ function PreferenceRow({ row, summary, canEdit, contactId }: PreferenceRowProps)
         <p className="text-sm break-words text-text-secondary tabular-nums">
           {[statusLabels[row.status], where].filter(Boolean).join(' · ')}
         </p>
+        {row.source && row.changedAt ? (
+          <p className="text-xs text-text-muted">
+            {`${sourceLabels[row.source]}, ${formatDateWithYear(row.changedAt)}`}
+          </p>
+        ) : null}
         {row.channel === 'email' ? (
           <p className="text-xs text-text-muted">Email campaigns are not available yet.</p>
         ) : null}
@@ -95,7 +115,7 @@ function PreferenceRow({ row, summary, canEdit, contactId }: PreferenceRowProps)
         checked={row.status === 'granted'}
         disabled={!canEdit || !row.canSwitch}
         onCheckedChange={(subscribed) => {
-          if (row.channel === 'email') return;
+          if (row.channel !== 'whatsapp' && row.channel !== 'sms') return;
           change.mutate(
             { channel: row.channel, subscribed },
             {

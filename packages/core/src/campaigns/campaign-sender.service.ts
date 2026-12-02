@@ -10,6 +10,7 @@ import { MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
 import { SmsService } from '../sms/sms.service';
 import { type StoreSendingSettings, StoresService } from '../stores/stores.service';
+import { campaignText } from './campaign-content';
 import { CampaignCountsService } from './campaign-counts.service';
 import { CampaignFundingService } from './campaign-funding.service';
 import {
@@ -27,6 +28,11 @@ import {
 } from './campaign-receipt-reconciler.service';
 import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignSmsService } from './campaign-sms.service';
+import {
+  CampaignTemplatePauseService,
+  type TemplatePauseReason,
+} from './campaign-template-pause.service';
+import { CampaignWhatsAppSender, type WhatsAppRoute } from './campaign-whatsapp-sender.service';
 import { CampaignsRepository, type LockedCampaign } from './campaigns.repository';
 
 const BATCH_SIZE = 200;
@@ -42,9 +48,15 @@ type Submission = {
   sender: string | undefined;
   body: string;
   messenger?: MessengerPayload;
+  whatsapp?: WhatsAppRoute;
 };
 type Claim =
-  Submission | ReceiptClaim | { kind: 'stop' } | { kind: 'next' } | { kind: 'defer'; until: Date };
+  | Submission
+  | ReceiptClaim
+  | { kind: 'stop' }
+  | { kind: 'next' }
+  | { kind: 'defer'; until: Date }
+  | { kind: 'pause'; reason: TemplatePauseReason };
 
 @Injectable()
 export class CampaignSenderService {
@@ -59,6 +71,9 @@ export class CampaignSenderService {
     @Inject(CampaignFundingService) private readonly funding: CampaignFundingService,
     @Inject(CampaignCountsService) private readonly counts: CampaignCountsService,
     @Inject(CampaignMessengerSender) private readonly messengerSender: CampaignMessengerSender,
+    @Inject(CampaignWhatsAppSender) private readonly whatsappSender: CampaignWhatsAppSender,
+    @Inject(CampaignTemplatePauseService)
+    private readonly templatePause: CampaignTemplatePauseService,
     @Inject(CampaignReceiptReconciler) private readonly reconciler: CampaignReceiptReconciler,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
@@ -77,6 +92,7 @@ export class CampaignSenderService {
         await this.funding.finish(storeId, campaignId);
         return null;
       }
+      if (claim.kind === 'pause') return this.pauseForTemplate(storeId, campaignId, claim.reason);
       if (claim.kind === 'defer') {
         await this.counts.refresh(storeId, campaignId, 'force');
         return claim.until;
@@ -86,6 +102,11 @@ export class CampaignSenderService {
     }
     await this.counts.refresh(storeId, campaignId, 'batch');
     return this.clock.now();
+  }
+
+  private async pauseForTemplate(storeId: string, campaignId: string, reason: TemplatePauseReason) {
+    await this.templatePause.pause(storeId, campaignId, reason);
+    return null;
   }
 
   // Cancellation and consent changes that commit before this claim stop a new submission.
@@ -119,8 +140,10 @@ export class CampaignSenderService {
   // Only SMS costs credits.
   private estimateCredits(campaign: LockedCampaign): number | null {
     if (campaign.channel !== 'sms') return null;
-    return this.smsText.estimate(campaign.content.text, campaign.shortLinkBase ?? undefined)
-      .smsParts;
+    return this.smsText.estimate(
+      campaignText(campaign.content),
+      campaign.shortLinkBase ?? undefined,
+    ).smsParts;
   }
 
   private async claimForSubmission(
@@ -138,6 +161,8 @@ export class CampaignSenderService {
       channel: campaign.channel,
       category: 'marketing',
       windowClosesAt: page?.windowClosesAt,
+      sendsTemplate: campaign.channel === 'whatsapp',
+      toWhatsappPhone: campaign.channel === 'whatsapp',
       excludeCampaignRecipientId: resend ? id : undefined,
     });
     const { decision } = checked;
@@ -148,6 +173,8 @@ export class CampaignSenderService {
         recipient,
         reason: decision.action === 'skip' ? skipReasonFor(decision.reason, page) : 'no_address',
       });
+    if (await this.whatsappSender.isLimitedByMeta(storeId, campaign, contactId))
+      return this.skipSubmission(storeId, campaign, { recipient, reason: 'meta_user_limit' });
     return this.saveSubmission(storeId, campaign, { recipient, destination, settings, page });
   }
 
@@ -186,9 +213,8 @@ export class CampaignSenderService {
     },
   ): Promise<Claim> {
     const { recipient, destination, settings, page } = input;
-    const prepared = page
-      ? messengerBody(campaign, recipient)
-      : await this.prepareSms(storeId, campaign, recipient);
+    const prepared = await this.prepareBody(storeId, campaign, recipient, page);
+    if (!prepared) return this.whatsappSender.hold(storeId, campaign, this.clock.now());
     const { body, optOutLinkCode, redirectLinkCodes, createdLinks } = prepared;
     const decide = await this.policy.prepareMarketingRetryCheck(storeId, {
       contactId: recipient.contactId,
@@ -221,19 +247,29 @@ export class CampaignSenderService {
       destination,
       sender: prepared.sender,
       body,
-      messenger: page && prepared.messenger,
+      messenger: prepared.messenger,
+      whatsapp: prepared.whatsapp,
     };
   }
 
-  private async prepareSms(
+  private async prepareBody(
     storeId: string,
     campaign: LockedCampaign,
     recipient: ClaimableRecipient,
+    page: PageRoute | undefined,
   ) {
+    if (page) {
+      const { chat, ...prepared } = messengerBody(campaign, recipient);
+      return { ...prepared, messenger: chat, whatsapp: undefined };
+    }
+    if (campaign.channel === 'whatsapp') {
+      const prepared = await this.whatsappSender.body(storeId, campaign, recipient);
+      return prepared && { ...prepared, messenger: undefined };
+    }
     const { name: sender } = await this.messaging.prepareSender(storeId);
     // The recipient lock orders code creation with all retries of this submission.
     const prepared = await this.smsText.prepare(storeId, campaign, recipient);
-    return { ...prepared, sender, messenger: undefined };
+    return { ...prepared, sender, messenger: undefined, whatsapp: undefined };
   }
 
   private async claimReceipt(
@@ -278,10 +314,12 @@ export class CampaignSenderService {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
-    const { messenger } = submission;
-    if (!messenger) return this.deliverSms(storeId, submission);
-    if (await this.messengerSender.deliver(storeId, { ...submission, messenger }))
-      await this.recordRefusal(storeId, submission);
+    const { messenger, whatsapp } = submission;
+    if (!messenger && !whatsapp) return this.deliverSms(storeId, submission);
+    const refused = whatsapp
+      ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
+      : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
+    if (refused) await this.recordRefusal(storeId, submission);
     return true;
   }
 

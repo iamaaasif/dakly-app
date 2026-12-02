@@ -46,6 +46,15 @@ const smsStep = (next: string): AutomationStep => ({
   next,
 });
 
+function withTemplate(step: AutomationStep, templateId: string): AutomationStep {
+  if (step.kind !== 'send') return step;
+  return {
+    ...step,
+    channels: ['whatsapp'],
+    message: { ...step.message, whatsappTemplate: { templateId, variables: [] } },
+  };
+}
+
 function splitAfter(minutes: number): AutomationGraph {
   return {
     ...welcome,
@@ -166,15 +175,15 @@ describe('AutomationsService (Postgres)', () => {
       'AUTOMATION_TRIGGER_UNAVAILABLE',
     ],
     [
-      'a send step on WhatsApp only',
+      'a send step with a WhatsApp template that does not exist',
       {
         ...welcome,
         steps: {
           ...welcome.steps,
-          welcome: { ...smsStep('wait'), channels: ['whatsapp'] },
+          welcome: withTemplate(smsStep('wait'), '00000000-0000-4000-8000-000000000001'),
         },
       },
-      'AUTOMATION_CHANNEL_UNREACHABLE',
+      'AUTOMATION_TEMPLATE_UNUSABLE',
     ],
     ['a split on replies 119 minutes after the send', splitAfter(119), 'AUTOMATION_SPLIT_TOO_SOON'],
   ] as const)('refuses to publish %s and writes no version', async (_name, graph, code) => {

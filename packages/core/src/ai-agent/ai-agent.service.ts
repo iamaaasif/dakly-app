@@ -134,6 +134,18 @@ export class AiAgentService {
       await this.inbox.restartReturnAfterStaffReply(storeId, messageId, settings.returnToAiMinutes);
   }
 
+  // The owner answered from the WhatsApp Business app, so the AI steps back for the same time as
+  // after a staff reply, or until someone hands the chat back when the store has no timer.
+  async handOverAfterOwnerReply(storeId: string, messageId: string) {
+    const settings = await this.enabledSettings(storeId);
+    if (settings)
+      await this.inbox.restartReturnAfterStaffReply(
+        storeId,
+        messageId,
+        settings.returnToAiMinutes ?? null,
+      );
+  }
+
   // Either way the customer is handed to a person now, so nobody waits for the stop to end.
   // A flood of messages is not read by a model either: no call is made.
   private async stoppedReason(
@@ -181,14 +193,10 @@ export class AiAgentService {
     return this.send(storeId, conversationId, candidate, reply);
   }
 
-  // A closed WhatsApp window gets the restart template; any other burst the AI will not read still
-  // reaches automations.
   private async unanswered(storeId: string, conversationId: string, messageId: string) {
     const settings = await this.enabledSettings(storeId);
-    if (
-      settings &&
-      (await this.restarts.restart(storeId, conversationId, messageId, settings.testers))
-    )
+    const testers = settings?.testers;
+    if (testers && (await this.restarts.restart(storeId, conversationId, messageId, testers)))
       return;
     return this.unread.announce(storeId, conversationId, messageId);
   }
