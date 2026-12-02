@@ -1,6 +1,5 @@
 'use client';
 import { ChevronLeft } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, type ReactNode } from 'react';
 
@@ -8,6 +7,7 @@ import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
 
 import { AuthBrandPanel } from './auth-brand-panel';
+import { DaklyWordmark } from '@/components/dakly-wordmark';
 
 type AuthFrameProps = {
   title: string;
@@ -141,15 +141,7 @@ function AuthTopBar({ onBack }: { onBack?: () => void }) {
   return (
     <div className="flex min-h-9.5 items-center gap-3">
       <Link href="/sign-in" className="flex items-center gap-2 text-md font-bold lg:hidden">
-        <span
-          aria-hidden="true"
-          className="flex size-8 items-center justify-center rounded-lg bg-primary"
-        >
-          <Image src="/dakly-mark.png" alt="" width={230} height={290} className="h-auto w-4" />
-        </span>
-        <span>
-          Dakly <span className="text-action">AI</span>
-        </span>
+        <DaklyWordmark />
       </Link>
       {onBack ? (
         <button
