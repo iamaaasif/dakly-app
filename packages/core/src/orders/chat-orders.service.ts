@@ -161,7 +161,7 @@ export class ChatOrdersService {
   ): Promise<OrderDetail> {
     await this.systemMessages.append(storeId, {
       ...party,
-      body: `Order #${order.number} created`,
+      body: 'Order created',
       createdAt: new Date(order.createdAt),
     });
     return order;

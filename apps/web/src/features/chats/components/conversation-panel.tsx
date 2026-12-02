@@ -108,7 +108,11 @@ function ConversationThread({
       <MessageList
         panel={panel}
         messages={messages}
-        onQuote={canEdit && composer.replyOpen ? composer.quoteReply : undefined}
+        onQuote={
+          canEdit && composer.replyOpen && !composer.sendReply.isPending
+            ? composer.quoteReply
+            : undefined
+        }
       />
       <ChatComposer conversation={conversation} canEdit={canEdit} composer={composer} />
     </>

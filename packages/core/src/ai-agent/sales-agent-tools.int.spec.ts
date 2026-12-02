@@ -428,7 +428,7 @@ it('takes an order in a chat, prices it in code and waits for the customer to sa
     "select author_type, body from messages where store_id = $1 and conversation_id = $2 and kind = 'system'",
     [storeId, scope.chat.conversationId],
   );
-  expect(lines.rows).toEqual([{ author_type: 'system', body: 'Order #1001 created' }]);
+  expect(lines.rows).toEqual([{ author_type: 'system', body: 'Order created' }]);
 
   const { orderNumber } = drafted as { orderNumber: number };
   expect(await run(storeId, buyer, 'confirm_order', { orderNumber })).toEqual({

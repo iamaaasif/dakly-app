@@ -116,7 +116,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     }
     await database.pool.query(
       `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body, status)
-       values ($1, $2, $3, 'out', 'system', 'system', 'Order #1001 created from this chat.', 'received')`,
+       values ($1, $2, $3, 'out', 'system', 'system', 'Order created', 'received')`,
       [randomUUID(), storeId, firstConversationId],
     );
     await database.pool.query(
@@ -216,9 +216,9 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await inboxToggle.click();
     await expect(inboxToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('navigation', { name: 'Chat folders' })).toBeVisible();
-    const history = chat.getByRole('region', { name: 'Message history' });
-    await expect(history.getByText('Order #1001 created from this chat.')).toBeVisible();
-    await history.getByRole('button', { name: 'Quote customer message' }).last().click();
+    const quoteHistory = chat.getByRole('region', { name: 'Message history' });
+    await expect(quoteHistory.getByText('Order created')).toBeVisible();
+    await quoteHistory.getByRole('button', { name: 'Quote customer message' }).last().click();
     await expect(replyBox).toHaveValue(
       '> Price koto? Mirpur e delivery charge koto?\n\nUnsent reply',
     );

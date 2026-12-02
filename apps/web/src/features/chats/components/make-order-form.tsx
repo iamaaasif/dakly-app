@@ -1,5 +1,6 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -13,8 +14,10 @@ import {
 } from '@dakly/contracts/orders';
 import { Button } from '@dakly/ui/button';
 
+import { chatsKeys } from '../api/chats-keys';
 import { MakeOrderFields } from './make-order-fields';
 import { useCreateOrder } from '@/lib/order-entry/create-order';
+import { useStoreRequest } from '@/lib/store-request';
 
 type MakeOrderFormProps = { conversation: ConversationResponse; contactPhone: string | null };
 
@@ -33,6 +36,8 @@ function useFillPhone(
 }
 
 export function MakeOrderForm({ conversation, contactPhone }: MakeOrderFormProps) {
+  const client = useQueryClient();
+  const { contextTag } = useStoreRequest();
   const create = useCreateOrder<CreateConversationOrderInput>(
     `/conversations/${conversation.id}/orders`,
   );
@@ -57,6 +62,9 @@ export function MakeOrderForm({ conversation, contactPhone }: MakeOrderFormProps
       onSuccess: (order) => {
         setPlaced({ id: order.id, number: order.number });
         form.reset();
+        void client.invalidateQueries({
+          queryKey: chatsKeys.messages(contextTag, conversation.id),
+        });
       },
     });
   return (

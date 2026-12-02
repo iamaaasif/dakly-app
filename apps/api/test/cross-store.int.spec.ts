@@ -6389,7 +6389,7 @@ fixture('POST /conversations/:conversationId/orders', async () => {
   expect((await place(own, ownVariant, key)).json()).toEqual(placed.json());
   const thread = await success(b, 'GET', `/conversations/${own}/messages`, 200);
   expect(thread.json().items).toMatchObject([
-    { kind: 'system', authorType: 'system', body: `Order #${placed.json().number} created` },
+    { kind: 'system', authorType: 'system', body: 'Order created' },
   ]);
   expect(
     (await f.admin.pool.query('select 1 from orders where store_id = $1', [a.id])).rowCount,

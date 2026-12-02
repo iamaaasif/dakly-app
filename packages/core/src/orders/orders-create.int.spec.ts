@@ -161,7 +161,7 @@ describe('Staff order creation', () => {
       "select body from messages where store_id = $1 and conversation_id = $2 and kind = 'system'",
       [f.a, conversationId],
     );
-    expect(lines.rows).toEqual([{ body: `Order #${order.number} created` }]);
+    expect(lines.rows).toEqual([{ body: 'Order created' }]);
     const others = await orders.list(
       f.a,
       orderListQuerySchema.parse({ buyerContactId: otherBuyer }),
