@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
+import { automationTemplates } from '@dakly/contracts/automations/templates';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 import type { CommentAutomationRepliesService } from '../comments/comment-automation-replies.service';
+import type { ConsentService } from '../consents/consent.service';
 import type { ContactsService } from '../contacts/contacts.service';
 import type { LinksService, NewTrackedLink } from '../links/links.service';
 import type {
@@ -10,20 +13,28 @@ import type {
   OutgoingMessage,
   PreparedSms,
 } from '../messaging/messaging.service';
+import type { NotificationsService, NotifyInput } from '../notifications/notifications.service';
+import type { OrderConfirmationService } from '../orders/order-confirmation.service';
 import type { OrderReportingService } from '../orders/order-reporting.service';
+import type { Clock } from '../platform/clock';
 import * as env from '../platform/config/env';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import type { ErrorReporter } from '../platform/logging/error-reporter';
 import { runWithJobContext } from '../platform/logging/job-context';
 import type { SegmentsService } from '../segments/segments.service';
-import type { SendDecision, SendPolicyService, SkipReason } from '../sending/send-policy.service';
+import {
+  type SendDecision,
+  SendPolicyService,
+  type SkipReason,
+} from '../sending/send-policy.service';
 import type { StoresService } from '../stores/stores.service';
 import type { WalletService } from '../wallets/wallet.service';
 import type { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationActionsService } from './automation-actions.service';
 import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
+import { AutomationOrderTextService } from './automation-order-text.service';
 import type {
   AutomationRunsRepository,
   ClaimedRun,
@@ -42,6 +53,7 @@ const RUN_ID = '0196f5a2-3c4d-7e8f-9a0b-1c2d3e4f5a02';
 const CONTACT_ID = '0196f5a2-3c4d-7e8f-9a0b-1c2d3e4f5a03';
 const SEGMENT_ID = '0196f5a2-3c4d-7e8f-9a0b-1c2d3e4f5a04';
 const AUTOMATION_ID = '0196f5a2-3c4d-7e8f-9a0b-1c2d3e4f5a05';
+const ORDER_ID = '0196f5a2-3c4d-7e8f-9a0b-1c2d3e4f5a06';
 const HOUR = 60 * 60 * 1000;
 // Monday 16 November 2026, 11:00 in Dhaka (UTC+6).
 const now = new Date('2026-11-16T05:00:00Z');
@@ -181,6 +193,15 @@ describe('AutomationRunsService', () => {
   let ledger: { key: string; kind: 'reserve' | 'charge' | 'release'; quantity: number }[];
   let pausedForBalance: string[];
   let service: AutomationRunsService;
+  let checkForSend: SendPolicyService['checkForSend'];
+  let notices: { storeId: string; notice: NotifyInput }[];
+
+  function enableSmsFixture() {
+    const includes = releaseOneMessagingChannels.includes.bind(releaseOneMessagingChannels);
+    vi.spyOn(releaseOneMessagingChannels, 'includes').mockImplementation(
+      (channel) => channel === 'sms' || includes(channel),
+    );
+  }
 
   function start(first: AutomationStep, change: Partial<ClaimedRun> = {}, runId = RUN_ID) {
     repository.run = {
@@ -236,6 +257,7 @@ describe('AutomationRunsService', () => {
     chatRoutes = { messenger: undefined, instagram: undefined };
     chatSent = [];
     unreachableChannels = [];
+    notices = [];
     providerError = undefined;
     schedulerUnavailable = undefined;
     submissionChecked = false;
@@ -305,18 +327,20 @@ describe('AutomationRunsService', () => {
       if (recheckReason) return { action: 'skip', reason: recheckReason };
       return recheckDefer ? { action: 'defer', until: recheckDefer } : { action: 'send' };
     };
+    checkForSend = async (_storeId, request) => {
+      submissionChecked = true;
+      const unreachable = unreachableChannels.includes(request.channel);
+      return {
+        decision: unreachable ? ({ action: 'skip', reason: 'window_closed' } as const) : decision,
+        destination: contactPhone,
+        at: clockNow,
+      };
+    };
     const sendPolicy = {
       lockForDispatch: async () => true,
       check: async () => decision,
-      checkForSend: async (_storeId: string, request: { channel: string }) => {
-        submissionChecked = true;
-        const unreachable = unreachableChannels.includes(request.channel);
-        return {
-          decision: unreachable ? ({ action: 'skip', reason: 'window_closed' } as const) : decision,
-          destination: contactPhone,
-          at: clockNow,
-        };
-      },
+      checkForSend: (...args: Parameters<SendPolicyService['checkForSend']>) =>
+        checkForSend(...args),
       recheckRetryRecipient: async () => ({ decision: recheck(), at: clockNow }),
       prepareMarketingRetryCheck: async () => () => ({
         decision: finalQuietUntil
@@ -393,12 +417,28 @@ describe('AutomationRunsService', () => {
         return result;
       },
     };
+    const orders = {
+      progress: async () => ({
+        isConfirmed: false,
+        isCancelled: false,
+        isAwaitingConfirmation: true,
+      }),
+    } as unknown as OrderReportingService;
+    const orderText = new AutomationOrderTextService(
+      orders,
+      {} as OrderConfirmationService,
+      {
+        notify: async (storeId: string, notice: NotifyInput) => {
+          notices.push({ storeId, notice });
+        },
+      } as NotificationsService,
+    );
     const conditions = new AutomationConditionsService(
       segments as unknown as SegmentsService,
       sendPolicy as unknown as SendPolicyService,
       messaging as unknown as MessagingService,
       contacts as unknown as ContactsService,
-      {} as OrderReportingService,
+      orders,
       repository as unknown as AutomationRunsRepository,
     );
     service = new AutomationRunsService(
@@ -408,7 +448,7 @@ describe('AutomationRunsService', () => {
       sendPolicy as unknown as SendPolicyService,
       stores as unknown as StoresService,
       messaging as unknown as MessagingService,
-      { prepare: async () => undefined } as unknown as AutomationOrderTextService,
+      orderText,
       links as unknown as LinksService,
       wallets as unknown as WalletService,
       new AutomationSmsDeliveryService(
@@ -428,7 +468,7 @@ describe('AutomationRunsService', () => {
       new AutomationMessengerSendService(
         messaging as unknown as MessagingService,
         sendPolicy as unknown as SendPolicyService,
-        { prepare: async () => undefined } as unknown as AutomationOrderTextService,
+        orderText,
         repository as unknown as AutomationRunsRepository,
         { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
       ),
@@ -608,7 +648,62 @@ describe('AutomationRunsService', () => {
     });
   });
 
+  it.each([false, true])(
+    'skips a disabled legacy SMS step when review before sending is %s',
+    async (reviewBeforeSending) => {
+      const releasePolicy = new SendPolicyService(
+        {} as ContactsService,
+        {} as ConsentService,
+        {} as StoresService,
+        {} as ConstructorParameters<typeof SendPolicyService>[3],
+        { isOpen: () => true } as StoreTransaction,
+        { now: () => clockNow } as Clock,
+      );
+      checkForSend = releasePolicy.checkForSend.bind(releasePolicy);
+      senderLookupError = new Error('Disabled SMS should not look up a sender');
+
+      expect(await start({ ...send, reviewBeforeSending })).toMatchObject({ stepKey: 'end' });
+
+      expect(repository.steps).toEqual([
+        expect.objectContaining({ outcome: 'skipped', skipReason: 'no_address' }),
+      ]);
+      expect(sent).toEqual([]);
+      expect(ledger).toEqual([]);
+    },
+  );
+
+  it('notifies order staff when a COD confirmation cannot reach the customer in chat', async () => {
+    const ask = automationTemplates.cod_order_confirmation.graph.steps.ask!;
+    chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - 30 * HOUR) };
+    unreachableChannels = ['messenger'];
+
+    await start(ask, {
+      templateKey: 'cod_order_confirmation',
+      triggerOrderId: ORDER_ID,
+    });
+
+    expect(repository.steps).toEqual([
+      expect.objectContaining({ outcome: 'skipped', skipReason: 'window_closed' }),
+    ]);
+    expect(chatSent).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(notices).toEqual([
+      {
+        storeId: STORE_ID,
+        notice: expect.objectContaining({
+          type: 'order_confirmation_needs_staff',
+          category: 'fix_now',
+          dedupeKey: `order-confirmation:${ORDER_ID}`,
+          recipientPermission: 'orders.edit',
+          actionUrl: `/orders?selected=${ORDER_ID}`,
+        }),
+      },
+    ]);
+  });
+
   describe('send', () => {
+    beforeEach(enableSmsFixture);
+
     it('sends SMS after the gate with the opt-out link and the step operation key', async () => {
       const next = await start(send);
 
@@ -1287,6 +1382,8 @@ describe('AutomationRunsService', () => {
   });
 
   describe('credits', () => {
+    beforeEach(enableSmsFixture);
+
     const key = `run:${RUN_ID}:first`;
 
     it('reserves the parts with the gate and charges them once sent', async () => {

@@ -8,7 +8,7 @@ const signup = {
   name: ' রিনা ',
   termsVersion: '2026-11',
 };
-describe('SMS authentication contracts', () => {
+describe('Authentication code contracts', () => {
   it('normalizes the phone and name while leaving email optional', () => {
     expect(requestCodeSchema.parse(signup)).toEqual({
       purpose: 'sign_up',
@@ -16,6 +16,12 @@ describe('SMS authentication contracts', () => {
       name: 'রিনা',
       termsVersion: '2026-11',
     });
+  });
+  it('retains a requested SMS channel so the API can return its release status', () => {
+    expect(requestCodeSchema.parse({ ...signup, channel: 'sms' }).channel).toBe('sms');
+    expect(
+      requestCodeSchema.parse({ purpose: 'sign_in', phone: signup.phone, channel: 'sms' }).channel,
+    ).toBe('sms');
   });
   it.each([
     { name: '' },

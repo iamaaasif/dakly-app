@@ -18,6 +18,14 @@ import { CampaignApprovalService } from './campaign-approval.service';
 import { CampaignsModule } from './campaigns.module';
 import { CampaignsService } from './campaigns.service';
 
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    releaseOneMessagingChannels: [...channels.releaseOneMessagingChannels, 'sms'],
+  };
+});
+
 class TestModule {}
 Module({ imports: [DatabaseModule, CampaignsModule] })(TestModule);
 

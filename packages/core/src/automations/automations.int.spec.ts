@@ -35,11 +35,20 @@ const owner = { access: access('owner'), actor: staff };
 let app: INestApplicationContext;
 let service: AutomationsService;
 
-const welcome: AutomationGraph = automationTemplates.welcome_new_subscriber.graph;
-const smsStep = (next: string): AutomationStep => ({
+const welcomeTemplate = automationTemplates.welcome_new_subscriber.graph;
+const welcome: AutomationGraph = {
+  ...welcomeTemplate,
+  steps: Object.fromEntries(
+    Object.entries(welcomeTemplate.steps).map(([key, step]) => [
+      key,
+      step.kind === 'send' ? { ...step, channels: ['messenger'] } : step,
+    ]),
+  ),
+};
+const messengerStep = (next: string): Extract<AutomationStep, { kind: 'send' }> => ({
   kind: 'send',
   category: 'marketing',
-  channels: ['sms'],
+  channels: ['messenger'],
   message: { text: 'ঈদের অফার: সব শাড়িতে ১০% ছাড়', buttons: [] },
   ifNotReachable: 'skip',
   reviewBeforeSending: false,
@@ -60,14 +69,14 @@ function splitAfter(minutes: number): AutomationGraph {
     ...welcome,
     firstStepKey: 'offer',
     steps: {
-      offer: smsStep('wait'),
+      offer: messengerStep('wait'),
       wait: { kind: 'wait', wait: { until: 'duration', minutes }, next: 'tapped' },
       tapped: {
         kind: 'condition',
         paths: [{ condition: { kind: 'replied', stepKey: 'offer', buttonKeys: [] }, next: 'end' }],
         elseNext: 'reminder',
       },
-      reminder: smsStep('end'),
+      reminder: messengerStep('end'),
       end: { kind: 'exit' },
     },
   };
@@ -180,7 +189,7 @@ describe('AutomationsService (Postgres)', () => {
         ...welcome,
         steps: {
           ...welcome.steps,
-          welcome: withTemplate(smsStep('wait'), '00000000-0000-4000-8000-000000000001'),
+          welcome: withTemplate(messengerStep('wait'), '00000000-0000-4000-8000-000000000001'),
         },
       },
       'AUTOMATION_TEMPLATE_UNUSABLE',
@@ -196,6 +205,32 @@ describe('AutomationsService (Postgres)', () => {
       publishedVersionId: null,
       versions: [],
     });
+  });
+
+  it('keeps a legacy SMS workflow as a draft and writes no version', async () => {
+    const graph: AutomationGraph = {
+      ...welcome,
+      firstStepKey: 'offer',
+      steps: {
+        offer: { ...messengerStep('end'), channels: ['sms'] },
+        end: { kind: 'exit' },
+      },
+    };
+    const automation = await draft(graph);
+
+    await expect(service.publish(storeA, automation.id, owner)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+    });
+    expect(await service.get(storeA, automation.id)).toMatchObject({
+      status: 'draft',
+      graph,
+      publishedVersionId: null,
+    });
+    const versions = await admin.pool.query(
+      'select version from automation_versions where store_id=$1 and automation_id=$2',
+      [storeA, automation.id],
+    );
+    expect(versions.rows).toEqual([]);
   });
 
   it('refuses a Marketer’s publish and enable while only owners and admins approve sends', async () => {

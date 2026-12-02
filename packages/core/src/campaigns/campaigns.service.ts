@@ -19,6 +19,7 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { SegmentsService } from '../segments/segments.service';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
@@ -134,6 +135,7 @@ export class CampaignsService {
     input: CreateCampaignInput,
     actor: Actor,
   ): Promise<CampaignResponse> {
+    if (input.channel === 'sms') requireSmsAvailable();
     const channelConnectionId = await this.channels.requireForCampaign(
       storeId,
       input.channel,
@@ -222,6 +224,7 @@ export class CampaignsService {
     return this.transaction.run(storeId, async () => {
       const campaign = await this.repository.lockDraft(storeId, campaignId);
       if (!campaign) throw await this.refusal(storeId, campaignId, 'CAMPAIGN_NOT_DRAFT');
+      if (campaign.channel === 'sms') requireSmsAvailable();
       if (campaign.channel === 'whatsapp') await this.templates.assertSendable(storeId, campaign);
       else if (!campaignText(campaign.content)) throw campaignError('CAMPAIGN_TEXT_EMPTY');
       const now = this.clock.now();

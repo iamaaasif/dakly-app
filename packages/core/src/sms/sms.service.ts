@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import {
   type SmsDriver,
   type SmsMessage,
@@ -17,6 +18,10 @@ import { smsError } from './sms.errors';
 // Well under the five-minute workflow lease; a timeout leaves the caller with an unknown outcome.
 const SEND_TIMEOUT_MS = 30_000;
 
+export function requireSmsAvailable(): void {
+  if (!releaseOneMessagingChannels.includes('sms')) throw smsError('SMS_COMING_SOON');
+}
+
 @Injectable()
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);
@@ -31,6 +36,7 @@ export class SmsService {
   }
 
   async send(message: SmsMessage): Promise<SmsSendResult> {
+    requireSmsAvailable();
     return measureVendorCall(this.logger, 'sms_delivery', 'SMS delivery measured', async () => {
       const controller = new AbortController();
       let timer: NodeJS.Timeout | undefined;

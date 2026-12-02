@@ -11,6 +11,7 @@ import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { AccountTransaction } from '../platform/database/account-transaction';
 import { QUEUES } from '../platform/queue/queues';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { TeamService } from '../team/team.service';
 import { accountCredentialState } from './account-credential-state';
 import { AccountRecoveryRepository } from './account-recovery.repository';
@@ -139,6 +140,8 @@ export class TotpRecoveryService {
       if (accountCredentialState(current) !== state) throw authError('AUTH_PROOF_REQUIRED');
       const owners = await this.team.accountOwnerContacts(user.id);
       if (owners.length > 1000) throw authError('AUTH_RECOVERY_OWNER_LIMIT');
+      if (current.phoneVerifiedAt || owners.some((owner) => !owner.email && owner.phone))
+        requireSmsAvailable();
       await this.finish.cancelPending(user.id, ip);
       const id = await this.repository.start(user.id, {
         credentialState: state,

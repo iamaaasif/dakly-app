@@ -7,15 +7,15 @@ import { privateInput, scrubPage, messageText, authenticatorCode, signOut } from
 test.use({ screenshot: 'off' });
 test.setTimeout(150_000);
 
-test('signs up with a real SMS, commits the shop once, and completes public recovery safely', async ({
+test('signs up with a real email, commits the shop once, and completes public recovery safely', async ({
   page,
   context,
   baseURL,
 }) => {
   const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
-    registration: { phone: string; name: string; planCode: string };
+    registration: { email: string; name: string };
   };
-  const { phone, name } = fixture.registration;
+  const { email, name } = fixture.registration;
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const seen = new Set<string>();
   const password = 'Browser-pass123';
@@ -31,7 +31,7 @@ test('signs up with a real SMS, commits the shop once, and completes public reco
     await page.goto('/sign-up');
     await expect(page.getByRole('heading', { name: 'Create your free account' })).toBeVisible();
     await page.screenshot({ path: 'e2e-artifacts/signup-360.png' });
-    await privateInput(page, 'email', `${name.toLowerCase().replace(/\W+/g, '.')}@browser.test`);
+    await privateInput(page, 'email', email);
     await privateInput(page, 'password', password);
     await page.getByRole('combobox', { name: 'How did you hear about us?' }).click();
     await page.getByRole('option', { name: 'Facebook', exact: true }).click();
@@ -39,25 +39,26 @@ test('signs up with a real SMS, commits the shop once, and completes public reco
     await expect(page.getByRole('heading', { name: 'Tell us about your business' })).toBeVisible();
     await page.getByLabel('Your name').fill(name);
     await page.getByLabel('Business name').fill('Dhaka Stationery');
-    await privateInput(page, 'phone', phone);
     await page.getByLabel('Website or Facebook Page URL (optional)').fill('dhakastationery.test');
     await page.getByRole('radio', { name: /^Products/ }).click();
     await page.getByRole('button', { name: 'Create a free account' }).click();
     await expect(page.getByRole('heading', { name: 'Enter the code we sent you' })).toBeVisible();
-    const text = await messageText(phone, /\b\d{6}\b/, seen);
+    const text = await messageText(email, /Your Dakly code is \d{6}/, seen);
     await privateInput(page, 'code', text.match(/\b\d{6}\b/)![0]);
-    await page.getByRole('button', { name: 'Verify mobile', exact: true }).click();
+    await page.getByRole('button', { name: 'Verify email', exact: true }).click();
     // The shop is created from the business step, so the owner skips the setup screen.
     await expect(page).toHaveURL(`${baseURL}/dashboard`);
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     const user = await database.pool.query(
-      'select id, terms_version, sign_up_source from users where phone=$1 and name=$2',
-      [phone, name],
+      'select id, terms_version, sign_up_source, email_verified_at, phone from users where email=$1 and name=$2',
+      [email, name],
     );
     expect(user.rowCount).toBe(1);
     const userId = user.rows[0].id as string;
     expect(user.rows[0].terms_version).toBe('browser-fixture-v1');
     expect(user.rows[0].sign_up_source).toBe('facebook');
+    expect(user.rows[0].email_verified_at).toBeInstanceOf(Date);
+    expect(user.rows[0].phone).toBeNull();
     const store = await database.pool.query(
       'select s.name, s.website_url, s.offering, m.built_in_role, sub.status, p.code from memberships m join stores s on s.id=m.store_id join subscriptions sub on sub.store_id=m.store_id join plans p on p.id=sub.plan_id where m.user_id=$1',
       [userId],
@@ -79,7 +80,7 @@ test('signs up with a real SMS, commits the shop once, and completes public reco
     await signOut(page);
     await expect(page).toHaveURL(new RegExp(`^${baseURL}/sign-in(\\?next=.*)?$`));
     await expect(otherPage.getByRole('heading', { name: 'Dashboard', exact: true })).toBeHidden();
-    await privateInput(page, 'identifier', phone);
+    await privateInput(page, 'identifier', email);
     await privateInput(page, 'password', password);
     await page.getByLabel('Keep me signed in on this device').check();
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -102,7 +103,7 @@ test('signs up with a real SMS, commits the shop once, and completes public reco
     ).toBe(true);
     await signOut(page);
     await expect(page).toHaveURL(new RegExp(`^${baseURL}/sign-in(\\?next=.*)?$`));
-    await recoveryProof(page, { phone, password, seen, userId, database, baseURL: baseURL! });
+    await recoveryProof(page, { email, password, seen, userId, database, baseURL: baseURL! });
   } finally {
     await scrubPage(page);
     await otherPage?.close();
@@ -136,7 +137,7 @@ async function setupAuthenticator(context: BrowserContext, origin: string, passw
 }
 
 type RecoveryFixture = {
-  phone: string;
+  email: string;
   password: string;
   seen: Set<string>;
   userId: string;
@@ -145,14 +146,14 @@ type RecoveryFixture = {
 };
 async function requestRecovery(page: Page, fixture: RecoveryFixture) {
   await page.goto('/security/recovery');
-  await privateInput(page, 'identifier', fixture.phone);
+  await privateInput(page, 'identifier', fixture.email);
   await expect
     .poll(
       async () => {
         const response = page.waitForResponse((item) =>
           item.url().endsWith('/api/auth/totp/recovery/code'),
         );
-        await page.getByRole('button', { name: 'Send mobile code', exact: true }).click();
+        await page.getByRole('button', { name: 'Send verified email code', exact: true }).click();
         return (await response).status();
       },
       {
@@ -162,15 +163,15 @@ async function requestRecovery(page: Page, fixture: RecoveryFixture) {
       },
     )
     .toBe(204);
-  await expect(page.getByRole('status')).toHaveText('A mobile code was sent.');
-  const text = await messageText(fixture.phone, /\b\d{6}\b/, fixture.seen);
-  await privateInput(page, 'phoneCode', text.match(/\b\d{6}\b/)![0]);
+  await expect(page.getByRole('status')).toHaveText('A code was sent to your verified email.');
+  const text = await messageText(fixture.email, /Your Dakly code is \d{6}/, fixture.seen);
+  await privateInput(page, 'emailCode', text.match(/\b\d{6}\b/)![0]);
   await privateInput(page, 'password', fixture.password);
   await page.getByRole('button', { name: 'Request recovery', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Recovery requested.');
   const recoveryId = await page.locator('dd').nth(0).textContent();
   const completionToken = await page.locator('dd').nth(1).textContent();
-  const notice = await messageText(fixture.phone, /cancel: http/, fixture.seen);
+  const notice = await messageText(fixture.email, /cancel: http/, fixture.seen);
   const link = notice.match(/http[^\s]+/)![0];
   return { recoveryId: recoveryId!, completionToken: completionToken!, link };
 }

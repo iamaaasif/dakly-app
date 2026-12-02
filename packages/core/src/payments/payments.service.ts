@@ -15,6 +15,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { DAY_MS, JOB_POLL_INTERVAL_MS, MINUTE_MS } from '../platform/time';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { PAYMENT_ERRORS } from './payments.errors';
 import { PaymentsRepository } from './payments.repository';
 
@@ -34,7 +35,8 @@ export class PaymentsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
-  create(storeId: string, input: CreatePaymentIntent, createdByUserId?: string) {
+  async create(storeId: string, input: CreatePaymentIntent, createdByUserId?: string) {
+    if (input.purpose === 'sms_pack') requireSmsAvailable();
     return this.transaction.run(storeId, async () => {
       const now = this.clock.now();
       if (input.expiresAt <= now)

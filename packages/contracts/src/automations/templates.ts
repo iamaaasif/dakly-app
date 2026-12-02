@@ -50,12 +50,11 @@ function send(
   return { kind: 'send', category, channels: [...channels], message, next, ...settings };
 }
 
-function confirmOrderSend(text: string, messengerText: string, next: string): AutomationStep {
+function confirmOrderSend(text: string, next: string): AutomationStep {
   return {
-    ...send('transactional', ['messenger', 'sms'], text, next),
+    ...send('transactional', ['messenger'], text, next),
     message: {
       text,
-      messengerText,
       buttons: [
         { key: 'confirm', label: 'Confirm order' },
         { key: 'cancel', label: 'Cancel order' },
@@ -94,7 +93,7 @@ export const automationTemplates = {
         wait: wait(2 * DAY, 'best_sellers'),
         best_sellers: send(
           'marketing',
-          ['sms'],
+          ['messenger'],
           'আমাদের সবচেয়ে বেশি বিক্রি হওয়া পণ্যগুলো দেখুন: {link}',
           'end',
         ),
@@ -199,13 +198,11 @@ export const automationTemplates = {
       firstStepKey: 'ask',
       steps: {
         ask: confirmOrderSend(
-          '{first_name}, আপনার অর্ডার #{order_number} ({order_total}) পেয়েছি। নিশ্চিত বা বাতিল করুন: {confirm_link}',
           'আপনার অর্ডার #{order_number} ({order_total}) পেয়েছি। নিশ্চিত বা বাতিল করতে নিচের বোতাম চাপুন।',
           'wait',
         ),
         wait: wait(6 * HOUR, 'remind'),
         remind: confirmOrderSend(
-          '{first_name}, অর্ডার #{order_number} এখনো নিশ্চিত হয়নি। নিশ্চিত বা বাতিল করুন: {confirm_link}',
           'অর্ডার #{order_number} এখনো নিশ্চিত হয়নি। নিশ্চিত বা বাতিল করতে নিচের বোতাম চাপুন।',
           'end',
         ),
@@ -231,7 +228,7 @@ export const automationTemplates = {
       steps: {
         shipped: send(
           'transactional',
-          ['sms'],
+          ['messenger'],
           '{first_name}, আপনার অর্ডার #{order_number} কুরিয়ারে পাঠানো হয়েছে।',
           'end',
         ),

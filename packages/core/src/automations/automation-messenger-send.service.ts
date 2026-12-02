@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
+
 import { MessagingService } from '../messaging/messaging.service';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
@@ -40,8 +42,7 @@ export class AutomationMessengerSendService {
     private readonly templates: WhatsAppTemplateLookupService,
   ) {}
 
-  // The channels are tried in this order: WhatsApp, Messenger, Instagram, then SMS. A chat channel
-  // with no fallback after it answers last, so SMS is the only one left at the end.
+  // Prefer a live chat so a closed window can fall through to another available chat.
   async checkChannels(
     storeId: string,
     step: SendStep,
@@ -49,8 +50,9 @@ export class AutomationMessengerSendService {
     lockedContactExists: boolean | undefined,
   ) {
     const chats = CHAT_CHANNELS.filter((channel) => step.channels.includes(channel));
+    const canSendSms = releaseOneMessagingChannels.includes('sms') && step.channels.includes('sms');
     for (const [index, channel] of chats.entries()) {
-      const hasFallback = index < chats.length - 1 || step.channels.includes('sms');
+      const hasFallback = index < chats.length - 1 || canSendSms;
       const checked = await this.checkChat(
         storeId,
         { step, contactId, channel, hasFallback },

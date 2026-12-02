@@ -21,6 +21,12 @@ import { SendingModule } from './sending.module';
 class TestModule {}
 Module({ imports: [DatabaseModule, SendingModule] })(TestModule);
 
+// Exercise the send rules with the retained SMS channel enabled in this suite.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dakly/contracts/channels')>()),
+  releaseOneMessagingChannels: ['messenger', 'instagram', 'whatsapp', 'email', 'sms'],
+}));
+
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeA = randomUUID();
 const storeB = randomUUID();

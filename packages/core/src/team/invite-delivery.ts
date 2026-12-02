@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { EmailService } from '../email/email.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
-import { SmsService } from '../sms/sms.service';
+import { requireSmsAvailable, SmsService } from '../sms/sms.service';
 import { teamError } from './team.errors';
 
 export const INVITE_ORIGIN = Symbol('INVITE_ORIGIN');
@@ -20,6 +20,7 @@ export class InviteDelivery {
   ) {}
 
   async reserve(storeId: string, input: Recipient, ip: string): Promise<void> {
+    if (!input.email) requireSmsAvailable();
     const recipient = JSON.stringify([storeId, input.phone ?? input.email]);
     for (const [kind, value, limit, seconds] of [
       ['cooldown', recipient, 1, 30],

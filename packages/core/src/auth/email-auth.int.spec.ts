@@ -18,6 +18,7 @@ import { AccountSecurityEventsService } from '../account-security-events/account
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { resetEnvForTests } from '../platform/config/env';
+import { hashPassword } from '../platform/crypto/password';
 import { DatabaseModule } from '../platform/database/database.module';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { registerSessionCookies } from '../platform/http/session-cookie';
@@ -37,6 +38,8 @@ describe('Email authentication over Fastify', () => {
   const targets = new Set<string>();
   const ips = new Set<string>();
   let app: NestFastifyApplication;
+  let passwordHash: string;
+  const password = 'existingpass1';
   const address = () => {
     const email = `${randomUUID()}@example.test`;
     targets.add(email);
@@ -68,6 +71,7 @@ describe('Email authentication over Fastify', () => {
         phoneVerifiedAt: new Date(),
         email: address(),
         emailVerifiedAt: verified ? new Date() : null,
+        passwordHash,
       })
       .returning();
     ids.push(user!.id);
@@ -77,15 +81,14 @@ describe('Email authentication over Fastify', () => {
     return { ...user!, cookie: `dakly_session=${session.token}` };
   }
   async function beginChange(user: Awaited<ReturnType<typeof account>>, email = address()) {
-    targets.add(JSON.stringify([user.phone, JSON.stringify([user.id, email])]));
     targets.add(JSON.stringify([email, user.id]));
-    expect((await post('/me/email/proof', { email }, user.cookie)).statusCode).toBe(204);
     expect(
-      (await post('/me/email', { email, proofCode: codeFor(user.phone!) }, user.cookie)).statusCode,
+      (await post('/me/email', { email, currentPassword: password }, user.cookie)).statusCode,
     ).toBe(204);
     return { email, code: codeFor(email) };
   }
   beforeAll(async () => {
+    passwordHash = await hashPassword(password);
     vi.stubEnv('SIGNUP_CODE_CHANNEL', 'email');
     resetEnvForTests();
     vi.spyOn(SmtpEmailDriver.prototype, 'send').mockImplementation(async (message) => {
@@ -311,21 +314,15 @@ describe('Email authentication over Fastify', () => {
       'HttpOnly',
     );
   });
-  it('routes phone sign-in to the verified email and refuses a stale delivery identity', async () => {
+  it('refuses a phone sign-in code even when the account has a verified email', async () => {
     const user = await account();
-    const before = sms.messages.length;
-    expect((await post('/auth/code', { purpose: 'sign_in', phone: user.phone })).statusCode).toBe(
-      204,
-    );
-    expect(sms.messages).toHaveLength(before);
-    const code = codeFor(user.email!);
-    await admin.db.update(users).set({ email: address() }).where(eq(users.id, user.id));
-    const response = await post('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: user.phone,
-      code,
-    });
-    expect(response.json().error.code).toBe('AUTH_CODE_INVALID');
+    const before = messages.length;
+    const response = await post('/auth/code', { purpose: 'sign_in', phone: user.phone });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('SMS_COMING_SOON');
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(messages).toHaveLength(before);
+    expect(sms.messages).toHaveLength(0);
   });
   it('rechecks email ownership under the completion lock', async () => {
     const user = await account();
@@ -377,7 +374,7 @@ describe('Email authentication over Fastify', () => {
     expect(events.rows).toEqual([{ event: 'email.changed', actor_type: 'user' }]);
     expect((await post('/me/email/verify', change, user.cookie)).statusCode).toBe(400);
   });
-  it('binds both proof and new-address codes to the user and requested address', async () => {
+  it('binds new-address codes to the user and requested address', async () => {
     const user = await account();
     const other = await account();
     const change = await beginChange(user);
@@ -385,24 +382,7 @@ describe('Email authentication over Fastify', () => {
       (await post('/me/email/verify', { ...change, email: address() }, user.cookie)).statusCode,
     ).toBe(400);
     expect((await post('/me/email/verify', change, other.cookie)).statusCode).toBe(400);
-    expect(
-      (await post('/me/email', { email: address(), proofCode: codeFor(user.phone!) }, user.cookie))
-        .statusCode,
-    ).toBe(400);
     expect((await post('/me/email/verify', change, user.cookie)).statusCode).toBe(204);
-  });
-  it('rejects phone replacement after proof and preserves the old email', async () => {
-    const user = await account();
-    const change = await beginChange(user);
-    const moved = `019${randomInt(10000000, 99999999)}`;
-    targets.add(moved);
-    await admin.db.update(users).set({ phone: moved }).where(eq(users.id, user.id));
-    expect((await post('/me/email/verify', change, user.cookie)).json().error.code).toBe(
-      'AUTH_PROOF_REQUIRED',
-    );
-    expect((await admin.db.select().from(users).where(eq(users.id, user.id)))[0]!.email).toBe(
-      user.email,
-    );
   });
   it('returns an email conflict and preserves both accounts', async () => {
     const user = await account();
@@ -491,7 +471,7 @@ describe('Email authentication over Fastify', () => {
     },
   );
 
-  it('shares phone and email failures, retains them on resend, and sends one email lock alert', async () => {
+  it('shares phone-password and email-code failures and sends one email lock alert', async () => {
     const user = await account();
     await post('/auth/email/code', { email: user.email });
     const valid = codeFor(user.email!);
@@ -500,12 +480,9 @@ describe('Email authentication over Fastify', () => {
       const response = await post('/auth/email/code/verify', { email: user.email, code: wrong });
       expect(response.json().error.code).toBe('AUTH_CODE_INVALID');
     }
-    await post('/auth/code', { purpose: 'sign_in', phone: user.phone });
-    const phoneCode = codeFor(user.email!);
-    const response = await post('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: user.phone,
-      code: phoneCode === '000000' ? '999999' : '000000',
+    const response = await post('/auth/password', {
+      identifier: user.phone,
+      password: 'wrongpass1',
     });
     expect(response.json().error.code).toBe('AUTH_LOCKED');
     expect(
@@ -517,21 +494,21 @@ describe('Email authentication over Fastify', () => {
       ),
     ).toHaveLength(1);
   });
-  it('rejects proof from a sign-in code and a phone which was replaced before proof submission', async () => {
-    const user = await account(false);
-    await post('/auth/code', { purpose: 'sign_in', phone: user.phone });
+  it('refuses to issue an SMS proof for changing a verified email', async () => {
+    const user = await account();
+    const email = address();
+    const response = await post('/me/email/proof', { email }, user.cookie);
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('SMS_COMING_SOON');
+    expect(sms.messages).toHaveLength(0);
+  });
+  it('rejects an email sign-in code as proof to set a new email', async () => {
+    const user = await account();
+    expect((await post('/auth/email/code', { email: user.email })).statusCode).toBe(204);
     const email = address();
     expect(
-      (await post('/me/email', { email, proofCode: codeFor(user.phone!) }, user.cookie)).statusCode,
+      (await post('/me/email', { email, proofCode: codeFor(user.email!) }, user.cookie)).statusCode,
     ).toBe(400);
-    await app.get(ValkeyClient).connection.del(authKey('resend', user.phone!));
-    targets.add(JSON.stringify([user.phone, JSON.stringify([user.id, email])]));
-    expect((await post('/me/email/proof', { email }, user.cookie)).statusCode).toBe(204);
-    const proofCode = codeFor(user.phone!);
-    const phone = `019${randomInt(10000000, 99999999)}`;
-    targets.add(phone);
-    await admin.db.update(users).set({ phone }).where(eq(users.id, user.id));
-    expect((await post('/me/email', { email, proofCode }, user.cookie)).statusCode).toBe(400);
   });
   it('keeps the saved email code after uncertain delivery and sanitizes the failure', async () => {
     const user = await account();

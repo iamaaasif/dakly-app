@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 
 import { DatabaseModule } from '../platform/database/database.module';
+import * as smsAvailability from '../sms/sms.service';
 import { CampaignAudienceService } from './campaign-audience.service';
 import { CampaignSourceService } from './campaign-source.service';
 import { CampaignsModule } from './campaigns.module';
@@ -147,9 +148,20 @@ describe('resend and follow-up drafts (Postgres)', () => {
     await expect(
       sources.createDraft(storeId, smsSentId, 'resend_unread', actor),
     ).rejects.toMatchObject({ code: 'CAMPAIGN_RESEND_NEEDS_READS' });
-    expect(
-      await sources.createDraft(storeId, smsSentId, 'follow_up_unordered', actor),
-    ).toMatchObject({ source: { campaignId: smsSentId, outcome: 'follow_up_unordered' } });
+    await expect(
+      sources.createDraft(storeId, smsSentId, 'follow_up_unordered', actor),
+    ).rejects.toMatchObject({ code: 'SMS_COMING_SOON', status: 409 });
+
+    const availability = vi
+      .spyOn(smsAvailability, 'requireSmsAvailable')
+      .mockImplementation(() => {});
+    try {
+      expect(
+        await sources.createDraft(storeId, smsSentId, 'follow_up_unordered', actor),
+      ).toMatchObject({ source: { campaignId: smsSentId, outcome: 'follow_up_unordered' } });
+    } finally {
+      availability.mockRestore();
+    }
   });
 
   it('makes a follow-up draft of people who tapped and did not order', async () => {

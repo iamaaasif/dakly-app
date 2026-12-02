@@ -8,6 +8,10 @@
 | Code      | `packages/core/src/{auth,stores,team,sessions}/`, `apps/web/src/features/{auth,team,settings,security}/` |
 | Tasks     | ACC-1 to ACC-18; build order in [plans/core.md](../plans/core.md)                                        |
 
+## Release 1: Account codes (D51)
+
+Release 1 sends account codes by email. Requesting an SMS code returns `SMS_COMING_SOON`. Existing accounts with a verified mobile can still sign in with their password or a linked Google or Facebook account.
+
 ## Purpose
 
 Lets a shop owner sign up with a mobile number, create a store, invite staff with roles, and keeps every request tied to one verified store. Every other feature depends on this: until it exists, every store route returns `401 STORE_REQUIRED`.

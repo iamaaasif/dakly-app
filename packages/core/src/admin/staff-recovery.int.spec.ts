@@ -42,6 +42,12 @@ import { StaffRepository } from './staff.repository';
 
 class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule, AdminModule, StoresModule] })(TestModule);
+// Exercise the old phone-specific behavior with the SMS channel enabled in this suite.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dakly/contracts/channels')>()),
+  releaseOneMessagingChannels: ['messenger', 'instagram', 'whatsapp', 'email', 'sms'],
+}));
+
 const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const userIds: string[] = [],
   storeIds: string[] = [],

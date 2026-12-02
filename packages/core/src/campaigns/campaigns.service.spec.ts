@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CampaignStatus } from '@dakly/contracts/campaigns';
+import { type CampaignStatus, createCampaignSchema } from '@dakly/contracts/campaigns';
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import type { AnalyticsService } from '../analytics/analytics.service';
+import type { ChannelConnectionsService } from '../channels/channel-connections.service';
 import type { LinksService } from '../links/links.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
@@ -18,6 +19,7 @@ import type {
   SendDecision,
   SendPolicyService,
 } from '../sending/send-policy.service';
+import * as smsAvailability from '../sms/sms.service';
 import type { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import type { WalletService } from '../wallets/wallet.service';
@@ -30,7 +32,9 @@ import type {
 } from './campaign-approval.repository';
 import { CampaignApprovalService } from './campaign-approval.service';
 import { CampaignAudienceService } from './campaign-audience.service';
+import type { CampaignMessageTotalsRepository } from './campaign-message-totals.repository';
 import { CampaignSmsService } from './campaign-sms.service';
+import type { CampaignTemplateService } from './campaign-template.service';
 import type {
   Campaign,
   CampaignApproval,
@@ -62,7 +66,7 @@ class FakeCampaignsRepository {
   add(
     status: CampaignStatus,
     id = randomUUID(),
-    pauseReason?: CampaignStatusChange['pauseReason'],
+    pauseReason: Campaign['pauseReason'] = null,
   ): Campaign {
     const row: Campaign & Pick<CampaignStatusChange, 'pauseReason'> = {
       id,
@@ -70,8 +74,14 @@ class FakeCampaignsRepository {
       goal: 'seasonal',
       channel: 'sms',
       content: { text: 'ঈদে সব শাড়িতে ২০% ছাড়' },
+      channelConnectionId: null,
+      whatsappTemplateId: null,
+      audienceAll: false,
       includeSegmentIds: [],
       excludeSegmentIds: [],
+      skipRecentBuyerDays: null,
+      sourceCampaignId: null,
+      sourceOutcome: null,
       scheduledFor: null,
       status,
       approvalCheckedCount: 0,
@@ -93,6 +103,10 @@ class FakeCampaignsRepository {
     };
     this.rows.set(id, row);
     return row;
+  }
+
+  async insert(_storeId: string, draft: Parameters<CampaignsRepository['insert']>[1]) {
+    return Object.assign(this.add('draft'), draft);
   }
 
   async findPauseReason(_storeId: string, id: string) {
@@ -413,6 +427,9 @@ describe('CampaignsService', () => {
       transaction,
       clock,
     );
+    const channels: Pick<ChannelConnectionsService, 'requireForCampaign'> = {
+      requireForCampaign: async (_storeId, _channel, connectionId) => connectionId,
+    };
     service = new CampaignsService(
       repository as unknown as CampaignsRepository,
       {} as CampaignMessageTotalsRepository,
@@ -428,12 +445,28 @@ describe('CampaignsService', () => {
       sms,
       clock,
       { campaignAttribution: async () => ({}) } as unknown as AnalyticsService,
+      channels as ChannelConnectionsService,
+      {} as CampaignTemplateService,
     );
   });
 
+  async function requestApprovalWithSmsAvailable(campaignId: string, access: StoreAccess) {
+    const availability = vi
+      .spyOn(smsAvailability, 'requireSmsAvailable')
+      .mockImplementation(() => {});
+    try {
+      return await service.approve(STORE_ID, campaignId, { access, actor });
+    } finally {
+      availability.mockRestore();
+    }
+  }
+
   // The request, then the job to its end: the batch loop yields when its time is up.
   async function approve(campaignId: string, access: StoreAccess = admin) {
-    const started = await service.approve(STORE_ID, campaignId, { access, actor });
+    const started =
+      repository.rows.get(campaignId)?.channel === 'sms'
+        ? await requestApprovalWithSmsAvailable(campaignId, access)
+        : await service.approve(STORE_ID, campaignId, { access, actor });
     expect(started.status).toBe('approving');
     const key = { id: campaignId, approvedAt: repository.rows.get(campaignId)!.approvedAt! };
     while (await approvals.build(STORE_ID, key));
@@ -454,6 +487,31 @@ describe('CampaignsService', () => {
     members.set('exclude', [ids[1]!]);
     return { campaign, ids };
   }
+
+  it('refuses to create an SMS campaign in release 1', async () => {
+    const draft = createCampaignSchema.parse({ name: 'ঈদের অফার', channel: 'sms' });
+
+    await expect(service.create(STORE_ID, draft, actor)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    expect(repository.rows.size).toBe(0);
+  });
+
+  it('refuses to approve a saved SMS draft in release 1', async () => {
+    const { campaign } = audienceDraft(2);
+
+    await expect(
+      service.approve(STORE_ID, campaign.id, { access: admin, actor }),
+    ).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    expect(repository.rows.get(campaign.id)?.status).toBe('draft');
+    expect(repository.recipients).toEqual([]);
+    expect(reserved).toEqual([]);
+    expect(events).toEqual([]);
+  });
 
   it('gives a next cursor only when there is a row past the page', async () => {
     repository.add('draft', '00000000-0000-7000-8000-000000000001');
@@ -690,7 +748,7 @@ describe('CampaignsService', () => {
   it('returns the draft with the reason when the send time passes while the job runs', async () => {
     const { campaign } = audienceDraft(2);
     campaign.scheduledFor = new Date(now.getTime() + 60_000);
-    await service.approve(STORE_ID, campaign.id, { access: admin, actor });
+    await requestApprovalWithSmsAvailable(campaign.id, admin);
     clockNow = new Date(now.getTime() + 2 * 60_000);
 
     await approvals.build(STORE_ID, { id: campaign.id, approvedAt: now });

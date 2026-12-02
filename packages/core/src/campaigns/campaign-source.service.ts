@@ -6,6 +6,7 @@ import type { CampaignResponse, CampaignSourceOutcome } from '@dakly/contracts/c
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { Clock } from '../platform/clock';
 import { HOUR_MS } from '../platform/time';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { toCampaignResponse } from './campaign-response';
 import { campaignError } from './campaigns.errors';
 import { CampaignsRepository } from './campaigns.repository';
@@ -50,6 +51,7 @@ export class CampaignSourceService {
       source.channel,
       source.channelConnectionId,
     );
+    if (source.channel === 'sms') requireSmsAvailable();
     const draft = await this.repository.insert(storeId, {
       name: `${NAME_PREFIX[outcome]}${source.name}`.slice(0, MAX_NAME_LENGTH),
       goal: source.goal,

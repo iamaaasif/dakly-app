@@ -45,8 +45,8 @@ These generated directories are ignored by Git. Each run clears its old artifact
 
 Add actual Mailpit sign-up-to-Dashboard coverage and public `/security/recovery` link coverage in `apps/web/e2e/` when those screens exist. Use the same production servers and real guards; obtain codes from the configured local Mailpit API. Track newly created account/store IDs for scoped cleanup rather than granting a seeded session to a sign-up test. Keep the public recovery route outside the authenticated shell. Extend the fixture lifecycle for owned messages and account security rows when those flows create them; do not flush shared services or claim the seeded shell flow proves onboarding.
 
-The signup browser case uses an owned synthetic phone and plan, reads the actual
-SMS code from Mailpit, and reaches the real Dashboard without a seeded session.
+The signup browser case uses an owned synthetic email and plan, reads the actual
+email code from Mailpit, and reaches the real Dashboard without a seeded session.
 It verifies store, Owner and subscription rows, then uses the normal TOTP setup
 API to exercise password plus backup-code sign-in. Public recovery uses the
 actual durable Mailpit notice link, proves link loading does not cancel, and
@@ -62,8 +62,8 @@ only synthetic account/shop data. Teardown removes only the generated account,
 owned store/plan rows and exact recipient-matched Mailpit message IDs. Shared
 Redis rate-limit keys are never flushed; the test respects the real resend window.
 
-The Team browser case sends actual mobile and email invitations, signs up the
-mobile recipient without creating an owned shop, and requires explicit
+The Team browser case sends actual email invitations, signs up a new
+recipient without creating an owned shop, and requires explicit
 acceptance. It changes custom permissions, verifies stale-context and forbidden
 writes, then transfers ownership to the named member without Team View. The
 verified-email recipient signs in using its real mailbox code. Native dialogs

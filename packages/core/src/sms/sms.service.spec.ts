@@ -7,6 +7,12 @@ import { type SmsDriver, SmsSendRefused, SmsSendTimeout } from '@dakly/providers
 
 import { SmsService } from './sms.service';
 
+// Exercise the retained SMS path with the channel enabled in this suite.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dakly/contracts/channels')>()),
+  releaseOneMessagingChannels: ['messenger', 'instagram', 'whatsapp', 'email', 'sms'],
+}));
+
 describe('shared SMS delivery', () => {
   it.each(['success', 'failure'] as const)(
     'measures receipt lookup %s without receipt details',

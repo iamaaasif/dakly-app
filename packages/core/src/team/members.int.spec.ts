@@ -27,6 +27,15 @@ import { SessionsService } from '../sessions/sessions.service';
 import { InviteDelivery } from './invite-delivery';
 import { MembersRepository } from './members.repository';
 
+// The fake SMS driver keeps the phone invitation paths covered while release 1 gates SMS.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    releaseOneMessagingChannels: [...channels.releaseOneMessagingChannels, 'sms'],
+  };
+});
+
 class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule] })(TestModule);
 
