@@ -8,6 +8,7 @@ import {
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { AuditService } from '../audit/audit.service';
+import { SystemMessagesService } from '../messaging/system-messages.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { PriceOffersService } from '../price-offers/price-offers.service';
@@ -39,6 +40,7 @@ export class ChatOrdersService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
   ) {}
 
   totalsSince(storeId: string, since: Date) {
@@ -61,7 +63,7 @@ export class ChatOrdersService {
       const existing = await this.repository.findByIdempotencyKey(storeId, idempotencyKey);
       if (existing)
         return this.refreshDraftOffer(storeId, existing.id, { contactId, conversationId });
-      return this.orders.createOrder(
+      const order = await this.orders.createOrder(
         storeId,
         {
           ...rest,
@@ -82,6 +84,7 @@ export class ChatOrdersService {
           offerConversationId: conversationId,
         },
       );
+      return this.recordOrderCreated(storeId, { conversationId, contactId }, order);
     });
   }
 
@@ -126,22 +129,42 @@ export class ChatOrdersService {
     input: Omit<CreateOrderInput, 'buyer'> & { contactId: string },
     placed: {
       channel: ChatOrderChannel;
+      conversationId: string;
       userId: string;
       access: StoreAccess;
       idempotencyKey: string;
     },
   ): Promise<OrderDetail> {
     const { contactId, ...rest } = input;
-    return this.orders.createOrder(
-      storeId,
-      { ...rest, buyer: { contactId } },
-      {
-        idempotencyKey: placed.idempotencyKey,
-        access: placed.access,
-        actor: { kind: 'user', userId: placed.userId },
-        source: placed.channel,
-      },
-    );
+    const { conversationId, idempotencyKey } = placed;
+    return this.transaction.runLocked(storeId, async () => {
+      const existing = await this.repository.findByIdempotencyKey(storeId, idempotencyKey);
+      if (existing) return this.orders.getById(storeId, existing.id, placed.access);
+      const order = await this.orders.createOrder(
+        storeId,
+        { ...rest, buyer: { contactId } },
+        {
+          idempotencyKey,
+          access: placed.access,
+          actor: { kind: 'user', userId: placed.userId },
+          source: placed.channel,
+        },
+      );
+      return this.recordOrderCreated(storeId, { conversationId, contactId }, order);
+    });
+  }
+
+  private async recordOrderCreated(
+    storeId: string,
+    party: { conversationId: string; contactId: string },
+    order: OrderDetail,
+  ): Promise<OrderDetail> {
+    await this.systemMessages.append(storeId, {
+      ...party,
+      body: `Order #${order.number} created`,
+      createdAt: new Date(order.createdAt),
+    });
+    return order;
   }
 
   // A customer with a high return risk pays the delivery charge first, so a person confirms that

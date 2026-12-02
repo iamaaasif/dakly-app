@@ -349,6 +349,7 @@ export class InboxRepository {
             eq(messages.storeId, storeId),
             eq(messages.conversationId, conversationId),
             ne(messages.kind, 'note'),
+            ne(messages.kind, 'system'),
           ),
         )
         .orderBy(desc(messages.createdAt), desc(messages.id))

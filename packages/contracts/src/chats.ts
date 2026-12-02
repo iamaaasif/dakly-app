@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { chatChannels } from './channels';
-import type { ContactKind } from './contacts';
+import { notCustomerReasons, type ContactKind } from './contacts';
 import { confirmProductPhotoSchema } from './products';
 import { searchText } from './search-text';
 
@@ -284,6 +284,9 @@ export const writeConversationReplySchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('write') }),
   z.strictObject({ mode: z.literal('rewrite'), text: z.string().trim().min(1).max(2000) }),
 ]);
+export const markNotCustomerSchema = z.strictObject({ reason: z.enum(notCustomerReasons) });
+export type MarkNotCustomerInput = z.infer<typeof markNotCustomerSchema>;
+
 export const takeOverConversationSchema = z
   .strictObject({ returnAfterMinutes: z.literal([30, 60, 360]).optional() })
   .default({});

@@ -6332,6 +6332,33 @@ for (const [path, status] of [
   });
 }
 
+fixture('PATCH /conversations/:conversationId/not-a-customer', async () => {
+  const { a, b } = await pair();
+  await enableChats(a);
+  await enableChats(b);
+  const own = await seedConversation(b);
+  const foreign = await seedConversation(a);
+  const url = (id: string) => `/conversations/${id}/not-a-customer`;
+  const input = { reason: 'supplier' };
+
+  const marked = await success(b, 'PATCH', url(own), 200, input);
+  expect(marked.json()).toMatchObject({ id: own, contactKind: 'not_customer' });
+  const { contact_id: ownContact } = await f.row('conversations', own);
+  expect(await f.row('contacts', ownContact)).toMatchObject({ not_customer_reason: 'supplier' });
+
+  await success(b, 'PATCH', url(own), 200, input);
+  await success(b, 'PATCH', url(own), 400, { reason: 'unknown' });
+  await hidden(b, 'PATCH', url, foreign, () => input);
+  const { contact_id: otherContact } = await f.row('conversations', foreign);
+  expect(await f.row('contacts', otherContact)).toMatchObject({ not_customer_reason: null });
+  const thread = await success(b, 'GET', `/conversations/${own}/messages`, 200);
+  expect(thread.json().items).toMatchObject([
+    { kind: 'system', authorType: 'system', body: 'Contact marked as not a customer' },
+  ]);
+  const otherThread = await success(a, 'GET', `/conversations/${foreign}/messages`, 200);
+  expect(otherThread.json().items).toEqual([]);
+});
+
 fixture('POST /conversations/:conversationId/orders', async () => {
   const { a, b } = await pair();
   await enableChats(b);
@@ -6360,6 +6387,10 @@ fixture('POST /conversations/:conversationId/orders', async () => {
   const { contact_id: contactId } = await f.row('conversations', own);
   expect(placed.json()).toMatchObject({ buyerContactId: contactId, source: 'messenger' });
   expect((await place(own, ownVariant, key)).json()).toEqual(placed.json());
+  const thread = await success(b, 'GET', `/conversations/${own}/messages`, 200);
+  expect(thread.json().items).toMatchObject([
+    { kind: 'system', authorType: 'system', body: `Order #${placed.json().number} created` },
+  ]);
   expect(
     (await f.admin.pool.query('select 1 from orders where store_id = $1', [a.id])).rowCount,
   ).toBe(0);
