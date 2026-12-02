@@ -15,6 +15,10 @@ export const PAYMENT_ERRORS = {
     status: 500,
     message: 'Payment gateway requires a separate transaction',
   },
+  PAYMENT_GATEWAY_COMING_SOON: {
+    status: 409,
+    message: 'This payment method is coming soon. Use Nagad.',
+  },
   PAYMENT_GATEWAY_UNAVAILABLE: { status: 503, message: 'Payment gateway is unavailable' },
   REFUND_PAYMENT_NOT_REFUNDABLE: {
     status: 409,

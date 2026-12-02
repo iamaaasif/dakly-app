@@ -1,6 +1,17 @@
 import type { PlanOverview } from '@dakly/contracts/billing';
+import { releaseOnePaymentGateways } from '@dakly/contracts/payments';
 
 import { useSessionContext } from '@/lib/session-context';
+
+const gatewayLabels = { nagad: 'Nagad', bkash: 'bKash', city_bank: 'City Bank cards' } as const;
+
+export const billingGatewayChoices = [
+  ...Object.entries(gatewayLabels).map(([gateway, name]) => ({
+    name,
+    available: releaseOnePaymentGateways.some((enabled) => enabled === gateway),
+  })),
+  { name: 'Bangla QR', available: false },
+];
 
 export const cycleLabels = { monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
 

@@ -28,6 +28,7 @@ The first release succeeds if a Facebook-first seller can connect their Page and
 - Accounting, payroll, full inventory (Products tracks stock per variant only).
 - A storefront or website builder. The order link is the only page customers see.
 - Email campaigns (D20). Transactional email (sign-in codes, invites, alerts, invoices) is in release 1.
+- bKash, City Bank cards, Bangla QR and SMS are coming soon (D51). Release 1 payments use Nagad.
 - Courier integration (D21). Shops book couriers themselves and record the courier and tracking code on the order.
 - AI voice calls (hidden, no release planned), TikTok (later), running Meta ads.
 - Bangla UI (release 2). AI output in Bangla ships in release 1.

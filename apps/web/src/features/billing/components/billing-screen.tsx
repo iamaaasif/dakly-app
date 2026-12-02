@@ -58,8 +58,6 @@ function PlanSummary({ overview, canEdit }: { overview: PlanOverview; canEdit: b
   const status = statuses[overview.status];
   const unit = renewalInterval[overview.billingCycle];
   const date = formatLongDate(overview.periodEnd);
-  const renewal =
-    overview.renewalMethod === 'bkash_agreement' ? 'bKash auto-pay' : 'Payment link by SMS';
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-5 shadow-none">
       <div className="flex min-w-0 items-center gap-3">
@@ -73,7 +71,7 @@ function PlanSummary({ overview, canEdit }: { overview: PlanOverview; canEdit: b
               · {formatMoney(overview.pricePoisha)} / {unit}
             </span>
           </h2>
-          <p className="text-sm text-text-muted">{renewalDescription(overview, date, renewal)}</p>
+          <p className="text-sm text-text-muted">{renewalDescription(overview, date)}</p>
           {overview.status !== 'active' && <Badge variant={status.variant}>{status.label}</Badge>}
           {showNextBill(overview) && (
             <p className="text-xs text-text-muted">
@@ -115,10 +113,10 @@ function showNextBill(overview: PlanOverview) {
 
 const renewalInterval = { monthly: 'month', quarterly: 'quarter', yearly: 'year' };
 
-function renewalDescription(overview: PlanOverview, date: string, method: string) {
+function renewalDescription(overview: PlanOverview, date: string) {
   if (overview.status === 'cancelled') return `Plan ended ${date}`;
   if (overview.isCancellationScheduled) return `Plan ends ${date}`;
-  return `Renews ${date} · ${method}`;
+  return `Renews ${date} · One-time payment link`;
 }
 
 function Credits({ overview }: { overview: PlanOverview }) {

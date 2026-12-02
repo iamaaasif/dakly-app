@@ -79,8 +79,7 @@ export class AiCreditsService {
     storeId: string,
     input: StartAiCreditPurchaseInput,
   ): Promise<AiCreditPurchase> {
-    const enabled: readonly string[] = pricing.enabledGateways;
-    if (!enabled.includes(input.gateway)) throw aiCreditsError('AI_TOP_UP_GATEWAY_UNAVAILABLE');
+    this.payments.requireAvailableGateway(input.gateway);
     const purchase = await this.transaction.run(storeId, async () => {
       const existing = await this.repository.findPurchaseByQuote(storeId, input.quoteId);
       if (existing) return existing;

@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+test.use({ deviceScaleFactor: 1 });
+
 const purchaseId = 'deca4009-edc1-4ff2-9b9b-c8544c0a048c';
 const quoteId = '2008f691-57cc-4962-aeb0-72a652ee53ac';
 const invoiceId = '611741bb-5884-4069-b659-6f40321fb2c8';
@@ -200,8 +202,17 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
   await page.getByRole('button', { name: 'Review top-up' }).click();
   const confirmation = page.getByRole('dialog', { name: 'Confirm AI credit top-up' });
   await expect(confirmation.getByText('5,000 AI credits')).toBeVisible();
-  await expect(confirmation.getByRole('radio', { name: /bKash/ })).toBeDisabled();
-  if (evidence) await page.screenshot({ path: resolve(evidence, 'top-up-confirmation.png') });
+  await expect(confirmation.getByRole('radio', { name: 'Nagad' })).toBeChecked();
+  for (const name of ['bKash', 'City Bank cards', 'Bangla QR']) {
+    await expect(confirmation.getByRole('radio', { name: `${name} · Coming soon` })).toBeDisabled();
+  }
+  if (evidence) {
+    await page.screenshot({ path: resolve(evidence, 'top-up-confirmation.png') });
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: resolve(evidence, `top-up-confirmation-${width}.png`) });
+    }
+  }
   await confirmation.getByRole('button', { name: 'Pay ৳1,850 with Nagad' }).click();
   await expect(page).toHaveURL(new RegExp(`/billing/ai-credits/${purchaseId}$`));
   await expect(page.getByRole('heading', { name: 'Payment pending' })).toBeVisible();
@@ -214,7 +225,21 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
   await expect(page.getByText('৳9,423')).toBeVisible();
   await page.getByRole('button', { name: 'Monthly' }).click();
   await captureWidths(page, 'plans', evidence);
-  if (evidence) await captureBillingStates(page, evidence, state);
+  if (evidence) {
+    await page.goto('/billing/invoices');
+    await expect(page.getByRole('heading', { name: 'Payment methods' })).toBeVisible();
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 1200 });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      await page.screenshot({
+        path: resolve(evidence, 'payment-methods-' + width + '.png'),
+      });
+    }
+    await page.goto('/billing/plans');
+    await captureBillingStates(page, evidence, state);
+  }
 });
 
 function settlementStatus(status: string | null, count: number) {
