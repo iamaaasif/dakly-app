@@ -254,4 +254,20 @@ describe('ConsentService (Postgres)', () => {
       expect.objectContaining({ status: 'withdrawn', source: 'manual' }),
     ]);
   });
+  it('withdraws WhatsApp marketing once when Meta reports the person stopped it', async () => {
+    const id = await contact(storeA);
+    await service.record(storeA, granted(id), staff);
+
+    await service.withdrawWhatsappMarketing(storeA, id);
+    await service.withdrawWhatsappMarketing(storeA, id);
+
+    expect(await service.current(storeA, [id], 'whatsapp')).toEqual([
+      expect.objectContaining({ status: 'withdrawn', source: 'meta_opt_out' }),
+    ]);
+    const history = await admin.pool.query(
+      'select status from consents where contact_id=$1 and channel=$2 order by captured_at',
+      [id, 'whatsapp'],
+    );
+    expect(history.rows).toEqual([{ status: 'granted' }, { status: 'withdrawn' }]);
+  });
 });

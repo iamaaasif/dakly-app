@@ -256,6 +256,18 @@ describe('MetaGraphChannelDriver', () => {
   });
 
   it.each([
+    [131049, 'meta_user_limit'],
+    [131050, 'recipient_opted_out'],
+    [131026, 'recipient_unreachable'],
+  ])('names the reason for WhatsApp refusal %s', async (code, reason) => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: { code } }, { status: 400 }));
+    await expect(driver.send(pageCredentials, messengerReply)).rejects.toMatchObject({
+      code: 'rejected',
+      reason,
+    });
+  });
+
+  it.each([
     [100, 2018001],
     [551, undefined],
   ])('reports an unreachable recipient for Graph error %s/%s', async (code, error_subcode) => {

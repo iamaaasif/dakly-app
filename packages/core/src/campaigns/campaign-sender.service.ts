@@ -28,13 +28,16 @@ import {
 } from './campaign-receipt-reconciler.service';
 import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignSmsService } from './campaign-sms.service';
+import {
+  CampaignTemplatePauseService,
+  type TemplatePauseReason,
+} from './campaign-template-pause.service';
 import { CampaignWhatsAppSender, type WhatsAppRoute } from './campaign-whatsapp-sender.service';
 import { CampaignsRepository, type LockedCampaign } from './campaigns.repository';
 
 const BATCH_SIZE = 200;
 export const CAMPAIGN_CLAIM_MS = 5 * MINUTE_MS;
 const SEND_ATTEMPTS = 3;
-const TEMPLATE_WAIT_MS = 15 * MINUTE_MS;
 
 type Submission = {
   kind: 'send';
@@ -48,7 +51,12 @@ type Submission = {
   whatsapp?: WhatsAppRoute;
 };
 type Claim =
-  Submission | ReceiptClaim | { kind: 'stop' } | { kind: 'next' } | { kind: 'defer'; until: Date };
+  | Submission
+  | ReceiptClaim
+  | { kind: 'stop' }
+  | { kind: 'next' }
+  | { kind: 'defer'; until: Date }
+  | { kind: 'pause'; reason: TemplatePauseReason };
 
 @Injectable()
 export class CampaignSenderService {
@@ -64,6 +72,8 @@ export class CampaignSenderService {
     @Inject(CampaignCountsService) private readonly counts: CampaignCountsService,
     @Inject(CampaignMessengerSender) private readonly messengerSender: CampaignMessengerSender,
     @Inject(CampaignWhatsAppSender) private readonly whatsappSender: CampaignWhatsAppSender,
+    @Inject(CampaignTemplatePauseService)
+    private readonly templatePause: CampaignTemplatePauseService,
     @Inject(CampaignReceiptReconciler) private readonly reconciler: CampaignReceiptReconciler,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
@@ -82,6 +92,7 @@ export class CampaignSenderService {
         await this.funding.finish(storeId, campaignId);
         return null;
       }
+      if (claim.kind === 'pause') return this.pauseForTemplate(storeId, campaignId, claim.reason);
       if (claim.kind === 'defer') {
         await this.counts.refresh(storeId, campaignId, 'force');
         return claim.until;
@@ -91,6 +102,11 @@ export class CampaignSenderService {
     }
     await this.counts.refresh(storeId, campaignId, 'batch');
     return this.clock.now();
+  }
+
+  private async pauseForTemplate(storeId: string, campaignId: string, reason: TemplatePauseReason) {
+    await this.templatePause.pause(storeId, campaignId, reason);
+    return null;
   }
 
   // Cancellation and consent changes that commit before this claim stop a new submission.
@@ -139,10 +155,7 @@ export class CampaignSenderService {
     const resend = recipient.status === 'sending';
     // Channel dispatch also locks store settings before locking the contact.
     const settings = await this.stores.sendingSettings(storeId, 'share');
-    const page =
-      campaign.channel === 'messenger'
-        ? await this.messengerSender.route(storeId, campaign, recipient)
-        : undefined;
+    const page = await this.messengerSender.route(storeId, campaign, recipient);
     const checked = await this.policy.checkForSend(storeId, {
       contactId,
       channel: campaign.channel,
@@ -160,6 +173,8 @@ export class CampaignSenderService {
         recipient,
         reason: decision.action === 'skip' ? skipReasonFor(decision.reason, page) : 'no_address',
       });
+    if (await this.whatsappSender.isLimitedByMeta(storeId, campaign, contactId))
+      return this.skipSubmission(storeId, campaign, { recipient, reason: 'meta_user_limit' });
     return this.saveSubmission(storeId, campaign, { recipient, destination, settings, page });
   }
 
@@ -199,9 +214,7 @@ export class CampaignSenderService {
   ): Promise<Claim> {
     const { recipient, destination, settings, page } = input;
     const prepared = await this.prepareBody(storeId, campaign, recipient, page);
-    // The template cannot be sent now, so the campaign waits a while for Meta or the owner.
-    if (!prepared)
-      return { kind: 'defer', until: new Date(this.clock.now().getTime() + TEMPLATE_WAIT_MS) };
+    if (!prepared) return this.whatsappSender.hold(storeId, campaign, this.clock.now());
     const { body, optOutLinkCode, redirectLinkCodes, createdLinks } = prepared;
     const decide = await this.policy.prepareMarketingRetryCheck(storeId, {
       contactId: recipient.contactId,

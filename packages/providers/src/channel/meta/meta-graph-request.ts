@@ -38,13 +38,16 @@ function sendResponseError(
 // and 132000 to 132016 are template refusals: a missing, paused or disabled template, a wrong
 // number of parameters or a parameter Meta will not take.
 const whatsappRefusals = [
-  131008, 131009, 131026, 131030, 131047, 131049, 131051, 131052, 131053, 132000, 132001, 132005,
-  132007, 132012, 132015, 132016,
+  131008, 131009, 131026, 131030, 131047, 131049, 131050, 131051, 131052, 131053, 132000, 132001,
+  132005, 132007, 132012, 132015, 132016,
 ];
 
 // 2018278: outside the 24 hour window. 2018001 and 551: no such person, or one who cannot be reached.
 function rejectionReason(code: number, subcode?: number) {
   if ((code === 10 && subcode === 2018278) || code === 131047) return 'window_closed';
+  // 131049: Meta limits marketing to this person for now. 131050: they stopped marketing messages.
+  if (code === 131049) return 'meta_user_limit';
+  if (code === 131050) return 'recipient_opted_out';
   if ((code === 100 && subcode === 2018001) || code === 551 || code === 131026)
     return 'recipient_unreachable';
   return undefined;

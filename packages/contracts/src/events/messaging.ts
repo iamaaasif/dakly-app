@@ -110,11 +110,15 @@ export const messageReadEventSchema = z.strictObject({
   payload: messagePayloadSchema,
 });
 
+// A failure Meta reports after it accepted the message names that message and why it failed.
 export const messageFailedEventSchema = z.strictObject({
   type: z.literal('message.failed'),
   storeId: z.uuid(),
   occurredAt: z.iso.datetime(),
-  payload: messagePayloadSchema,
+  payload: messagePayloadSchema.extend({
+    externalMessageId: z.string().min(1).optional(),
+    errorCode: z.string().min(1).optional(),
+  }),
 });
 
 const trackedLinkPayloadSchema = z.strictObject({

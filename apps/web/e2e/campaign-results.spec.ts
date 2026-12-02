@@ -118,8 +118,11 @@ async function withSentCampaign(
   }
 }
 
-async function capture(page: Page, name: string) {
-  const evidence = process.env.CAMP15_RESULTS_EVIDENCE;
+async function capture(
+  page: Page,
+  name: string,
+  evidence: string | undefined = process.env.CAMP15_RESULTS_EVIDENCE,
+) {
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const [width, height] of [
     [1440, 900],
@@ -144,7 +147,7 @@ test('reads a sent SMS campaign: no cost, failures, customers and copy actions',
     await page.goto(`/campaigns/${campaignId}`);
     await expect(page.getByRole('heading', { name: 'Campaign results' })).toBeVisible();
     await expect(page.getByText(/Results final on/)).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Failures' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Failures', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Read' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Duplicate' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Resend/ })).toBeHidden();
@@ -174,4 +177,147 @@ test('reads a sent Messenger campaign: cost, return, orders and resend', async (
     await expect(page.getByText(/৳1,250 · /)).toBeVisible();
     await capture(page, 'messenger-results');
   });
+});
+
+test('lists why WhatsApp messages failed and offers SMS', async ({ page, context, baseURL }) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: [string, string];
+  };
+  const [storeId] = fixture.storeIds;
+  const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const query = (sql: string, values: unknown[]) => database.pool.query(sql, values);
+  const [campaignId, connectionId, templateId] = [randomUUID(), randomUUID(), randomUUID()];
+  const contactIds = [randomUUID(), randomUUID(), randomUUID()];
+  await context.addCookies([
+    { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const session = await (await context.request.get('/api/me/context')).json();
+  await context.request.post('/api/me/active-store', {
+    data: { storeId },
+    headers: { Origin: baseURL!, 'X-Session-Context': session.contextTag },
+  });
+  try {
+    await query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name,connected_at)
+       values($1::uuid,$2,'whatsapp',$1::text,'Dhaka Threads', now() - interval '30 days')`,
+      [connectionId, storeId],
+    );
+    await query(
+      `insert into whatsapp_templates(id,store_id,channel_connection_id,name,language,category,components,status)
+       values($1,$2,$3,'puja_offer','bn','marketing','{}','approved')`,
+      [templateId, storeId, connectionId],
+    );
+    await query(
+      `insert into campaigns(id,store_id,name,channel,channel_connection_id,whatsapp_template_id,
+         content,status,approved_at,started_at,finished_at,recipients_count,sent_count,failed_count,counts_at)
+       values($1,$2,'Puja winback failures','whatsapp',$3,$4,'{"variables":[]}','sent',
+         now() - interval '2 days',now() - interval '2 days',now() - interval '2 days',3,0,3,now())`,
+      [campaignId, storeId, connectionId, templateId],
+    );
+    const failures = ['meta_user_limit', 'recipient_opted_out', 'whatsapp_131000'];
+    for (const [index, code] of failures.entries()) {
+      await query(
+        "insert into contacts(id,store_id,name,phone,source,kind) values($1,$2,$3,$4,'manual','customer')",
+        [contactIds[index], storeId, `গ্রাহক ${index + 1}`, `0171000020${index}`],
+      );
+      await query(
+        `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,sent_at,failed_at,error_code)
+         values($1,$2,$3,$4,'failed',now() - interval '2 days',now() - interval '2 days',$5)`,
+        [randomUUID(), storeId, campaignId, contactIds[index], code],
+      );
+    }
+    await query(
+      `insert into consents(id,store_id,contact_id,channel,status,source,captured_at)
+       values($1,$2,$3,'sms','granted','checkout',now() - interval '30 days')`,
+      [randomUUID(), storeId, contactIds[0]],
+    );
+    await page.goto(`/campaigns/${campaignId}`);
+    await expect(page.getByRole('heading', { name: 'Failures', exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Meta limits marketing messages to this customer for now'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('The customer stopped marketing messages on WhatsApp'),
+    ).toBeVisible();
+    await expect(page.getByText('WhatsApp could not deliver it (Meta code 131000)')).toBeVisible();
+    await expect(page.getByText(/1 of them agreed to SMS/)).toBeVisible();
+    await capture(page, 'camp-48-failures', resolve(process.cwd(), 'e2e-artifacts/camp-48'));
+  } finally {
+    try {
+      await query('delete from campaigns where id=$1', [campaignId]);
+      await query('delete from whatsapp_templates where id=$1', [templateId]);
+      await query('delete from channel_connections where id=$1', [connectionId]);
+      await query('delete from consents where store_id=$1 and contact_id=any($2::uuid[])', [
+        storeId,
+        contactIds,
+      ]);
+      await query('delete from contacts where store_id=$1 and id=any($2::uuid[])', [
+        storeId,
+        contactIds,
+      ]);
+    } finally {
+      await database.pool.end();
+    }
+  }
+});
+
+// A WhatsApp campaign Meta's rejection stopped: one customer was reached, one was not.
+test('shows why a WhatsApp campaign paused for its template', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: [string, string];
+  };
+  const [storeId] = fixture.storeIds;
+  const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const query = (sql: string, values: unknown[]) => database.pool.query(sql, values);
+  const [campaignId, connectionId, templateId] = [randomUUID(), randomUUID(), randomUUID()];
+  await context.addCookies([
+    { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const session = await (await context.request.get('/api/me/context')).json();
+  await context.request.post('/api/me/active-store', {
+    data: { storeId },
+    headers: { Origin: baseURL!, 'X-Session-Context': session.contextTag },
+  });
+  try {
+    await query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name,connected_at)
+       values($1::uuid,$2,'whatsapp',$1::text,'Dhaka Threads', now() - interval '30 days')`,
+      [connectionId, storeId],
+    );
+    await query(
+      `insert into whatsapp_templates(id,store_id,channel_connection_id,name,language,category,components,status)
+       values($1,$2,$3,'puja_offer','bn','marketing','{}','rejected')`,
+      [templateId, storeId, connectionId],
+    );
+    await query(
+      `insert into campaigns(id,store_id,name,channel,channel_connection_id,whatsapp_template_id,
+         content,status,pause_reason,approved_at,started_at,recipients_count,sent_count,counts_at)
+       values($1,$2,'Puja winback paused','whatsapp',$3,$4,'{"variables":[]}','paused',
+         'template_rejected',now() - interval '1 hour',now() - interval '1 hour',40,12,now())`,
+      [campaignId, storeId, connectionId, templateId],
+    );
+    await page.goto(`/campaigns/${campaignId}`);
+    const notice = page.getByRole('status').filter({ hasText: 'This campaign is paused' });
+    await expect(notice).toContainText('Meta rejected, paused or disabled');
+    await expect(notice.getByRole('link', { name: 'Open your templates' })).toBeVisible();
+    await expect(page.getByText('Paused: WhatsApp template')).toBeVisible();
+    await capture(page, 'camp-47-paused-results', resolve(process.cwd(), 'e2e-artifacts/camp-47'));
+    await page.goto('/campaigns?search=Puja%20winback%20paused');
+    await expect(page.getByText('Paused: WhatsApp template').locator('visible=true')).toBeVisible();
+    await capture(page, 'camp-47-paused-list', resolve(process.cwd(), 'e2e-artifacts/camp-47'));
+  } finally {
+    try {
+      await query('delete from campaigns where id=$1', [campaignId]);
+      await query('delete from whatsapp_templates where id=$1', [templateId]);
+      await query('delete from channel_connections where id=$1', [connectionId]);
+    } finally {
+      await database.pool.end();
+    }
+  }
 });

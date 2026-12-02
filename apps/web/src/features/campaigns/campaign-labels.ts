@@ -2,6 +2,7 @@ import type {
   CampaignApprovalFailureCode,
   CampaignChannel,
   CampaignGoal,
+  CampaignResponse,
   CampaignStatus,
 } from '@dakly/contracts/campaigns';
 import { formatCount } from '@dakly/contracts/money';
@@ -31,6 +32,17 @@ export const campaignStatusLabels: Record<CampaignStatus, string> = {
   cancelled: 'Cancelled',
   failed: 'Failed',
 };
+
+// A pause Meta caused says so on the badge, so the list tells it apart from one the owner made.
+export function campaignStatusLabel({
+  status,
+  pauseReason,
+}: Pick<CampaignResponse, 'status' | 'pauseReason'>): string {
+  if (status !== 'paused') return campaignStatusLabels[status];
+  if (pauseReason === 'template_rejected' || pauseReason === 'whatsapp_quality')
+    return 'Paused: WhatsApp template';
+  return campaignStatusLabels.paused;
+}
 
 export const campaignStatusColors: Record<CampaignStatus, BadgeProps['variant']> = {
   draft: 'neutral',

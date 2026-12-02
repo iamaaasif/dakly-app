@@ -32,6 +32,7 @@ export const campaignPauseReasons = [
   'template_rejected',
   'provider_error',
 ] as const;
+export type CampaignPauseReason = (typeof campaignPauseReasons)[number];
 export const recipientStatuses = [
   'skipped',
   'queued',
@@ -325,6 +326,8 @@ export type CampaignResponse = {
   source: { campaignId: string; outcome: CampaignSourceOutcome } | null;
   scheduledFor: string | null;
   status: CampaignStatus;
+  // Why a paused campaign stopped; null in every other status.
+  pauseReason: CampaignPauseReason | null;
   // Set while the status is approving. The total is an upper bound: segments can overlap and
   // exclusions apply, so it can be higher than the final recipient count.
   approval: { checked: number; estimatedTotal: number } | null;

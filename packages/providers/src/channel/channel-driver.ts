@@ -67,6 +67,8 @@ export type ChannelReceipt = {
   | ({ channel: ChannelKind; kind: 'delivered' | 'read' } & (
       { externalMessageIds: string[] } | { through: Date }
     ))
+  // Meta accepted the send and then could not deliver it; the code is Meta's own error code.
+  | { channel: 'whatsapp'; kind: 'failed'; externalMessageIds: string[]; failureCode: number }
   | {
       channel: Exclude<ChannelKind, 'whatsapp'>;
       kind: 'echo';
@@ -298,7 +300,8 @@ export class MetaRequestError extends Error {
     readonly code: 'auth_error' | 'unavailable' | 'invalid_response' | 'rejected',
     // Graph error code and subcode, kept so logs and the inbox show the real refusal reason.
     readonly graphError?: { code: number; subcode?: number },
-    readonly reason?: 'window_closed' | 'recipient_unreachable',
+    readonly reason?:
+      'window_closed' | 'recipient_unreachable' | 'meta_user_limit' | 'recipient_opted_out',
   ) {
     super('Meta request failed');
     this.name = 'MetaRequestError';

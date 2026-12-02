@@ -37,6 +37,7 @@ const draft: CampaignResponse = {
   scheduledFor: null,
   source: null,
   status: 'draft',
+  pauseReason: null,
   approval: null,
   approvalFailureCode: null,
   startedAt: null,

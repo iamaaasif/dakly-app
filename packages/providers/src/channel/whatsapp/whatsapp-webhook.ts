@@ -139,6 +139,7 @@ const statusSchema = z.looseObject({
   status: z.string(),
   timestamp: z.coerce.number().int().nonnegative().max(8.64e12),
   recipient_id: z.string().regex(/^\d{5,20}$/),
+  errors: z.array(z.looseObject({ code: z.number().int() })).optional(),
 });
 
 const statusesChangeSchema = z.object({
@@ -149,8 +150,8 @@ const statusesChangeSchema = z.object({
   }),
 });
 
-// Only delivered and read are kept: a send is recorded when Meta accepts it, and a failure is
-// answered by the send itself.
+// A send is recorded when Meta accepts it, so only delivered, read and failed are kept. A failed
+// status without an error code says nothing useful and is dropped.
 export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
   const delivery = deliverySchema.safeParse(payload).data;
   if (!delivery) return [];
@@ -158,19 +159,21 @@ export function parseWhatsAppReceipts(payload: unknown): ChannelReceipt[] {
     entry.changes.flatMap((rawChange) => {
       const change = statusesChangeSchema.safeParse(rawChange).data;
       if (!change) return [];
-      return change.value.statuses.flatMap((rawStatus) => {
+      return change.value.statuses.flatMap((rawStatus): ChannelReceipt[] => {
         const status = statusSchema.safeParse(rawStatus).data;
-        if (!status || (status.status !== 'delivered' && status.status !== 'read')) return [];
-        return [
-          {
-            channel: 'whatsapp' as const,
-            kind: status.status,
-            accountExternalId: change.value.metadata.phone_number_id,
-            recipientExternalId: status.recipient_id,
-            externalMessageIds: [status.id],
-            occurredAt: new Date(status.timestamp * 1000),
-          },
-        ];
+        if (!status) return [];
+        const base = {
+          channel: 'whatsapp' as const,
+          accountExternalId: change.value.metadata.phone_number_id,
+          recipientExternalId: status.recipient_id,
+          externalMessageIds: [status.id],
+          occurredAt: new Date(status.timestamp * 1000),
+        };
+        const failureCode = status.errors?.[0]?.code;
+        if (status.status === 'failed')
+          return failureCode ? [{ ...base, kind: 'failed' as const, failureCode }] : [];
+        if (status.status !== 'delivered' && status.status !== 'read') return [];
+        return [{ ...base, kind: status.status }];
       });
     }),
   );

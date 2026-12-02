@@ -4,9 +4,11 @@ import { renderTemplateBody } from '@dakly/contracts/whatsapp-templates';
 
 import { ContactsService } from '../contacts/contacts.service';
 import { WhatsAppChatService } from '../messaging/whatsapp-chat.service';
+import { Clock } from '../platform/clock';
 import { AppError } from '../platform/errors/app-error';
+import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { CampaignMessengerSender, type WhatsAppPayload } from './campaign-messenger-sender.service';
-import type { ClaimableRecipient } from './campaign-sending.repository';
+import { CampaignSendingRepository, type ClaimableRecipient } from './campaign-sending.repository';
 import { CampaignTemplateService, headerImageOf } from './campaign-template.service';
 import { bodyParameters, toWhatsAppId } from './campaign-whatsapp-text';
 import type { LockedCampaign } from './campaigns.repository';
@@ -22,6 +24,7 @@ type WhatsAppSubmission = {
   destination: string;
 };
 
+const TEMPLATE_WAIT_MS = 15 * MINUTE_MS;
 const TEMPLATE_CODES = ['CAMPAIGN_TEMPLATE_NOT_SENDABLE', 'CAMPAIGN_TEMPLATE_HEADER_UNSUPPORTED'];
 
 // The WhatsApp half of the campaign sender: the approved template and the values for one
@@ -33,10 +36,19 @@ export class CampaignWhatsAppSender {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(WhatsAppChatService) private readonly whatsappChats: WhatsAppChatService,
     @Inject(CampaignMessengerSender) private readonly chatSender: CampaignMessengerSender,
+    @Inject(CampaignSendingRepository) private readonly repository: CampaignSendingRepository,
+    @Inject(Clock) private readonly clock: Clock,
   ) {}
 
+  // Meta refused marketing to this person within the last day (131049); asking again fails again.
+  isLimitedByMeta(storeId: string, campaign: LockedCampaign, contactId: string) {
+    if (campaign.channel !== 'whatsapp') return false;
+    const since = new Date(this.clock.now().getTime() - DAY_MS);
+    return this.repository.hasRecentMarketingLimit(storeId, contactId, since);
+  }
+
   // Meta can pause or reject a template after approval, so it is judged again for every send.
-  // Nothing comes back when it can no longer be sent; the campaign waits for it.
+  // Nothing comes back when it can no longer be sent; pauseReason says whether to stop or wait.
   async body(storeId: string, campaign: LockedCampaign, recipient: ClaimableRecipient) {
     let template;
     try {
@@ -67,6 +79,15 @@ export class CampaignWhatsAppSender {
         },
       },
     };
+  }
+
+  // A verdict from Meta pauses the campaign; a template back in review is worth waiting for.
+  async hold(storeId: string, campaign: LockedCampaign, now: Date) {
+    const reason = campaign.whatsappTemplateId
+      ? await this.templates.pauseReason(storeId, campaign.whatsappTemplateId)
+      : undefined;
+    if (reason) return { kind: 'pause', reason } as const;
+    return { kind: 'defer', until: new Date(now.getTime() + TEMPLATE_WAIT_MS) } as const;
   }
 
   // The chat is opened first: a contact who never wrote in has no identity or chat yet. Returns

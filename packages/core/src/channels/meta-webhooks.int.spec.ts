@@ -977,6 +977,105 @@ describe('Meta webhook intake', () => {
     }
   });
 
+  it('turns a failed WhatsApp status into a failed message and an event naming Meta’s reason', async () => {
+    const storeId = randomUUID();
+    const connectionId = randomUUID();
+    const contactId = randomUUID();
+    const messageId = randomUUID();
+    const customer = '8801711113333';
+    const phoneNumberId = `failed-${connectionId}`;
+    const status = (id: string) =>
+      JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: '2001001',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  metadata: { phone_number_id: phoneNumberId },
+                  statuses: [
+                    {
+                      id,
+                      status: 'failed',
+                      timestamp: String(Math.floor(Date.now() / 1000) - 30),
+                      recipient_id: customer,
+                      errors: [{ code: 131049, title: 'Marketing limit' }],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    await admin.pool.query('insert into stores (id, name) values ($1, $2)', [
+      storeId,
+      'Failed shop',
+    ]);
+    try {
+      await admin.pool.query(
+        `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+         values ($1, $2, 'whatsapp', $3, 'Failed number', now() - interval '1 hour')`,
+        [connectionId, storeId, phoneNumberId],
+      );
+      await admin.pool.query(
+        "insert into contacts (id, store_id, source, kind) values ($1, $2, 'whatsapp', 'chat_only')",
+        [contactId, storeId],
+      );
+      await admin.pool.query(
+        `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp', $4)`,
+        [storeId, contactId, connectionId, customer],
+      );
+      await admin.pool.query(
+        `insert into conversations (id, store_id, contact_id, channel_connection_id, channel)
+         values (gen_random_uuid(), $1, $2, $3, 'whatsapp')`,
+        [storeId, contactId, connectionId],
+      );
+      await admin.pool.query(
+        `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body,
+            status, external_id, sent_at, send_category, recipient_identity_id)
+         select $2, c.store_id, c.id, 'out', 'system', 'text', 'অফার', 'sent', 'wamid.limited', now(),
+            'marketing', i.id
+         from conversations c join contact_identities i
+           on i.store_id = c.store_id and i.contact_id = c.contact_id
+         where c.store_id = $1`,
+        [storeId, messageId],
+      );
+
+      const body = status('wamid.limited');
+      expect((await post(body)).statusCode).toBe(200);
+      const [received] = await stored(body);
+      await app.get(ProcessWebhookEventJob).handle({ webhookEventId: received!.id }, true);
+
+      const message = await admin.pool.query(
+        'select status, error_code from messages where id = $1',
+        [messageId],
+      );
+      expect(message.rows).toEqual([{ status: 'failed', error_code: 'meta_user_limit' }]);
+      const events = await admin.pool.query(
+        "select type, payload->>'externalMessageId' as external, payload->>'errorCode' as code from outbox_events where store_id = $1",
+        [storeId],
+      );
+      expect(events.rows).toEqual([
+        { type: 'message.failed', external: 'wamid.limited', code: 'meta_user_limit' },
+      ]);
+    } finally {
+      for (const table of [
+        'outbox_events',
+        'messages',
+        'conversations',
+        'contact_identities',
+        'contacts',
+        'channel_connections',
+      ])
+        await admin.pool.query(`delete from ${table} where store_id = $1`, [storeId]);
+      await admin.pool.query('delete from stores where id = $1', [storeId]);
+    }
+  });
+
   it('queues the saved row on a retry after enqueue fails', async () => {
     const payload = delivery();
     const enqueue = vi.spyOn(queue, 'add').mockRejectedValueOnce(new Error('Queue unavailable'));

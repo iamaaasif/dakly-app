@@ -138,7 +138,7 @@ describe('WhatsApp webhook messages', () => {
 });
 
 describe('WhatsApp webhook statuses', () => {
-  const status = (value: string) => ({
+  const status = (value: string, errors?: { code: number; title: string }[]) => ({
     object: 'whatsapp_business_account',
     entry: [
       {
@@ -154,6 +154,7 @@ describe('WhatsApp webhook statuses', () => {
                   status: value,
                   timestamp: '1795053660',
                   recipient_id: '8801711111111',
+                  errors,
                 },
               ],
             },
@@ -177,7 +178,22 @@ describe('WhatsApp webhook statuses', () => {
     expect(parseWhatsAppReceipts(status('delivered'))).toHaveLength(1);
   });
 
-  it('ignores sent and failed statuses', () => {
+  it('turns a failed status into a receipt with Meta’s error code', () => {
+    const failed = status('failed', [{ code: 131049, title: 'Marketing limit' }]);
+    expect(parseWhatsAppReceipts(failed)).toEqual([
+      {
+        channel: 'whatsapp',
+        kind: 'failed',
+        failureCode: 131049,
+        accountExternalId: '2002001',
+        recipientExternalId: '8801711111111',
+        externalMessageIds: ['wamid.S1'],
+        occurredAt: new Date(1795053660000),
+      },
+    ]);
+  });
+
+  it('ignores sent statuses and failed ones without an error code', () => {
     expect(parseWhatsAppReceipts(status('sent'))).toEqual([]);
     expect(parseWhatsAppReceipts(status('failed'))).toEqual([]);
   });
