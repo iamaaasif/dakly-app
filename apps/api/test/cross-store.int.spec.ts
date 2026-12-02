@@ -4635,6 +4635,45 @@ fixture('GET /notifications', async () => {
     expect(ids).not.toContain(foreign);
   }
 });
+fixture('POST /notifications/seen', async () => {
+  const { a, b } = await pair();
+  const first = await notification(a);
+  const second = await notification(a);
+  const done = await notification(a);
+  const snoozed = await notification(a);
+  const snoozeUntil = new Date(Date.now() + 3_600_000).toISOString();
+  await success(a, 'POST', `/notifications/${done}/done`, 204);
+  await success(a, 'POST', `/notifications/${snoozed}/snooze`, 204, { until: snoozeUntil });
+
+  // The same account can have new notifications in two stores.
+  await f.admin.pool.query(
+    "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'support_agent','active')",
+    [b.id, a.owner.id],
+  );
+  await notification(b);
+  const unread = async (storeId: string, userId: string) =>
+    (
+      await f.admin.pool.query<{ id: string }>(
+        "select id from notifications where store_id=$1 and user_id=$2 and status='new' order by id",
+        [storeId, userId],
+      )
+    ).rows;
+  const otherMember = await unread(a.id, a.member.id);
+  const otherStore = await unread(b.id, a.owner.id);
+  expect(otherMember).toHaveLength(4);
+  expect(otherStore).toHaveLength(1);
+  await success(a, 'POST', '/notifications/seen', 204);
+  await success(a, 'POST', '/notifications/seen', 204);
+  for (const id of [first, second])
+    expect(await f.row('notifications', id)).toMatchObject({ status: 'seen' });
+  expect(await f.row('notifications', done)).toMatchObject({ status: 'done' });
+  const remainingSnoozed = await success(a, 'GET', '/notifications?status=snoozed', 200);
+  expect(remainingSnoozed.json().items).toMatchObject([
+    { id: snoozed, status: 'snoozed', snoozedUntil: snoozeUntil },
+  ]);
+  expect(await unread(a.id, a.member.id)).toEqual(otherMember);
+  expect(await unread(b.id, a.owner.id)).toEqual(otherStore);
+});
 for (const [action, status] of [
   ['seen', 'seen'],
   ['done', 'done'],
