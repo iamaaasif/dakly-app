@@ -500,7 +500,7 @@ Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify
 
 **Voice add**
 
-Audio is streamed to a speech-to-text service that handles Bangla and Banglish, then a language model extracts name, phone, WhatsApp, email, address, district, notes and tags into the review form. Spoken digits ("zero one seven one two…") are converted to numbers. Each field gets a confidence mark; nothing is saved without the review screen.
+Add by voice accepts a short microphone recording or an audio file up to 650 KB. The configured voice model transcribes Bangla, Banglish and mixed speech, then the fast tier drafts the contact fields. A value must match a quote from the transcript. Valid Bangladesh numbers spoken as digits are normalised and marked for review. The member can correct any field before using Save contact. Reading the audio uses one AI conversation credit, with the same attempt and file charged once. The draft route returns the transcript and suggestions and keeps no audio or contact record.
 
 **Segments**
 
