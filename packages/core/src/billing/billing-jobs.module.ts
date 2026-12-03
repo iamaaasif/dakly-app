@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 
 import { StaffAlertsModule } from '../admin/staff-alerts.module';
 import { InvoicesModule } from '../invoices/invoices.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -20,6 +21,7 @@ import { SubscriptionRenewalService } from './subscription-renewal.service';
     BillingModule,
     ClockModule,
     InvoicesModule,
+    NotificationsModule,
     OutboxModule,
     PaymentsModule,
     StaffAlertsModule,
