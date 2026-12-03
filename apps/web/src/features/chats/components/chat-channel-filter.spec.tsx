@@ -20,10 +20,10 @@ afterEach(cleanup);
 
 it('uses the visible title as the accessible name for all channels', () => {
   render(<ChatChannelFilter query={chatScreenQuerySchema.parse({})} />);
-  expect(screen.getByRole('button', { name: 'All Channels', exact: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^All Channels$/ })).toBeTruthy();
 });
 
 it('includes the visible selection in the accessible name', () => {
   render(<ChatChannelFilter query={chatScreenQuerySchema.parse({ channel: 'whatsapp' })} />);
-  expect(screen.getByRole('button', { name: 'WhatsApp, Channels', exact: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^WhatsApp, Channels$/ })).toBeTruthy();
 });
