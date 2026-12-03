@@ -494,6 +494,7 @@ describe('AutomationRunsService', () => {
         {} as CommentAutomationRepliesService,
         contacts as unknown as ContactsService,
         { record: async () => undefined } as AuditService,
+        { createFromAutomation: async () => true },
       ),
     );
   });
@@ -1771,7 +1772,7 @@ describe('AutomationRunsService', () => {
     it('fails the run on an action with no owning service yet', async () => {
       await start({
         kind: 'action',
-        action: { action: 'create_task', title: 'ফোন করুন' },
+        action: { action: 'notify_team', text: 'ফোন করুন' },
         next: 'end',
       });
 
