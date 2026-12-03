@@ -23,6 +23,10 @@ export class BuyerOrdersService {
     return this.repository.hasPlacedOrder(storeId, range);
   }
 
+  lastDeliveredProduct(storeId: string, contactId: string) {
+    return this.repository.lastDeliveredProduct(storeId, contactId);
+  }
+
   async get(storeId: string, contactId: string, number: number) {
     const order = await this.repository.find(storeId, contactId, number);
     if (!order) throw orderError('ORDER_NOT_FOUND');

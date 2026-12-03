@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, lte, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { orderItems, orders } from '@dakly/db/schema/orders';
 
@@ -82,6 +82,37 @@ export class BuyerOrdersRepository {
         .limit(1),
     );
     return rows.length > 0;
+  }
+
+  async lastDeliveredProduct(storeId: string, contactId: string): Promise<string | undefined> {
+    const [item] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ name: orderItems.productName })
+        .from(orders)
+        .innerJoin(
+          orderItems,
+          and(eq(orderItems.storeId, orders.storeId), eq(orderItems.orderId, orders.id)),
+        )
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            eq(orders.buyerContactId, contactId),
+            inArray(orders.stage, ['delivered', 'partially_delivered']),
+            or(
+              gt(orderItems.deliveredQuantity, 0),
+              and(eq(orders.stage, 'delivered'), isNull(orderItems.deliveredQuantity)),
+            ),
+          ),
+        )
+        .orderBy(
+          desc(sql`coalesce(${orders.deliveredAt}, ${orders.createdAt})`),
+          desc(orders.number),
+          orderItems.createdAt,
+          orderItems.id,
+        )
+        .limit(1),
+    );
+    return item?.name;
   }
 
   items(storeId: string, orderId: string) {

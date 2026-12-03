@@ -453,6 +453,10 @@ describe('AutomationRunsService', () => {
         },
       } as NotificationsService,
     );
+    const buyerOrders = {
+      hasPlacedOrder: async () => placedOrder,
+      lastDeliveredProduct: async () => undefined,
+    } as BuyerOrdersService;
     const conditions = new AutomationConditionsService(
       segments as unknown as SegmentsService,
       sendPolicy as unknown as SendPolicyService,
@@ -460,7 +464,7 @@ describe('AutomationRunsService', () => {
       contacts as unknown as ContactsService,
       orders,
       repository as unknown as AutomationRunsRepository,
-      { hasPlacedOrder: async () => placedOrder } as BuyerOrdersService,
+      buyerOrders,
     );
     service = new AutomationRunsService(
       repository as unknown as AutomationRunsRepository,
@@ -495,6 +499,7 @@ describe('AutomationRunsService', () => {
         contacts as unknown as ContactsService,
         links as unknown as LinksService,
         stores as unknown as StoresService,
+        buyerOrders,
       ),
       conditions,
       automations as unknown as AutomationsService,
