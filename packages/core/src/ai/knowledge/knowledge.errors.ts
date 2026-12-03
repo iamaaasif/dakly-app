@@ -3,6 +3,7 @@ import { AppError, type ErrorCatalog } from '../../platform/errors/app-error';
 const KNOWLEDGE_ERRORS = {
   KNOWLEDGE_ITEM_NOT_FOUND: { status: 404, message: 'Knowledge item not found' },
   KNOWLEDGE_FILE_NOT_FOUND: { status: 404, message: 'Knowledge file not found' },
+  KNOWLEDGE_SCAN_UNAVAILABLE: { status: 503, message: 'The file could not be scanned yet' },
   KNOWLEDGE_LIMIT_REACHED: {
     status: 409,
     message: 'This shop has reached its limit of 500 knowledge items. Remove some and try again',
