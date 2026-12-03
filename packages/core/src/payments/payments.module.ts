@@ -13,6 +13,8 @@ import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { BillingPaymentStartService } from './billing-payment-start.service';
+import { CustomerPaymentQuotesController } from './customer-payment-quotes.controller';
+import { CustomerPaymentQuotesService } from './customer-payment-quotes.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
 import { NagadShopCredentialsController } from './nagad-shop-credentials.controller';
 import {
@@ -51,6 +53,7 @@ import { RefundsService } from './refunds.service';
   ],
   controllers: [
     PaymentCallbacksController,
+    CustomerPaymentQuotesController,
     OrderPaymentLinksController,
     NagadShopCredentialsController,
   ],
@@ -58,6 +61,7 @@ import { RefundsService } from './refunds.service';
     { provide: PAYMENT_DRIVERS, useFactory: () => buildPaymentDrivers(loadEnv()) },
     PaymentCallbacksRepository,
     PaymentCallbacksService,
+    CustomerPaymentQuotesService,
     OrderPaymentLinksService,
     NagadShopCredentialsService,
     { provide: NAGAD_SHOP_WEB_ORIGIN, useFactory: () => loadEnv().WEB_ORIGINS[0] },

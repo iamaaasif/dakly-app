@@ -107,7 +107,7 @@ Reading it: the margin stays above 50% up to about 2x cost. Review the numbers w
 
 ## Where the numbers live
 
-Until the admin panel can edit them, plan allowances, pack prices, credits per unit and the custom rate are one typed const in `packages/core`, written by the AI credit top-up task. Nothing else hard-codes a price or a credit count. When that file exists, set it to the values above; do not add a second copy.
+The plan catalogue stores the AI credit allowances per billing period in `plans.limits.ai_credits`. The top-up configuration in `packages/contracts/src/pricing.ts` sets the default pack prices and the custom rate. Finance and super admins can override fixed pack prices and edit plan allowances on `/pricing`. Credit weights live in `packages/contracts/src/plan-pricing.ts`.
 
 ## To confirm
 

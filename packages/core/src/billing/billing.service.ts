@@ -4,6 +4,7 @@ import type {
   AdminPlan,
   CreatePlanInput,
   RetirePlanInput,
+  UpdatePlanAiCreditsInput,
   UpdatePlanInput,
 } from '@dakly/contracts/admin-plans';
 import {
@@ -56,7 +57,7 @@ export class BillingService {
     auditId: string;
     staffUserId: string;
     code: string;
-    change: UpdatePlanInput;
+    change: UpdatePlanInput | UpdatePlanAiCreditsInput;
     ip: string;
   }): Promise<AdminPlan> {
     return toAdminPlan(await this.repository.updatePlan({ ...input, now: this.clock.now() }));
