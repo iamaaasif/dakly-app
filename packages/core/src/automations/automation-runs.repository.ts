@@ -251,7 +251,7 @@ export class AutomationRunsRepository {
           and(
             eq(automationRunSteps.storeId, storeId),
             eq(automationRunSteps.runId, runId),
-            isNotNull(automationRunSteps.tappedAt),
+            isNotNull(automationRunSteps.linkTappedAt),
           ),
         ),
     );

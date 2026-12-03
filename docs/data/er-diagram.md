@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0170_snapshot.json`: **125 tables, 1617 columns, 484 explicit indexes and 380 foreign keys**.
+Built from `packages/db/migrations/meta/0173_snapshot.json`: **125 tables, 1618 columns, 484 explicit indexes and 380 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1948,6 +1948,7 @@ erDiagram
         timestamp_with_time_zone delivered_at "NULL; timestamp with time zone"
         timestamp_with_time_zone read_at "NULL; timestamp with time zone"
         timestamp_with_time_zone tapped_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone link_tapped_at "NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
 ```

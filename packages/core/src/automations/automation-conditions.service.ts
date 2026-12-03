@@ -123,7 +123,6 @@ export class AutomationConditionsService {
     const { storeId, contactId } = facts;
     if (isTotalCondition(condition)) return this.holdsTotal(storeId, contactId, condition);
     switch (condition.kind) {
-      // Publish refuses tap conditions until taps on workflow messages are recorded.
       case 'tapped':
         return facts.tappedStepKeys.includes(condition.stepKey);
       case 'has_tag':

@@ -201,12 +201,6 @@ describe('automation filters without RLS assistance', () => {
     expect((await f.row('automation_runs', runId)).status).toBe('running');
 
     await runs.insertStep(f.a, runId, contactId, step);
-    await f.connection.pool.query(
-      'update automation_run_steps set tapped_at=now() where run_id=$1',
-      [runId],
-    );
-    expect(await runs.listTappedStepKeys(f.b, runId)).toEqual([]);
-    expect(await runs.listTappedStepKeys(f.a, runId)).toEqual(['welcome']);
     expect(await runs.findRun(f.a, runId)).toMatchObject({
       contactId,
       claimedAt,
@@ -222,6 +216,16 @@ describe('automation filters without RLS assistance', () => {
       sentAt: claimedAt,
     } as const;
     await runs.insertStep(f.a, runId, contactId, sending);
+    const tap = { contactId, sendStepId: stepId, tappedAt: renewedAt };
+    await replies.recordLinkTap(f.b, tap);
+    await replies.recordLinkTap(f.a, { ...tap, contactId: randomUUID() });
+    expect(await runs.listTappedStepKeys(f.a, runId)).toEqual([]);
+    await replies.recordLinkTap(f.a, tap);
+    await replies.recordLinkTap(f.a, { ...tap, tappedAt: new Date(renewedAt.getTime() + 1_000) });
+    expect(await runs.listTappedStepKeys(f.b, runId)).toEqual([]);
+    expect(await runs.listTappedStepKeys(f.a, runId)).toEqual(['offer']);
+    const recorded = await f.row('automation_run_steps', stepId);
+    expect(Date.parse(String(recorded.link_tapped_at))).toBe(renewedAt.getTime());
     expect(await runs.findSendingStep(f.b, runId, 'offer')).toBeUndefined();
     await expect(runs.findSendingStep(f.a, runId, 'offer', true)).rejects.toThrow(
       'requires an active store transaction',

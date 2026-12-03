@@ -513,7 +513,7 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
-In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay. A split can check a tracked link from one send in the current run. A tap goal or exit can match any tracked send in that run. The redirect's first-tap event records the tap on the exact send for that shop and buyer. The runner checks it before the next step and again before dispatch. Step reports count a send once when it has a tracked tap or a COD button response.
 
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
@@ -527,7 +527,7 @@ Publish refuses these, with the step in the error's `fields`:
 
 - `AUTOMATION_TRIGGER_UNAVAILABLE`: the catalogue does not mark the trigger ready before Channels, or its source is a planned event that nothing emits. Birthday passes, because birthdays live on contacts.
 - `AUTOMATION_CHANNEL_UNREACHABLE`: a send step lists neither SMS nor Messenger. WhatsApp steps, and WhatsApp's approved template check, are not available.
-- `AUTOMATION_TAPS_UNAVAILABLE`: a `tapped` condition or workflow filter, or a `tapped_link` goal or exit. Taps on workflow messages are not recorded yet.
+- `AUTOMATION_TAPS_UNAVAILABLE`: a `tapped` filter at entry. Use a split after a tracked chat message to check for its tap.
 - `AUTOMATION_ACTION_UNAVAILABLE`: an action other than adding or removing a tag.
 - `AUTOMATION_SPLIT_TOO_SOON`: under 120 minutes of wait on the shortest path from the send step a condition reads. Only a duration and a wait-for-reply-or-tap timeout count; a wait for a time of day, a weekday or the window closing may end a minute later.
 

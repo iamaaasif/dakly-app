@@ -38,7 +38,7 @@ const AUTOMATION_ERRORS = {
   },
   AUTOMATION_TAPS_UNAVAILABLE: {
     status: 409,
-    message: 'Taps on workflow messages are not recorded yet',
+    message: 'Use a split after the message to check for a tap',
   },
   AUTOMATION_ORDER_MISSING: {
     status: 409,

@@ -258,6 +258,8 @@ export const automationRunSteps = pgTable(
     deliveredAt: timestamptz('delivered_at'),
     readAt: timestamptz('read_at'),
     tappedAt: timestamptz('tapped_at'),
+    // Redirect taps can end a workflow. The COD button response has its own timestamp above.
+    linkTappedAt: timestamptz('link_tapped_at'),
     createdAt: createdAt(),
   },
   (table): PgTableExtraConfigValue[] => [
