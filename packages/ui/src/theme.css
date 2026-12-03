@@ -253,6 +253,11 @@
 }
 
 @layer components {
+  /* Buttons that override the primary fill keep their own color when pressed. */
+  .button-primary:where(.bg-action):active:not(:disabled) {
+    background-color: var(--color-action-pressed);
+  }
+
   /* Loading placeholders sweep a light band across; their shape matches the final row. */
   .motion-shimmer {
     background-image: linear-gradient(
