@@ -19,6 +19,10 @@ export class SocialAnalyticsService {
     @Inject(SocialAnalyticsRepository) private readonly repository: SocialAnalyticsRepository,
   ) {}
 
+  firstPublishedAt(storeId: string, postIds: string[]) {
+    return postIds.length ? this.repository.firstPublishedAt(storeId, postIds) : [];
+  }
+
   // One row per post: a post sent to Facebook and Instagram adds its networks and numbers together.
   async publishedBetween(
     storeId: string,

@@ -43,4 +43,10 @@ describe('selectAttributionTouch', () => {
     };
     expect(selectAttributionTouch([campaignTap, tied], orderAt, 7)).toEqual(tied);
   });
+
+  it('uses seven days for a post while keeping the shop window for campaign clicks', () => {
+    const post = { ...workflowTap, sourceType: 'post' } as const;
+    expect(selectAttributionTouch([post, campaignTap], orderAt, 1)).toEqual(post);
+    expect(selectAttributionTouch([post, campaignTap], orderAt, 3)).toEqual(campaignTap);
+  });
 });
