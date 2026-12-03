@@ -67,7 +67,11 @@ describe('ErasedContactFilesService', () => {
 
   it('never deletes a key outside the store folder', async () => {
     const { instance, deleted } = service([]);
-    await instance.deleteFiles(store, [], ['stores/other-store/files/photo.jpg', 'x.jpg']);
+    await instance.deleteFiles(
+      store,
+      [],
+      ['stores/other-store/files/photo.jpg', 'x.jpg', `stores/${store}/chat_photos/./invalid.jpg`],
+    );
     expect(deleted).toEqual([]);
   });
 
@@ -78,14 +82,23 @@ describe('ErasedContactFilesService', () => {
     const { instance, deleted } = service(
       [archive, otherArchive],
       new Map([
-        [archive, [photo, 'stores/another-store/files/photo.jpg']],
+        [
+          archive,
+          [
+            photo,
+            `stores/${store}/website-chat/visitor-a/photo-a`,
+            `stores/${store}/chat_photos/./invalid.jpg`,
+            `stores/${store}/products/shared.jpg`,
+            'stores/another-store/files/photo.jpg',
+          ],
+        ],
         [otherArchive, [`stores/${store}/files/other-chat.jpg`]],
       ]),
     );
 
     await instance.deleteFiles(store, ['chat-a'], []);
 
-    expect(deleted).toEqual([photo, archive]);
+    expect(deleted).toEqual([photo, `stores/${store}/website-chat/visitor-a/photo-a`, archive]);
   });
 
   it('can retry an attachment deletion using the retained archive', async () => {
