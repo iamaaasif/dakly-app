@@ -11,6 +11,7 @@ import { usePasswordProof } from '../api/password-proof';
 import { securityFormError } from '../security-form-error';
 import { ProofFields } from './proof-fields';
 import { FormField } from '@/components/form-field';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function PasswordForm({ profile, onDone }: { profile: AccountProfile; onDone: () => void }) {
   const [password, setPassword] = useState(profile.hasPassword);
@@ -20,6 +21,7 @@ export function PasswordForm({ profile, onDone }: { profile: AccountProfile; onD
   });
   const change = useChangePassword();
   const proof = usePasswordProof();
+  const canUseCode = smsAvailable || profile.isEmailVerified;
   const proofName = password ? 'currentPassword' : 'proofCode';
   return (
     <form
@@ -40,6 +42,7 @@ export function PasswordForm({ profile, onDone }: { profile: AccountProfile; onD
       <ProofFields
         password={password}
         canUsePassword={profile.hasPassword}
+        canUseCode={canUseCode}
         onMethod={setPassword}
         field={form.register(proofName)}
         error={form.getFieldState(proofName, form.formState).error}
@@ -60,7 +63,11 @@ export function PasswordForm({ profile, onDone }: { profile: AccountProfile; onD
         error={form.formState.errors.password}
       />
       {form.formState.errors.root ? <p role="alert">{form.formState.errors.root.message}</p> : null}
-      <Button type="submit" loading={change.isPending}>
+      <Button
+        type="submit"
+        disabled={!profile.hasPassword && !canUseCode}
+        loading={change.isPending}
+      >
         Save password
       </Button>
     </form>

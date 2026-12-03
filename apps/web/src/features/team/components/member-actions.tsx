@@ -8,6 +8,7 @@ import { useResendInvite } from '../api/resend-invite';
 import { MemberRoleForm } from './member-role-form';
 import { TeamError } from './team-error';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function MemberActions({ member, name }: { member: MemberResponse; name: string }) {
   const [action, setAction] = useState<'role' | 'remove' | null>(null);
@@ -20,7 +21,7 @@ export function MemberActions({ member, name }: { member: MemberResponse; name: 
         <Button variant="secondary" onClick={() => setAction('role')}>
           Change role
         </Button>
-        {member.status === 'invited' ? (
+        {member.status === 'invited' && (smsAvailable || member.email) ? (
           <Button variant="secondary" loading={resend.isPending} onClick={() => resend.mutate()}>
             Resend invitation
           </Button>

@@ -113,10 +113,8 @@ test('lists who owes, collects a payment and adds baki by phone', async ({
     await expect(page.getByRole('button', { name: 'Collect from Mitu apa' })).toBeVisible();
     await shoot('never-reminded');
 
-    await page.getByRole('button', { name: 'Remind Mitu apa' }).click();
-    await expect(page.getByRole('dialog', { name: 'Remind Mitu apa' })).toBeVisible();
-    await shoot('remind');
-    await page.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(page.getByText('SMS reminders are coming soon.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Remind/ })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Collect from Mitu apa' }).click();
     const collect = page.getByRole('dialog', { name: 'Collect from Mitu apa' });

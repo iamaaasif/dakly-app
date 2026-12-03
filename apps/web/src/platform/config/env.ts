@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { signUpCodeChannelSchema } from '@dakly/contracts/auth';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 const apiOrigin = z.url().refine((value) => {
   const parsed = new URL(value);
@@ -61,5 +62,7 @@ export function webSupportWhatsapp() {
 }
 
 export function webSignupCodeChannel() {
-  return signUpCodeChannelSchema.parse(process.env.SIGNUP_CODE_CHANNEL);
+  return releaseOneMessagingChannels.includes('sms')
+    ? signUpCodeChannelSchema.parse(process.env.SIGNUP_CODE_CHANNEL)
+    : 'email';
 }

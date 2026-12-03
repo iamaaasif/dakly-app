@@ -7,6 +7,7 @@ import { FormField } from '@/components/form-field';
 type ProofFieldsProps = {
   password: boolean;
   canUsePassword: boolean;
+  canUseCode: boolean;
   onMethod: (password: boolean) => void;
   field: UseFormRegisterReturn;
   error?: FieldError;
@@ -17,6 +18,7 @@ type ProofFieldsProps = {
 export function ProofFields({
   password,
   canUsePassword,
+  canUseCode,
   onMethod,
   field,
   error,
@@ -24,9 +26,11 @@ export function ProofFields({
   sending,
   sent,
 }: ProofFieldsProps) {
+  if (!canUseCode && !canUsePassword)
+    return <p>SMS codes are coming soon. Contact support for help.</p>;
   return (
     <div className="space-y-3">
-      {canUsePassword ? (
+      {canUseCode && canUsePassword ? (
         <Button variant="secondary" onClick={() => onMethod(!password)}>
           {password ? 'Use a verification code instead' : 'Use current password instead'}
         </Button>

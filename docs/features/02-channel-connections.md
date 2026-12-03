@@ -8,6 +8,8 @@
 | Code      | `packages/core/src/channels/`, `packages/providers/src/channel/{messenger,instagram,whatsapp}/`, `apps/web/src/features/integrations/` |
 | Tasks     | CHN-1 to CHN-6, CHN-8                                                                                                                  |
 
+In release 1 the SMS sender card shows Coming soon, and SMS settings have no sender registration, test sends, balance or sending-rule controls. Saved sender names and their decisions remain in the store data.
+
 ## Release 1: SMS (D51)
 
 Release 1 keeps sender ID records and the SMS driver. The API refuses new sender requests and SMS tests with `SMS_COMING_SOON`.

@@ -13,6 +13,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { InviteEntry } from './invite-entry';
 
 const route = vi.hoisted(() => ({ view: 'phone' }));
+// Keep coverage for the SMS flow retained for a later release.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams({ view: route.view }),
   useRouter: () => ({

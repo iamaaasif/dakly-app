@@ -7,6 +7,7 @@ import { cn } from '@dakly/ui/cn';
 import { toSettingsTab, type SettingsTab } from '../settings-tab';
 import { SettingsContent } from './settings-content';
 import { UrlLink } from '@/components/url-link';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery } from '@/lib/use-url-query';
 
@@ -44,15 +45,11 @@ export function SettingsScreen({
       : []),
     ...(access?.canCloseStore ? [{ href: '/settings/closure', label: 'Close business' }] : []),
   ];
-  const store: SettingsLink[] = [
-    { href: '/settings?tab=store', label: 'Store information', current: tab === 'store' },
-    { href: '/settings?tab=sms', label: 'SMS settings', current: tab === 'sms' },
-    { href: '/settings?tab=whatsapp', label: 'WhatsApp settings', current: tab === 'whatsapp' },
-  ];
+  const store = storeLinks(tab);
   const subtitle = {
     store: 'Your store details, shown on messages and invoices.',
-    sms: 'Your store details and how Dakly sends SMS, WhatsApp and email for you.',
-    whatsapp: 'Your store details and how Dakly sends SMS, WhatsApp and email for you.',
+    sms: 'Manage your SMS sender and sending rules.',
+    whatsapp: 'Manage how Dakly sends WhatsApp messages for you.',
     notifications: 'When and where Dakly tells you what needs attention.',
   }[tab];
 
@@ -125,4 +122,14 @@ function SettingsGroup({ heading, links }: { heading: string; links: SettingsLin
 function SettingsAnchor({ href, ...rest }: ComponentProps<typeof Link>) {
   const Anchor = String(href).startsWith('/settings') ? UrlLink : Link;
   return <Anchor href={String(href)} {...rest} />;
+}
+
+function storeLinks(tab: SettingsTab): SettingsLink[] {
+  return [
+    { href: '/settings?tab=store', label: 'Store information', current: tab === 'store' },
+    ...(smsAvailable
+      ? [{ href: '/settings?tab=sms', label: 'SMS settings', current: tab === 'sms' }]
+      : []),
+    { href: '/settings?tab=whatsapp', label: 'WhatsApp settings', current: tab === 'whatsapp' },
+  ];
 }

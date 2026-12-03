@@ -31,6 +31,7 @@ import { MessengerDraft } from './messenger-draft';
 import { SmsDraft } from './sms-draft';
 import { WhatsAppDraft } from './whatsapp-draft';
 import { formatDateTime } from '@/lib/format-date';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 
 const detailsSchema = campaignDetailsSchema;
@@ -57,7 +58,8 @@ export function CampaignBuilder({
         startingPieceId={startingPieceId}
       />
     ) : null;
-  const editable = canEdit && campaign.status === 'draft';
+  const smsDraftUnavailable = unavailableSmsDraft(campaign);
+  const editable = canEdit && campaign.status === 'draft' && !smsDraftUnavailable;
   return (
     <main className="space-y-6 p-6 md:p-8">
       {editable ? (
@@ -65,11 +67,16 @@ export function CampaignBuilder({
       ) : (
         <>
           <CampaignPageHeader title={campaign.name} subtitle="Campaign summary" />
+          {smsDraftUnavailable ? <p>SMS campaigns are coming soon.</p> : null}
           <CampaignSummary campaign={campaign} />
         </>
       )}
     </main>
   );
+}
+
+function unavailableSmsDraft(campaign: CampaignResponse) {
+  return campaign.status === 'draft' && campaign.channel === 'sms' && !smsAvailable;
 }
 
 function DraftEditor({ campaign }: { campaign: CampaignResponse }) {

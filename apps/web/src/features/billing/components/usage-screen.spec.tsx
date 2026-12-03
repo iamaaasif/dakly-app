@@ -92,7 +92,7 @@ describe('AI usage', () => {
     expect(screen.getByText('4 of 5')).toBeTruthy();
     expect(screen.getByText('Saved customers and leads')).toBeTruthy();
     expect(screen.getByText('People who can sign in')).toBeTruthy();
-    expect(screen.getByText('3,240 SMS')).toBeTruthy();
+    expect(screen.queryByText('3,240 SMS')).toBeNull();
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/billing');
   });
 

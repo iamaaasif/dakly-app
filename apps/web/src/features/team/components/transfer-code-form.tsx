@@ -8,6 +8,7 @@ import { useStartTransfer } from '../api/start-transfer';
 import { TeamError } from './team-error';
 import { TeamField } from './team-field';
 import { formError } from '@/lib/form-error';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function TransferCodeForm({
   member,
@@ -35,9 +36,10 @@ export function TransferCodeForm({
       })}
     >
       <p>
-        Transfer ownership to <strong>{member.name ?? member.email ?? member.phone}</strong>. A
-        fresh code was sent to your verified email, or mobile if you have no verified email. It
-        expires after ten minutes.
+        Transfer ownership to <strong>{member.name ?? member.email ?? member.phone}</strong>. A code
+        goes to your verified email
+        {smsAvailable ? ', or mobile if you have no verified email' : ''}. It expires after ten
+        minutes.
       </p>
       <TeamField
         label="Ownership code"
