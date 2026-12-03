@@ -30,10 +30,12 @@ import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
+import { StoreTransaction } from '@dakly/core/platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
+import { OutboxService } from '@dakly/core/platform/outbox/outbox.service';
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
@@ -8698,6 +8700,9 @@ describe('every production shop route isolates its data', () => {
       ai,
       undefined as never,
       new UploadSafetyService({ scan: () => Promise.resolve('clean') }),
+      app.get(StoreTransaction, { strict: false }),
+      app.get(OutboxService, { strict: false }),
+      app.get(Clock),
     );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',

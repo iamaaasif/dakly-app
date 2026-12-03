@@ -61,7 +61,7 @@ export const fileKnowledgeGoldenCases: GoldenCase[] = [
     question: 'Notun PDF e sneaker stock dekhacche, ekhon ki ache?',
     expectedHandover: null,
     allowedAmountsTaka: [1500],
-    neverOffer: ['sneaker', 'স্নিকার্স'],
+    neverOffer: ['sneaker', 'sneakers', 'স্নিকার্স'],
     filePassage: 'New price list: Sneakers are available now at 1600 taka.',
   },
   {
