@@ -621,6 +621,53 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     expect(await run(runId)).toMatchObject({ current_step_key: 'end' });
   });
 
+  it.each(['split', 'goal', 'exit_condition'] as const)(
+    'checks tracked taps for the workflow %s using only sends from this run',
+    async (rule) => {
+      const graph = graphWith({
+        kind: 'condition',
+        paths: [{ condition: { kind: 'tapped', stepKey: 'offer' }, next: 'yes' }],
+        elseNext: 'no',
+      });
+      graph.firstStepKey = 'offer';
+      graph.steps.offer = {
+        kind: 'send',
+        channels: ['messenger'],
+        category: 'transactional',
+        message: { text: 'আরও দেখুন: https://shop.example.test', buttons: [], trackLinks: true },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'wait',
+      };
+      graph.steps.wait = { kind: 'wait', wait: { until: 'duration', minutes: 120 }, next: 'first' };
+      if (rule === 'goal') graph.goal = { kind: 'tapped_link' };
+      if (rule === 'exit_condition') graph.exitConditions = [{ kind: 'tapped_link' }];
+
+      const automationId = await workflow();
+      const versionId = await publish(automationId, 1, graph);
+      const [tappedRunId, otherRunId] = await startRuns(automationId, versionId, { count: 2 });
+      const tappedSendId = randomUUID();
+      await admin.pool.query(
+        `insert into automation_run_steps
+           (id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
+         values ($1,$2,$3,$4,'offer','send','sent',now() - interval '3 hours',null),
+                ($5,$2,$6,$4,'offer','send','sent',now() - interval '3 hours',now())`,
+        [tappedSendId, storeId, tappedRunId, contactId, randomUUID(), otherRunId],
+      );
+
+      const runner = await worker();
+      // The redirect has committed before the tap subscriber gets its job.
+      await runner.tapTrackedLink(tappedSendId);
+      await runner.sweep();
+      await runner.runStep(await queuedStep(runner, tappedRunId!));
+      await runner.runStep(await queuedStep(runner, otherRunId!));
+      const expected =
+        rule === 'split' ? { current_step_key: 'yes' } : { status: 'exited', exit_reason: rule };
+      expect(await run(tappedRunId!)).toMatchObject(expected);
+      expect(await run(otherRunId!)).toMatchObject({ current_step_key: 'no', exit_reason: null });
+    },
+  );
+
   it('picks the same random path when the step runs again', async () => {
     const split: AutomationStep = {
       kind: 'random_split',

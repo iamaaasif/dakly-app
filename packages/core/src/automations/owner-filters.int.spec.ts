@@ -201,12 +201,7 @@ describe('automation filters without RLS assistance', () => {
     expect((await f.row('automation_runs', runId)).status).toBe('running');
 
     await runs.insertStep(f.a, runId, contactId, step);
-    await f.connection.pool.query(
-      'update automation_run_steps set tapped_at=now() where run_id=$1',
-      [runId],
-    );
-    expect(await runs.listTappedStepKeys(f.b, runId)).toEqual([]);
-    expect(await runs.listTappedStepKeys(f.a, runId)).toEqual(['welcome']);
+    expect(await runs.listSentSteps(f.a, runId)).toEqual([]);
     expect(await runs.findRun(f.a, runId)).toMatchObject({
       contactId,
       claimedAt,
@@ -222,6 +217,8 @@ describe('automation filters without RLS assistance', () => {
       sentAt: claimedAt,
     } as const;
     await runs.insertStep(f.a, runId, contactId, sending);
+    expect(await runs.listSentSteps(f.b, runId)).toEqual([]);
+    expect(await runs.listSentSteps(f.a, runId)).toEqual([{ id: stepId, stepKey: 'offer' }]);
     expect(await runs.findSendingStep(f.b, runId, 'offer')).toBeUndefined();
     await expect(runs.findSendingStep(f.a, runId, 'offer', true)).rejects.toThrow(
       'requires an active store transaction',

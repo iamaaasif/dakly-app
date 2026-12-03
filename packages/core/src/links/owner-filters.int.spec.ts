@@ -60,4 +60,23 @@ describe('tracked link filters without RLS assistance', () => {
     ).toEqual([]);
     expect(await repository.locate(taken.code)).toEqual({ storeId: f.b, trackedLinkId: taken.id });
   });
+
+  it('returns only tapped workflow redirects for the exact buyer and sends in the selected store', async () => {
+    const tracked = { ...link(contactA, 'redirect'), sourceType: 'automation' as const };
+    const anotherLink = {
+      ...link(contactA, 'redirect'),
+      sourceId: tracked.sourceId,
+      sourceType: tracked.sourceType,
+    };
+    const untapped = { ...link(contactA, 'redirect'), sourceType: tracked.sourceType };
+    const campaign = link(contactA, 'redirect');
+    await repository.insert(f.a, [tracked, anotherLink, untapped, campaign]);
+    for (const { id } of [tracked, anotherLink, campaign]) {
+      await repository.recordRedirectTap(f.a, id, visit());
+    }
+    const sends = [tracked.sourceId, untapped.sourceId, campaign.sourceId];
+    expect(await repository.tappedWorkflowSends(f.a, contactA, sends)).toEqual([tracked.sourceId]);
+    expect(await repository.tappedWorkflowSends(f.a, contactB, sends)).toEqual([]);
+    expect(await repository.tappedWorkflowSends(f.b, contactA, sends)).toEqual([]);
+  });
 });
