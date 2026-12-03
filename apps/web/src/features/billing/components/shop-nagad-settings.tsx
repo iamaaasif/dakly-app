@@ -2,12 +2,21 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { Controller, FormProvider, useForm, type UseFormReturn } from 'react-hook-form';
+import {
+  Controller,
+  FormProvider,
+  useForm,
+  useFormContext,
+  type UseFormReturn,
+} from 'react-hook-form';
 
 import {
   connectNagadShopSchema,
   gatewayModes,
+  replaceNagadShopSchema,
   type ConnectNagadShop,
+  type NagadShopCredential,
+  type ReplaceNagadShop,
 } from '@dakly/contracts/payments';
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
@@ -19,8 +28,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@dakly/ui/skeleton';
 import { Textarea } from '@dakly/ui/textarea';
 
-import { useConnectShopNagad, useShopNagadAccounts } from '../api/shop-nagad';
+import { useConnectShopNagad, useReplaceShopNagad, useShopNagadAccounts } from '../api/shop-nagad';
 import { useCanChangeBilling } from '../billing-data';
+import { SessionDialog } from '@/components/session-dialog';
 import { SettingsWorkspace } from '@/components/settings-workspace';
 import { formError } from '@/lib/form-error';
 
@@ -63,16 +73,7 @@ export function ShopNagadSettings() {
         {query.data && (
           <>
             <CallbackAddress url={query.data.callbackUrl} />
-            <ul className="divide-y divide-border">
-              {query.data.accounts.map(({ id, mode, status }) => (
-                <li key={id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{modeNames[mode]}</span>
-                  <Badge variant={status === 'connected' ? 'success' : 'warning'}>
-                    {accountStatus[status]}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <NagadAccounts accounts={query.data.accounts} editable={editable} />
             {editable && defaultMode && (
               <NagadConnectForm key={defaultMode} available={available} defaultMode={defaultMode} />
             )}
@@ -139,35 +140,170 @@ function NagadConnectForm({ available, defaultMode }: { available: Mode[]; defau
       <form method="post" onSubmit={submit} className="space-y-4">
         <fieldset disabled={connection.isPending} className="grid gap-4">
           <NagadModeField form={form} available={available} disabled={connection.isPending} />
-          <FormField name="merchantId" label="Merchant ID">
-            {(control) => (
-              <Input {...control} {...form.register('merchantId')} autoComplete="off" />
-            )}
-          </FormField>
-          {keyFields.map(({ name, label }) => (
-            <FormField key={name} name={name} label={label}>
-              {(control) => (
-                <Textarea
-                  {...control}
-                  {...form.register(name)}
-                  rows={3}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              )}
-            </FormField>
-          ))}
+          <NagadCredentialFields />
         </fieldset>
-        {form.formState.errors.root?.message && (
-          <p className="text-sm text-danger" role="alert">
-            {form.formState.errors.root.message}
-          </p>
-        )}
+        <NagadFormError />
         <Button type="submit" loading={connection.isPending}>
           Connect Nagad
         </Button>
       </form>
     </FormProvider>
+  );
+}
+
+function NagadAccounts({
+  accounts,
+  editable,
+}: {
+  accounts: NagadShopCredential[];
+  editable: boolean;
+}) {
+  const [replacement, setReplacement] = useState<NagadShopCredential>();
+  const [message, setMessage] = useState('');
+  return (
+    <>
+      <ul className="divide-y divide-border">
+        {accounts.map((account) => (
+          <li
+            key={account.mode}
+            className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+          >
+            <span>{modeNames[account.mode]}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={account.status === 'connected' ? 'success' : 'warning'}>
+                {accountStatus[account.status]}
+              </Badge>
+              {editable && account.status !== 'disconnected' && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Replace ${modeNames[account.mode]} keys`}
+                  onClick={() => {
+                    setMessage('');
+                    setReplacement(account);
+                  }}
+                >
+                  Replace keys
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {message && (
+        <p role="status" className="text-sm text-success">
+          {message}
+        </p>
+      )}
+      {replacement && (
+        <NagadReplaceDialog
+          key={replacement.id}
+          account={replacement}
+          onClose={() => setReplacement(undefined)}
+          onSuccess={() => {
+            setMessage(`${modeNames[replacement.mode]} keys replaced.`);
+            setReplacement(undefined);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function NagadReplaceDialog({
+  account,
+  onClose,
+  onSuccess,
+}: {
+  account: NagadShopCredential;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const replacement = useReplaceShopNagad(account.id);
+  const form = useForm<ReplaceNagadShop>({
+    resolver: zodResolver(replaceNagadShopSchema),
+    defaultValues: { merchantId: '', merchantPrivateKey: '', nagadPublicKey: '' },
+  });
+  const submit = form.handleSubmit(async (input) => {
+    try {
+      await replacement.mutateAsync(input);
+      form.reset();
+      onSuccess();
+    } catch (error) {
+      formError(error, form.setError);
+    } finally {
+      replacement.reset();
+    }
+  });
+  return (
+    <SessionDialog
+      open
+      title={`Replace ${modeNames[account.mode]} Nagad keys`}
+      onClose={onClose}
+      closeDisabled={replacement.isPending}
+      className="w-[calc(100%-2rem)] p-4 sm:p-5"
+    >
+      <p className="mb-4 text-sm text-text-muted">
+        Recreate payment links whose checkout hasn’t started. Customers already paying can continue.
+      </p>
+      <FormProvider {...form}>
+        <form method="post" onSubmit={submit} className="space-y-4">
+          <fieldset disabled={replacement.isPending} className="grid gap-4">
+            <NagadCredentialFields />
+          </fieldset>
+          <NagadFormError />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={replacement.isPending}
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={replacement.isPending}>
+              Replace keys
+            </Button>
+          </div>
+        </form>
+      </FormProvider>
+    </SessionDialog>
+  );
+}
+
+function NagadFormError() {
+  const {
+    formState: { errors },
+  } = useFormContext<ReplaceNagadShop>();
+  return errors.root?.message ? (
+    <p className="text-sm text-danger" role="alert">
+      {errors.root.message}
+    </p>
+  ) : null;
+}
+
+function NagadCredentialFields() {
+  const { register } = useFormContext<ReplaceNagadShop>();
+  return (
+    <>
+      <FormField name="merchantId" label="Merchant ID">
+        {(control) => <Input {...control} {...register('merchantId')} autoComplete="off" />}
+      </FormField>
+      {keyFields.map(({ name, label }) => (
+        <FormField key={name} name={name} label={label}>
+          {(control) => (
+            <Textarea
+              {...control}
+              {...register(name)}
+              rows={3}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
+        </FormField>
+      ))}
+    </>
   );
 }
 
