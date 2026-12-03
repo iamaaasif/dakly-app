@@ -34,8 +34,11 @@ export class RefundsService {
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
   ) {}
 
-  async billingPayments(storeId: string): Promise<Omit<RefundablePayment, 'aiTopUp'>[]> {
-    const rows = await this.repository.billingPayments(storeId);
+  async billingPayments(
+    storeId: string,
+    paymentIntentId?: string,
+  ): Promise<Omit<RefundablePayment, 'aiTopUp'>[]> {
+    const rows = await this.repository.billingPayments(storeId, paymentIntentId);
     return rows.map((row) => {
       const paid = row.paidPoisha ?? 0;
       return {

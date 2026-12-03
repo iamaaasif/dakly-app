@@ -73,6 +73,9 @@ export const paymentGatewayCredentials = pgTable(
 
 // Every attempt to take money, in both flows, created before the customer sees a gateway page.
 // Status only moves forward; every change writes a payment_events row.
+const awaitingSettlement = sql`"payment_intents"."flow" = 'billing' and not "payment_intents"."is_sandbox"
+        and "payment_intents"."settled_at" is null and "payment_intents"."succeeded_at" is not null and "payment_intents"."verified_amount_poisha" > 0`;
+
 export const paymentIntents = pgTable(
   'payment_intents',
   {
@@ -149,6 +152,7 @@ export const paymentIntents = pgTable(
     index('payment_intents_check_due_idx')
       .on(table.nextCheckAt)
       .where(sql`${table.nextCheckAt} is not null`),
+    index('payment_intents_unconfirmed_settlement_idx').on(table.id).where(awaitingSettlement),
     index('payment_intents_order_id_idx').on(table.orderId),
     index('payment_intents_invoice_id_idx').on(table.invoiceId),
     index('payment_intents_credential_id_idx').on(table.credentialId),

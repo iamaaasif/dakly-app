@@ -22,6 +22,7 @@ import { SupportOwnerService } from './support-owner.service';
 import {
   dataRequestRoles,
   killSwitchRoles,
+  reconciliationEditRoles,
   refundRoles,
   smsSenderReviewRoles,
   supportRoles,
@@ -61,6 +62,10 @@ export class SupportService {
   // Live staff role, status, session and conflict of interest, inside the store's transaction.
   async authorizeSmsSenderReview(storeId: string, staff: Staff) {
     await this.lockStaff(storeId, staff.id, staff.sessionId, smsSenderReviewRoles);
+  }
+
+  async authorizeReconciliationMatch(storeId: string, staff: Staff) {
+    await this.lockStaff(storeId, staff.id, staff.sessionId, reconciliationEditRoles);
   }
 
   async authorizeRefund(storeId: string, staff: Staff) {
