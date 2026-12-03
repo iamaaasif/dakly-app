@@ -9,6 +9,9 @@ describe('customer columns in the address', () => {
       'whatsapp',
       'email',
       'location',
+      'orders',
+      'spent',
+      'last_purchase',
       'source',
       'tags',
     ]);
