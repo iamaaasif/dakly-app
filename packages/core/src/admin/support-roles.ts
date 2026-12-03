@@ -2,6 +2,13 @@ import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 
 export const supportRoles: StaffIdentity['role'][] = ['super_admin', 'support', 'trust_safety'];
 export const storeSuspensionRoles: StaffIdentity['role'][] = ['super_admin', 'trust_safety'];
+export const abuseReportReviewRoles: StaffIdentity['role'][] = ['super_admin', 'trust_safety'];
+export const abuseReportFilingRoles: StaffIdentity['role'][] = [
+  ...abuseReportReviewRoles,
+  'support',
+  'finance',
+  'ops',
+];
 export const walletCreditRoles: StaffIdentity['role'][] = ['super_admin', 'support'];
 // Feature 12: finance and super admins issue refunds (D28).
 export const refundRoles: StaffIdentity['role'][] = ['super_admin', 'finance'];
