@@ -66,7 +66,10 @@ describe('Customer insights', () => {
 
   beforeAll(async () => {
     await fixture.setup();
-    app = await NestFactory.createApplicationContext(TestModule, { logger: false, abortOnError: false });
+    app = await NestFactory.createApplicationContext(TestModule, {
+      logger: false,
+      abortOnError: false,
+    });
     vi.spyOn(app.get(Clock), 'now').mockReturnValue(NOW);
     insights = app.get(CustomerInsightsService);
     // Reply with sentences that use only the figures; the build keeps them.
