@@ -22,7 +22,7 @@ const results = (
 });
 
 describe('CampaignFailures', () => {
-  it('says in plain words why WhatsApp messages failed and offers SMS', () => {
+  it('explains WhatsApp failures without offering SMS in release 1', () => {
     render(
       <CampaignFailures
         results={results(
@@ -40,7 +40,7 @@ describe('CampaignFailures', () => {
     ).toBeTruthy();
     expect(screen.getByText('The customer stopped marketing messages on WhatsApp')).toBeTruthy();
     expect(screen.getByText('WhatsApp could not deliver it (Meta code 131000)')).toBeTruthy();
-    expect(screen.getByText(/3 of them agreed to SMS/)).toBeTruthy();
+    expect(screen.queryByText(/3 of them agreed to SMS/)).toBeNull();
   });
 
   it('shows nothing when no message failed', () => {

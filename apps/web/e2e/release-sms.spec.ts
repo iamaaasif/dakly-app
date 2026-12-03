@@ -31,9 +31,11 @@ test('shows SMS as unavailable across the shop', async ({ page, context, baseURL
   const {
     token,
     storeIds: [storeId],
+    team,
   } = JSON.parse(process.env.BROWSER_FIXTURE!) as {
     token: string;
     storeIds: string[];
+    team: { token: string };
   };
   await context.addCookies([
     { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
@@ -111,19 +113,22 @@ test('shows SMS as unavailable across the shop', async ({ page, context, baseURL
   await expect(page.getByRole('heading', { name: 'Messaging', exact: true })).toBeVisible();
   await capture(page, 'billing-usage');
 
-  await page.goto('/team');
-  await page.getByRole('button', { name: 'Invite member', exact: true }).click();
-  const invite = page.getByRole('dialog');
-  await expect(invite.getByRole('option', { name: /Mobile number.*Coming soon/ })).toBeDisabled();
-  await expect(invite.getByLabel('Email', { exact: true })).toBeVisible();
-  await capture(page, 'team-invitation');
-
   await page.goto('/settings?tab=notifications');
   await expect(page.getByRole('checkbox', { name: /^SMS/ })).toHaveCount(0);
   await expect(
     page.getByRole('checkbox', { name: /Push on this phone or computer/ }),
   ).toBeVisible();
   await capture(page, 'notification-settings');
+
+  await context.addCookies([
+    { name: 'dakly_session', value: team.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  await page.goto('/team');
+  await page.getByRole('button', { name: 'Invite member', exact: true }).click();
+  const invite = page.getByRole('dialog');
+  await expect(invite.getByRole('option', { name: /Mobile number.*Coming soon/ })).toBeDisabled();
+  await expect(invite.getByLabel('Email', { exact: true })).toBeVisible();
+  await capture(page, 'team-invitation');
 });
 
 test('keeps SMS steps out of workflow editing and sign-up on email', async ({
