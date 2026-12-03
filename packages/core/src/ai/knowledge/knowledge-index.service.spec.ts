@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
+import type { StoreTransaction } from '../../platform/database/store-transaction';
 import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
+import type { OutboxService } from '../../platform/outbox/outbox.service';
 import type { AiService } from '../ai.service';
 import { KnowledgeIndexService, splitKnowledgeText } from './knowledge-index.service';
 import type { KnowledgeItem, KnowledgeRepository } from './knowledge.repository';
@@ -43,9 +45,11 @@ describe('KnowledgeIndexService website links', () => {
     updatedAt,
   };
 
-  function fixture(result: WebPageResult) {
+  function fixture(result: WebPageResult, revisionCommitted = true) {
     const finished: { chunks: unknown[] }[] = [];
     const embedded: string[][] = [];
+    const publish = vi.fn<OutboxService['publish']>();
+    const transaction = { run: (_storeId: string, commit: () => Promise<void>) => commit() };
     const service = new KnowledgeIndexService(
       {
         find: () => Promise.resolve(link),
@@ -56,7 +60,7 @@ describe('KnowledgeIndexService website links', () => {
           outcome: { chunks: unknown[] },
         ) => {
           finished.push(outcome);
-          return Promise.resolve(true);
+          return Promise.resolve(revisionCommitted);
         },
       } as unknown as KnowledgeRepository,
       {} as FileStorageDriver,
@@ -72,14 +76,17 @@ describe('KnowledgeIndexService website links', () => {
       } as unknown as AiService,
       { fetch: () => Promise.resolve(result) } as unknown as WebPageFetcher,
       safeUploads,
+      transaction as StoreTransaction,
+      { publish } as unknown as OutboxService,
+      { now: () => updatedAt },
     );
-    return { service, finished, embedded };
+    return { service, finished, embedded, publish };
   }
 
   const attempt = { revision: updatedAt.toISOString(), finalAttempt: false };
 
   it('learns the title and text of the page', async () => {
-    const { service, finished, embedded } = fixture({
+    const { service, finished, embedded, publish } = fixture({
       kind: 'page',
       finalUrl: 'https://rumi.example/delivery',
       title: 'ডেলিভারি',
@@ -90,13 +97,34 @@ describe('KnowledgeIndexService website links', () => {
 
     expect(embedded).toEqual([['ডেলিভারি\nঢাকার ভিতরে ৬০ টাকা। Exchange within 3 days.']]);
     expect(finished[0]?.chunks).toHaveLength(1);
+    expect(publish).toHaveBeenCalledExactlyOnceWith({
+      type: 'knowledge.index_succeeded',
+      storeId: 'store',
+      occurredAt: attempt.revision,
+      payload: { knowledgeItemId: link.id },
+    });
+  });
+
+  it('does not publish a completed index when a newer revision wins', async () => {
+    const { service, publish } = fixture(
+      {
+        kind: 'page',
+        finalUrl: 'https://rumi.example/delivery',
+        title: 'ডেলিভারি',
+        text: 'Exchange within 3 days.',
+      },
+      false,
+    );
+    await service.index('store', link.id, attempt);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('fails the item when the page is refused', async () => {
-    const { service, finished } = fixture({ kind: 'rejected', reason: 'address_blocked' });
+    const { service, finished, publish } = fixture({ kind: 'rejected', reason: 'address_blocked' });
     await service.index('store', link.id, attempt);
     expect(finished).toHaveLength(1);
     expect(finished[0]?.chunks).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('tries again when the site did not answer, and fails on the last try', async () => {
@@ -178,6 +206,9 @@ describe('KnowledgeIndexService PDF files', () => {
       } as unknown as AiService,
       {} as WebPageFetcher,
       safeUploads,
+      { run: (_storeId: string, commit: () => Promise<void>) => commit() } as StoreTransaction,
+      { publish: vi.fn() } as unknown as OutboxService,
+      { now: () => updatedAt },
     );
     return { service, finished, embedded, runs };
   }
