@@ -27,6 +27,7 @@ import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
 import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
 import type { ProductsService } from '@dakly/core/products/products.service';
@@ -8050,6 +8051,7 @@ describe('every production shop route isolates its data', () => {
       undefined as never,
       ai,
       undefined as never,
+      new UploadSafetyService({ scan: () => Promise.resolve('clean') }),
     );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',

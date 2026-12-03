@@ -32,7 +32,7 @@ import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
-import { DAY_MS, MINUTE_MS } from '../platform/time';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../platform/time';
 import { PublishedPostsService } from '../social/published-posts.service';
 import { AiAgentModule } from './ai-agent.module';
 import { AiAgentService } from './ai-agent.service';
@@ -794,7 +794,9 @@ async function sent({ storeId }: Shop) {
   return rows;
 }
 
-it('answers price and delivery from tool results, saves the run and sources, and spends one unit', async () => {
+it('answers price and delivery from tool results, saves the run and sources, and spends one unit', async ({
+  annotate,
+}) => {
   const active = await sellingShop();
   const message = await receive(active, 'price koto? Mirpur e delivery charge koto?');
   const inputs = scriptSequence(
@@ -805,7 +807,19 @@ it('answers price and delivery from tool results, saves the run and sources, and
     ),
     replyText('Panjabir dam ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.'),
   );
+  const replyStartedAt = performance.now();
   await agent.reply(active.storeId, message.conversation_id, message.id);
+  const replyMs = Math.round(performance.now() - replyStartedAt);
+  const { rows: modelCalls } = await admin.pool.query<{ tier: string; latency_ms: number }>(
+    "select tier, latency_ms from ai_runs where store_id = $1 and purpose in ('classify', 'chat_reply') order by created_at, id",
+    [active.storeId],
+  );
+  expect(modelCalls).toEqual([
+    { tier: 'fast', latency_ms: expect.any(Number) },
+    { tier: 'reply', latency_ms: expect.any(Number) },
+    { tier: 'reply', latency_ms: expect.any(Number) },
+  ]);
+  await annotate(JSON.stringify({ replyMs, modelCalls }), 'fake-ai-latency');
 
   const replies = await sent(active);
   expect(replies).toEqual([
@@ -1685,9 +1699,16 @@ it('writes and polishes a reply on request, free first and then for content cred
   ]);
 });
 
-async function classifiedLaterLead(context: 'sent' | 'queued' | 'different_product' = 'sent') {
+async function classifiedLaterLead(
+  context: 'sent' | 'queued' | 'different_product' = 'sent',
+  kind: 'facebook_page' | 'whatsapp' = 'facebook_page',
+) {
   const shownName = context === 'different_product' ? 'Canvas Shoes' : 'কুর্তি';
   const active = await shop();
+  if (kind === 'whatsapp')
+    await admin.pool.query("update channel_connections set kind = 'whatsapp' where id = $1", [
+      active.connectionId,
+    ]);
   const productId = randomUUID();
   const receivedAt = new Date();
   const prior = await receive(
@@ -1695,6 +1716,7 @@ async function classifiedLaterLead(context: 'sent' | 'queued' | 'different_produ
     'এই কুর্তি আছে?',
     'customer',
     new Date(receivedAt.getTime() - 2 * MINUTE_MS),
+    kind,
   );
   await admin.pool.query(
     'insert into products (id,store_id,name,price_poisha) values ($1,$2,$3,145000)',
@@ -1721,6 +1743,7 @@ async function classifiedLaterLead(context: 'sent' | 'queued' | 'different_produ
     context === 'different_product' ? 'স্যালারি পেলে কুর্তি নিবো।' : 'স্যালারি পেলে নিবো।',
     'customer',
     receivedAt,
+    kind,
   );
   scriptSequence(
     {
@@ -1842,3 +1865,110 @@ it.each([
   ]);
   expect(send).toHaveBeenCalledTimes(shouldSend ? 1 : 0);
 });
+
+it.each([
+  'send',
+  'reply',
+  'opt-out',
+  'no-template',
+  'price-change',
+  'priced-template',
+  'priced-header',
+  'stock',
+] as const)(
+  'uses an approved WhatsApp utility follow-up when the window closes in the queue (%s)',
+  async (outcome) => {
+    const lead = await classifiedLaterLead('sent', 'whatsapp');
+    const { storeId, connectionId } = lead;
+    const body =
+      outcome === 'priced-template'
+        ? 'Your kurti is now 1350 BDT.'
+        : 'আপনার মেসেজের উত্তর দিতে আমরা প্রস্তুত।';
+    if (outcome !== 'no-template')
+      await admin.pool.query(
+        `insert into whatsapp_templates (id, store_id, channel_connection_id, name, language, category,
+           components, meta_template_id, status)
+         values (gen_random_uuid(), $1, $2, 'later_lead_ready', 'bn', 'utility', $3::jsonb, 'meta-1', 'approved')`,
+        [
+          storeId,
+          connectionId,
+          JSON.stringify({
+            headerText: outcome === 'priced-header' ? 'কুর্তির দাম এখন ১,৩৫০।' : null,
+            hasMediaHeader: false,
+            body,
+            bodyExamples: [],
+            footer: null,
+            buttons: [],
+          }),
+        ],
+      );
+    const clock = vi
+      .spyOn(app.get(Clock), 'now')
+      .mockReturnValue(new Date(lead.followUpAt.getTime() + MINUTE_MS));
+    await app.get(LaterLeadFollowUpService).sendDue();
+    const { rows: messages } = await admin.pool.query<{
+      id: string;
+      template: unknown;
+      body: string;
+    }>(
+      `select id, template, body from messages where store_id=$1 and ai_sources @> '[{"tool":"later_lead"}]'`,
+      [storeId],
+    );
+    expect(messages).toEqual([
+      { id: expect.any(String), template: null, body: expect.stringContaining('৳1,450') },
+    ]);
+    const message = messages[0]!;
+    clock.mockReturnValue(new Date(lead.followUpAt.getTime() + 3 * HOUR_MS));
+    if (outcome === 'reply')
+      await receive(lead, 'এখন লাগবে না।', 'customer', new Date(), 'whatsapp');
+    if (outcome === 'opt-out') {
+      const { contactId } = await app.get(InboxService).get(storeId, lead.conversationId);
+      await app
+        .get(ConsentService)
+        .record(
+          storeId,
+          { contactId, channel: 'whatsapp', status: 'withdrawn', source: 'manual' },
+          { kind: 'system' },
+        );
+    }
+    if (outcome === 'price-change')
+      await admin.pool.query('update products set price_poisha=175000 where id=$1', [
+        lead.productId,
+      ]);
+    if (outcome === 'stock') await changeLaterLeadAfterQueue(lead, 'stock');
+    const connections = app.get(ChannelConnectionsService);
+    vi.spyOn(connections, 'prepareMetaSend').mockResolvedValue({
+      storeId,
+      connectionId,
+      channel: 'whatsapp',
+      ciphertext: Buffer.alloc(0),
+      keyVersion: 1,
+      externalAccountId: connectionId,
+    });
+    const send = vi
+      .spyOn(connections, 'sendMetaMessage')
+      .mockResolvedValue({ externalMessageId: randomUUID() });
+    const dispatch = app.get(ChannelDispatchService);
+    await dispatch.sendQueuedMessage(storeId, message.id);
+    await dispatch.sendQueuedMessage(storeId, message.id);
+    const { rows: stored } = await admin.pool.query(
+      'select status, body, template from messages where id=$1',
+      [message.id],
+    );
+    if (outcome === 'send' || outcome === 'price-change') {
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ channel: 'whatsapp' }),
+        expect.objectContaining({
+          text: body,
+          template: expect.objectContaining({ name: 'later_lead_ready', parameters: [] }),
+        }),
+      );
+      expect(stored).toMatchObject([
+        { status: 'sent', body, template: { name: 'later_lead_ready' } },
+      ]);
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      expect(stored).toMatchObject([{ status: 'failed', template: null }]);
+    }
+  },
+);

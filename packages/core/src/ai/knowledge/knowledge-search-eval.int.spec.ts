@@ -3,10 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { OpenAiLlmDriver } from '@dakly/providers/llm/openai/openai-llm-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
 import { newId } from '../../platform/database/new-id';
 import { TenantDatabase } from '../../platform/database/tenant-database';
+import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
 import type { AiService } from '../ai.service';
 import { KnowledgeSearchService } from '../knowledge-search.service';
 import { KnowledgeIndexService } from './knowledge-index.service';
@@ -23,6 +25,8 @@ import {
 } from './knowledge-search-eval-set';
 import { KnowledgeRepository, type KnowledgeItem } from './knowledge.repository';
 import type { WebPageFetcher } from './web-page/web-page-fetcher';
+
+const safeUploads = new UploadSafetyService(new FakeMalwareScanDriver());
 
 // The search_knowledge tool asks for this many passages.
 const toolPassageLimit = 4;
@@ -57,7 +61,7 @@ describe('knowledge search eval', () => {
         return { kind: 'page', finalUrl: evalWebsitePage.url, ...evalWebsitePage };
       },
     } as WebPageFetcher;
-    const indexer = new KnowledgeIndexService(repository, storage, ai, pages);
+    const indexer = new KnowledgeIndexService(repository, storage, ai, pages, safeUploads);
     for (const item of await createShopKnowledge())
       await indexer.index(fixture.a, item.id, {
         revision: item.updatedAt.toISOString(),
