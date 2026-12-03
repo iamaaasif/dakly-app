@@ -1,6 +1,6 @@
 # Theme
 
-The shared tokens follow the [Dakly Brand & Colors palette](https://www.figma.com/design/RGeyTfk0FwDaOH0WSYdk7P/Dakly?node-id=213-19711). Components use CSS variables from `packages/ui/src/theme.css`. Tailwind exposes the same variables to the web and admin apps.
+Components use the shared CSS variables from `packages/ui/src/theme.css`. Tailwind exposes the same variables to the web and admin apps. [Dakly Brand & Colors palette](https://www.figma.com/design/RGeyTfk0FwDaOH0WSYdk7P/Dakly?node-id=223-3533)
 
 ## Colour
 
@@ -8,8 +8,8 @@ The shared tokens follow the [Dakly Brand & Colors palette](https://www.figma.co
 | --------------------------- | --------- | -------------------------------------------------------------------------------------- |
 | `--color-background`        | `#F0F0F0` | Page background                                                                        |
 | `--color-variation-surface` | `#F7F7F7` | Variant table header and selected-row actions                                          |
-| `--color-variation-control` | `#F2F2F2` | Variation chips and option action buttons                                              |
-| `--color-variation-border`  | `#E4E4E4` | Variation cards, grid and amount field borders                                         |
+| `--color-variation-control` | `#F0F0F0` | Variation chips and option action buttons                                              |
+| `--color-variation-border`  | `#DBDBDB` | Variation cards, grid and amount field borders                                         |
 | `--color-surface`           | `#FFFFFF` | Cards, panels, inputs                                                                  |
 | `--color-surface-muted`     | `#F7F7F7` | Table headers, selected rows, quiet fills                                              |
 | `--color-neutral-soft`      | `#F0F0F0` | Neutral badges (Waiting for them)                                                      |
@@ -23,7 +23,8 @@ The shared tokens follow the [Dakly Brand & Colors palette](https://www.figma.co
 | `--color-primary-hover`     | `#003ED6` | Primary button hover                                                                   |
 | `--color-primary-soft`      | `#EFF4FF` | Active nav background, highlighted cards                                               |
 | `--color-action`            | `#0049F7` | Interactive fills and link text on white or page background                            |
-| `--color-action-hover`      | `#0033B3` | Primary button hover                                                                   |
+| `--color-action-hover`      | `#003ED6` | Primary button hover                                                                   |
+| `--color-action-pressed`    | `#0033B3` | Pressed primary controls                                                               |
 | `--color-focus`             | `#0049F7` | Focus outline on white or page background                                              |
 | `--color-input-border`      | `#737373` | Input and secondary button boundaries                                                  |
 | `--color-danger-hover`      | `#7F1D1D` | Destructive button hover                                                               |
@@ -41,7 +42,8 @@ The shared tokens follow the [Dakly Brand & Colors palette](https://www.figma.co
 | `--color-facebook-hover`    | `#1255B3` | Hover fill of the Facebook button                                                      |
 | `--color-instagram`         | `#B82D7C` | Instagram channel icon (white icon, 5.7:1; the single pink stands in for the gradient) |
 | `--color-whatsapp`          | `#25D366` | WhatsApp channel logo only                                                             |
-| `--color-ai`                | `#0033B3` | The AI badge and AI-written labels                                                     |
+| `--color-ai`                | `#477AFF` | Decorative AI accents and gradient starts                                              |
+| `--color-ai-text`           | `#00288F` | AI badges and labels on light surfaces                                                 |
 | `--color-ai-soft`           | `#EFF4FF` | AI badge background                                                                    |
 
 Channel colours (Messenger blue, WhatsApp green, Instagram gradient) appear only in channel icons, never as UI colours.
@@ -50,9 +52,11 @@ Dark mode is not in release 1. Keep every colour behind a token so it can be add
 
 Normal text needs at least 4.5:1 contrast. The 3:1 large-text exception starts at 18 pt (24 CSS px), or 14 pt (about 18.67 CSS px) bold; 14 px semibold does not qualify. See [W3C contrast minimum](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum).
 
-Blue 500 is the main brand and action fill. Blue 50 is the muted brand background, Blue 600 is the primary hover fill, Blue 700 is the pressed fill and strong link text, and Blue 950 is the deep brand background. The shared theme includes all eleven blue shades for use in data and branding.
+Blue 500 is the main brand and action fill. Blue 50 is the muted brand background, Blue 600 is the primary hover fill, Blue 700 is the pressed fill, Blue 800 is strong accent text, and Blue 950 is the deep brand background. The shared theme includes all eleven blue shades for use in data and branding.
 
-Status colors use the brand guide's softer alert backgrounds and darker text values. The four brand status accents are available for decorative icons and fills. Text and essential input borders use their dedicated contrast-tested tokens. Focus rings are 2 px with a 2 px offset.
+The shared neutral ramp runs from Neutral 50 to Neutral 950. Variation controls and borders use Neutral 100 and 200. The six opacity tokens use Primary 500 and Neutral 950 at 4%, 8%, and 16%. Card shadows use Neutral 950 at 8%, and overlay shadows use it at 16%.
+
+The status text and background pairs come from the alert samples in the brand guide. Success uses `#065F46` on `#ECFDF3`, warning uses `#92400E` on `#FEF9E7`, danger uses `#991B1B` on `#FEF2F2`, and info uses `#075985` on `#F0F9FF`. These pairs are pending additions to the Figma Color collection. Destructive hover uses the existing `#7F1D1D` UI shade pending a design token. The Color collection defines the four decorative status accents. Focus rings are 2 px with a 2 px offset. Dark surfaces use Blue 300 for the focus ring.
 
 ## Type
 

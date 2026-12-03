@@ -110,7 +110,7 @@ function FolderLink({
       <Icon aria-hidden="true" size={16} className="shrink-0 text-text-muted" />
       <span className="flex-1 truncate">{item.label}</span>
       {counts && item.folder === 'all' && item.state === 'open' && counts.unread > 0 ? (
-        <span className="text-sm font-normal text-ai tabular-nums">
+        <span className="text-sm font-normal text-ai-text tabular-nums">
           {counts.unread}
           <span className="sr-only">{' unread'}</span>
         </span>

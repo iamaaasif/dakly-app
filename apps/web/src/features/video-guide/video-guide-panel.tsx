@@ -64,7 +64,7 @@ export function VideoGuidePanel({ lesson, onClose, onPrevious, onNext }: VideoGu
           variant="secondary"
           aria-label="Close lesson"
           onClick={closeLesson}
-          className="absolute top-0 right-0 border-on-primary/25 bg-brand-dark px-2 text-on-primary hover:bg-text-secondary"
+          className="absolute top-0 right-0 border-on-primary/25 bg-brand-dark px-2 text-on-primary hover:bg-text-secondary focus-visible:outline-focus-on-dark"
         >
           <X aria-hidden="true" size={16} strokeWidth={1.75} />
         </Button>
@@ -113,7 +113,7 @@ function LessonActions({ action, onPrevious, onNext }: LessonActionsProps) {
           variant="secondary"
           onClick={onPrevious}
           disabled={!onPrevious}
-          className="border-on-primary/25 bg-brand-dark text-on-primary hover:bg-text-secondary"
+          className="border-on-primary/25 bg-brand-dark text-on-primary hover:bg-text-secondary focus-visible:outline-focus-on-dark"
         >
           Previous lesson
         </Button>
@@ -121,7 +121,7 @@ function LessonActions({ action, onPrevious, onNext }: LessonActionsProps) {
           variant="secondary"
           onClick={onNext}
           disabled={!onNext}
-          className="border-on-primary/25 bg-brand-dark text-on-primary hover:bg-text-secondary"
+          className="border-on-primary/25 bg-brand-dark text-on-primary hover:bg-text-secondary focus-visible:outline-focus-on-dark"
         >
           Next lesson
         </Button>
@@ -130,7 +130,7 @@ function LessonActions({ action, onPrevious, onNext }: LessonActionsProps) {
         href={action.href}
         className={cn(
           buttonVariants({ variant: 'secondary' }),
-          'border-surface bg-surface text-text',
+          'border-surface bg-surface text-text focus-visible:outline-focus-on-dark',
         )}
       >
         {action.label}
