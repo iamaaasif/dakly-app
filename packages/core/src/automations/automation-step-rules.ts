@@ -79,7 +79,7 @@ export type GateResult =
   | 'balance_paused'
   | { outcome: 'late'; balanceResumedAt: Date | null }
   | { outcome: 'destination_changed' }
-  | { outcome: 'template_unavailable'; problem: string }
+  | { outcome: 'message_unavailable'; problem: string }
   | { exitReason: AutomationExitReason; at: Date }
   | { decision: Exclude<SendDecision, { action: 'send' }> }
   | {
@@ -144,7 +144,7 @@ export function firstSendStop(
   if ('outcome' in started) {
     if (started.outcome === 'late')
       return { ...lateSend(step, claim.stepKey, { ...started, wakeAt }, at), claim };
-    if (started.outcome === 'template_unavailable')
+    if (started.outcome === 'message_unavailable')
       return { ...failed(started.problem, at), claim, step: { ...row, outcome: 'failed' } };
     return {
       ...failed("The contact's phone changed during SMS preparation", at),

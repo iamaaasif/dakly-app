@@ -596,6 +596,8 @@ A workflow that starts from an order can write `{order_number}`, `{order_total}`
 
 ### Tracking links in workflow messages (CAMP-14)
 
+Use `{link}` in a chat message or approved WhatsApp template value to insert the website from the shop's settings. Link tracking sees the filled URL in plain text. If the shop has no valid website set, the step fails with an instruction to add one before sending that message.
+
 Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
 
 The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
