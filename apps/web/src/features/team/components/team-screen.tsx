@@ -49,7 +49,8 @@ function TeamContent({ inviteChannel, ...initial }: TeamScreenInput) {
   const { tab, cursor, filters } = useUrlQuery(initial, parseTeamQuery);
   function updateFilters(next: MemberFilters) {
     const params = memberFilterParams(next);
-    if (cursor) params.set('cursor', cursor);
+    if (cursor && filters.role === next.role && filters.status === next.status)
+      params.set('cursor', cursor);
     changeUrl(`/team?${params}`, 'replace');
   }
 

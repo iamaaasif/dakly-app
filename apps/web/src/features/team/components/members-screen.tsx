@@ -9,7 +9,7 @@ import { Table, TableBody, TableHead, TableHeader, TableRow } from '@dakly/ui/ta
 
 import { useMembers } from '../api/members';
 import {
-  filterMembers,
+  searchMembers,
   memberFilterParams,
   type MemberFilters as FilterValues,
 } from '../member-filters';
@@ -57,39 +57,22 @@ type MembersScreenProps = {
   onChangeFilters?: (next: FilterValues) => void;
 };
 
-export function MembersScreen(props: MembersScreenProps) {
-  const members = useMembers(props.cursor);
-  if (members.isPending) return <TeamLoading />;
-  if (members.error)
-    return (
-      <div className="p-4">
-        <QueryError
-          message={members.error.message}
-          onRetry={() => void members.refetch()}
-          retryLabel="Retry members"
-        />
-      </div>
-    );
-  return <MemberResults {...props} result={members.data} />;
-}
-
-function MemberResults({
+export function MembersScreen({
   cursor,
   showSeats = true,
   filters = {},
   roles,
   onChangeFilters,
-  result,
-}: MembersScreenProps & { result: MemberListResponse }) {
+}: MembersScreenProps) {
+  const members = useMembers(cursor, filters);
   const { canEdit, currentUserId } = useMemberListAccess();
-  const { seats, items, nextCursor } = result;
-  const shown = filterMembers(items, filters);
   const customRoleNames = readRoleNames(roles);
-  const hasPages = Boolean(cursor || nextCursor);
+  const hasPages = Boolean(cursor || members.data?.nextCursor);
+  const shown = searchMembers(members.data?.items ?? [], filters.search);
 
   return (
     <section aria-label="Team members">
-      {showSeats ? <MemberSeatsCard seats={seats} /> : null}
+      {showSeats && members.data ? <MemberSeatsCard seats={members.data.seats} /> : null}
       {!canEdit ? (
         <p className="border-b border-border px-4 py-3 text-sm text-text-muted">
           You can view the team. Team editing is not available with your current access.
@@ -103,22 +86,36 @@ function MemberResults({
           onChange={onChangeFilters}
         />
       ) : null}
-      {shown.length ? (
+      {members.isPending && <TeamLoading />}
+      {members.error && (
+        <div className="p-4">
+          <QueryError
+            message={members.error.message}
+            onRetry={() => void members.refetch()}
+            retryLabel="Retry members"
+          />
+        </div>
+      )}
+      {members.isSuccess && shown.length > 0 && (
         <MemberTable
           items={shown}
           canEdit={canEdit}
           currentUserId={currentUserId}
           customRoleNames={customRoleNames}
         />
-      ) : (
-        <EmptyMembers hasMembers={items.length > 0} />
       )}
-      {hasPages ? (
+      {members.isSuccess && shown.length === 0 && (
+        <EmptyMembers
+          filtered={Boolean(filters.search || filters.role || filters.status)}
+          cursor={cursor}
+        />
+      )}
+      {members.isSuccess && hasPages ? (
         <div className="border-t border-border px-4">
           <TeamPagination
             path={`/team?${memberFilterParams(filters)}`}
             cursor={cursor}
-            nextCursor={nextCursor}
+            nextCursor={members.data.nextCursor}
           />
         </div>
       ) : null}
@@ -126,18 +123,12 @@ function MemberResults({
   );
 }
 
-function EmptyMembers({ hasMembers }: { hasMembers: boolean }) {
-  return (
-    <EmptyState
-      icon={UsersRound}
-      title={hasMembers ? 'No matching members' : 'No members on this page'}
-      description={
-        hasMembers
-          ? 'Try a different search or filter.'
-          : 'Return to the first page to see more team members.'
-      }
-    />
-  );
+function EmptyMembers({ filtered, cursor }: { filtered: boolean; cursor?: string }) {
+  const title = filtered ? 'No matching members' : 'No members on this page';
+  let description = 'Team members will appear here.';
+  if (filtered) description = 'Try a different search or filter.';
+  else if (cursor) description = 'Return to the first page to see more team members.';
+  return <EmptyState icon={UsersRound} title={title} description={description} />;
 }
 
 function MemberTable({

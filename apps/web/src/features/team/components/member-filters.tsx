@@ -41,14 +41,11 @@ export function MemberFilters({
             onChange={(event) => onChange({ ...filters, search: event.target.value })}
           />
         </label>
-        <MemberFilterSelects
-          {...{ filters, roles, onChange }}
-          hint={partial ? pageHint : undefined}
-        />
+        <MemberFilterSelects {...{ filters, roles, onChange }} />
       </div>
       {partial ? (
         <p id={pageHint} className="text-xs text-text-muted">
-          Filters apply to members on this page.
+          Search applies to members on this page.
         </p>
       ) : null}
     </div>
@@ -58,12 +55,10 @@ export function MemberFilters({
 function MemberFilterSelects({
   filters,
   roles,
-  hint,
   onChange,
 }: {
   filters: FilterValues;
   roles: { label: string; value: string }[];
-  hint?: string;
   onChange: (next: FilterValues) => void;
 }) {
   const activeRole = filters.role && !roles.some((role) => role.value === filters.role);
@@ -74,7 +69,6 @@ function MemberFilterSelects({
         <select
           value={filters.role ?? ''}
           onChange={(event) => onChange({ ...filters, role: event.target.value })}
-          aria-describedby={hint}
           className="min-h-10 w-full rounded-md border border-input-border bg-surface px-3 text-sm"
         >
           <option value="">All roles</option>
@@ -96,7 +90,6 @@ function MemberFilterSelects({
               ...parseMemberFilters({ ...filters, status: event.target.value }),
             })
           }
-          aria-describedby={hint}
           className="min-h-10 w-full rounded-md border border-input-border bg-surface px-3 text-sm"
         >
           <option value="">All statuses</option>
