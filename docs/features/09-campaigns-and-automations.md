@@ -694,7 +694,7 @@ Festival greetings are campaigns, not workflows (Asif, 16 Nov): a shop sends the
 | Price question in chat          | Message on Messenger or Instagram asking price     | Tag asked_price; wait 3 hours; follow-up inside the window; exit if they reply                       | Placed order | Abandoned        | Channels  |
 | Order intent follow-up          | Message on Messenger or Instagram wanting to order | Tell the team; wait 1 hour; ask for name, phone and address; exit if they reply                      | Placed order | Abandoned        | Channels  |
 
-"If no order" in a template is its goal: placing an order exits the run before the next step.
+"If no order" in a template is its goal. At each step the runner checks whether this customer placed an order in the shop after entering the run. A qualifying order exits the run before its next step. An order that started the run, an earlier order or a cancelled order does not count. The same check drives a Placed order exit or split.
 
 ### Rules
 

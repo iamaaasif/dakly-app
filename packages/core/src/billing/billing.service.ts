@@ -22,7 +22,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
-import { nextPeriodEnd, priceForCycle } from './subscription-renewal';
+import { isOffered, nextPeriodEnd, offeredPrice, priceForCycle } from './subscription-renewal';
 
 const READ_ONLY_RECHECK_MS = 5 * MINUTE_MS;
 
@@ -215,16 +215,6 @@ export class BillingService {
   }
 }
 
-// A paid plan with a zero price for a cycle means staff have not set that price yet.
-function offeredPrice(
-  plan: Parameters<typeof priceForCycle>[0],
-  cycle: (typeof billingCycles)[number],
-) {
-  const price = priceForCycle(plan, cycle);
-  if (price === 0 && plan.monthlyPricePoisha > 0) throw billingError('CYCLE_NOT_OFFERED');
-  return price;
-}
-
 function scheduledCycle(subscription: {
   billingCycle: (typeof billingCycles)[number];
   pendingBillingCycle: (typeof billingCycles)[number] | null;
@@ -246,10 +236,6 @@ function isUnchanged(
     !subscription.pendingPlanName &&
     pendingBillingCycle === subscription.pendingBillingCycle
   );
-}
-
-function isOffered(plan: { kind: string; isPublic: boolean; retiredAt: Date | null }) {
-  return plan.kind === 'plan' && plan.isPublic && plan.retiredAt === null;
 }
 
 function toAdminPlan(plan: Awaited<ReturnType<BillingRepository['allPlans']>>[number]): AdminPlan {

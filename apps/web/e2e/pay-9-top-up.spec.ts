@@ -436,3 +436,66 @@ test('starts Nagad checkout from the due and read-only billing banners', async (
     await expect(page).toHaveURL(nagad);
   }
 });
+
+test('confirms a prorated upgrade and opens Nagad checkout', async ({ page, context, baseURL }) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  await context.addCookies([{ name: 'dakly_session', value: fixture.token, url: baseURL! }]);
+  const nagad = 'https://nagad.example.test/upgrade';
+  await page.route('**/api/plans', (route) =>
+    route.fulfill({ json: { plans: planFixtures, recommendations: {} } }),
+  );
+  await page.route('**/api/billing/overview', (route) =>
+    route.fulfill({
+      json: { ...overview, vatRateBasisPoints: 1500, aiCredits: creditPool },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    }),
+  );
+  await page.route('**/api/billing/subscription-payment/upgrade-quote?planCode=pro', (route) =>
+    route.fulfill({
+      json: {
+        periodEnd,
+        remainingPricePoisha: 160_000,
+        unusedCreditPoisha: 70_000,
+        vatPoisha: 13_500,
+        amountPoisha: 103_500,
+      },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    }),
+  );
+  await page.route('**/api/billing/subscription-payment', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      gateway: 'nagad',
+      upgradePlanCode: 'pro',
+      maximumAmountPoisha: 103_500,
+    });
+    await route.fulfill({
+      json: { redirectUrl: nagad },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    });
+  });
+  await page.route(nagad, (route) => route.fulfill({ body: 'Nagad checkout' }));
+
+  await page.goto('/billing/plans');
+  const upgrade = page.getByRole('button', { name: 'Upgrade to Pro' });
+  await upgrade.click();
+  const dialog = page.getByRole('dialog', { name: 'Upgrade to Pro' });
+  await expect(dialog.getByText('Due today')).toBeVisible();
+  await expect(dialog.getByText('Credit for unused Growth time')).toBeVisible();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+      true,
+    );
+    if (process.env.BILLING_EVIDENCE_DIR) {
+      await page.screenshot({
+        path: resolve(process.env.BILLING_EVIDENCE_DIR, `plan-upgrade-${width}.png`),
+      });
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(upgrade).toBeFocused();
+  await upgrade.click();
+  await dialog.getByRole('button', { name: /Pay.*1,035/ }).click();
+  await expect(page).toHaveURL(nagad);
+});

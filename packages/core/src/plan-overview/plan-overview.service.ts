@@ -50,6 +50,7 @@ export class PlanOverviewService {
       status: subscription.status,
       billingCycle: subscription.billingCycle,
       pricePoisha: subscription.pricePoisha,
+      catalogueMonthlyPricePoisha: subscription.catalogueMonthlyPricePoisha,
       vatRateBasisPoints: subscriptionVatBasisPoints,
       nextBillPoisha: addSubscriptionVat(subscription.pricePoisha),
       trialEndsAt: subscription.trialEndsAt?.toISOString() ?? null,
