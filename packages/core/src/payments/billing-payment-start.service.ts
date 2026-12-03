@@ -37,7 +37,16 @@ export class BillingPaymentStartService {
       },
       { flow: 'billing' },
     );
-    await this.payments.redirected(storeId, intentId, created.gatewayPaymentId);
+    if (intent.purpose === 'subscription') {
+      await this.payments.redirected(
+        storeId,
+        intentId,
+        created.gatewayPaymentId,
+        created.redirectUrl,
+      );
+    } else {
+      await this.payments.redirected(storeId, intentId, created.gatewayPaymentId);
+    }
     return created.redirectUrl;
   }
 }

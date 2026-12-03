@@ -4,7 +4,7 @@ Use a disposable shop on a sandbox deployment with its own database and queue an
 
 - Set `NAGAD_BILLING_MODE=sandbox` for the API and worker.
 - Set `NAGAD_BILLING_MERCHANT_ID`, `NAGAD_BILLING_PRIVATE_KEY` and `NAGAD_BILLING_PUBLIC_KEY` from the approved merchant's sandbox account. The private key belongs to the merchant. The public key comes from Nagad.
-- Confirm the sandbox base URL with the merchant documents. Configure the HTTPS return URL for the deployment. An AI credit purchase supplies `<web-origin>/billing/ai-credits/<purchase-id>` as `merchantCallbackURL`. The API accepts JSON callbacks at `POST /webhooks/payments/nagad`. The web return page does not forward browser parameters to that endpoint. Verify settlement through the worker.
+- Confirm the sandbox base URL with the merchant documents. Configure the HTTPS return URL for the deployment. An AI credit purchase supplies `<web-origin>/billing/ai-credits/<purchase-id>` as `merchantCallbackURL`. Plan renewal uses `<web-origin>/billing` as the browser return URL. The API accepts JSON callbacks at `POST /webhooks/payments/nagad`. The web return page does not forward browser parameters to that endpoint. Verify settlement through the worker.
 - Confirm order ID length and allowed characters with the merchant documents. The current merchant reference is `DK-` plus a UUID, 39 characters. Test it with Initialise before confirming compatibility.
 
 | Step                             | Expected result                                                                                                                                                                                                             |
