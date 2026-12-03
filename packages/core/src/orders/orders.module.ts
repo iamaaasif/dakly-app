@@ -49,6 +49,8 @@ import { OrderStageCountsService } from './order-stage-counts.service';
 import { OrdersController } from './orders.controller';
 import { OrdersRepository } from './orders.repository';
 import { OrdersService } from './orders.service';
+import { PosSalesRepository } from './pos-sales.repository';
+import { PosSalesService } from './pos-sales.service';
 
 @Module({
   imports: [
@@ -82,6 +84,8 @@ import { OrdersService } from './orders.service';
     ChatOrdersService,
     KhataSalesRepository,
     KhataSalesService,
+    PosSalesRepository,
+    PosSalesService,
     OrdersRepository,
     OrderExportRepository,
     OrderExportService,
@@ -111,6 +115,7 @@ import { OrdersService } from './orders.service';
     OrderAdvancesService,
     ChatOrdersService,
     KhataSalesService,
+    PosSalesService,
     OrderStageCountsService,
     OrdersService,
     OrderReportingService,
