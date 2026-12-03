@@ -39,6 +39,12 @@ const CONTACT_ERRORS = {
     status: 422,
     message: 'Too many customers to download at once. Narrow the filters',
   },
+  CONTACT_VOICE_SIZE: { status: 400, message: 'Choose a voice recording up to 650 KB' },
+  CONTACT_VOICE_CREDITS: { status: 409, message: 'Your shop has used its AI conversation credits' },
+  CONTACT_VOICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Voice reading is unavailable. Try again shortly',
+  },
   CUSTOMER_INSIGHT_NOT_FOUND: { status: 404, message: 'Insight not found' },
 } as const satisfies ErrorCatalog;
 

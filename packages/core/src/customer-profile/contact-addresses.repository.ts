@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, ne } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { bdAreas } from '@dakly/db/schema/areas';
 import { contactAddresses } from '@dakly/db/schema/contact-addresses';
@@ -34,12 +34,35 @@ export class ContactAddressesRepository {
 
   // Two adds for one customer at once would both see "no address yet"; the row lock makes the second wait.
   async lockContact(storeId: string, contactId: string) {
-    await this.database.forStore(storeId, (tx) =>
+    const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({ id: contacts.id })
         .from(contacts)
-        .where(and(eq(contacts.storeId, storeId), eq(contacts.id, contactId)))
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.deletedAt),
+          ),
+        )
         .for('update'),
+    );
+    return Boolean(row);
+  }
+
+  move(storeId: string, { fromId, toId }: { fromId: string; toId: string }, ids: string[]) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contactAddresses)
+        .set({ contactId: toId, isDefault: false })
+        .where(
+          and(
+            eq(contactAddresses.storeId, storeId),
+            eq(contactAddresses.contactId, fromId),
+            inArray(contactAddresses.id, ids),
+          ),
+        )
+        .returning({ id: contactAddresses.id }),
     );
   }
 
