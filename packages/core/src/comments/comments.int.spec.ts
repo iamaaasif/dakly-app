@@ -180,6 +180,22 @@ it('replies publicly once and marks the comment replied', async () => {
   ).rejects.toMatchObject({ code: 'COMMENT_ALREADY_REPLIED' });
 });
 
+it('blocks public and private replies to comments in a suspended shop', async () => {
+  const storeId = await shop();
+  const comment = await stored(storeId, 'c-suspended');
+  await admin.pool.query("update stores set status='suspended' where id=$1", [storeId]);
+  const publicReply = vi.spyOn(connections, 'replyToMetaComment');
+  const privateReply = vi.spyOn(connections, 'sendMetaPrivateReply');
+  await expect(
+    comments.replyPublicly(storeId, staff, comment.id, { body: 'Price 850 taka' }),
+  ).rejects.toMatchObject({ code: 'COMMENT_STORE_SUSPENDED' });
+  await expect(
+    comments.replyPrivately(storeId, staff, comment.id, { body: 'Price 850 taka' }),
+  ).rejects.toMatchObject({ code: 'COMMENT_STORE_SUSPENDED' });
+  expect(publicReply).not.toHaveBeenCalled();
+  expect(privateReply).not.toHaveBeenCalled();
+});
+
 it('posts one public reply when two staff press at once, and frees it after a refusal', async () => {
   const storeId = await shop();
   const comment = await stored(storeId, 'c-public-race');

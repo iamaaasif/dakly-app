@@ -13,6 +13,10 @@ const errors = {
   SUPPORT_ENDED: { status: 403, message: 'Support access has ended or expired' },
   SUPPORT_NOT_FOUND: { status: 404, message: 'Support request not found' },
   STORE_NOT_FOUND: { status: 404, message: 'Shop not found' },
+  STORE_SUSPENSION_CHANGE_NOT_ALLOWED: {
+    status: 409,
+    message: 'The suspension cannot be changed from the current shop status',
+  },
   SUPPORT_INVALID: { status: 409, message: 'This request is no longer available' },
   SUPPORT_EMAIL_REQUIRED: {
     status: 409,

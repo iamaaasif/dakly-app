@@ -100,6 +100,7 @@ export class AiService {
     if (permit.kind === 'busy') throw aiError('AI_STORE_BUSY');
     const model = this.config.embeddingModel;
     try {
+      if (await this.gate.isPaused(storeId)) throw aiError('AI_PAUSED');
       return await this.runs.embed(
         storeId,
         { model, input, timeoutMs: aiTimeoutMs, signal },
@@ -128,6 +129,7 @@ export class AiService {
     const { usageReference, ...llmRequest } = request;
     let result;
     try {
+      if (await this.gate.isPaused(storeId)) return { kind: 'failure', code: 'AI_PAUSED' };
       result = await this.runs.transcribe(
         storeId,
         { ...llmRequest, model, timeoutMs: aiTimeoutMs },
@@ -162,6 +164,7 @@ export class AiService {
     const model = this.config.models.image;
     const { promptVersion, ...imageRequest } = request;
     try {
+      if (await this.gate.isPaused(storeId)) return { kind: 'failure', code: 'AI_PAUSED' };
       return await this.runs.generateImage(
         storeId,
         { ...imageRequest, model, timeoutMs: imageTimeoutMs },
@@ -197,17 +200,24 @@ export class AiService {
     request: AiRequest<T>,
     deadline: number,
   ): Promise<AiResult<T>> {
-    if (await this.gate.isPaused()) return { kind: 'failure', code: 'AI_PAUSED' };
+    if (await this.gate.isPaused(storeId)) return { kind: 'failure', code: 'AI_PAUSED' };
     const firstTimeout = deadline - this.clock.now().getTime();
     if (firstTimeout <= 0) return { kind: 'failure', code: 'LLM_TIMEOUT' };
-    const first = await retryTransientFailure(await this.attempt(storeId, request, firstTimeout), {
-      deadline,
-      now: () => this.clock.now().getTime(),
-      isStopped: async () => request.signal?.aborted === true || (await this.gate.isPaused()),
-      attempt: (timeoutMs) => this.attempt(storeId, request, timeoutMs, true),
-    });
+    const first = await retryTransientFailure<AiResult<T>>(
+      await this.attempt(storeId, request, firstTimeout),
+      {
+        deadline,
+        now: () => this.clock.now().getTime(),
+        isStopped: async () =>
+          request.signal?.aborted === true || (await this.gate.isPaused(storeId)),
+        attempt: async (timeoutMs) =>
+          (await this.gate.isPaused(storeId))
+            ? { kind: 'failure', code: 'AI_PAUSED' }
+            : this.attempt(storeId, request, timeoutMs, true),
+      },
+    );
     if (first.kind !== 'failure' || first.code !== 'AI_OUTPUT_MISMATCH') return first;
-    if (await this.gate.isPaused()) return first;
+    if (await this.gate.isPaused(storeId)) return first;
     const retryTimeout = deadline - this.clock.now().getTime();
     if (retryTimeout <= 0 || request.signal?.aborted) return first;
     return this.attempt(storeId, request, retryTimeout);

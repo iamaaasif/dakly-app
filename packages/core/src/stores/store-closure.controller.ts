@@ -3,6 +3,7 @@ import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
 import {
   closeStoreSchema,
   type CloseStoreInput,
+  type StoreAvailabilityResponse,
   type StoreClosureResponse,
 } from '@dakly/contracts/stores';
 import type { StoreAccess } from '@dakly/contracts/team';
@@ -20,8 +21,11 @@ export class StoreClosureController {
 
   @Get()
   @AnyMember()
-  status(@CurrentStore() storeId: string): Promise<StoreClosureResponse> {
-    return this.closure.status(storeId);
+  status(
+    @CurrentStore() storeId: string,
+    @CurrentAccess() access: StoreAccess,
+  ): Promise<StoreAvailabilityResponse> {
+    return this.closure.status(storeId, access);
   }
 
   // The service checks the Owner role, like ownership transfer.

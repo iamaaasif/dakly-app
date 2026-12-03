@@ -34,6 +34,7 @@ import {
   type Delivery,
   endWithUnknownOutcome,
   exited,
+  failed,
   firstSendStop,
   type GateResult,
   goOn,
@@ -123,11 +124,16 @@ export class AutomationRunsService {
       if (result.stepChange)
         await this.repository.changeStep(storeId, claim.runId, claim.stepKey, result.stepChange);
       if (result.tagChange)
-        await this.contacts.changeTag(storeId, run.contactId, result.tagChange, actor);
+        await this.actions.applyTagChange(storeId, run, result.tagChange, actor);
       if (result.credits) await this.smsDelivery.settleCredits(storeId, claim, result.credits);
       return true;
     });
     return isMoved && result.next ? { runId: claim.runId, ...result.next } : undefined;
+  }
+
+  private async holdRun(storeId: string, run: ClaimedRun, now: Date) {
+    if (await this.stores.isSuspended(storeId)) return failed('This shop is suspended', now);
+    return holdOrEnd(run, now);
   }
 
   private async runStep(
@@ -141,7 +147,7 @@ export class AutomationRunsService {
       step.kind === 'send'
         ? await this.repository.findSendingStep(storeId, claim.runId, claim.stepKey)
         : undefined;
-    const held = holdOrEnd(run, now);
+    const held = await this.holdRun(storeId, run, now);
     if (held) return started ? endWithUnknownOutcome(held) : held;
     const facts: RunFacts = {
       ...run,

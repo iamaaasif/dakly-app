@@ -10,6 +10,11 @@ const BILLING_ERRORS = {
     message: 'This plan is not offered for that billing cycle yet',
   },
   PLAN_UNCHANGED: { status: 409, message: 'You are already on this plan' },
+  SUBSCRIPTION_PAYMENT_NOT_DUE: { status: 409, message: 'There is no plan payment due' },
+  SUBSCRIPTION_PAYMENT_PENDING: {
+    status: 409,
+    message: 'A plan payment is already in progress. Check again in a few minutes.',
+  },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {
     status: 402,

@@ -237,7 +237,7 @@ export class ContactsService {
   }
 
   // A workflow's tag action. A deleted contact is left as it is.
-  changeTag(storeId: string, contactId: string, change: TagChange, _actor: Actor): Promise<void> {
+  changeTag(storeId: string, contactId: string, change: TagChange, _actor: Actor) {
     return this.transaction.run(storeId, async () => {
       const changed = await this.contactsRepository.changeTag(
         storeId,
@@ -245,13 +245,14 @@ export class ContactsService {
         change,
         MAX_CONTACT_TAGS,
       );
-      if (!changed || change.change !== 'add') return;
+      if (!changed || change.change !== 'add') return changed;
       await this.outbox.publish({
         type: 'contact.tag_added',
         storeId,
         occurredAt: this.clock.now().toISOString(),
         payload: { contactId, tag: change.tag },
       });
+      return true;
     });
   }
 
