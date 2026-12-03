@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
 
 type AddContactsChooserProps = {
-  onChoose: (way: 'manual' | 'import') => void;
+  onChoose: (way: 'manual' | 'import' | 'voice') => void;
   onClose: () => void;
 };
 
@@ -26,15 +26,13 @@ export function AddContactsChooser({ onChoose, onClose }: AddContactsChooserProp
           hint="Type one contact's details"
           onClick={() => onChoose('manual')}
         />
-        <div aria-disabled="true" className={`${rowClass} cursor-not-allowed opacity-70`}>
-          <Icon tint="bg-primary-soft text-action">
-            <Mic aria-hidden="true" size={20} strokeWidth={1.75} />
-          </Icon>
-          <Copy title="Add by voice" hint="Say the details in Bangla, English or both" />
-          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-text-muted">
-            Coming soon
-          </span>
-        </div>
+        <Way
+          icon={<Mic aria-hidden="true" size={20} strokeWidth={1.75} />}
+          tint="bg-primary-soft text-action"
+          title="Add by voice"
+          hint="Say the details in Bangla, English or both"
+          onClick={() => onChoose('voice')}
+        />
         <Way
           icon={<FileUp aria-hidden="true" size={20} strokeWidth={1.75} />}
           tint="bg-info-soft text-info"
