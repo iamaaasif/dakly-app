@@ -11,6 +11,7 @@ import type { FileStorageDriver } from '@dakly/providers/file-storage/file-stora
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { InboundAttachmentsRepository } from './inbound-attachments.repository';
 import { messagingError } from './messaging.errors';
 
@@ -19,12 +20,20 @@ type Pending = Extract<MessageAttachment, { status: 'pending' }>;
 type Target = { storeId: string; messageId: string; index: number; attachment: Pending };
 type Credential = Awaited<ReturnType<ChannelConnectionsService['prepareMetaSend']>>;
 
+const imageFailures = {
+  invalid: 'type_not_allowed',
+  infected: 'rejected',
+  unavailable: 'unavailable',
+  too_large: 'too_large',
+} as const satisfies Record<string, Failure>;
+
 @Injectable()
 export class InboundAttachmentsService {
   constructor(
     @Inject(InboundAttachmentsRepository) private readonly repository: InboundAttachmentsRepository,
     @Inject(ChannelConnectionsService) private readonly connections: ChannelConnectionsService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   // Meta links expire, so a link that no longer works is recorded as failed instead of retried.
@@ -82,17 +91,29 @@ export class InboundAttachmentsService {
     if (download.kind !== 'downloaded') return download.kind;
     const contentTypes: readonly string[] = limits.contentTypes;
     if (!contentTypes.includes(download.contentType)) return 'type_not_allowed';
+    const bytes = await this.checkedBytes(kind, download, limits.maxBytes);
+    if (typeof bytes === 'string') return bytes;
     // One fixed key per attachment: a retry after a crash writes the same object again.
     const objectKey = `stores/${storeId}/messages/${messageId}/${index}`;
-    await this.storage.writeBytes(objectKey, download.bytes, download.contentType);
+    await this.storage.writeBytes(objectKey, bytes, download.contentType);
     await this.repository.settle(storeId, messageId, index, {
       kind,
       status: 'stored',
       objectKey,
       contentType: download.contentType,
-      sizeBytes: download.bytes.byteLength,
+      sizeBytes: bytes.byteLength,
     });
     return 'settled';
+  }
+
+  private async checkedBytes(
+    kind: Pending['kind'],
+    { bytes, contentType }: { bytes: Uint8Array; contentType: string },
+    maxBytes: number,
+  ) {
+    if (kind !== 'image') return bytes;
+    const screened = await this.uploads.screenImage(bytes, contentType, maxBytes);
+    return screened.kind === 'image' ? screened.bytes : imageFailures[screened.kind];
   }
 
   private async fail({ storeId, messageId, index, attachment }: Target, reason: Failure) {
