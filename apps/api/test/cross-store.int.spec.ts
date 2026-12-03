@@ -687,6 +687,47 @@ fixture('POST /payment-gateways/nagad', async () => {
   expect(audit.rows).toEqual([{ after: { state: 'sandbox' } }]);
 });
 
+fixture('POST /payment-gateways/nagad/:credentialId/replace', async () => {
+  const { a, b } = await pair();
+  const id = await paymentCredential(a);
+  const url = (credentialId: string) => `/payment-gateways/nagad/${credentialId}/replace`;
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const input = {
+    merchantId: 'replacement-merchant',
+    merchantPrivateKey: privateKey,
+    nagadPublicKey: publicKey,
+  };
+  await hidden(b, 'POST', url, id, () => input);
+  expect((await f.request(a.member, 'POST', url(id), input)).statusCode).toBe(403);
+  const old = await f.row('payment_gateway_credentials', id);
+  await success(a, 'POST', url(id), 400, { ...input, merchantPrivateKey: 'invalid' });
+  expect(await f.row('payment_gateway_credentials', id)).toEqual(old);
+
+  const [first, second] = await Promise.all([
+    f.request(a.owner, 'POST', url(id), input),
+    f.request(a.owner, 'POST', url(id), input),
+  ]);
+  expect([first.statusCode, second.statusCode].sort()).toEqual([201, 404]);
+  const account = (first.statusCode === 201 ? first : second).json();
+  expect(account).toEqual({ id: expect.any(String), mode: 'live', status: 'connected' });
+  expect(account.id).not.toBe(id);
+  expect((await success(a, 'GET', '/payment-gateways/nagad', 200)).json().accounts).toEqual([
+    account,
+  ]);
+  const retired = await f.row('payment_gateway_credentials', id);
+  expect(retired).toMatchObject({ ...old, status: 'disconnected', updated_at: expect.any(String) });
+
+  const { rows } = await f.admin.pool.query(
+    "select after from audit_log where store_id=$1 and action='payment_gateway.replaced' and entity_id=$2",
+    [a.id, account.id],
+  );
+  expect(rows).toEqual([{ after: { state: 'live' } }]);
+});
+
 fixture('POST /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();
   const foreign = await order(a);
