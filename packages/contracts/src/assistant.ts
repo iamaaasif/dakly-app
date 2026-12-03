@@ -37,6 +37,7 @@ export type AssistantSavedMessage = {
   text: string;
   sources: string[];
   restricted: boolean;
+  productDraft?: AssistantProductDraft;
   createdAt: string;
 };
 export type AssistantHistoryPage<T> = { items: T[]; nextCursor: string | null };
