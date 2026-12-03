@@ -105,6 +105,25 @@ export class LinksRepository {
     });
   }
 
+  async tappedWorkflowSends(storeId: string, contactId: string, sendIds: string[]) {
+    const rows = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .selectDistinct({ sendId: trackedLinks.sourceId })
+        .from(trackedLinks)
+        .where(
+          and(
+            eq(trackedLinks.storeId, storeId),
+            eq(trackedLinks.contactId, contactId),
+            eq(trackedLinks.sourceType, 'automation'),
+            eq(trackedLinks.kind, 'redirect'),
+            inArray(trackedLinks.sourceId, sendIds),
+            isNotNull(trackedLinks.firstTappedAt),
+          ),
+        ),
+    );
+    return rows.flatMap(({ sendId }) => (sendId ? [sendId] : []));
+  }
+
   async recordRedirectTap(
     storeId: string,
     trackedLinkId: string,
