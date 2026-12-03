@@ -142,21 +142,22 @@ test('keeps an off-page current shop readable and loads picker pages deliberatel
     await expect(chooser).toHaveValue(f.storeIds.at(-1)!);
     await expect(chooser.locator('option')).toHaveCount(52);
     expect(listRequests).toBe(1);
-    const currentName = page.locator('header p').filter({ hasText: 'Dhaka Threads Mirpur South' });
+    const header = page.getByRole('banner');
+    const currentName = header.locator('p').filter({ hasText: 'Dhaka Threads Mirpur South' });
     await expect(currentName).toBeVisible();
     const box = await chooser.boundingBox();
     expect(box!.width).toBeGreaterThan(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.locator('header').screenshot({ path: 'e2e-artifacts/review-picker-360.png' });
+    await header.screenshot({ path: 'e2e-artifacts/review-picker-360.png' });
     await page.getByRole('button', { name: 'Load more shops' }).click();
     await expect(chooser.locator('option')).toHaveCount(56);
     expect(listRequests).toBe(2);
     await chooser.selectOption(f.storeIds[0]!);
     await expect(chooser).toHaveValue(f.storeIds[0]!);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.locator('header').screenshot({ path: 'e2e-artifacts/review-picker-1280.png' });
+    await header.screenshot({ path: 'e2e-artifacts/review-picker-1280.png' });
     await database.pool.query(
       "update memberships set status='removed' where user_id=$1 and store_id=$2",
       [f.userId, f.storeIds[0]],
