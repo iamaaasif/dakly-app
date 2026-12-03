@@ -116,17 +116,23 @@ async function settings(page: Page) {
   await page.getByRole('link', { name: 'Store information', exact: true }).click();
   await page.getByLabel('Store name').fill('Security browser shop');
   await page.getByLabel('Legal name').fill('Security Books Ltd');
+  await page.getByRole('textbox', { name: 'Website' }).fill('security-books.example.test');
   await page.getByRole('button', { name: 'Save store information' }).click();
   await expect(page.getByText('Store information saved.')).toBeVisible();
+  const website = page.getByRole('textbox', { name: 'Website' });
+  await expect(website).toHaveValue('https://security-books.example.test');
+  await pictures(page, 'settings-store-website');
   await page.getByLabel('Legal name').clear();
+  await website.clear();
   const saved = page.waitForResponse(
     (response) => response.url().endsWith('/api/store') && response.request().method() === 'PATCH',
   );
   await page.getByRole('button', { name: 'Save store information' }).click();
-  expect((await (await saved).json()).legalName).toBeNull();
+  expect(await (await saved).json()).toMatchObject({ legalName: null, websiteUrl: null });
   await page.reload();
   await expect(page.getByLabel('Store name')).toHaveValue('Security browser shop');
   await expect(page.getByLabel('Legal name')).toHaveValue('');
+  await expect(website).toHaveValue('');
   await pictures(page, 'settings-store');
   await page.goto('/extensions');
   await page.getByRole('switch', { name: 'Sales', exact: true }).waitFor();
@@ -177,6 +183,13 @@ async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; se
   await page.goto('/security');
   await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible();
   await pictures(page, 'security-profile');
+  await page.getByRole('button', { name: 'Edit name', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Display name' }).fill('Rina Akter');
+  await pictures(page, 'security-profile-edit-name', false);
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  await expect(page.getByText('Rina Akter', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Rina Akter', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
   await privateInput(page, 'currentPassword', fixture.password);
   await page.getByRole('button', { name: 'Send email verification code' }).click();
@@ -297,13 +310,13 @@ async function customSettingsAccess(
   await page.goto('/settings');
   await expect(page.getByLabel('Store name')).toBeEnabled();
 }
-async function pictures(page: Page, name: string) {
+async function pictures(page: Page, name: string, fullPage = true) {
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({ path: `e2e-artifacts/${name}-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `e2e-artifacts/${name}-${width}.png`, fullPage });
   }
 }
 
