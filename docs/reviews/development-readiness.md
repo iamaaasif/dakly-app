@@ -40,7 +40,7 @@ The production dependency audit (`pnpm audit --prod --json`) reported zero known
 2. Establish an atomic action pattern for order, stock and outbox changes across feature services. Each current repository call opens its own transaction; sequential service calls do not make a single atomic action.
 3. Correct the shared-queue job example. One queue processor must dispatch by job name to the feature handlers. Separate workers registered for different names on one queue do not automatically receive only that name; see the [BullMQ named processor documentation](https://docs.bullmq.io/patterns/named-processor).
 4. Define the web/API origin arrangement, preserve field validation errors, normalize all promised phone formats and correct the provider credential contracts before using the customer example as the full implementation pattern.
-5. Correct theme contrast guidance before WEB-1. White text on the current orange does not meet AA for the documented small buttons. See the measured ratios and standards evidence in the feature review.
+5. The release theme replaced the prototype orange. See [the current contrast measurements](features-08-13.md#f08-14-theme-contrast-guidance-would-produce-inaccessible-controls).
 
 Each finding in the detailed reviews includes a concrete fix or acceptance criterion. No business implementation was changed by this review.
 
