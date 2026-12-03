@@ -1,3 +1,6 @@
+import { abuseReportFilingRoles, abuseReportReviewRoles } from '@dakly/contracts/admin';
+
+import { FileReportButton } from '@/features/abuse-reports/components/file-report-button';
 import { RefundsPanel } from '@/features/refunds/components/refunds-panel';
 import { ReopenPanel } from '@/features/shops/components/reopen-panel';
 import { ShopDetailScreen } from '@/features/shops/components/shop-detail-screen';
@@ -28,6 +31,10 @@ export default async function Page({ params, searchParams }: PageProps) {
       credits={credits}
       refunds={refunds}
       reopen={reopen}
+      fileReport={
+        abuseReportFilingRoles.includes(staff.role) ? <FileReportButton storeId={storeId} /> : null
+      }
+      canReviewAbuse={abuseReportReviewRoles.includes(staff.role)}
       dangerAccess={shopDangerZoneAccess(staff.role)}
     />
   );

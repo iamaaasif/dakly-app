@@ -12,6 +12,7 @@ import {
 } from '@dakly/contracts/customer-insights';
 
 import { AiService } from '../ai/ai.service';
+import { CustomerPurchaseKpisService } from '../orders/customer-purchase-kpis.service';
 import { Clock } from '../platform/clock';
 import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
@@ -54,13 +55,19 @@ export class CustomerInsightsService {
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AiService) private readonly ai: AiService,
+    @Inject(CustomerPurchaseKpisService) private readonly purchases: CustomerPurchaseKpisService,
   ) {}
 
   async list(storeId: string, source: InsightSource): Promise<CustomerInsightsResponse> {
     const window = await this.window(storeId, source);
     const ordersInPeriod = await this.repository.ordersInPeriod(storeId, window);
     const ready = ordersInPeriod >= MIN_INSIGHT_ORDERS;
-    const rows = ready ? await this.repository.visible(storeId, source) : [];
+    const [rows, kpis] = ready
+      ? await Promise.all([
+          this.repository.visible(storeId, source),
+          this.purchases.forPeriod(storeId, window),
+        ])
+      : ([[], null] as const);
     const insights = rows
       .map((row) => ({
         id: row.id,
@@ -87,6 +94,7 @@ export class CustomerInsightsService {
       periodStart: window.periodStart,
       periodEnd: window.periodEnd,
       ordersInPeriod,
+      kpis,
       ready,
       insights,
     };

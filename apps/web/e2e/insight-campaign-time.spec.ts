@@ -36,9 +36,15 @@ test('uses the best time as an editable campaign draft schedule', async ({
       ).status(),
     ).toBe(204);
     const { contextTag } = await (await context.request.get('/api/me/context')).json();
-    const scheduledFor = new Date(
-      Math.floor(Date.now() / 3600000) * 3600000 + 2 * 3600000,
-    ).toISOString();
+    const earliest = Date.now() + 2 * 60 * 60 * 1000;
+    const fridayEvening = new Date(earliest);
+    fridayEvening.setUTCHours(14, 0, 0, 0); // 20:00 in Dhaka
+    fridayEvening.setUTCDate(
+      fridayEvening.getUTCDate() + ((5 - fridayEvening.getUTCDay() + 7) % 7),
+    );
+    if (fridayEvening.getTime() < earliest)
+      fridayEvening.setUTCDate(fridayEvening.getUTCDate() + 7);
+    const scheduledFor = fridayEvening.toISOString();
     const data: CustomerInsightsResponse = {
       source: 'all',
       periodStart: '2026-08-31',

@@ -14,6 +14,7 @@ import { AccountSecurityEventsModule } from '../account-security-events/account-
 import { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
 import { UsersModule } from '../auth/users.module';
 import { UsersService } from '../auth/users.service';
+import type { BillingService } from '../billing/billing.service';
 import { Clock } from '../platform/clock';
 import { AccountDatabase } from '../platform/database/account-database';
 import { AccountTransaction } from '../platform/database/account-transaction';
@@ -53,6 +54,7 @@ describe('SessionsService (Postgres)', () => {
         storesFor: async () => ({ items: [], nextCursor: null }),
       } as unknown as TeamService,
       context.get(UsersService),
+      {} as BillingService,
     );
     const rows = await admin.db
       .insert(users)
