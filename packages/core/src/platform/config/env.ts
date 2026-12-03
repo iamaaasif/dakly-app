@@ -21,7 +21,7 @@ const envSchema = z.object({
   BKASH_BILLING_APP_SECRET: z.string().min(1).optional(),
   BKASH_BILLING_USERNAME: z.string().min(1).optional(),
   BKASH_BILLING_PASSWORD: z.string().min(1).optional(),
-  NAGAD_BILLING_MODE: z.enum(['live', 'sandbox']).optional(),
+  NAGAD_BILLING_MODE: z.enum(['live', 'sandbox', 'fake']).optional(),
   NAGAD_BILLING_MERCHANT_ID: z.string().min(1).optional(),
   NAGAD_BILLING_PRIVATE_KEY: z.string().min(1).optional(),
   NAGAD_BILLING_PUBLIC_KEY: z.string().min(1).optional(),
