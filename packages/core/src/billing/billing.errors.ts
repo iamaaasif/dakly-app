@@ -32,6 +32,14 @@ const BILLING_ERRORS = {
     status: 409,
     message: 'Plan reminder delivery is in progress',
   },
+  SUBSCRIPTION_PLAN_CHANGE_NOT_ALLOWED: {
+    status: 409,
+    message: 'A cancelled subscription or one scheduled for cancellation cannot change plans',
+  },
+  SUBSCRIPTION_TRIAL_EXTENSION_INVALID: {
+    status: 409,
+    message: 'Choose a later date for a subscription still on trial',
+  },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {
     status: 402,

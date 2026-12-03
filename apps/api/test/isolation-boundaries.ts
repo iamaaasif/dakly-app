@@ -241,6 +241,12 @@ const groups = [
     routes: ['GET /admin/home'],
   },
   {
+    evidence: 'admin/refund.int.spec.ts',
+    boundary:
+      'staff billing history in the selected shop and audited subscription changes in its transaction',
+    routes: ['GET /admin/stores/:storeId/billing', 'POST /admin/stores/:storeId/billing/changes'],
+  },
+  {
     evidence: 'admin/ops-reports.int.spec.ts',
     boundary: 'staff reads of provider health and AI cost through definer functions, counts only',
     routes: ['GET /admin/provider-health', 'GET /admin/ai-cost'],
