@@ -258,6 +258,8 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await expect(replyBox).toHaveValue(
       '> Price koto? Mirpur e delivery charge koto?\n\nUnsent reply',
     );
+    const scopeEvidence = resolve('e2e-artifacts/ord-6');
+    await mkdir(scopeEvidence, { recursive: true });
     const quoteEvidence = resolve('e2e-artifacts/chat-11');
     await mkdir(quoteEvidence, { recursive: true });
     for (const width of [1440, 360]) {
@@ -267,6 +269,11 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         .toBe(true);
       await page.screenshot({ path: resolve(quoteEvidence, `quote-${width}.png`) });
+      if (width === 360) await chat.getByRole('button', { name: 'Show extras' }).click();
+      await expect(chat.getByRole('button', { name: 'Order link' })).toHaveCount(0);
+      await expect(chat.getByRole('button', { name: 'Send product' })).toBeVisible();
+      await page.screenshot({ path: resolve(scopeEvidence, `composer-${width}.png`) });
+      if (width === 360) await chat.getByRole('button', { name: 'Hide extras' }).click();
     }
     await page.setViewportSize({ width: 1600, height: 900 });
     await replyBox.clear();
