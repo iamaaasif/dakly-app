@@ -1,3 +1,5 @@
+import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
+
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const COMMENT_ERRORS = {
@@ -26,4 +28,12 @@ const COMMENT_ERRORS = {
 
 export function commentError(code: keyof typeof COMMENT_ERRORS): AppError {
   return new AppError(code, COMMENT_ERRORS[code]);
+}
+
+export function isDefiniteRejection(error: unknown) {
+  return error instanceof MetaRequestError && ['rejected', 'auth_error'].includes(error.code);
+}
+
+export function providerError(error: unknown) {
+  return commentError(isDefiniteRejection(error) ? 'COMMENT_REJECTED' : 'COMMENT_UNCONFIRMED');
 }

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { channelConnectionKinds, chatChannels } from '@dakly/contracts/channels';
+import type { chatChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -19,40 +19,31 @@ import { StoresService } from '../stores/stores.service';
 import { ChannelDispatchService, type CampaignMessageContent } from './channel-dispatch.service';
 import { consentConfirmation } from './consent-confirmation';
 import {
-  type InboundAttachmentInput,
+  type InboundMessageInput,
+  type PostbackInput,
   inboundAttachments,
   inboundPreview,
 } from './inbound-attachment-input';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
-import type { OutgoingChannelMessage } from './outgoing-channel-message';
+import type {
+  OutgoingChannelMessage,
+  OutgoingMessage,
+  PreparedSms,
+  PreparedSmsSender,
+  SentMessage,
+} from './outgoing-channel-message';
+
+export type { InboundMessageInput, PostbackInput } from './inbound-attachment-input';
+export type {
+  OutgoingMessage,
+  PreparedSms,
+  PreparedSmsSender,
+  SentMessage,
+} from './outgoing-channel-message';
 
 type MetaChannel = 'messenger' | 'instagram' | 'whatsapp';
-
-export type InboundMessageInput = InboundAttachmentInput & {
-  kind: (typeof channelConnectionKinds)[number];
-  externalAccountId: string;
-  externalSenderId: string;
-  externalMessageId: string;
-  // The Meta ad or post the customer came from, when the message carried one.
-  referral?: {
-    adId: string | null;
-    postId: string | null;
-    title: string | null;
-    photoUrl: string | null;
-  } | null;
-  sentAt: Date;
-  receivedAt: Date;
-};
-
-export type PostbackInput = Omit<
-  InboundMessageInput,
-  'externalMessageId' | 'content' | 'attachments' | 'referral' | 'kind'
-> & {
-  kind: 'facebook_page' | 'instagram';
-  payload: string;
-};
 
 type ReceiveOutcome =
   | 'stored'
@@ -61,24 +52,6 @@ type ReceiveOutcome =
   | 'unknown_contact'
   | 'stale_delivery'
   | 'invalid_timestamp';
-
-export type OutgoingMessage = {
-  channel: 'sms';
-  contactId: string;
-  body: string;
-  operationKey: string;
-  destination?: string | null;
-};
-
-export type PreparedSmsSender = { storeId: string; name: string | undefined };
-export type PreparedSms = {
-  storeId: string;
-  contactId: string;
-  to: string | null;
-  sender: string | undefined;
-};
-
-export type SentMessage = { providerMessageId: string; parts: number; credits: number };
 
 @Injectable()
 export class MessagingService {

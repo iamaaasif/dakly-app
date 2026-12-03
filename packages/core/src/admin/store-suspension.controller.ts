@@ -25,7 +25,13 @@ export class StoreSuspensionController {
     @Param('storeId', ParseUUIDPipe) storeId: string,
     @Body(new ZodValidationPipe(changeStoreSuspensionSchema)) input: ChangeStoreSuspensionInput,
   ): Promise<StoreSuspensionResponse> {
-    return this.suspension.change(request.staff, storeId, 'suspended', input, request.ip);
+    return this.suspension.change({
+      staff: request.staff,
+      storeId,
+      status: 'suspended',
+      input,
+      ip: request.ip,
+    });
   }
 
   @Post('unsuspend')
@@ -34,6 +40,12 @@ export class StoreSuspensionController {
     @Param('storeId', ParseUUIDPipe) storeId: string,
     @Body(new ZodValidationPipe(changeStoreSuspensionSchema)) input: ChangeStoreSuspensionInput,
   ): Promise<StoreSuspensionResponse> {
-    return this.suspension.change(request.staff, storeId, 'active', input, request.ip);
+    return this.suspension.change({
+      staff: request.staff,
+      storeId,
+      status: 'active',
+      input,
+      ip: request.ip,
+    });
   }
 }

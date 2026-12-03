@@ -21,13 +21,19 @@ export class StoreSuspensionService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
   ) {}
 
-  change(
-    staff: StaffIdentity & { sessionId: string },
-    storeId: string,
-    status: StoreSuspensionResponse['status'],
-    { reason }: ChangeStoreSuspensionInput,
-    ip: string,
-  ): Promise<StoreSuspensionResponse> {
+  change({
+    staff,
+    storeId,
+    status,
+    input: { reason },
+    ip,
+  }: {
+    staff: StaffIdentity & { sessionId: string };
+    storeId: string;
+    status: StoreSuspensionResponse['status'];
+    input: ChangeStoreSuspensionInput;
+    ip: string;
+  }): Promise<StoreSuspensionResponse> {
     return this.transaction.runLocked(storeId, async () => {
       await this.support.authorizeStoreSuspension(storeId, staff);
       const current = await this.stores.status(storeId);

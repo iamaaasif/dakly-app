@@ -301,13 +301,12 @@ export class CampaignSenderService {
 
   private async deliver(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, claimedAt } = submission;
-    const recipientId = recipient.id;
     const expiresAt = new Date(claimedAt.getTime() + CAMPAIGN_CLAIM_MS);
     const canSubmit = () => this.clock.now() < expiresAt;
     const authorized =
       canSubmit() &&
       (await this.repository
-        .authorizeSubmission(storeId, recipientId, claimedAt, expiresAt)
+        .authorizeSubmission(storeId, recipient.id, claimedAt, expiresAt)
         .catch(async (error: unknown) => {
           await this.recordRefusal(storeId, submission, true);
           throw error;
@@ -321,12 +320,8 @@ export class CampaignSenderService {
     const refused = whatsapp
       ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
       : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
-    if (refused === 'suspended') {
-      await this.recordRefusal(storeId, submission, true);
-      return false;
-    }
-    if (refused) await this.recordRefusal(storeId, submission);
-    return true;
+    if (refused) await this.recordRefusal(storeId, submission, refused === 'suspended');
+    return refused !== 'suspended';
   }
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
@@ -347,10 +342,8 @@ export class CampaignSenderService {
       );
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      if (error.code === 'MESSAGING_STORE_SUSPENDED') {
-        await this.recordRefusal(storeId, submission, true);
-        return false;
-      }
+      if (error.code === 'MESSAGING_STORE_SUSPENDED')
+        return this.recordRefusal(storeId, submission, true).then(() => false);
       if (recipient.status === 'sending') {
         await this.counts.recordOutcome(
           storeId,

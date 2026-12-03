@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { CommentListQuery, CommentReplyInput } from '@dakly/contracts/comments';
-import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
 
 import { AuditService } from '../audit/audit.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
@@ -25,7 +24,7 @@ import {
   privateReplyClosesAt,
   toResponse,
 } from './comment-rows';
-import { commentError } from './comments.errors';
+import { commentError, isDefiniteRejection, providerError } from './comments.errors';
 import { CommentsRepository, type CommentRow } from './comments.repository';
 
 export type ReceiveCommentInput = {
@@ -52,14 +51,6 @@ type AutomaticReply = {
   publicBody: string;
   stillAllowed: () => Promise<boolean>;
 };
-
-function isDefiniteRejection(error: unknown) {
-  return error instanceof MetaRequestError && ['rejected', 'auth_error'].includes(error.code);
-}
-
-function providerError(error: unknown) {
-  return commentError(isDefiniteRejection(error) ? 'COMMENT_REJECTED' : 'COMMENT_UNCONFIRMED');
-}
 
 @Injectable()
 export class CommentsService {

@@ -120,11 +120,15 @@ export class ChannelDispatchService {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     if (await this.deliverToVisitor(storeId, messageId)) return;
     const pending = await this.prepareChannelDispatch(storeId, messageId);
-    if (pending)
-      await this.submit(storeId, pending, {
-        imageUrl: this.imageUrl(pending),
-        card: this.outboundCard(pending),
-      });
+    if (!pending) return;
+    if (await this.stores.isSuspended(storeId)) {
+      await this.failed(storeId, pending, 'store_inactive');
+      return;
+    }
+    await this.submit(storeId, pending, {
+      imageUrl: this.imageUrl(pending),
+      card: this.outboundCard(pending),
+    });
   }
 
   // A website visitor has no vendor to send through: a saved reply is a delivered reply, and the
@@ -219,22 +223,18 @@ export class ChannelDispatchService {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     const pending = await this.prepareCampaignDispatch(storeId, messageId);
     // Nothing was prepared: the message was already attempted, so its outcome is not known here.
-    return pending
-      ? this.submit(storeId, pending, content, retryOnSuspension)
-      : { status: 'unconfirmed' };
+    if (!pending) return { status: 'unconfirmed' };
+    if (!(await this.stores.isSuspended(storeId))) return this.submit(storeId, pending, content);
+    if (!retryOnSuspension) return this.failed(storeId, pending, 'store_inactive');
+    await this.outbound.releaseAttempt(storeId, pending.id);
+    return { status: 'failed', errorCode: 'store_inactive' };
   }
 
   private async submit(
     storeId: string,
     pending: PendingDispatch,
     content: CampaignMessageContent,
-    retryOnSuspension = false,
   ): Promise<CampaignSendResult> {
-    if (await this.stores.isSuspended(storeId)) {
-      if (!retryOnSuspension) return this.failed(storeId, pending, 'store_inactive');
-      await this.outbound.releaseAttempt(storeId, pending.id);
-      return { status: 'failed', errorCode: 'store_inactive' };
-    }
     let sent;
     try {
       sent = await this.connections.sendMetaMessage(pending.credential, {
