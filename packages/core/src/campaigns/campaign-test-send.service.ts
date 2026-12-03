@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { UsersService } from '../auth/users.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
-import { SmsService } from '../sms/sms.service';
+import { requireSmsAvailable, SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
 import { campaignText } from './campaign-content';
 import { CampaignSmsService } from './campaign-sms.service';
@@ -29,6 +29,7 @@ export class CampaignTestSendService {
     const campaign = await this.campaigns.find(storeId, campaignId);
     if (!campaign) throw campaignError('CAMPAIGN_NOT_FOUND');
     if (campaign.channel !== 'sms') throw campaignError('CAMPAIGN_TEST_SMS_ONLY');
+    requireSmsAvailable();
     if (campaign.status !== 'draft') throw campaignError('CAMPAIGN_NOT_DRAFT');
     if (!campaignText(campaign.content)) throw campaignError('CAMPAIGN_TEXT_EMPTY');
     const member = await this.users.profile(userId);

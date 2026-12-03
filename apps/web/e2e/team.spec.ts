@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 
-import { maskPhone } from '@dakly/contracts/phone';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { createDatabase } from '@dakly/db/client';
 
@@ -13,8 +12,8 @@ type TeamFixture = {
   storeId: string;
   ownerId: string;
   emailUserId: string;
-  ownerPhone: string;
-  phone: string;
+  ownerEmail: string;
+  recipientEmail: string;
   email: string;
   name: string;
   token: string;
@@ -56,8 +55,8 @@ test('invites a new recipient, changes live access and transfers ownership to th
     await pictures(page, 'team-members');
     await pausedDialog(page);
     await dialogKeyboard(page);
-    await invite(page, fixture.phone, 'Team reader');
-    const notice = await messageText(fixture.phone, /Join your team/, seen);
+    await invite(page, fixture.recipientEmail, 'Team reader');
+    const notice = await messageText(fixture.recipientEmail, /Join your team/, seen);
     const link = notice.match(/http[^\s]+(?=\. This link)/)![0];
     // Before hydration Next rewrites the history entry from the URL it read at start, dropping a
     // fragment set meanwhile. The account check is sent only after hydration.
@@ -73,16 +72,16 @@ test('invites a new recipient, changes live access and transfers ownership to th
     expect(await recipient.evaluate(() => location.hash)).toBe('');
     await recipient.getByRole('link', { name: 'Create an account', exact: true }).click();
     await recipient.getByLabel('Full name').fill(fixture.name);
-    await privateInput(recipient, 'phone', fixture.phone);
+    await privateInput(recipient, 'email', fixture.recipientEmail);
     await privateInput(recipient, 'password', 'Team-browser123');
     await recipient.getByLabel('I agree to the Terms and Privacy documents.').check();
     await recipient.getByRole('button', { name: 'Send verification code' }).click();
-    const code = await messageText(fixture.phone, /\b\d{6}\b/, seen);
+    const code = await messageText(fixture.recipientEmail, /\b\d{6}\b/, seen);
     await privateInput(recipient, 'code', code.match(/\b\d{6}\b/)![0]);
-    await recipient.getByRole('button', { name: 'Verify mobile', exact: true }).click();
+    await recipient.getByRole('button', { name: 'Verify email', exact: true }).click();
     await expect(recipient.getByRole('button', { name: 'Accept invitation' })).toBeVisible();
-    const account = await database.pool.query('select id from users where phone=$1 and name=$2', [
-      fixture.phone,
+    const account = await database.pool.query('select id from users where email=$1 and name=$2', [
+      fixture.recipientEmail,
       fixture.name,
     ]);
     expect(account.rowCount).toBe(1);
@@ -183,13 +182,11 @@ async function transfer(
     .selectOption({ label: fixture.name });
   await owner.getByRole('button', { name: 'Send ownership code' }).click();
   await expect(owner.getByLabel('Ownership code')).toBeVisible();
-  const notice = await messageText(fixture.ownerPhone, /\b\d{6}\b/, seen);
+  const notice = await messageText(fixture.ownerEmail, /\b\d{6}\b/, seen);
   await privateInput(owner, 'code', notice.match(/\b\d{6}\b/)![0]);
   await owner.getByRole('button', { name: 'Start ownership transfer' }).click();
   await expect(owner.getByRole('heading', { name: 'Pending ownership transfer' })).toBeVisible();
-  await expect(
-    owner.getByText(`Transfer to ${fixture.name} (${maskPhone(fixture.phone)})`, { exact: true }),
-  ).toBeVisible();
+  await expect(owner.getByText(`Transfer to ${fixture.name}`, { exact: false })).toBeVisible();
   await expect(owner.getByText(/Recipient account/)).toHaveCount(0);
   await recipient
     .getByRole('navigation', { name: 'Main navigation' })
@@ -200,8 +197,8 @@ async function transfer(
   await recipient.getByRole('button', { name: 'Review acceptance' }).click();
   await owner.goto('/team');
   await owner.getByRole('button', { name: 'Invite member', exact: true }).click();
-  await privateInput(owner, 'phone', '01712345678');
-  const oldDraft = await owner.getByLabel('Mobile number').elementHandle();
+  await privateInput(owner, 'email', 'draft@browser.test');
+  const oldDraft = await owner.getByLabel('Email', { exact: true }).elementHandle();
   await recipient.getByRole('button', { name: 'Accept ownership', exact: true }).click();
   await expect(recipient.getByText('No pending ownership transfer.')).toBeVisible();
   await expect(recipient.getByRole('button', { name: 'Send ownership code' })).toBeVisible();
@@ -214,7 +211,7 @@ async function transfer(
   expect(await oldDraft!.evaluate((input) => input.isConnected)).toBe(false);
   await oldDraft?.dispose();
   await owner.getByRole('button', { name: 'Invite member', exact: true }).click();
-  await expect(owner.getByLabel('Mobile number')).toHaveValue('');
+  await expect(owner.getByLabel('Email', { exact: true })).toHaveValue('');
   await owner.keyboard.press('Escape');
   await pictures(recipient, 'team-ownership');
 }
@@ -255,8 +252,8 @@ async function pictures(page: Page, name: string) {
 
 async function pausedDialog(page: Page) {
   await page.getByRole('button', { name: 'Invite member', exact: true }).click();
-  await privateInput(page, 'phone', '01712345678');
-  const originalInput = await page.getByLabel('Mobile number').elementHandle();
+  await privateInput(page, 'email', 'draft@browser.test');
+  const originalInput = await page.getByLabel('Email', { exact: true }).elementHandle();
   let release!: () => void;
   let entered!: () => void;
   const held = new Promise<void>((resolve) => {
@@ -281,10 +278,10 @@ async function pausedDialog(page: Page) {
     // A focus while this check is in flight joins it, so the failing check below must start after it.
     expect((await verified).status()).toBe(200);
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByLabel('Mobile number')).toHaveValue('01712345678');
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue('draft@browser.test');
     expect(
       await originalInput!.evaluate(
-        (input) => input === document.querySelector('input[name=phone]'),
+        (input) => input === document.querySelector('input[name=email]'),
       ),
     ).toBe(true);
   } finally {
@@ -304,7 +301,7 @@ async function pausedDialog(page: Page) {
   await page.unroute('**/api/me/context');
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByLabel('Mobile number')).toHaveValue('01712345678');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('draft@browser.test');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Invite member', exact: true })).toBeFocused();
   await originalInput?.dispose();

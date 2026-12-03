@@ -39,8 +39,8 @@ export function RequestForm({ target }: { target?: { id: string; name: string } 
         {create.isSuccess ? (
           <p role="status">
             {create.data?.codeSent
-              ? 'Request sent. The Owner received an approval code.'
-              : 'Request saved, but the code could not be sent. The Owner can resend it under Support access.'}
+              ? 'Request sent. An approval code was sent to the Owner’s verified email.'
+              : 'Request saved, but the code could not be sent. The Owner can resend it from Support access once they have a verified email.'}
           </p>
         ) : null}
       </form>

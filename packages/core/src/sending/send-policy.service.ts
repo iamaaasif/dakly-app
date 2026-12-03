@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { recipientSkipReasons } from '@dakly/contracts/campaigns';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import type { messageSendCategories } from '@dakly/contracts/chats';
 import type { ConsentChannel, ConsentStatus, ContactKind } from '@dakly/contracts/contacts';
 import type { SendingSettings } from '@dakly/contracts/stores';
@@ -77,6 +78,8 @@ export class SendPolicyService {
     lockedContactExists?: boolean,
   ) {
     this.requireTransaction();
+    if (!releaseOneMessagingChannels.includes(request.channel))
+      return { decision: skip('no_address'), destination: null, at: this.clock.now() };
     const exists = lockedContactExists ?? (await this.lockForDispatch(storeId, request.contactId));
     const at = this.clock.now();
     if (!exists) return { decision: skip('no_address'), destination: null, at };
@@ -106,6 +109,7 @@ export class SendPolicyService {
 
   async check(storeId: string, request: SendRequest & SendWindow): Promise<SendDecision> {
     if (request.category === 'marketing') this.requireTransaction();
+    if (!releaseOneMessagingChannels.includes(request.channel)) return skip('no_address');
     const reason = await this.recipientReason(storeId, request);
     if (reason) return skip(reason);
     if (request.category !== 'marketing') return SEND;
@@ -142,6 +146,8 @@ export class SendPolicyService {
     lockedContactExists?: boolean,
   ) {
     this.requireTransaction();
+    if (!releaseOneMessagingChannels.includes(request.channel))
+      return { decision: skip('no_address'), at: this.clock.now() };
     const exists = lockedContactExists ?? (await this.lockForDispatch(storeId, request.contactId));
     const at = this.clock.now();
     const reason = exists ? await this.recipientReason(storeId, { ...request, at }) : 'no_address';

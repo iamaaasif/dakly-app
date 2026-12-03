@@ -8,8 +8,8 @@ import type {
   VerifyEmailCodeInput,
 } from '@dakly/contracts/auth';
 
-import { loadEnv } from '../platform/config/env';
 import { hashPassword } from '../platform/crypto/password';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { authError } from './auth.errors';
 import { AuthService } from './auth.service';
 import { signInSubject, type SignInRequest } from './sign-in';
@@ -25,6 +25,7 @@ export class SignInCodeFlowService {
   ) {}
 
   async requestCode(input: RequestCodeInput, ip: string): Promise<void> {
+    if (input.channel === 'sms') requireSmsAvailable();
     if (input.purpose === 'sign_up') {
       const subject = this.signUpSubject(input);
       const existing = subject.email
@@ -33,6 +34,7 @@ export class SignInCodeFlowService {
       if (existing) throw authError('AUTH_ACCOUNT_EXISTS');
       return this.codes.send({ subject, purpose: 'sign_up', ip, registration: input });
     }
+    requireSmsAvailable();
     const user = await this.users.findByPhone(input.phone);
     if (!user) throw authError('AUTH_ACCOUNT_NOT_FOUND');
     await this.codes.send({
@@ -44,6 +46,7 @@ export class SignInCodeFlowService {
 
   async verifyCode(input: VerifyCodeInput, request: SignInRequest) {
     if (input.purpose === 'sign_up') return this.verifyRegistration(input, request);
+    requireSmsAvailable();
     const phone = input.phone;
     const user = await this.users.findByPhone(phone);
     const grant = await this.codes.consume(
@@ -99,12 +102,9 @@ export class SignInCodeFlowService {
   }
 
   private signUpSubject({ email, phone }: Pick<SignUpInput, 'email' | 'phone'>) {
-    if (loadEnv().SIGNUP_CODE_CHANNEL === 'email') {
-      if (!email) throw authError('AUTH_SIGNUP_EMAIL_REQUIRED');
-      return { target: email, email, phone: undefined };
-    }
-    if (!phone) throw authError('AUTH_SIGNUP_PHONE_REQUIRED');
-    return { target: phone, phone, email: undefined };
+    if (email) return { target: email, email, phone: undefined };
+    if (phone) requireSmsAvailable();
+    throw authError('AUTH_SIGNUP_EMAIL_REQUIRED');
   }
 
   async verifyEmailCode(input: VerifyEmailCodeInput, request: SignInRequest) {

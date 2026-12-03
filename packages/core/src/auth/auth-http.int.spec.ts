@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 import { sessions, users } from '@dakly/db/schema/auth';
+import type { EmailMessage } from '@dakly/providers/email/email-driver';
+import { SmtpEmailDriver } from '@dakly/providers/email/smtp/smtp-email-driver';
 import { FakeSmsDriver } from '@dakly/providers/sms/fake-sms-driver';
 import { MailpitSmsDriver } from '@dakly/providers/sms/mailpit/mailpit-sms-driver';
 
@@ -27,31 +29,34 @@ class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule] })(TestModule);
 
 const fake = new FakeSmsDriver();
-describe('SMS authentication over Fastify', () => {
+describe('Authentication codes over Fastify', () => {
   let app: NestFastifyApplication;
   const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
-  const phones: string[] = [];
+  const emails: string[] = [];
+  const messages: EmailMessage[] = [];
   const origin = 'http://localhost:3000';
   const ip = `2001:db8::${randomInt(1, 65535).toString(16)}`;
-  const phone = () => {
-    const value = `017${randomInt(10000000, 99999999)}`;
-    phones.push(value);
+  const address = () => {
+    const value = `${randomUUID()}@example.test`;
+    emails.push(value);
     return value;
   };
   const request = (url: string, payload: object) =>
     app.inject({ method: 'POST', url, headers: { origin }, payload, remoteAddress: ip });
   const registration = () => ({
     purpose: 'sign_up',
-    phone: phone(),
     name: 'রিনা',
-    email: `${randomUUID()}@example.test`,
+    email: address(),
     termsVersion: '2026-11',
   });
   const codeFor = (target: string) =>
-    fake.messages.findLast((message) => message.to === target)!.text.match(/\b\d{6}\b/)![0];
+    messages.findLast((message) => message.to === target)!.text.match(/\b\d{6}\b/)![0];
   beforeAll(async () => {
     vi.stubEnv('SIGNUP_CODE_CHANNEL', 'sms');
     resetEnvForTests();
+    vi.spyOn(SmtpEmailDriver.prototype, 'send').mockImplementation(async (message) => {
+      messages.push(message);
+    });
     vi.spyOn(MailpitSmsDriver.prototype, 'send').mockImplementation((message) =>
       fake.send(message),
     );
@@ -67,8 +72,8 @@ describe('SMS authentication over Fastify', () => {
     const identities = await admin.db
       .select({ id: users.id })
       .from(users)
-      .where(inArray(users.phone, phones));
-    const keys = phones.flatMap((target) =>
+      .where(inArray(users.email, emails));
+    const keys = emails.flatMap((target) =>
       ['resend', 'send-target', 'fail-target', 'code:sign_up', 'code:sign_in'].map((kind) =>
         authKey(kind, target),
       ),
@@ -78,7 +83,7 @@ describe('SMS authentication over Fastify', () => {
       authKey('send-ip', ip),
       authKey('fail-ip', ip),
     );
-    for (const message of fake.messages) {
+    for (const message of messages) {
       const code = message.text.match(/\b\d{6}\b/)?.[0];
       if (code)
         for (const purpose of ['sign_up', 'sign_in'])
@@ -88,48 +93,71 @@ describe('SMS authentication over Fastify', () => {
     await admin.pool.query('delete from account_security_events where user_id = any($1::uuid[])', [
       identities.map((user) => user.id),
     ]);
-    await admin.db.delete(users).where(inArray(users.phone, phones));
+    await admin.db.delete(users).where(inArray(users.email, emails));
     await admin.pool.end();
     await app?.close();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     resetEnvForTests();
   });
-  it('sets an initial Argon2id password only after consuming signup phone proof', async () => {
+  it('sets an initial Argon2id password only after consuming signup email proof', async () => {
     const input = registration();
     await request('/auth/code', input);
     const cached = await app
       .get(ValkeyClient)
-      .connection.hgetall(authKey('code:sign_up', input.phone));
+      .connection.hgetall(authKey('code:sign_up', input.email));
     expect(JSON.stringify(cached)).not.toContain('initialpass1');
     const response = await request('/auth/code/verify', {
       purpose: 'sign_up',
-      phone: input.phone,
-      code: codeFor(input.phone),
+      email: input.email,
+      code: codeFor(input.email),
       password: 'initialpass1',
     });
     expect(response.statusCode).toBe(204);
-    const [user] = await admin.db.select().from(users).where(eq(users.phone, input.phone));
+    const [user] = await admin.db.select().from(users).where(eq(users.email, input.email));
     expect(user!.passwordHash).toMatch(/^\$argon2id\$v=19\$m=65536,t=3,p=4\$/);
     expect(
-      (await request('/auth/password', { identifier: input.phone, password: 'initialpass1' }))
+      (await request('/auth/password', { identifier: input.email, password: 'initialpass1' }))
         .statusCode,
     ).toBe(204);
   });
-  it('rejects an unknown sign-in phone without sending an SMS', async () => {
-    const before = fake.messages.length;
-    const response = await request('/auth/code', { purpose: 'sign_in', phone: phone() });
-    expect(response.statusCode).toBe(404);
-    expect(response.json().error.code).toBe('AUTH_ACCOUNT_NOT_FOUND');
-    expect(fake.messages).toHaveLength(before);
-  });
-  it('creates one verified phone account and storeless session from parallel verifies', async () => {
+  it.each([
+    ['/auth/code', { purpose: 'sign_in', phone: '01712345678' }],
+    [
+      '/auth/code',
+      { purpose: 'sign_up', phone: '01712345678', name: 'Rina', termsVersion: '2026-11' },
+    ],
+    [
+      '/auth/code',
+      {
+        purpose: 'sign_up',
+        channel: 'sms',
+        email: 'rina@example.test',
+        name: 'Rina',
+        termsVersion: '2026-11',
+      },
+    ],
+    ['/auth/code/verify', { purpose: 'sign_in', phone: '01712345678', code: '123456' }],
+    ['/auth/code/verify', { purpose: 'sign_up', phone: '01712345678', code: '123456' }],
+  ] as const)(
+    'refuses SMS at %s for %j without issuing a session or delivering a code',
+    async (url, payload) => {
+      const delivered = messages.length;
+      const response = await request(url, payload);
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.code).toBe('SMS_COMING_SOON');
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect(fake.messages).toHaveLength(0);
+      expect(messages).toHaveLength(delivered);
+    },
+  );
+  it('creates one verified email account and storeless session from parallel verifies', async () => {
     const input = { ...registration(), source: 'other', sourceOther: 'A friend' };
     expect((await request('/auth/code', input)).statusCode).toBe(204);
     const payload = {
       purpose: 'sign_up',
-      phone: input.phone,
-      code: codeFor(input.phone),
+      email: input.email,
+      code: codeFor(input.email),
       isRemembered: true,
     };
     const responses = await Promise.all([
@@ -144,16 +172,17 @@ describe('SMS authentication over Fastify', () => {
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Secure');
     expect(cookie).toContain('Max-Age=2592000');
-    const [user] = await admin.db.select().from(users).where(eq(users.phone, input.phone));
+    const [user] = await admin.db.select().from(users).where(eq(users.email, input.email));
     expect(user).toMatchObject({
       name: input.name,
       email: input.email,
-      emailVerifiedAt: null,
+      phone: null,
+      phoneVerifiedAt: null,
       termsVersion: '2026-11',
       signUpSource: 'other',
       signUpSourceOther: 'A friend',
     });
-    expect(user!.phoneVerifiedAt).toBeInstanceOf(Date);
+    expect(user!.emailVerifiedAt).toBeInstanceOf(Date);
     expect(user!.termsAcceptedAt).toBeInstanceOf(Date);
     const devices = await admin.db.select().from(sessions).where(eq(sessions.userId, user!.id));
     expect(devices).toHaveLength(1);
@@ -162,7 +191,7 @@ describe('SMS authentication over Fastify', () => {
     expect(me.json()).toMatchObject({
       id: user!.id,
       name: input.name,
-      phone: input.phone,
+      phone: null,
       email: input.email,
     });
     expect((await request('/auth/code', input)).json().error.code).toBe('AUTH_ACCOUNT_EXISTS');
@@ -176,7 +205,7 @@ describe('SMS authentication over Fastify', () => {
     expect(noOrigin.statusCode).toBe(403);
     const response = await request('/auth/code/verify', {
       purpose: 'sign_up',
-      phone: phone(),
+      email: address(),
       code: '123456',
       emailVerifiedAt: '2026-01-01',
     });
@@ -184,17 +213,19 @@ describe('SMS authentication over Fastify', () => {
     expect(response.json().error.code).toBe('VALIDATION_FAILED');
   });
   it('requires the second factor for a TOTP-enabled account and issues no session', async () => {
-    const target = phone();
+    const target = address();
     const [user] = await admin.db
       .insert(users)
-      .values({ name: 'Karim', phone: target, totpEnabledAt: new Date() })
+      .values({
+        name: 'Karim',
+        email: target,
+        emailVerifiedAt: new Date(),
+        totpEnabledAt: new Date(),
+      })
       .returning();
-    expect((await request('/auth/code', { purpose: 'sign_in', phone: target })).statusCode).toBe(
-      204,
-    );
-    const response = await request('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: target,
+    expect((await request('/auth/email/code', { email: target })).statusCode).toBe(204);
+    const response = await request('/auth/email/code/verify', {
+      email: target,
       code: codeFor(target),
     });
     expect(response.statusCode).toBe(202);
@@ -205,24 +236,21 @@ describe('SMS authentication over Fastify', () => {
     ).toHaveLength(0);
   });
   it('rejects a code after the target moves to another account', async () => {
-    const target = phone();
-    const moved = phone();
+    const target = address();
+    const moved = address();
     const [original] = await admin.db
       .insert(users)
-      .values({ name: 'Rina', phone: target })
+      .values({ name: 'Rina', email: target, emailVerifiedAt: new Date() })
       .returning();
-    expect((await request('/auth/code', { purpose: 'sign_in', phone: target })).statusCode).toBe(
-      204,
-    );
+    expect((await request('/auth/email/code', { email: target })).statusCode).toBe(204);
     const code = codeFor(target);
-    await admin.db.update(users).set({ phone: moved }).where(eq(users.id, original!.id));
+    await admin.db.update(users).set({ email: moved }).where(eq(users.id, original!.id));
     const [replacement] = await admin.db
       .insert(users)
-      .values({ name: 'Karim', phone: target })
+      .values({ name: 'Karim', email: target, emailVerifiedAt: new Date() })
       .returning();
-    const response = await request('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: target,
+    const response = await request('/auth/email/code/verify', {
+      email: target,
       code,
     });
     expect(response.statusCode).toBe(400);
@@ -238,7 +266,7 @@ describe('SMS authentication over Fastify', () => {
   it('rolls back a new user when session creation fails and never reactivates the code', async () => {
     const input = registration();
     expect((await request('/auth/code', input)).statusCode).toBe(204);
-    const payload = { purpose: 'sign_up', phone: input.phone, code: codeFor(input.phone) };
+    const payload = { purpose: 'sign_up', email: input.email, code: codeFor(input.email) };
     const sessionsService = app.get(SessionsService);
     const createSession = sessionsService.create.bind(sessionsService);
     let rolledBackSessionId = '';
@@ -253,7 +281,7 @@ describe('SMS authentication over Fastify', () => {
     expect(
       await admin.db.select().from(sessions).where(eq(sessions.id, rolledBackSessionId)),
     ).toHaveLength(0);
-    expect(await admin.db.select().from(users).where(eq(users.phone, input.phone))).toHaveLength(0);
+    expect(await admin.db.select().from(users).where(eq(users.email, input.email))).toHaveLength(0);
     expect((await request('/auth/code/verify', payload)).json().error.code).toBe(
       'AUTH_CODE_INVALID',
     );
@@ -261,19 +289,18 @@ describe('SMS authentication over Fastify', () => {
 
   it('does not reserve an unverified signup email against another account', async () => {
     const existing = registration();
-    await admin.db
-      .insert(users)
-      .values({ name: existing.name, phone: existing.phone, email: existing.email });
+    await admin.db.insert(users).values({ name: existing.name, email: existing.email });
     const input = { ...registration(), email: existing.email.toUpperCase() };
     expect((await request('/auth/code', input)).statusCode).toBe(204);
     const response = await request('/auth/code/verify', {
       purpose: 'sign_up',
-      phone: input.phone,
-      code: codeFor(input.phone),
+      email: input.email,
+      code: codeFor(existing.email),
     });
     expect(response.statusCode).toBe(204);
-    const [created] = await admin.db.select().from(users).where(eq(users.phone, input.phone));
-    expect(created!.emailVerifiedAt).toBeNull();
+    const accounts = await admin.db.select().from(users).where(eq(users.email, existing.email));
+    expect(accounts).toHaveLength(2);
+    expect(accounts.filter((account) => account.emailVerifiedAt)).toHaveLength(1);
   });
   it('signs into the same account after signup and clears user failures after commit', async () => {
     const input = registration();
@@ -282,23 +309,20 @@ describe('SMS authentication over Fastify', () => {
       (
         await request('/auth/code/verify', {
           purpose: 'sign_up',
-          phone: input.phone,
-          code: codeFor(input.phone),
+          email: input.email,
+          code: codeFor(input.email),
         })
       ).statusCode,
     ).toBe(204);
-    const [user] = await admin.db.select().from(users).where(eq(users.phone, input.phone));
-    const subject = { userId: user!.id, target: input.phone, phone: input.phone };
+    const [user] = await admin.db.select().from(users).where(eq(users.email, input.email));
+    const subject = { userId: user!.id, target: input.email, email: input.email };
     const failures = app.get(SignInFailures);
     for (let attempt = 0; attempt < 4; attempt++) await failures.recordFailure(subject, ip);
-    await app.get(ValkeyClient).connection.del(authKey('resend', input.phone));
-    expect(
-      (await request('/auth/code', { purpose: 'sign_in', phone: input.phone })).statusCode,
-    ).toBe(204);
-    const response = await request('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: input.phone,
-      code: codeFor(input.phone),
+    await app.get(ValkeyClient).connection.del(authKey('resend', input.email));
+    expect((await request('/auth/email/code', { email: input.email })).statusCode).toBe(204);
+    const response = await request('/auth/email/code/verify', {
+      email: input.email,
+      code: codeFor(input.email),
     });
     expect(response.statusCode).toBe(204);
     expect(String(response.headers['set-cookie'])).not.toContain('Max-Age');
@@ -314,11 +338,11 @@ describe('SMS authentication over Fastify', () => {
     expect((await request('/auth/code', input)).statusCode).toBe(204);
     const signUp = await request('/auth/code/verify', {
       purpose: 'sign_up',
-      phone: input.phone,
-      code: codeFor(input.phone),
+      email: input.email,
+      code: codeFor(input.email),
     });
     expect(signUp.statusCode).toBe(204);
-    const [user] = await admin.db.select().from(users).where(eq(users.phone, input.phone));
+    const [user] = await admin.db.select().from(users).where(eq(users.email, input.email));
     // Notices are encrypted at rest; these two steps can store only the new-device notice.
     const notices = async () =>
       (
@@ -328,37 +352,35 @@ describe('SMS authentication over Fastify', () => {
         )
       ).rows[0].count;
     expect(await notices()).toBe(0);
-    await app.get(ValkeyClient).connection.del(authKey('resend', input.phone));
-    expect(
-      (await request('/auth/code', { purpose: 'sign_in', phone: input.phone })).statusCode,
-    ).toBe(204);
+    await app.get(ValkeyClient).connection.del(authKey('resend', input.email));
+    expect((await request('/auth/email/code', { email: input.email })).statusCode).toBe(204);
     const signIn = await app.inject({
       method: 'POST',
-      url: '/auth/code/verify',
+      url: '/auth/email/code/verify',
       headers: { origin, 'user-agent': 'Another browser' },
-      payload: { purpose: 'sign_in', phone: input.phone, code: codeFor(input.phone) },
+      payload: { email: input.email, code: codeFor(input.email) },
       remoteAddress: ip,
     });
     expect(signIn.statusCode).toBe(204);
     expect(await notices()).toBe(1);
   });
 
-  it('rechecks the current phone when recovery races the initial lookup', async () => {
-    const target = phone();
-    const moved = phone();
-    const [user] = await admin.db.insert(users).values({ name: 'Rina', phone: target }).returning();
-    expect((await request('/auth/code', { purpose: 'sign_in', phone: target })).statusCode).toBe(
-      204,
-    );
+  it('rechecks the verified email when recovery races the initial lookup', async () => {
+    const target = address();
+    const moved = address();
+    const [user] = await admin.db
+      .insert(users)
+      .values({ name: 'Rina', email: target, emailVerifiedAt: new Date() })
+      .returning();
+    expect((await request('/auth/email/code', { email: target })).statusCode).toBe(204);
     const repository = app.get(UsersRepository);
     const lock = repository.lockForSignIn.bind(repository);
     const race = vi.spyOn(repository, 'lockForSignIn').mockImplementationOnce(async (id) => {
-      await admin.db.update(users).set({ phone: moved }).where(eq(users.id, user!.id));
+      await admin.db.update(users).set({ email: moved }).where(eq(users.id, user!.id));
       return lock(id);
     });
-    const response = await request('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: target,
+    const response = await request('/auth/email/code/verify', {
+      email: target,
       code: codeFor(target),
     });
     race.mockRestore();
@@ -369,18 +391,19 @@ describe('SMS authentication over Fastify', () => {
     ).toHaveLength(0);
   });
   it('issues exactly one session without locking after four failures and parallel correct submissions', async () => {
-    const target = phone();
-    const [user] = await admin.db.insert(users).values({ name: 'Rina', phone: target }).returning();
-    expect((await request('/auth/code', { purpose: 'sign_in', phone: target })).statusCode).toBe(
-      204,
-    );
-    const subject = { userId: user!.id, target, phone: target };
+    const target = address();
+    const [user] = await admin.db
+      .insert(users)
+      .values({ name: 'Rina', email: target, emailVerifiedAt: new Date() })
+      .returning();
+    expect((await request('/auth/email/code', { email: target })).statusCode).toBe(204);
+    const subject = { userId: user!.id, target, email: target };
     for (let attempt = 0; attempt < 4; attempt++)
       await app.get(SignInFailures).recordFailure(subject, ip);
-    const payload = { purpose: 'sign_in', phone: target, code: codeFor(target) };
+    const payload = { email: target, code: codeFor(target) };
     const responses = await Promise.all([
-      request('/auth/code/verify', payload),
-      request('/auth/code/verify', payload),
+      request('/auth/email/code/verify', payload),
+      request('/auth/email/code/verify', payload),
     ]);
     expect(responses.map((response) => response.statusCode).sort()).toEqual([204, 400]);
     expect(await app.get(ValkeyClient).connection.get(authKey('fail-user', user!.id))).toBeNull();
@@ -390,9 +413,7 @@ describe('SMS authentication over Fastify', () => {
   });
   it('refuses sign-in by an unverified email without issuing a session', async () => {
     const input = registration();
-    await admin.db
-      .insert(users)
-      .values({ name: input.name, phone: input.phone, email: input.email });
+    await admin.db.insert(users).values({ name: input.name, email: input.email });
     const response = await request('/auth/email/code', { email: input.email });
     expect(response.statusCode).toBe(404);
     expect(response.json().error.code).toBe('AUTH_ACCOUNT_NOT_FOUND');

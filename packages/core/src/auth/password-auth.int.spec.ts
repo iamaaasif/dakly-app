@@ -177,6 +177,19 @@ describe('Password authentication over Fastify', () => {
     expect(wrong.json()).toEqual(unknown.json());
     expect(wrong.json().error.code).toBe('AUTH_INVALID_CREDENTIALS');
   });
+  it('keeps phone and password sign-in available without a verified email', async () => {
+    const user = await passwordAccount();
+    await admin.db.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, user.id));
+    const result = await post('/auth/password', {
+      identifier: user.phone,
+      password: 'originalpass1',
+    });
+    expect(result.statusCode).toBe(204);
+    expect(result.headers['set-cookie']).toContain('HttpOnly');
+    const reset = await post('/auth/password-reset', { identifier: user.phone });
+    expect(reset.statusCode).toBe(409);
+    expect(reset.json().error.code).toBe('SMS_COMING_SOON');
+  });
   it('resets with a purpose-bound code, revokes existing sessions and signs in with the new password', async () => {
     const user = await account();
     expect((await post('/auth/password-reset', { identifier: user.phone })).statusCode).toBe(204);
@@ -204,7 +217,7 @@ describe('Password authentication over Fastify', () => {
   });
   it('rejects sign-in codes as reset codes', async () => {
     const user = await account();
-    await post('/auth/code', { purpose: 'sign_in', phone: user.phone });
+    expect((await post('/auth/email/code', { email: user.email })).statusCode).toBe(204);
     const response = await post('/auth/password-reset/confirm', {
       identifier: user.phone,
       code: codeFor(user.email!),
@@ -234,9 +247,8 @@ describe('Password authentication over Fastify', () => {
           })
         ).statusCode,
       ).toBe(401);
-    const response = await post('/auth/code/verify', {
-      purpose: 'sign_in',
-      phone: user.phone,
+    const response = await post('/auth/email/code/verify', {
+      email: user.email,
       code: '000000',
     });
     expect(response.json().error.code).toBe('AUTH_LOCKED');

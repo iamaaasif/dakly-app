@@ -27,6 +27,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS } from '../platform/time';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
@@ -290,7 +291,8 @@ export class AutomationsService {
       category: 'fix_now',
       dedupeKey: `automation-balance:${automationId}:${revision}`,
       recipientPermission: 'billing.edit',
-      ...balancePauseNotice(paused.name),
+      title: `"${paused.name}" paused: SMS balance too low`,
+      body: 'Add SMS credits to resume the workflow.',
       actionUrl: TOP_UP_PATH,
     });
   }
@@ -347,13 +349,6 @@ export class AutomationsService {
 
 // The shop app has no top-up screen until PAY-8; Settings is where billing will live.
 const TOP_UP_PATH = '/settings';
-function balancePauseNotice(name: string) {
-  return {
-    title: `"${name}" paused: SMS balance too low`,
-    body: `"${name}" paused because its next SMS needed more credits than were available. A top-up resumes the workflow and lets eligible messages go out.`,
-  };
-}
-
 // The graph schema already refused a path with no end or a loop. These checks need to know what
 // the store can use today.
 function checkPublishable(graph: AutomationGraph) {
@@ -363,6 +358,7 @@ function checkPublishable(graph: AutomationGraph) {
       { path: 'trigger.key', message: `${graph.trigger.key} is not available yet` },
     ]);
   for (const [key, step] of Object.entries(graph.steps)) {
+    if (step.kind === 'send' && step.channels.includes('sms')) requireSmsAvailable();
     if (step.kind === 'send' && !step.channels.some(isChannelSendable))
       throw automationError('AUTOMATION_CHANNEL_UNREACHABLE', [
         { path: `steps.${key}`, message: 'No channel on this step can send yet' },

@@ -38,8 +38,8 @@ test('publishes ready settings and keeps a refused draft saved', async ({
     await delay.fill('90');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Edit step 1' }).click();
-    await page.getByRole('button', { name: 'Move SMS up' }).click();
-    await page.getByRole('button', { name: 'Move SMS up' }).click();
+    await page.getByRole('checkbox', { name: 'SMS' }).uncheck();
+    await page.getByRole('button', { name: 'Move Messenger up' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Workflow options' }).click();
     await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
@@ -76,7 +76,7 @@ test('publishes ready settings and keeps a refused draft saved', async ({
       exitConditions: [{ kind: 'got_tag', tag: 'vip' }],
       steps: {
         wait: { wait: { minutes: 90 } },
-        welcome: { channels: ['sms', 'whatsapp', 'messenger'] },
+        welcome: { channels: ['messenger', 'whatsapp'] },
       },
     });
     const unready = await context.request.post('/api/automations', {

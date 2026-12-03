@@ -8,6 +8,10 @@
 | Code      | `packages/core/src/{campaigns,automations,templates}/`, `packages/contracts/src/automations/`, `apps/web/src/features/{campaigns,automations}/` |
 | Tasks     | CAMP-1 to CAMP-12, plan in [campaigns-and-automations.md](../plans/campaigns-and-automations.md)                                                |
 
+## Release 1: Campaigns and workflows (D51)
+
+Release 1 refuses new SMS campaigns, SMS campaign approval and publishing workflows with SMS steps. Published workflows skip a step when it has no available recipient channel. If the COD confirmation workflow cannot reach the customer in chat, the order stays To confirm and staff get an in-app notice.
+
 ## Purpose
 
 Campaigns send one message to a group once. Automations send messages on their own when a customer does something. Both reach only people who agreed to hear from the shop, and nothing goes out until a person approves it. Channels in release 1: WhatsApp, SMS, and Messenger to people whose 24-hour chat window is open (D24). A workflow send step can also send on Instagram inside the same 24-hour window, as text without reply buttons; Instagram DM campaigns are release 2 (D4); email campaigns are later (D20). The market study behind the rules below: [automations, segments and campaigns study](https://claude.ai/artifact/E8kkbJNVxeZx6G8a3E57UQ).

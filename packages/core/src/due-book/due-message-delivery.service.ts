@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import type { DueMessageSkipReason } from '@dakly/contracts/due-book';
 import { countSmsParts } from '@dakly/contracts/sms';
 
@@ -79,7 +80,11 @@ export class DueMessageDeliveryService {
     await this.contacts.lockForDueBook(storeId, found.contactId);
     // The lock may have waited on another change, so read the row again.
     const message = (await this.messages.findById(storeId, messageId))!;
-    if (message.status === 'sending') return { kind: 'send', message };
+    // A prior attempt may have reached the carrier. Hold it for receipt reconciliation.
+    if (message.status === 'sending')
+      return releaseOneMessagingChannels.includes('sms')
+        ? { kind: 'send', message }
+        : { kind: 'done' };
     if (message.status !== 'queued') return { kind: 'done' };
 
     const reason = await this.refusal(storeId, message);

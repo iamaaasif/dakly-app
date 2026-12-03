@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CampaignStatus } from '@dakly/contracts/campaigns';
+import { type CampaignStatus, createCampaignSchema } from '@dakly/contracts/campaigns';
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import type { AnalyticsService } from '../analytics/analytics.service';
+import type { ChannelConnectionsService } from '../channels/channel-connections.service';
 import type { LinksService } from '../links/links.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
@@ -30,7 +31,9 @@ import type {
 } from './campaign-approval.repository';
 import { CampaignApprovalService } from './campaign-approval.service';
 import { CampaignAudienceService } from './campaign-audience.service';
+import type { CampaignMessageTotalsRepository } from './campaign-message-totals.repository';
 import { CampaignSmsService } from './campaign-sms.service';
+import type { CampaignTemplateService } from './campaign-template.service';
 import type {
   Campaign,
   CampaignApproval,
@@ -40,6 +43,20 @@ import type {
   FrozenRecipient,
 } from './campaigns.repository';
 import { CampaignsService } from './campaigns.service';
+
+const messaging = vi.hoisted(() => ({ smsAvailable: true }));
+
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    get releaseOneMessagingChannels() {
+      return messaging.smsAvailable
+        ? [...channels.releaseOneMessagingChannels, 'sms']
+        : channels.releaseOneMessagingChannels;
+    },
+  };
+});
 
 const STORE_ID = '7f1d3a52-4c55-4a8e-9a43-2a1f0c7d9b10';
 const actor = { kind: 'user', userId: 'c5a0f0e4-0b55-4b7e-8d0e-6f3c3b7f1e21' } as const;
@@ -62,7 +79,7 @@ class FakeCampaignsRepository {
   add(
     status: CampaignStatus,
     id = randomUUID(),
-    pauseReason?: CampaignStatusChange['pauseReason'],
+    pauseReason: Campaign['pauseReason'] = null,
   ): Campaign {
     const row: Campaign & Pick<CampaignStatusChange, 'pauseReason'> = {
       id,
@@ -70,8 +87,14 @@ class FakeCampaignsRepository {
       goal: 'seasonal',
       channel: 'sms',
       content: { text: 'ঈদে সব শাড়িতে ২০% ছাড়' },
+      channelConnectionId: null,
+      whatsappTemplateId: null,
+      audienceAll: false,
       includeSegmentIds: [],
       excludeSegmentIds: [],
+      skipRecentBuyerDays: null,
+      sourceCampaignId: null,
+      sourceOutcome: null,
       scheduledFor: null,
       status,
       approvalCheckedCount: 0,
@@ -93,6 +116,10 @@ class FakeCampaignsRepository {
     };
     this.rows.set(id, row);
     return row;
+  }
+
+  async insert(_storeId: string, draft: Parameters<CampaignsRepository['insert']>[1]) {
+    return Object.assign(this.add('draft'), draft);
   }
 
   async findPauseReason(_storeId: string, id: string) {
@@ -306,6 +333,7 @@ describe('CampaignsService', () => {
   let events: DaklyEvent[];
 
   beforeEach(() => {
+    messaging.smsAvailable = true;
     repository = new FakeCampaignsRepository();
     members = new Map();
     archivedSegments = new Set();
@@ -413,6 +441,9 @@ describe('CampaignsService', () => {
       transaction,
       clock,
     );
+    const channels: Pick<ChannelConnectionsService, 'requireForCampaign'> = {
+      requireForCampaign: async (_storeId, _channel, connectionId) => connectionId,
+    };
     service = new CampaignsService(
       repository as unknown as CampaignsRepository,
       {} as CampaignMessageTotalsRepository,
@@ -428,6 +459,8 @@ describe('CampaignsService', () => {
       sms,
       clock,
       { campaignAttribution: async () => ({}) } as unknown as AnalyticsService,
+      channels as ChannelConnectionsService,
+      {} as CampaignTemplateService,
     );
   });
 
@@ -454,6 +487,33 @@ describe('CampaignsService', () => {
     members.set('exclude', [ids[1]!]);
     return { campaign, ids };
   }
+
+  it('refuses to create an SMS campaign in release 1', async () => {
+    messaging.smsAvailable = false;
+    const draft = createCampaignSchema.parse({ name: 'ঈদের অফার', channel: 'sms' });
+
+    await expect(service.create(STORE_ID, draft, actor)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    expect(repository.rows.size).toBe(0);
+  });
+
+  it('refuses to approve a saved SMS draft in release 1', async () => {
+    messaging.smsAvailable = false;
+    const { campaign } = audienceDraft(2);
+
+    await expect(
+      service.approve(STORE_ID, campaign.id, { access: admin, actor }),
+    ).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    expect(repository.rows.get(campaign.id)?.status).toBe('draft');
+    expect(repository.recipients).toEqual([]);
+    expect(reserved).toEqual([]);
+    expect(events).toEqual([]);
+  });
 
   it('gives a next cursor only when there is a row past the page', async () => {
     repository.add('draft', '00000000-0000-7000-8000-000000000001');

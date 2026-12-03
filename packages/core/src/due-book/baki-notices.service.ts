@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
+
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
@@ -22,6 +24,7 @@ export class BakiNoticesService {
 
   // Runs when `due.added` is relayed, possibly more than once: the notice row is unique per baki.
   async sendForEntry(storeId: string, entryId: string): Promise<void> {
+    if (!releaseOneMessagingChannels.includes('sms')) return;
     const messageId = await this.transaction.run(storeId, () => this.store(storeId, entryId));
     if (messageId) await this.delivery.deliver(storeId, messageId);
   }

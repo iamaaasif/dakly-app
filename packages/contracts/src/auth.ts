@@ -30,8 +30,12 @@ export const signUpSchema = z.strictObject({
   sourceOther: z.string().trim().min(1).max(200).optional(),
 });
 export const requestCodeSchema = z.discriminatedUnion('purpose', [
-  signUpSchema,
-  z.strictObject({ purpose: z.literal('sign_in'), phone: bdMobileSchema }),
+  signUpSchema.extend({ channel: signUpCodeChannelSchema.removeDefault().optional() }),
+  z.strictObject({
+    purpose: z.literal('sign_in'),
+    phone: bdMobileSchema,
+    channel: signUpCodeChannelSchema.removeDefault().optional(),
+  }),
 ]);
 const verificationFields = {
   code: z.string().regex(/^\d{6}$/),

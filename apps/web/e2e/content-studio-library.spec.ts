@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
+
+import { seedMessengerPage } from './campaign-fixtures';
 
 test.use({ screenshot: 'off' });
 
@@ -39,6 +42,7 @@ test('uses a saved message in a campaign and counts the Library', async ({
   };
   const storeId = fixture.storeIds[0];
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const pageId = randomUUID();
   try {
     await context.addCookies([
       {
@@ -49,6 +53,7 @@ test('uses a saved message in a campaign and counts the Library', async ({
         sameSite: 'Lax',
       },
     ]);
+    await seedMessengerPage(database.pool, storeId, pageId);
     await database.pool.query(
       `insert into content_pieces(id,store_id,kind,language,body,created_at,updated_at) values
          (gen_random_uuid(),$1,'facebook_post','bn','Urban Trend-এ নতুন এসেছে: শীতের কটন কুর্তি।','2026-11-04T06:00:00Z','2026-11-04T06:00:00Z'),
@@ -71,7 +76,7 @@ test('uses a saved message in a campaign and counts the Library', async ({
     await expect(page.getByText(/saved writing will be the message/)).toBeVisible();
     await capture(page, 'campaign-start');
 
-    await page.getByRole('button', { name: 'Create SMS' }).click();
+    await page.getByRole('button', { name: 'Create Messenger message' }).click();
     await page.getByLabel('Campaign name').fill('Silk scarves back');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/);
@@ -80,6 +85,14 @@ test('uses a saved message in a campaign and counts the Library', async ({
       /Silk scarves in 6 colours/,
     );
   } finally {
+    await database.pool.query(
+      'delete from campaigns where store_id=$1 and channel_connection_id=$2',
+      [storeId, pageId],
+    );
+    await database.pool.query('delete from channel_connections where store_id=$1 and id=$2', [
+      storeId,
+      pageId,
+    ]);
     await database.pool.end();
   }
 });

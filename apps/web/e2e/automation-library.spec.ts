@@ -7,6 +7,8 @@ import type { AutomationListResponse } from '@dakly/contracts/automations';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
 
+import { messengerWelcomeGraph } from './automation-fixtures';
+
 test('filters the template library and copies a ready workflow into a draft', async ({
   context,
   page,
@@ -62,9 +64,9 @@ test('filters the template library and copies a ready workflow into a draft', as
       .click();
     await page
       .getByRole('region', { name: 'Channel' })
-      .getByRole('button', { name: 'SMS 1' })
+      .getByRole('button', { name: 'Messenger 1' })
       .click();
-    await expect(page).toHaveURL(/type=welcome&goal=convert_subscribers&channel=sms/);
+    await expect(page).toHaveURL(/type=welcome&goal=convert_subscribers&channel=messenger/);
     await page.reload();
     await expect(page.getByRole('article')).toHaveCount(1);
     await page.getByRole('button', { name: 'Use workflow Welcome new subscribers' }).click();
@@ -84,6 +86,11 @@ test('filters the template library and copies a ready workflow into a draft', as
       await context.request.get('/api/automations', { headers })
     ).json();
     const template = copied.items.find(({ id }) => !existing.has(id))!;
+    const updated = await context.request.patch(`/api/automations/${template.id}`, {
+      headers,
+      data: { graph: messengerWelcomeGraph() },
+    });
+    expect(updated.ok()).toBe(true);
     const publish = await context.request.post(`/api/automations/${template.id}/publish`, {
       headers,
     });

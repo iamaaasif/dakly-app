@@ -65,7 +65,7 @@ export function OwnerRequest({ grant }: { grant: SupportGrantResponse }) {
 }
 
 const confirmation = {
-  code: 'Approval code sent to your verified phone.',
+  code: 'Approval code sent to your verified email.',
   approve: 'Support access approved.',
   deny: 'Support request denied.',
   end: 'Support access ended.',

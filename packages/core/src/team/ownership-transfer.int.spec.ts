@@ -28,6 +28,15 @@ import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { registerSessionCookies } from '../platform/http/session-cookie';
 import { SessionsService } from '../sessions/sessions.service';
 
+// The fake SMS driver keeps the phone-code paths covered while release 1 gates SMS.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    releaseOneMessagingChannels: [...channels.releaseOneMessagingChannels, 'sms'],
+  };
+});
+
 class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule] })(TestModule);
 const path = '/store/ownership-transfer';

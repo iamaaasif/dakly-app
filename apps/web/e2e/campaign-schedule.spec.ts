@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
+import { seedMessengerPage, seedMessengerRecipient } from './campaign-fixtures';
+
 async function capture(page: Page, screen: string, fullPage = false) {
   const evidence = process.env.CAMP4_SCREENSHOT_DIR;
   if (evidence) await mkdir(evidence, { recursive: true });
@@ -35,7 +37,7 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
   };
   const storeId = fixture.storeIds[0];
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
-  const ledgerId = randomUUID();
+  const pageId = randomUUID();
   const historyId = randomUUID();
   const contactIds: string[] = [];
   const segmentIds: string[] = [];
@@ -52,14 +54,11 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
   }
   try {
     expect((await post('/me/active-store', { storeId })).status()).toBe(204);
-    await database.pool.query(
-      "insert into wallet_ledger(id,store_id,wallet,revision,kind,quantity_delta,balance_quantity_after,idempotency_key,actor_type) values($1::uuid,$2,'sms_credits',1,'top_up',5000,5000,$1::text,'system')",
-      [ledgerId, storeId],
-    );
+    await seedMessengerPage(database.pool, storeId, pageId);
     // Thirty-two delivered messages from an earlier campaign are enough history for a suggestion.
     await database.pool.query(
-      "insert into campaigns(id,store_id,name,channel,content,status,started_at) values($1,$2,'Earlier sale','sms','{}','sent',now() - interval '10 days')",
-      [historyId, storeId],
+      "insert into campaigns(id,store_id,name,channel,channel_connection_id,content,status,started_at) values($1,$2,'Earlier sale','messenger',$3,'{}','sent',now() - interval '10 days')",
+      [historyId, storeId, pageId],
     );
     for (let index = 0; index < 32; index++) {
       const contactId = randomUUID();
@@ -69,7 +68,7 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
         [contactId, storeId, `History customer ${index + 1}`],
       );
       await database.pool.query(
-        "insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,delivered_at) values(gen_random_uuid(),$1,$2,$3,'sent',now() - interval '10 days')",
+        "insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,delivered_at) values(gen_random_uuid(),$1,$2,$3,'sent',now() - interval '7 days' + interval '3 hours')",
         [storeId, historyId, contactId],
       );
     }
@@ -90,16 +89,18 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
         "insert into contacts(id,store_id,name,phone,source,kind,district) values($1,$2,$3,$4,'manual','customer','Rajshahi')",
         [contactId, storeId, `Schedule customer ${index + 1}`, `0${phoneBase + index}`],
       );
-      await database.pool.query(
-        "insert into consents(id,store_id,contact_id,channel,status,source) values(gen_random_uuid(),$1,$2,'sms','granted','checkout')",
-        [storeId, contactId],
-      );
+      await seedMessengerRecipient(database.pool, { storeId, pageId, contactId, consented: true });
     }
     const created = await post('/campaigns', {
       name: 'Eid offer',
       goal: 'new_collection',
-      channel: 'sms',
-      content: { text: 'Eid offer: new collection is in. Order today.' },
+      channel: 'messenger',
+      channelConnectionId: pageId,
+      content: {
+        text: 'Eid offer: new collection is in. Order today.',
+        imageUrl: null,
+        buttons: [],
+      },
       includeSegmentIds: segmentIds,
     });
     expect(created.status()).toBe(201);
@@ -120,9 +121,8 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
 
     await page.getByRole('button', { name: 'Approve and launch' }).click();
     const dialog = page.getByRole('dialog', { name: 'Approve this campaign?' });
-    const cost = dialog.getByRole('region', { name: 'SMS cost check' });
-    await expect(cost).toContainText('Balance after');
-    await expect(cost).toContainText('You only pay for messages that are delivered');
+    await expect(dialog).toContainText('will go out on Facebook Messenger');
+    await expect(dialog.getByRole('region', { name: 'SMS cost check' })).toHaveCount(0);
     await capture(page, 'approve-dialog');
     await dialog.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Approve and schedule' }).click();
@@ -130,16 +130,14 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
     await expect(page.getByRole('heading', { name: 'Your campaign is scheduled' })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByRole('status')).toContainText('3 customers will get it on SMS');
+    await expect(page.getByRole('status')).toContainText(
+      '3 customers will get it on Facebook Messenger',
+    );
     await capture(page, 'scheduled');
     await page.getByRole('link', { name: 'View campaigns' }).click();
     await expect(page).toHaveURL(/\/campaigns$/);
   } finally {
     if (campaignId) await post(`/campaigns/${campaignId}/cancel`);
-    await database.pool.query(
-      'delete from wallet_ledger where store_id=$1 and (id=$2 or idempotency_key like $3)',
-      [storeId, ledgerId, `campaign-approval:${campaignId ?? historyId}:%`],
-    );
     await database.pool.query('delete from campaigns where store_id=$1 and id=any($2::uuid[])', [
       storeId,
       [historyId, ...(campaignId ? [campaignId] : [])],
@@ -148,6 +146,10 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
       'delete from consents where store_id=$1 and contact_id=any($2::uuid[])',
       [storeId, contactIds],
     );
+    await database.pool.query(
+      'delete from conversations where store_id=$1 and channel_connection_id=$2',
+      [storeId, pageId],
+    );
     await database.pool.query('delete from contacts where store_id=$1 and id=any($2::uuid[])', [
       storeId,
       contactIds,
@@ -155,6 +157,10 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
     await database.pool.query('delete from segments where store_id=$1 and id=any($2::uuid[])', [
       storeId,
       segmentIds,
+    ]);
+    await database.pool.query('delete from channel_connections where store_id=$1 and id=$2', [
+      storeId,
+      pageId,
     ]);
     await database.pool.end();
   }

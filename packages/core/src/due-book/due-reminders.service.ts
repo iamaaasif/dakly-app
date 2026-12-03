@@ -13,6 +13,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { DAY_MS } from '../platform/time';
 import { SendPolicyService } from '../sending/send-policy.service';
+import { requireSmsAvailable } from '../sms/sms.service';
 import { StoresService } from '../stores/stores.service';
 import { DueBalancesRepository } from './due-balances.repository';
 import { dueBookError } from './due-book.errors';
@@ -43,12 +44,14 @@ export class DueRemindersService {
   ) {}
 
   async remind(storeId: string, contactId: string, userId: string): Promise<RemindResponse> {
+    requireSmsAvailable();
     const result = await this.queue(storeId, contactId, userId);
     if (result.outcome === 'queued') return { messageId: result.messageId };
     throw dueBookError(REFUSALS[result.outcome]);
   }
 
   async remindOverdue(storeId: string, userId: string): Promise<RemindOverdueResponse> {
+    requireSmsAvailable();
     await this.requireReminderHours(storeId);
     const counts = { queued: 0, recently_reminded: 0, no_phone: 0, blocked: 0, not_owing: 0 };
     let cursor: { oldestDebtAt: Date; contactId: string } | undefined;

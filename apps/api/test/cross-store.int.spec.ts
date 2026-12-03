@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -15,6 +17,7 @@ import { AnalyticsService } from '@dakly/core/analytics/analytics.service';
 import { CampaignApprovalService } from '@dakly/core/campaigns/campaign-approval.service';
 import { META_CHANNEL_DRIVER } from '@dakly/core/channels/meta-channel-driver';
 import { DeliveryService } from '@dakly/core/delivery/delivery.service';
+import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
@@ -46,8 +49,28 @@ const phone = () => uniquePhone('018');
 const fixtures = new Map<string, () => Promise<void>>();
 let app: NestFastifyApplication, f: IsolationFixture;
 const inventory = new IsolationInventory();
+const requireFromApi = createRequire(resolve('package.json'));
+const requireFromCore = createRequire(requireFromApi.resolve('@dakly/core/sms/sms.service'));
+const { releaseOneMessagingChannels } = requireFromCore('@dakly/contracts/channels') as {
+  releaseOneMessagingChannels: string[];
+};
+
+// The built Nest services read this same CommonJS export. Route fixtures run in series.
+async function withSmsAvailable<Result>(work: () => Promise<Result>) {
+  if (releaseOneMessagingChannels.includes('sms')) return work();
+  releaseOneMessagingChannels.push('sms');
+  try {
+    return await work();
+  } finally {
+    releaseOneMessagingChannels.pop();
+  }
+}
+
 function fixture(route: string, run: () => Promise<void>) {
   fixtures.set(route, run);
+}
+function smsFixture(route: string, run: () => Promise<void>) {
+  fixture(route, () => withSmsAvailable(run));
 }
 async function pair() {
   return { a: await f.shop(), b: await f.shop() };
@@ -62,6 +85,12 @@ async function success(
   const result = await f.request(shop.owner, method, url, payload);
   expect(result.statusCode, result.body).toBe(status);
   return result;
+}
+async function smsComingSoon(shop: Shop, url: string, payload?: object) {
+  const result = await success(shop, 'POST', url, 409, payload);
+  expect(result.json()).toMatchObject({
+    error: { code: 'SMS_COMING_SOON', message: 'SMS is coming soon.' },
+  });
 }
 async function hidden(
   shop: Shop,
@@ -2540,7 +2569,7 @@ async function overdueCustomer(shop: Shop) {
   });
   return id;
 }
-fixture('POST /due-book/customers/:contactId/reminders', () =>
+smsFixture('POST /due-book/customers/:contactId/reminders', () =>
   atNoonInDhaka(async () => {
     const { a, b } = await pair(),
       id = await overdueCustomer(a);
@@ -2559,7 +2588,7 @@ fixture('POST /due-book/customers/:contactId/reminders', () =>
     expect(rows.rows).toEqual([{ store_id: a.id }]);
   }),
 );
-fixture('POST /due-book/reminders/overdue', () =>
+smsFixture('POST /due-book/reminders/overdue', () =>
   atNoonInDhaka(async () => {
     const { a, b } = await pair(),
       aId = await overdueCustomer(a),
@@ -2927,10 +2956,12 @@ async function automation(shop: Shop) {
   const input = { name: `স্বাগতম ${randomUUID()}`, graph: welcome };
   return (await success(shop, 'POST', '/automations', 201, input)).json().id as string;
 }
+function publishAutomation(shop: Shop, id: string) {
+  return withSmsAvailable(() => success(shop, 'POST', `/automations/${id}/publish`, 200));
+}
 async function publishedAutomation(shop: Shop) {
   const id = await automation(shop);
-  const versionId = (await success(shop, 'POST', `/automations/${id}/publish`, 200)).json()
-    .publishedVersionId as string;
+  const versionId = (await publishAutomation(shop, id)).json().publishedVersionId as string;
   return { id, versionId };
 }
 fixture('GET /automations', async () => {
@@ -3148,7 +3179,8 @@ for (const [method, action, status, start, expected] of [
     const own = await prepare(b),
       foreign = await prepare(a);
     const payload = method === 'PATCH' ? { name: 'নতুন নাম' } : undefined;
-    await success(b, method, `/automations/${own}${action}`, status, payload);
+    if (action === '/publish') await publishAutomation(b, own);
+    else await success(b, method, `/automations/${own}${action}`, status, payload);
     expect(await f.row('automations', own)).toMatchObject(expected);
     const before = await f.row('automations', foreign);
     await hidden(
@@ -3164,7 +3196,7 @@ fixture('POST /automations/:automationId/versions/:versionId/stop', async () => 
   const { a, b } = await pair();
   const stopOld = async (shop: Shop) => {
     const { id, versionId } = await publishedAutomation(shop);
-    await success(shop, 'POST', `/automations/${id}/publish`, 200);
+    await publishAutomation(shop, id);
     return { id, versionId };
   };
   const own = await stopOld(b),
@@ -3182,9 +3214,13 @@ fixture('POST /automations/:automationId/versions/:versionId/stop', async () => 
     is_stopped: false,
   });
 });
-async function campaign(shop: Shop) {
-  const input = { name: 'ঈদের অফার', channel: 'sms', content: { text: 'ঈদে ২০% ছাড়' } };
-  return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
+const smsCampaignInput = { name: 'ঈদের অফার', channel: 'sms', content: { text: 'ঈদে ২০% ছাড়' } };
+async function campaign(
+  shop: Shop,
+  input: typeof smsCampaignInput & { includeSegmentIds?: string[] } = smsCampaignInput,
+) {
+  const response = await withSmsAvailable(() => success(shop, 'POST', '/campaigns', 201, input));
+  return response.json().id as string;
 }
 fixture('GET /campaigns', async () => {
   const { a, b } = await pair(),
@@ -3252,12 +3288,16 @@ for (const method of ['PATCH', 'DELETE'] as const)
   });
 // A draft to one consented Dhaka customer, with the credits to send it.
 // Approval answers at once and a job freezes the audience; this runs the job to its end.
-async function approveCampaign(shop: Shop, id: string, status: number = 200) {
-  const response = await success(shop, 'POST', `/campaigns/${id}/approve`, status);
-  const { rows } = await f.admin.pool.query('select approved_at from campaigns where id=$1', [id]);
-  const key = { id, approvedAt: rows[0].approved_at as Date };
-  while (await app.get(CampaignApprovalService).build(shop.id, key));
-  return response;
+function approveCampaign(shop: Shop, id: string) {
+  return withSmsAvailable(async () => {
+    const response = await success(shop, 'POST', `/campaigns/${id}/approve`, 200);
+    const { rows } = await f.admin.pool.query('select approved_at from campaigns where id=$1', [
+      id,
+    ]);
+    const key = { id, approvedAt: rows[0].approved_at as Date };
+    while (await app.get(CampaignApprovalService).build(shop.id, key));
+    return response;
+  });
 }
 
 async function approvableCampaign(shop: Shop) {
@@ -3266,13 +3306,7 @@ async function approvableCampaign(shop: Shop) {
   const answer = { channel: 'sms', status: 'granted', note: 'দোকানে এসে রাজি হয়েছেন' };
   await success(shop, 'POST', `/contacts/${contactId}/consents`, 201, answer);
   await smsCredits(shop, 5);
-  const input = {
-    name: 'ঈদের অফার',
-    channel: 'sms',
-    content: { text: 'ঈদে ২০% ছাড়' },
-    includeSegmentIds: [await segment(shop)],
-  };
-  return (await success(shop, 'POST', '/campaigns', 201, input)).json().id as string;
+  return campaign(shop, { ...smsCampaignInput, includeSegmentIds: [await segment(shop)] });
 }
 fixture('GET /campaigns/recommended-time', async () => {
   const { a, b } = await pair();
@@ -3328,14 +3362,16 @@ fixture('GET /campaigns/whatsapp-templates', async () => {
 fixture('GET /campaigns/:campaignId/estimate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
-  const estimate = (await success(a, 'GET', `/campaigns/${id}/estimate`, 200)).json();
-  expect(estimate).toMatchObject({ audienceCount: 1, recipientsCount: 1, smsCredits: 1 });
+  const estimate = await withSmsAvailable(() =>
+    success(a, 'GET', `/campaigns/${id}/estimate`, 200),
+  );
+  expect(estimate.json()).toMatchObject({ audienceCount: 1, recipientsCount: 1, smsCredits: 1 });
   await hidden(b, 'GET', (value) => `/campaigns/${value}/estimate`, id);
 });
 fixture('POST /campaigns/:campaignId/test-send', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
-  await success(a, 'POST', `/campaigns/${id}/test-send`, 204);
+  await withSmsAvailable(() => success(a, 'POST', `/campaigns/${id}/test-send`, 204));
   expect(f.sms.at(-1)).toMatchObject({ to: a.owner.phone });
   expect(f.sms.at(-1)?.text).toMatch(/^Test: ঈদে ২০% ছাড়/);
   const sent = f.sms.length;
@@ -3355,7 +3391,9 @@ fixture('POST /campaigns/:campaignId/test-send', async () => {
 fixture('POST /campaigns/:campaignId/duplicate', async () => {
   const { a, b } = await pair(),
     id = await approvableCampaign(a);
-  const copy = (await success(a, 'POST', `/campaigns/${id}/duplicate`, 201)).json();
+  const copy = (
+    await withSmsAvailable(() => success(a, 'POST', `/campaigns/${id}/duplicate`, 201))
+  ).json();
   expect(copy).toMatchObject({ status: 'draft', name: 'Copy of ঈদের অফার' });
   expect((await f.row('campaigns', copy.id)).store_id).toBe(a.id);
   await hidden(b, 'POST', (value) => `/campaigns/${value}/duplicate`, id);
@@ -3394,7 +3432,9 @@ fixture('POST /campaigns/:campaignId/resend', async () => {
 fixture('POST /campaigns/:campaignId/follow-up', async () => {
   const { a, b } = await pair(),
     id = await sentCampaign(a, 1, 'sms');
-  const draft = (await success(a, 'POST', `/campaigns/${id}/follow-up`, 201)).json();
+  const draft = (
+    await withSmsAvailable(() => success(a, 'POST', `/campaigns/${id}/follow-up`, 201))
+  ).json();
   expect(draft).toMatchObject({ source: { campaignId: id, outcome: 'follow_up_unordered' } });
   expect((await f.row('campaigns', draft.id)).store_id).toBe(a.id);
   await hidden(b, 'POST', (value) => `/campaigns/${value}/follow-up`, id);
@@ -3517,7 +3557,7 @@ fixture('POST /roles', async () => {
   expect((await f.row('roles', own)).store_id).toBe(b.id);
   expect(await f.row('roles', id)).toEqual(before);
 });
-fixture('POST /members/invites', async () => {
+smsFixture('POST /members/invites', async () => {
   const { a, b } = await pair(),
     roleA = await role(a),
     before = await f.row('roles', roleA);
@@ -3534,7 +3574,7 @@ fixture('POST /members/invites', async () => {
   expect(await f.row('roles', roleA)).toEqual(before);
   expect((await success(b, 'GET', '/members', 200)).json().items).toHaveLength(2);
 });
-fixture('POST /members/invites/:membershipId/resend', async () => {
+smsFixture('POST /members/invites/:membershipId/resend', async () => {
   const { a, b } = await pair();
   const id = randomUUID();
   await f.admin.pool.query(
@@ -3687,7 +3727,7 @@ for (const [path, payload, expected] of [
     expect(await f.row('stores', a.id)).toEqual(before);
   });
 for (const route of ['POST /store/ownership-transfer/code', 'POST /store/ownership-transfer'])
-  fixture(route, async () => {
+  smsFixture(route, async () => {
     const { a, b } = await pair();
     if (route.endsWith('/code'))
       await success(a, 'POST', '/store/ownership-transfer/code', 204, {
@@ -3709,7 +3749,7 @@ for (const route of ['POST /store/ownership-transfer/code', 'POST /store/ownersh
       transfer: null,
     });
   });
-fixture('GET /store/ownership-transfer', async () => {
+smsFixture('GET /store/ownership-transfer', async () => {
   const { a, b } = await pair(),
     aId = await f.transfer(a),
     bId = await f.transfer(b);
@@ -3717,7 +3757,7 @@ fixture('GET /store/ownership-transfer', async () => {
   expect((await success(b, 'GET', '/store/ownership-transfer', 200)).json().transfer.id).toBe(bId);
 });
 for (const accept of [false, true])
-  fixture(
+  smsFixture(
     accept
       ? 'POST /store/ownership-transfer/accept'
       : 'DELETE /store/ownership-transfer/:transferId',
@@ -3768,25 +3808,26 @@ for (const action of ['code', 'approve', 'deny', 'end'])
       { a, b } = await pair(),
       grant = await f.grant(positive, action !== 'code'),
       foreign = await f.grant(a);
+    if (action === 'code') await f.verifySupportEmail(positive.owner);
     if (action === 'end') {
       await success(positive, 'POST', `/support-access/${grant.id}/approve`, 201, {
-        code: f.code(positive.owner),
+        code: f.supportCode(positive.owner),
       });
       await success(a, 'POST', `/support-access/${foreign.id}/approve`, 201, {
-        code: f.code(a.owner),
+        code: f.supportCode(a.owner),
       });
     }
-    const payload = action === 'approve' ? { code: f.code(positive.owner) } : {};
+    const payload = action === 'approve' ? { code: f.supportCode(positive.owner) } : {};
     await success(positive, 'POST', `/support-access/${grant.id}/${action}`, 201, payload);
     if (action !== 'code')
       expect(await f.row('support_grants', grant.id)).toMatchObject({
         status: { approve: 'approved', deny: 'denied', end: 'ended' }[action],
       });
-    else expect(f.code(positive.owner)).toMatch(/^\d{6}$/);
+    else expect(f.supportCode(positive.owner)).toMatch(/^\d{6}$/);
     let foreignPayload = payload;
     if (action === 'approve') {
       await f.grant(b);
-      foreignPayload = { code: f.code(b.owner) };
+      foreignPayload = { code: f.supportCode(b.owner) };
     }
     const before = await f.row('support_grants', foreign.id);
     await hidden(
@@ -4955,14 +4996,19 @@ async function confirmedSmsDocument(shop: Shop) {
   await success(shop, 'POST', '/sms-sender-ids/documents/confirm', 201, document);
   return document.fileId;
 }
+async function smsSenderInput(shop: Shop) {
+  return {
+    senderName: 'Rina Shop',
+    tradeLicenceFileId: await confirmedSmsDocument(shop),
+    nidFileId: await confirmedSmsDocument(shop),
+  };
+}
 async function smsSender(shop: Shop, status: 'requested' | 'approved' = 'requested') {
-  const id = (
-    await success(shop, 'POST', '/sms-sender-ids', 201, {
-      senderName: 'Rina Shop',
-      tradeLicenceFileId: await confirmedSmsDocument(shop),
-      nidFileId: await confirmedSmsDocument(shop),
-    })
-  ).json().id as string;
+  const input = await smsSenderInput(shop);
+  const response = await withSmsAvailable(() =>
+    success(shop, 'POST', '/sms-sender-ids', 201, input),
+  );
+  const id = response.json().id as string;
   if (status === 'approved')
     await f.admin.pool.query("update sms_sender_ids set status='approved' where id=$1", [id]);
   return id;
@@ -6670,14 +6716,16 @@ fixture('POST /sms-sender-ids/documents/confirm', async () => {
   expect(stolen.json().error.code).toBe('SMS_SENDER_DOCUMENT_INVALID');
   expect(await f.row('files', foreign.fileId)).toEqual(before);
   // A confirmed document of shop A cannot be attached to a request from shop B.
-  const attach = await f.request(b.owner, 'POST', '/sms-sender-ids', {
-    senderName: 'Karim Shop',
-    tradeLicenceFileId: foreign.fileId,
-    nidFileId: own.fileId,
-  });
+  const attach = await withSmsAvailable(() =>
+    f.request(b.owner, 'POST', '/sms-sender-ids', {
+      senderName: 'Karim Shop',
+      tradeLicenceFileId: foreign.fileId,
+      nidFileId: own.fileId,
+    }),
+  );
   expect(attach.statusCode, attach.body).toBe(422);
 });
-fixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
+smsFixture('POST /sms-sender-ids/:smsSenderIdId/test', async () => {
   const { a, b } = await pair(),
     id = await smsSender(a, 'approved');
   await success(a, 'POST', `/sms-sender-ids/${id}/test`, 204, {});
@@ -7671,6 +7719,9 @@ describe('every production shop route isolates its data', () => {
       f.sms.push(message);
       return { providerMessageId: 'test-sms' };
     });
+    vi.spyOn(app.get(EmailService), 'send').mockImplementation(async (message) => {
+      f.emails.push(message);
+    });
     await registerSessionCookies(app);
     await app.init();
     await adapter.getInstance().ready();
@@ -7740,6 +7791,109 @@ describe('every production shop route isolates its data', () => {
   });
   it('requires an executable fixture or a named boundary proof for every actual Fastify route', () => {
     inventory.assertCovered([...fixtures.keys(), ...isolationBoundaries.keys()]);
+  });
+  it('refuses SMS campaign writes and test messages in release 1', async () => {
+    const { a, b } = await pair();
+    const id = await approvableCampaign(a);
+    const sentId = await sentCampaign(b, 1, 'sms');
+    const before = await f.row('campaigns', id);
+    const sentBefore = await f.row('campaigns', sentId);
+    const delivered = f.sms.length;
+
+    await smsComingSoon(a, '/campaigns', smsCampaignInput);
+    await smsComingSoon(a, `/campaigns/${id}/duplicate`);
+    await smsComingSoon(a, `/campaigns/${id}/approve`);
+    await smsComingSoon(a, `/campaigns/${id}/test-send`);
+    await smsComingSoon(b, `/campaigns/${sentId}/follow-up`);
+
+    const { rows: campaigns } = await f.admin.pool.query(
+      'select id from campaigns where store_id=any($1::uuid[])',
+      [[a.id, b.id]],
+    );
+    expect(campaigns.map(({ id }) => id).sort()).toEqual([id, sentId].sort());
+    expect(await f.row('campaigns', id)).toEqual(before);
+    expect(await f.row('campaigns', sentId)).toEqual(sentBefore);
+    const { rows: recipients } = await f.admin.pool.query(
+      'select id from campaign_recipients where campaign_id=$1',
+      [id],
+    );
+    expect(recipients).toEqual([]);
+    const { rows: approvals } = await f.admin.pool.query(
+      "select id from outbox_events where store_id=$1 and type='campaign.approval_started'",
+      [a.id],
+    );
+    expect(approvals).toEqual([]);
+    const { rows: credits } = await f.admin.pool.query(
+      "select kind, balance_quantity_after::int from wallet_ledger where store_id=$1 and wallet='sms_credits'",
+      [a.id],
+    );
+    expect(credits).toEqual([{ kind: 'top_up', balance_quantity_after: 5 }]);
+    expect(f.sms).toHaveLength(delivered);
+  });
+  it('keeps an SMS automation draft unpublished in release 1', async () => {
+    const shop = await f.shop();
+    const id = await automation(shop);
+    const before = await f.row('automations', id);
+
+    await smsComingSoon(shop, `/automations/${id}/publish`);
+
+    expect(await f.row('automations', id)).toEqual(before);
+    const { rows: versions } = await f.admin.pool.query(
+      'select id from automation_versions where automation_id=$1',
+      [id],
+    );
+    expect(versions).toEqual([]);
+  });
+  it('keeps SMS sender requests and test messages unavailable in release 1', async () => {
+    const shop = await f.shop();
+    const input = await smsSenderInput(shop);
+    await smsComingSoon(shop, '/sms-sender-ids', input);
+    expect((await success(shop, 'GET', '/sms-sender-ids', 200)).json().items).toEqual([]);
+
+    const response = await withSmsAvailable(() =>
+      success(shop, 'POST', '/sms-sender-ids', 201, input),
+    );
+    const id = response.json().id as string;
+    await f.admin.pool.query("update sms_sender_ids set status='approved' where id=$1", [id]);
+    const before = await f.row('sms_sender_ids', id);
+    const delivered = f.sms.length;
+
+    await smsComingSoon(shop, `/sms-sender-ids/${id}/test`, {});
+
+    expect(await f.row('sms_sender_ids', id)).toEqual(before);
+    expect(f.sms).toHaveLength(delivered);
+  });
+  it('queues no due reminders or phone verification messages in release 1', () =>
+    atNoonInDhaka(async () => {
+      const shop = await f.shop();
+      const contactId = await overdueCustomer(shop);
+      const delivered = f.sms.length;
+
+      await smsComingSoon(shop, `/due-book/customers/${contactId}/reminders`);
+      await smsComingSoon(shop, '/due-book/reminders/overdue');
+      await smsComingSoon(shop, '/store/ownership-transfer/code', {
+        membershipId: shop.membership,
+      });
+      expect((await success(shop, 'GET', '/store/ownership-transfer', 200)).json()).toEqual({
+        transfer: null,
+      });
+      const { rows: reminders } = await f.admin.pool.query(
+        'select id from due_messages where store_id=$1',
+        [shop.id],
+      );
+      expect(reminders).toEqual([]);
+      expect(f.sms).toHaveLength(delivered);
+    }));
+  it('keeps phone-only support approval pending without sending a code', async () => {
+    const shop = await f.shop();
+    const grant = await f.grant(shop, false);
+    const before = await f.row('support_grants', grant.id);
+    const delivered = f.sms.length;
+
+    const response = await success(shop, 'POST', `/support-access/${grant.id}/code`, 409, {});
+    expect(response.json().error.code).toBe('SUPPORT_EMAIL_REQUIRED');
+    expect(await f.row('support_grants', grant.id)).toEqual(before);
+    expect(f.sms).toHaveLength(delivered);
   });
   it('finds an answer taught from a bad reply for Bangla, Banglish and mixed questions', async () => {
     const shop = await f.shop();
@@ -7876,7 +8030,12 @@ describe('every production shop route isolates its data', () => {
       ['roles', 'id', await role(a), await role(b)],
       ['segments', 'id', await segment(a), await segment(b)],
       ['campaigns', 'id', await campaign(a), await campaign(b)],
-      ['ownership_transfers', 'id', await f.transfer(a), await f.transfer(b)],
+      [
+        'ownership_transfers',
+        'id',
+        await withSmsAvailable(() => f.transfer(a)),
+        await withSmsAvailable(() => f.transfer(b)),
+      ],
       ['support_grants', 'id', (await f.grant(a, false)).id, (await f.grant(b, false)).id],
       ['staff_recovery_history', 'audit_id', await f.recovery(a), await f.recovery(b)],
       ['wallet_ledger', 'id', await smsCredits(a, 10), await smsCredits(b, 20)],
