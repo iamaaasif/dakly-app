@@ -530,6 +530,8 @@ Due to reorder and Places can open a campaign with a one-off audience. The serve
 
 An insight is shown only with at least 100 orders in the period; otherwise "Insights appear after 100 orders". "Not useful" hides it and is logged.
 
+The Loyalty steps card opens the First-order follow-up template for people who can edit workflows. Choosing Use workflow creates a draft for the first order, waits seven days, and exits if that order is cancelled. The shop reviews the draft and chooses an eligible channel or approved WhatsApp template before publishing.
+
 The Best time card offers its highest-order evening slot as a campaign draft suggestion. The shop's calendar picks the next occurrence at least an hour away. The campaign draft keeps that time as an editable schedule. Messenger still requires approval within its 23-hour scheduling window.
 
 **Customer profile reads (DSN-13)**

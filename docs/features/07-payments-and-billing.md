@@ -176,7 +176,7 @@ Used for flow A (cards) and flow B (cards). City Bank's e-commerce acquiring run
 1. Trial ends or the owner upgrades. Dakly creates an invoice and a payment intent on Dakly's own merchant account.
 2. The owner pays by bKash (optionally saving an agreement), Nagad or card.
 3. On success the invoice is marked paid, the plan period starts, and a receipt goes by SMS or WhatsApp with a link to the PDF in Dakly.
-4. **Renewal:** on the renewal date at 10:00 Dhaka time, Dakly charges the bKash agreement if there is one. Otherwise it sends a pay link by SMS and WhatsApp 3 days before and on the day.
+4. **Renewal:** the owner gets an in-app reminder and an email three days before the due date. On the due date the reminder links to Billing for a one-time Nagad payment.
 5. **Failed renewal (dunning):** status past\_due. Retries on day 1, 3 and 5 after the due date, each with a reminder. All features keep working for 7 days of grace. On day 8 the store goes read-only: inbox and orders can be viewed, but AI replies, campaigns, posts and automations stop. Paying at any time restores everything at once. After 60 days unpaid, the store is scheduled for data deletion with 14 days' notice.
 6. **Plan changes:** upgrades start now and charge the prorated difference; downgrades start at the next renewal.
 
@@ -449,7 +449,7 @@ Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POS
 
 Owners of past-due and read-only shops can start Nagad checkout from the billing overview. The amount uses the next period’s plan, billing cycle, coupon and VAT. The same open checkout can be resumed for 15 minutes. The verification worker checks the payment before the subscription advances and an invoice is issued. If the quoted period or price changes while the shop is paying, staff review the payment.
 
-`SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
+`SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps stores due through the next three days every day at 10:00 Asia/Dhaka and queues a renewal job and a reminder job per store. Each job checks whether the store is due for its action.
 
 A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
 
@@ -461,7 +461,7 @@ A verified subscription payment is linked to its issued invoice in the renewal t
   - Routes that start sending or automation carry `@RequireWritableStore()` and answer `402 STORE_READ_ONLY`: campaign approve, resume and test send; post approve, schedule and reschedule; automation publish and enable. Pause, cancel, edit and delete stay open.
   - Background work waits instead of failing, so it continues as soon as the plan is paid: the campaign batch and post publish jobs defer five minutes, and an automation step is left for the sweep.
   - The AI agent hands the chat to a person with the reason `store_read_only` and the owner sees why.
-- Email reminders and a notice before the due date are planned.
+- A paid plan due within three days gets an in-app notice and an email to the owner if their email is verified. Both link to Billing, where the owner can pay with Nagad once the period is due. The owner also gets an email on the due date and at each dunning step while payment is still outstanding.
 
 ### Rules
 

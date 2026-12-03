@@ -122,6 +122,7 @@ function InsightCard({
   scheduledFor?: string;
 }) {
   const hide = useHideInsight(source);
+  const { data: session } = useSessionContext();
   return (
     <Card className="space-y-3 p-4 sm:p-5">
       <h2 className="text-md font-semibold">{insightTitles[insight.kind]}</h2>
@@ -138,6 +139,14 @@ function InsightCard({
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      {insight.kind === 'loyalty_steps' && session?.currentStore?.canEditAutomations && (
+        <Link
+          href="/automations/new?template=first_order_follow_up"
+          className="inline-block text-sm font-medium text-action hover:underline"
+        >
+          Set up first-order follow-up
+        </Link>
+      )}
       {scheduledFor && <ScheduleCampaign scheduledFor={scheduledFor} />}
       <InsightCampaignAction insight={insight} />
       {hide.error ? (
