@@ -10,7 +10,7 @@ import { ApiError } from '@dakly/ui/api-client';
 
 import { adminApi, adminPut } from './api-client';
 
-const switchesKey = ['kill-switches'] as const;
+export const switchesKey = ['kill-switches'] as const;
 
 export const useKillSwitches = () =>
   useQuery({
