@@ -376,6 +376,7 @@ type ActionKind = Extract<AutomationStep, { kind: 'action' }>['action']['action'
 const RUNNABLE_ACTIONS: readonly ActionKind[] = [
   'add_tag',
   'remove_tag',
+  'create_task',
   'reply_to_comment',
   'send_private_reply',
 ];

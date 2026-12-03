@@ -72,6 +72,7 @@ import { VoiceContactModule } from './voice-contact.module';
   ],
   exports: [
     ContactClassificationService,
+    ContactFollowUpsService,
     ContactsService,
     ContactListService,
     ContactTagsService,

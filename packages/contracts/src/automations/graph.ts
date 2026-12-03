@@ -4,6 +4,7 @@ import { campaignChannels } from '../campaigns';
 import { chatIntents } from '../chats';
 import { commentIntents } from '../comments';
 import { consentChannels, consentSources, lifecycleStages } from '../contacts';
+import { createFollowUpSchema } from '../customer-follow-ups';
 import { orderPaymentStatuses } from '../orders';
 import {
   automationTriggers,
@@ -192,7 +193,7 @@ const publicLineSchema = z
 export const actionSettingsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('add_tag'), tag: tagSchema }),
   z.strictObject({ action: z.literal('remove_tag'), tag: tagSchema }),
-  z.strictObject({ action: z.literal('create_task'), title: z.string().trim().min(1).max(200) }),
+  z.strictObject({ action: z.literal('create_task'), title: createFollowUpSchema.shape.title }),
   z.strictObject({ action: z.literal('notify_team'), text: z.string().trim().min(1).max(500) }),
   z.strictObject({ action: z.literal('hand_to_person') }),
   z.strictObject({
