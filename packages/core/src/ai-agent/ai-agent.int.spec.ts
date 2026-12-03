@@ -794,7 +794,9 @@ async function sent({ storeId }: Shop) {
   return rows;
 }
 
-it('answers price and delivery from tool results, saves the run and sources, and spends one unit', async () => {
+it('answers price and delivery from tool results, saves the run and sources, and spends one unit', async ({
+  annotate,
+}) => {
   const active = await sellingShop();
   const message = await receive(active, 'price koto? Mirpur e delivery charge koto?');
   const inputs = scriptSequence(
@@ -805,7 +807,19 @@ it('answers price and delivery from tool results, saves the run and sources, and
     ),
     replyText('Panjabir dam ৳1,200 (8 pcs stock e ache). Dhaka city te delivery ৳60.'),
   );
+  const replyStartedAt = performance.now();
   await agent.reply(active.storeId, message.conversation_id, message.id);
+  const replyMs = Math.round(performance.now() - replyStartedAt);
+  const { rows: modelCalls } = await admin.pool.query<{ tier: string; latency_ms: number }>(
+    "select tier, latency_ms from ai_runs where store_id = $1 and purpose in ('classify', 'chat_reply') order by created_at, id",
+    [active.storeId],
+  );
+  expect(modelCalls).toEqual([
+    { tier: 'fast', latency_ms: expect.any(Number) },
+    { tier: 'reply', latency_ms: expect.any(Number) },
+    { tier: 'reply', latency_ms: expect.any(Number) },
+  ]);
+  await annotate(JSON.stringify({ replyMs, modelCalls }), 'fake-ai-latency');
 
   const replies = await sent(active);
   expect(replies).toEqual([
