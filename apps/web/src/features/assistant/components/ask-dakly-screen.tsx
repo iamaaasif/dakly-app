@@ -23,8 +23,14 @@ function threadHref(threadId: string | null) {
   return threadId ? `/ask-dakly?thread=${encodeURIComponent(threadId)}` : '/ask-dakly';
 }
 
-function toTurn({ role, text, sources }: AssistantSavedMessage): Turn {
-  return role === 'user' ? { role, text } : { role, text, sources };
+function toTurn({ role, text, sources, restricted, productDraft }: AssistantSavedMessage): Turn {
+  if (role === 'user') return { role, text };
+  return {
+    role,
+    text,
+    sources,
+    proposal: !restricted && productDraft ? { kind: 'draft', draft: productDraft } : undefined,
+  };
 }
 
 export function AskDaklyScreen({ initialThread }: { initialThread: unknown }) {

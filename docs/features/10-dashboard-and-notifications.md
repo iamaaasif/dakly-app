@@ -269,6 +269,8 @@ How it runs (HOME-4 part 1):
 5. AI performance waits for a report on `AnalyticsService`.
 6. Completed questions and replies stay in the user's own shop history for 90 days. History and unanswered questions are paged and read without using AI credits. If report permissions are revoked, those replies are hidden and excluded from later model context. Product proposals still open their existing review screens. Saved history keeps the reply text and its sources.
 
+Saved new-product drafts can be reopened from the same private conversation by a member who still has Products edit access. Opening the draft fills the New product form without adding a product or using an AI credit.
+
 Web (HOME-4 part 2):
 
 1. The dark Ask Dakly AI button in the top bar (icon only on a phone) opens a panel on the right edge, full width on a phone. The panel is open when the `ask` search parameter is `open`, so a link can open it.

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 
-import type { AssistantHistoryQuery } from '@dakly/contracts/assistant';
+import type { AssistantHistoryQuery, AssistantProductDraft } from '@dakly/contracts/assistant';
 import { assistantMessages } from '@dakly/db/schema/ai';
 
 import { TenantDatabase } from '../platform/database/tenant-database';
@@ -94,6 +94,7 @@ export class AssistantHistoryRepository {
       question: string;
       answer: string;
       sources: string[];
+      productDraft?: AssistantProductDraft;
       unanswered: boolean;
       createdAt: Date;
     },
@@ -111,7 +112,10 @@ export class AssistantHistoryRepository {
           ...identity,
           role: 'assistant',
           content: entry.answer,
-          dataUsed: { sources: entry.sources },
+          dataUsed: {
+            sources: entry.sources,
+            ...(entry.productDraft ? { productDraft: entry.productDraft } : {}),
+          },
         },
       ]),
     );
