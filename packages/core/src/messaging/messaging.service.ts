@@ -339,14 +339,14 @@ export class MessagingService {
       category?: OutgoingChannelMessage['category'];
       imageUrl?: string;
       buttons?: { title: string; payload: string }[];
-      retryOnSuspension?: boolean;
+      retryWhenInactive?: boolean;
     },
   ) {
     const {
       imageUrl,
       buttons,
       category = 'marketing',
-      retryOnSuspension = false,
+      retryWhenInactive = false,
       ...message
     } = input;
     const { messageId } = await this.queueMessage(
@@ -355,7 +355,7 @@ export class MessagingService {
       false,
     );
     const content: CampaignMessageContent = { imageUrl, buttons };
-    return this.dispatch.sendCampaignMessage(storeId, messageId, content, retryOnSuspension);
+    return this.dispatch.sendCampaignMessage(storeId, messageId, content, retryWhenInactive);
   }
 
   private queueMessage(storeId: string, input: OutgoingChannelMessage, requestSend: boolean) {

@@ -92,7 +92,7 @@ export class CampaignWhatsAppSender {
 
   // The chat is opened first: a contact who never wrote in has no identity or chat yet. Returns
   // true when the send was refused before reaching Meta and the recipient should be put back.
-  async deliver(storeId: string, submission: WhatsAppSubmission): Promise<boolean | 'suspended'> {
+  async deliver(storeId: string, submission: WhatsAppSubmission): Promise<boolean | 'inactive'> {
     const { recipient, destination, whatsapp } = submission;
     const opened = await this.whatsappChats.open(storeId, {
       connectionId: whatsapp.connectionId,

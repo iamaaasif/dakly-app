@@ -252,6 +252,34 @@ describe('Campaign sender (Postgres)', () => {
     return campaign;
   }
 
+  it('holds a queued SMS when the shop closes just before the provider call', async () => {
+    const { id } = await sendingCampaign(1);
+    const repository = app.get(CampaignSendingRepository);
+    const authorize = repository.authorizeSubmission.bind(repository);
+    const gate = vi
+      .spyOn(repository, 'authorizeSubmission')
+      .mockImplementationOnce(async (...args) => {
+        const result = await authorize(...args);
+        await admin.pool.query(
+          "update stores set status='closing', delete_after=now() + interval '30 days' where id=$1",
+          [storeId],
+        );
+        return result;
+      });
+
+    try {
+      await sender.sendBatch(storeId, id);
+      expect(gate).toHaveBeenCalledOnce();
+      expect(calls).toHaveLength(0);
+      expect(await sendAttempts(id)).toEqual([0]);
+      expect((await recipients(id)).map(({ status }) => status)).toEqual(['queued']);
+    } finally {
+      await admin.pool.query("update stores set status='active', delete_after=null where id=$1", [
+        storeId,
+      ]);
+    }
+  });
+
   it('releases a sending campaign reservation when its first claim expires before authorization', async () => {
     const { id } = await sendingCampaign(1);
     const repository = app.get(CampaignSendingRepository);

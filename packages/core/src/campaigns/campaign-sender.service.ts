@@ -2,10 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { countSmsParts } from '@dakly/contracts/sms';
 
-import { MessagingService, type SentMessage } from '../messaging/messaging.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
-import { AppError } from '../platform/errors/app-error';
+import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
 import { SmsService } from '../sms/sms.service';
@@ -80,6 +80,8 @@ export class CampaignSenderService {
   ) {}
 
   async sendBatch(storeId: string, campaignId: string): Promise<Date | null> {
+    if (this.transaction.isOpen())
+      throw new AppError('CAMPAIGN_SEND_INSIDE_TRANSACTION', PLATFORM_ERRORS.INTERNAL_ERROR);
     if (!(await this.funding.prepare(storeId, campaignId))) return null;
     const deadline = performance.now() + MINUTE_MS / 4;
     for (let position = 0; position < BATCH_SIZE; position++) {
@@ -113,7 +115,7 @@ export class CampaignSenderService {
   // Provider I/O happens after the transaction releases both locks.
   private claimNext(storeId: string, campaignId: string): Promise<Claim> {
     return this.transaction.run(storeId, async () => {
-      const suspended = await this.stores.isSuspended(storeId);
+      const active = await this.stores.isActive(storeId);
       const campaign = await this.campaigns.lockCampaign(storeId, campaignId, 'share');
       if (!campaign || !canProcess(campaign)) return { kind: 'stop' };
       const now = this.clock.now();
@@ -134,7 +136,7 @@ export class CampaignSenderService {
         )
           return this.skipSubmission(storeId, campaign, { recipient });
       }
-      if (suspended) return { kind: 'defer', until: new Date(now.getTime() + MINUTE_MS) };
+      if (!active) return { kind: 'defer', until: new Date(now.getTime() + MINUTE_MS) };
       return this.claimForSubmission(storeId, campaign, recipient);
     });
   }
@@ -311,7 +313,7 @@ export class CampaignSenderService {
           await this.recordRefusal(storeId, submission, true);
           throw error;
         }));
-    if (!authorized || !canSubmit() || (await this.stores.isSuspended(storeId))) {
+    if (!authorized || !canSubmit() || !(await this.stores.isActive(storeId))) {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
@@ -320,30 +322,23 @@ export class CampaignSenderService {
     const refused = whatsapp
       ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
       : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
-    if (refused) await this.recordRefusal(storeId, submission, refused === 'suspended');
-    return refused !== 'suspended';
+    if (refused) await this.recordRefusal(storeId, submission, refused === 'inactive');
+    return refused !== 'inactive';
   }
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
-    const { id: recipientId, contactId } = recipient;
-    let receipt: SentMessage;
+    const { id: recipientId } = recipient;
+    let providerMessageId: string;
     try {
-      receipt = await this.messaging.send(
-        storeId,
-        {
-          channel: 'sms',
-          contactId,
-          body,
-          destination,
-          operationKey: `campaign-${recipientId}`,
-        },
-        { storeId, contactId, to: destination, sender },
-      );
+      ({ providerMessageId } = await this.sms.send({
+        to: destination,
+        text: body,
+        idempotencyKey: `campaign-${recipientId}`,
+        sender,
+      }));
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      if (error.code === 'MESSAGING_STORE_SUSPENDED')
-        return this.recordRefusal(storeId, submission, true).then(() => false);
       if (recipient.status === 'sending') {
         await this.counts.recordOutcome(
           storeId,
@@ -356,7 +351,10 @@ export class CampaignSenderService {
       if (retry && error.code === 'SMS_SEND_REFUSED') throw error;
       return true;
     }
-    await this.saveAcceptance(storeId, submission, receipt);
+    await this.saveAcceptance(storeId, submission, {
+      providerMessageId,
+      credits: countSmsParts(body),
+    });
     return true;
   }
 
