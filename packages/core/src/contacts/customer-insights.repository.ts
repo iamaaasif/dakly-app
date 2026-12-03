@@ -193,6 +193,39 @@ export class CustomerInsightsRepository {
     return { topSlots: rows };
   }
 
+  async nextCampaignTime(
+    storeId: string,
+    {
+      weekday,
+      hour,
+      timeZone,
+      earliest,
+    }: {
+      weekday: number;
+      hour: number;
+      timeZone: string;
+      earliest: Date;
+    },
+  ): Promise<string | undefined> {
+    const { rows } = await this.database.forStore(storeId, (tx) =>
+      tx.execute<{ scheduledFor: string }>(sql`
+        with local_dates as (
+          select (${earliest.toISOString()}::timestamptz at time zone ${timeZone})::date + day_offset
+            as day
+          from generate_series(0, 7) as offsets(day_offset)
+        ), candidates as (
+          select (day::timestamp + make_interval(hours => ${hour}::int))
+            at time zone ${timeZone} as starts_at
+          from local_dates
+          where extract(dow from day) = ${weekday}::int
+        )
+        select to_char(starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "scheduledFor"
+        from candidates where starts_at >= ${earliest.toISOString()}::timestamptz
+        order by starts_at limit 1`),
+    );
+    return rows[0]?.scheduledFor;
+  }
+
   async loyaltySteps(storeId: string, window: InsightWindow): Promise<FiguresOf<'loyalty_steps'>> {
     const { rows } = await this.database.forStore(storeId, (tx) =>
       tx.execute<FiguresOf<'loyalty_steps'>>(sql`
