@@ -6,6 +6,7 @@ import { AppWorkspace } from './app-workspace';
 import { AskDaklyButton } from '@/features/assistant/components/ask-dakly-button';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
 import { requireSession } from '@/lib/require-session';
+import { webSupportWhatsapp } from '@/platform/config/env';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
@@ -15,6 +16,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AppWorkspace
       initialContext={session}
+      support={webSupportWhatsapp()}
       actions={
         <>
           <AskDaklyButton />

@@ -104,13 +104,28 @@ export class AiPracticeService {
       : answer;
   }
 
-  async askForEvaluation(storeId: string, question: string): Promise<TestAnswerResponse> {
-    const answer = await this.answer(storeId, question);
+  async askForEvaluation(
+    storeId: string,
+    question: string,
+    handOverDiscounts?: boolean,
+  ): Promise<TestAnswerResponse> {
+    const answer = await this.answer(storeId, question, handOverDiscounts);
     return answer.kind === 'screened' ? { kind: 'handover', reason: answer.reason } : answer;
   }
 
-  private async answer(storeId: string, question: string): Promise<TestAnswerResponse | Screened> {
-    const { rules } = await this.settings.practice(storeId);
+  private async answer(
+    storeId: string,
+    question: string,
+    handOverDiscounts?: boolean,
+  ): Promise<TestAnswerResponse | Screened> {
+    const { rules: savedRules } = await this.settings.practice(storeId);
+    const rules = {
+      ...savedRules,
+      handover: {
+        ...savedRules.handover,
+        discounts: handOverDiscounts ?? savedRules.handover.discounts,
+      },
+    };
     const screened = screenCustomerTexts([question], {
       handOverDiscounts: rules.handover.discounts,
       earlier: [],

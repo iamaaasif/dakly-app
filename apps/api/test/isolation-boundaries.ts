@@ -201,6 +201,12 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/data-requests.int.spec.ts',
+    boundary:
+      'audited suspension and unsuspension inside the shop named in the path, with live staff authorization',
+    routes: ['POST /admin/stores/:storeId/suspend', 'POST /admin/stores/:storeId/unsuspend'],
+  },
+  {
     evidence: 'admin/reconciliation.int.spec.ts',
     boundary: 'audited staff closing of global gateway settlement lines, which hold no shop data',
     routes: ['GET /admin/reconciliation', 'POST /admin/reconciliation/lines/:lineId'],

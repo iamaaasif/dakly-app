@@ -113,6 +113,7 @@ export class CampaignSenderService {
   // Provider I/O happens after the transaction releases both locks.
   private claimNext(storeId: string, campaignId: string): Promise<Claim> {
     return this.transaction.run(storeId, async () => {
+      const suspended = await this.stores.isSuspended(storeId);
       const campaign = await this.campaigns.lockCampaign(storeId, campaignId, 'share');
       if (!campaign || !canProcess(campaign)) return { kind: 'stop' };
       const now = this.clock.now();
@@ -133,6 +134,7 @@ export class CampaignSenderService {
         )
           return this.skipSubmission(storeId, campaign, { recipient });
       }
+      if (suspended) return { kind: 'defer', until: new Date(now.getTime() + MINUTE_MS) };
       return this.claimForSubmission(storeId, campaign, recipient);
     });
   }
@@ -299,18 +301,17 @@ export class CampaignSenderService {
 
   private async deliver(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, claimedAt } = submission;
-    const recipientId = recipient.id;
     const expiresAt = new Date(claimedAt.getTime() + CAMPAIGN_CLAIM_MS);
     const canSubmit = () => this.clock.now() < expiresAt;
     const authorized =
       canSubmit() &&
       (await this.repository
-        .authorizeSubmission(storeId, recipientId, claimedAt, expiresAt)
+        .authorizeSubmission(storeId, recipient.id, claimedAt, expiresAt)
         .catch(async (error: unknown) => {
           await this.recordRefusal(storeId, submission, true);
           throw error;
         }));
-    if (!authorized || !canSubmit()) {
+    if (!authorized || !canSubmit() || (await this.stores.isSuspended(storeId))) {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
@@ -319,8 +320,8 @@ export class CampaignSenderService {
     const refused = whatsapp
       ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
       : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
-    if (refused) await this.recordRefusal(storeId, submission);
-    return true;
+    if (refused) await this.recordRefusal(storeId, submission, refused === 'suspended');
+    return refused !== 'suspended';
   }
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
@@ -341,6 +342,8 @@ export class CampaignSenderService {
       );
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
+      if (error.code === 'MESSAGING_STORE_SUSPENDED')
+        return this.recordRefusal(storeId, submission, true).then(() => false);
       if (recipient.status === 'sending') {
         await this.counts.recordOutcome(
           storeId,

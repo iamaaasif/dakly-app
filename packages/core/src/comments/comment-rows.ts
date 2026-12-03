@@ -37,6 +37,7 @@ export function toResponse(row: CommentRow, now: Date): CommentResponse {
 
 // Another reply already won, or the private window closed: the comment is settled, not failed.
 export const automaticReplySkips = [
+  'COMMENT_STORE_SUSPENDED',
   'COMMENT_ALREADY_REPLIED',
   'COMMENT_PRIVATE_REPLY_USED',
   'COMMENT_PRIVATE_REPLY_EXPIRED',
