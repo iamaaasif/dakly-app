@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { checkReplyFacts } from './reply-fact-check';
+import { publicOrderLinkReplyCases } from './reply-fact-check-order-links.cases';
 
 const shop = { phone: '01712345678', linkBaseUrl: 'https://dkly.link/l' };
 const results = [
@@ -247,6 +248,10 @@ describe('checkReplyFacts', () => {
       isSafe: false,
       failure: 'phone',
     });
+  });
+
+  it.each(publicOrderLinkReplyCases)('refuses a public order link in %s', (reply) => {
+    expect(check(reply)).toEqual({ isSafe: false, failure: 'link' });
   });
 
   it('allows only Dakly links', () => {

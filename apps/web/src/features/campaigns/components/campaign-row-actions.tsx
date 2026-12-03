@@ -13,6 +13,7 @@ import { useToast } from '@dakly/ui/toast';
 
 import { useCopyCampaign } from '../api/campaign-results';
 import { type CampaignRowAction, useCampaignRowAction } from '../api/campaign-row-actions';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 const stoppable: CampaignResponse['status'][] = ['scheduled', 'sending', 'paused'];
 
@@ -36,11 +37,12 @@ export function CampaignRowActions({
   campaign: CampaignResponse;
   canEdit: boolean;
 }) {
+  const canEditDraft = campaign.status === 'draft' && (campaign.channel !== 'sms' || smsAvailable);
   return (
     <div className="flex items-center justify-end gap-1">
       <Link
         href={`/campaigns/${campaign.id}`}
-        aria-label={`${campaign.status === 'draft' ? 'Edit' : 'Open'} ${campaign.name}`}
+        aria-label={`${canEditDraft ? 'Edit' : 'Open'} ${campaign.name}`}
         className="grid size-8 place-items-center rounded-md text-text-secondary hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <Pencil aria-hidden="true" size={16} strokeWidth={1.75} />
@@ -70,10 +72,11 @@ function CampaignMenu({ campaign }: { campaign: CampaignResponse }) {
       onError: (error) => showToast(error.message),
     });
   const { status } = campaign;
+  const canSend = campaign.channel !== 'sms' || smsAvailable;
   return (
     <>
       <RowActionsMenu label={`Actions for ${campaign.name}`}>
-        {status === 'paused' && campaign.pauseReason === 'manual' ? (
+        {canSend && status === 'paused' && campaign.pauseReason === 'manual' ? (
           <DropdownMenuItem onSelect={() => run('resume')}>
             <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Resume
           </DropdownMenuItem>
@@ -83,7 +86,7 @@ function CampaignMenu({ campaign }: { campaign: CampaignResponse }) {
             <Pause aria-hidden="true" size={16} strokeWidth={1.75} /> Pause
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem onSelect={duplicate}>
+        <DropdownMenuItem onSelect={duplicate} disabled={!canSend}>
           <Copy aria-hidden="true" size={16} strokeWidth={1.75} /> Duplicate
         </DropdownMenuItem>
         {stoppable.includes(status) ? (

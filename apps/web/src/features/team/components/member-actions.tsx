@@ -15,6 +15,7 @@ import { useTeamRowDialog } from '../hooks/use-team-row-dialog';
 import { MemberRoleForm } from './member-role-form';
 import { TeamError } from './team-error';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function MemberActions({ member, name }: { member: MemberResponse; name: string }) {
   const { action, setAction, trigger } = useTeamRowDialog<'role' | 'remove'>();
@@ -40,7 +41,7 @@ export function MemberActions({ member, name }: { member: MemberResponse; name: 
           }}
         >
           <DropdownMenuItem onSelect={() => setAction('role')}>Change role</DropdownMenuItem>
-          {member.status === 'invited' ? (
+          {member.status === 'invited' && (smsAvailable || member.email) ? (
             <DropdownMenuItem disabled={resend.isPending} onSelect={() => resend.mutate()}>
               Resend invitation
             </DropdownMenuItem>

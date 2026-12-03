@@ -12,7 +12,7 @@ describe('workflow canvas labels', () => {
       ['Audience', 'Everyone'],
       ['Frequency', 'Once ever'],
       ['Exit when', 'Places an order'],
-      ['Channels', 'WhatsApp, Messenger, SMS: subscribed'],
+      ['Channels', 'WhatsApp, Messenger: subscribed'],
     ]);
   });
 

@@ -3,6 +3,8 @@ import { Smartphone } from 'lucide-react';
 import type { SmsSenderIdResponse } from '@dakly/contracts/sms-senders';
 import { Badge } from '@dakly/ui/badge';
 
+import { smsAvailable } from '@/lib/messaging-channels';
+
 const senderStatus = {
   requested: { label: 'Requested', variant: 'info' },
   in_review: { label: 'In review', variant: 'info' },
@@ -42,16 +44,26 @@ function CardFrame({
 
 // Requesting a sender name and the upload screens wait on CHN-7.
 export function SmsSenderCard({ sender }: { sender: SmsSenderIdResponse | undefined }) {
-  const status = sender ? senderStatus[sender.status] : null;
   return (
     <CardFrame
       name="SMS sender"
       icon={<Smartphone aria-hidden="true" size={24} strokeWidth={1.75} />}
-      badge={status ? <Badge variant={status.variant}>{status.label}</Badge> : null}
+      badge={senderBadge(sender)}
     >
-      <p className="text-sm text-text-muted">{senderNote(sender)}</p>
+      <p className="text-sm text-text-muted">
+        {smsAvailable
+          ? senderNote(sender)
+          : 'Sender registration and test messages are currently unavailable.'}
+      </p>
     </CardFrame>
   );
+}
+
+function senderBadge(sender: SmsSenderIdResponse | undefined) {
+  if (!smsAvailable) return <Badge variant="neutral">Coming soon</Badge>;
+  if (!sender) return null;
+  const status = senderStatus[sender.status];
+  return <Badge variant={status.variant}>{status.label}</Badge>;
 }
 
 function senderNote(sender: SmsSenderIdResponse | undefined) {

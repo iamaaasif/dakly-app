@@ -10,6 +10,7 @@ import { IntegrationsLoading } from './integrations-loading';
 import { SmsSenderCard } from './waiting-cards';
 import { WebsiteChatCard } from './website-chat-card';
 import { WhatsAppCard } from './whatsapp-card';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 
 export function IntegrationsScreen() {
@@ -23,12 +24,15 @@ export function IntegrationsScreen() {
       <main className="p-4 md:p-8">
         <QueryError
           message={failed.message}
-          onRetry={() => void Promise.all([connections.refetch(), senders.refetch()])}
+          onRetry={() => {
+            void connections.refetch();
+            if (smsAvailable) void senders.refetch();
+          }}
           retryLabel="Retry integrations"
         />
       </main>
     );
-  if (!connections.data || !senders.data) return <IntegrationsLoading />;
+  if (!connections.data || (smsAvailable && !senders.data)) return <IntegrationsLoading />;
   const items = connections.data.items;
   const connected = items.filter(({ status }) => status !== 'disconnected').length;
   const canEdit = Boolean(session?.currentStore?.canEditStoreSettings);
@@ -60,7 +64,7 @@ export function IntegrationsScreen() {
         <ChannelCard kind="instagram" connections={items} canEdit={canEdit} onNotice={setNotice} />
         <WebsiteChatCard canEdit={canEdit} />
         <WhatsAppCard connections={items} canEdit={canEdit} onNotice={setNotice} />
-        <SmsSenderCard sender={senders.data.items[0]} />
+        <SmsSenderCard sender={senders.data?.items[0]} />
       </div>
     </main>
   );

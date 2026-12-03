@@ -11,7 +11,7 @@ export const setupStepCopy: Record<
 > = {
   add_store_details: {
     title: 'Add store details',
-    hint: 'Your store name appears in chats, receipts and order links.',
+    hint: 'Your store name appears in chats and receipts.',
     button: 'Add store details',
     href: '/settings?tab=store',
     preview: <StorePreview />,

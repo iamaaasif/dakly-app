@@ -23,6 +23,7 @@ import { PageHeader } from '@dakly/ui/page-header';
 
 import { SessionActions } from '@/components/session-actions';
 import { UrlLink } from '@/components/url-link';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 
 type WorkspacePage =
@@ -133,16 +134,25 @@ function accountLinks(store: SessionContext['currentStore']) {
 function storeLinks(store: SessionContext['currentStore']) {
   const details: SectionLink[] = [];
   if (store?.canViewStoreSettings) {
-    details.push(
-      { page: 'store', href: '/settings?tab=store', label: 'Store information', icon: Store },
-      { page: 'sms', href: '/settings?tab=sms', label: 'SMS settings', icon: MessageSquare },
-      {
-        page: 'whatsapp',
-        href: '/settings?tab=whatsapp',
-        label: 'WhatsApp settings',
+    details.push({
+      page: 'store',
+      href: '/settings?tab=store',
+      label: 'Store information',
+      icon: Store,
+    });
+    if (smsAvailable)
+      details.push({
+        page: 'sms',
+        href: '/settings?tab=sms',
+        label: 'SMS settings',
         icon: MessageSquare,
-      },
-    );
+      });
+    details.push({
+      page: 'whatsapp',
+      href: '/settings?tab=whatsapp',
+      label: 'WhatsApp settings',
+      icon: MessageSquare,
+    });
   }
   if (store)
     details.push({ href: '/team/ownership', label: 'Ownership transfer', icon: UsersRound });

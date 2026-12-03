@@ -8,6 +8,8 @@
 | Code      | `packages/core/src/{campaigns,automations,templates}/`, `packages/contracts/src/automations/`, `apps/web/src/features/{campaigns,automations}/` |
 | Tasks     | CAMP-1 to CAMP-12, plan in [campaigns-and-automations.md](../plans/campaigns-and-automations.md)                                                |
 
+The SMS campaign card and workflow palette show Coming soon and cannot start SMS. Historical SMS campaigns remain readable. Saved SMS workflow channels can be removed and cannot be added again during release 1.
+
 ## Release 1: Campaigns and workflows (D51)
 
 Release 1 refuses new SMS campaigns, SMS campaign approval and publishing workflows with SMS steps. Published workflows skip a step when it has no available recipient channel. If the COD confirmation workflow cannot reach the customer in chat, the order stays To confirm and staff get an in-app notice.

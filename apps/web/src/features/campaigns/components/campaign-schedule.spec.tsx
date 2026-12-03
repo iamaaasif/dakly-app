@@ -15,6 +15,9 @@ import { CampaignDetail } from './campaign-detail';
 import { scheduledForOf, scheduleProblem, scheduleValuesOf } from './campaign-schedule';
 import { sessionContextKey } from '@/lib/session-context';
 
+// Retain coverage of the parked SMS editor with the channel enabled.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => '/campaigns/draft',

@@ -12,6 +12,7 @@ import { securityFormError } from '../security-form-error';
 import { EmailVerify } from './email-verify';
 import { ProofFields } from './proof-fields';
 import { FormField } from '@/components/form-field';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function EmailForm({ profile, onDone }: { profile: AccountProfile; onDone: () => void }) {
   const [email, setEmail] = useState<string>();
@@ -23,6 +24,7 @@ export function EmailForm({ profile, onDone }: { profile: AccountProfile; onDone
   });
   const change = useChangeEmail();
   const proof = useEmailProof();
+  const canUseCode = smsAvailable;
   const proofName = password ? 'currentPassword' : 'proofCode';
   if (email) return <EmailVerify email={email} onDone={onDone} />;
   return (
@@ -48,13 +50,11 @@ export function EmailForm({ profile, onDone }: { profile: AccountProfile; onDone
         field={form.register('email')}
         error={form.formState.errors.email}
       />
-      <p>
-        Email verification keeps this account. It does not join or merge another account. A code
-        proof is sent to your existing verified mobile number.
-      </p>
+      <p>Use your current password to verify an email address for this account.</p>
       <ProofFields
         password={password}
         canUsePassword={profile.hasPassword}
+        canUseCode={canUseCode}
         onMethod={setPassword}
         field={form.register(proofName)}
         error={form.getFieldState(proofName, form.formState).error}
@@ -63,7 +63,11 @@ export function EmailForm({ profile, onDone }: { profile: AccountProfile; onDone
         onSend={() => void sendEmailProof(form, proof)}
       />
       {form.formState.errors.root ? <p role="alert">{form.formState.errors.root.message}</p> : null}
-      <Button type="submit" loading={change.isPending}>
+      <Button
+        type="submit"
+        disabled={!profile.hasPassword && !canUseCode}
+        loading={change.isPending}
+      >
         Send email verification code
       </Button>
     </form>

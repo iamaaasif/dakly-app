@@ -75,7 +75,7 @@ function ProductsHeader({ onAddProduct }: { onAddProduct?: () => void }) {
   return (
     <PageHeader
       title="Products"
-      description="What you sell, with prices, sizes and stock. Dakly uses it to answer chats, take orders, sell in the shop and fill your order link."
+      description="What you sell, with prices, sizes and stock. Dakly uses it to answer chats, take orders and sell in the shop."
       actions={
         onAddProduct ? (
           <Button onClick={onAddProduct} className="gap-1.5" data-shortcut="new">

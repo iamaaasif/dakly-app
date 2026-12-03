@@ -4,7 +4,7 @@ import { createDatabase } from '@dakly/db/client';
 
 import { privateInput, scrubPage, messageText, authenticatorCode, signOut } from './auth-browser';
 
-test.use({ screenshot: 'off', actionTimeout: 15000 });
+test.use({ screenshot: 'off', actionTimeout: 15000, deviceScaleFactor: 1 });
 test.setTimeout(150_000);
 type Fixture = {
   storeId: string;
@@ -191,6 +191,10 @@ async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; se
   await page.reload();
   await expect(page.getByText('Rina Akter', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use a verification code instead' })).toHaveCount(
+    0,
+  );
+  await pictures(page, 'sms-sign-in-email-proof');
   await privateInput(page, 'currentPassword', fixture.password);
   await page.getByRole('button', { name: 'Send email verification code' }).click();
   await expect(page.getByLabel('Email verification code', { exact: true })).toBeVisible();
@@ -199,6 +203,7 @@ async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; se
   await page.getByRole('dialog').getByRole('button', { name: 'Verify email', exact: true }).click();
   await expect(page.getByText('Email verified.')).toBeVisible();
   await page.getByRole('button', { name: 'Change password', exact: true }).click();
+  await pictures(page, 'sms-sign-in-password-proof');
   await privateInput(page, 'currentPassword', fixture.password);
   await privateInput(page, 'password', fixture.password + '8');
   await page.getByRole('button', { name: 'Save password' }).click();
@@ -231,6 +236,7 @@ async function totp(page: Page, fixture: Fixture) {
   await page.goto('/security?tab=two-step');
   await pictures(page, 'security-two-step');
   await page.getByRole('button', { name: 'Set up authenticator', exact: true }).click();
+  await pictures(page, 'sms-sign-in-authenticator-proof');
   await privateInput(page, 'currentPassword', fixture.password);
   await page.getByRole('button', { name: 'Start authenticator setup' }).click();
   const secret = await page.getByLabel('Authenticator setup key').inputValue();

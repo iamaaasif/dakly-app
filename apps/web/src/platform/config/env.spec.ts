@@ -4,7 +4,7 @@ import { webAllowedDevOrigins, webAuthConfig, webSupportWhatsapp } from './env';
 
 afterEach(() => vi.unstubAllEnvs());
 describe('Registration configuration', () => {
-  it('does not invent a legal version when documents are absent', () => {
+  it('leaves legal documents unset and keeps sign-up on email with legacy SMS config', () => {
     for (const key of [
       'WEB_TERMS_URL',
       'WEB_PRIVACY_URL',
@@ -19,7 +19,7 @@ describe('Registration configuration', () => {
       signupCodeChannel: 'email',
     });
     vi.stubEnv('SIGNUP_CODE_CHANNEL', 'sms');
-    expect(webAuthConfig().signupCodeChannel).toBe('sms');
+    expect(webAuthConfig().signupCodeChannel).toBe('email');
   });
   it('rejects unsafe document schemes and invalid Google client identifiers', () => {
     vi.stubEnv('WEB_TERMS_URL', 'javascript:alert(1)');

@@ -75,6 +75,8 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
 });
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

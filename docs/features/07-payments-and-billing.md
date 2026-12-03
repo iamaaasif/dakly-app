@@ -8,6 +8,8 @@
 | Code      | `packages/core/src/{payments,billing,usage,wallets}/`, `packages/providers/src/payment/{bkash,nagad,citybank}/`, `apps/web/src/features/{payments,billing}/` |
 | Tasks     | PAY-1 to PAY-11                                                                                                                                              |
 
+The usage screen shows the WhatsApp balance and omits the SMS balance. SMS pack payments remain visible in payment history.
+
 ## Purpose
 
 Dakly takes money in two ways that must never mix.
@@ -26,6 +28,12 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 - D20: payment receipts, invoices, renewal reminders and failed-payment alerts may go by email when the owner has a verified email, in addition to SMS and WhatsApp. The PRD's "no email in release 1" no longer applies.
 - D51: Nagad is the release 1 gateway for Dakly billing and shop payments. bKash, City Bank cards, Bangla QR and SMS packs are coming soon. Renewal uses a one-time pay link, with reminders by email and in-app as planned in PAY-16. Earlier requirements below for SMS notices, bKash auto-renew and card tokenisation are deferred. D44 leaves WhatsApp charges with Meta.
 - D1: the Shop counter staff column in the permissions table applies from release 2.
+
+## Release 1 invoice scope
+
+Plan payments issue numbered, printable invoices. Refunds of unused AI credits issue a numbered credit note linked to the original invoice and use the same print page. Credit notes for subscription refunds wait on PAY-7 linking plan payments to their invoices.
+
+SMS packs are coming soon (D51). Meta bills shops directly for WhatsApp (D44).
 
 ## Product requirements
 
@@ -127,6 +135,8 @@ Used for flow A (including auto-renew) and flow B. Steps, per bKash's tokenized 
 **Refunds.** Refund API with paymentID, trxID, amount and reason; partial refunds allowed up to the original amount. Refund Status API is used to confirm. Refunds are only possible within bKash's refund window for the account, so the Refund button is disabled with a reason after that.
 
 #### Nagad Online Payment
+
+Billing uses the sandbox or live credentials for the configured mode. Local testing uses `NAGAD_BILLING_MODE=fake` without credentials. See the [Nagad sandbox checklist](../operations/nagad-sandbox-checklist.md).
 
 Used for flow A (one-time payments only at launch) and flow B. Nagad gives its API docs and sandbox only to approved merchants, so the details below come from published SDKs and must be confirmed during onboarding.
 
@@ -432,6 +442,8 @@ Staff with `orders.edit` make a link for an order with `POST /orders/:orderId/pa
 - Making a link moves a cash-on-delivery order to "waiting for advance" (`advance_requested`) and voids the shop's older unpaid links for that order, so one amount is open at a time (PAY-R7). Only to-confirm and to-pack orders that are not synced from another system can take a link.
 - When a payment is verified, the `payment.succeeded` event runs a job that sets the order's received money to verified minus refunded across the order's live intents. Running it twice changes nothing. Sandbox payments never count. A fully paid order is `paid`, a partly paid one `advance_paid`, and an order cancelled meanwhile shows `refund_due`. If more than the order total arrives, the order keeps the total and the extra stays visible on the payment for a refund (PAY-R9).
 - The link address is `SHORT_LINK_BASE_URL/p/<short code>`. The page behind it, the gateway start and refunds follow in the next PAY-6 parts.
+
+Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns only each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. The connect screen and sandbox verification are owed.
 
 ### Subscription renewal (PAY-7)
 

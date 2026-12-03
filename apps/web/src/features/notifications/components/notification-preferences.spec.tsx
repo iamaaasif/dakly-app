@@ -57,12 +57,12 @@ it('shows the saved choices and sends the changed ones', async () => {
   expect((minutes as HTMLInputElement).value).toBe('120');
   await userEvent.clear(minutes);
   await userEvent.type(minutes, '30');
-  await userEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+  expect(screen.queryByRole('checkbox', { name: 'SMS' })).toBeNull();
   await userEvent.click(screen.getByRole('radio', { name: 'Every week' }));
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(puts).toEqual([
-      { fixNowAlertAfterMinutes: 30, fixNowAlertChannels: ['push'], digest: 'weekly' },
+      { fixNowAlertAfterMinutes: 30, fixNowAlertChannels: ['push', 'sms'], digest: 'weekly' },
     ]),
   );
 });

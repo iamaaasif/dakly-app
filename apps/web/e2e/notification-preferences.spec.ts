@@ -57,14 +57,16 @@ test('saves notification choices and keeps them after a reload', async ({
   await capture(page, 'defaults');
 
   await minutes.fill('45');
-  await page.getByRole('checkbox', { name: 'SMS' }).click();
+  await expect(page.getByRole('checkbox', { name: 'SMS' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Every week' }).check();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Notification choices saved.', { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel(/not opened after/i)).toHaveValue('45');
-  await expect(page.getByRole('checkbox', { name: 'SMS' })).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: 'Push on this phone or computer' }),
+  ).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Every week' })).toBeChecked();
   await page.evaluate(() =>
     document.querySelectorAll<HTMLElement>('[aria-label="Dismiss"]').forEach((b) => b.click()),
