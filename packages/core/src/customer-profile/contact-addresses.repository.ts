@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, ne } from 'drizzle-orm';
+import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { bdAreas } from '@dakly/db/schema/areas';
 import { contactAddresses } from '@dakly/db/schema/contact-addresses';
@@ -25,6 +26,35 @@ export class ContactAddressesRepository {
       tx
         .select()
         .from(contactAddresses)
+        .where(
+          and(eq(contactAddresses.storeId, storeId), eq(contactAddresses.contactId, contactId)),
+        )
+        .orderBy(asc(contactAddresses.createdAt), asc(contactAddresses.id)),
+    );
+  }
+
+  listWithAreas(storeId: string, contactId: string) {
+    const district = alias(bdAreas, 'district');
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          address: contactAddresses,
+          area: {
+            id: bdAreas.id,
+            name: bdAreas.name,
+            nameBn: bdAreas.nameBn,
+            parentId: bdAreas.parentId,
+            kind: bdAreas.kind,
+            districtId: sql<number>`coalesce(${district.id}, ${bdAreas.id})`,
+            districtName: sql<string>`coalesce(${district.name}, ${bdAreas.name})`,
+          },
+        })
+        .from(contactAddresses)
+        .leftJoin(
+          bdAreas,
+          and(eq(bdAreas.id, contactAddresses.bdAreaId), ne(bdAreas.kind, 'division')),
+        )
+        .leftJoin(district, and(eq(district.id, bdAreas.parentId), eq(district.kind, 'district')))
         .where(
           and(eq(contactAddresses.storeId, storeId), eq(contactAddresses.contactId, contactId)),
         )
