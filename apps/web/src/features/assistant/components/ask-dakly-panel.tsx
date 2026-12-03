@@ -22,7 +22,7 @@ import { handOffProductChange } from '@/lib/assistant-product-handoff';
 import { useSessionContext } from '@/lib/session-context';
 
 // A product proposal stays on its turn, so the owner can open it again after closing the page.
-export type ProductProposalTurn =
+type ProductProposalTurn =
   | { kind: 'draft'; draft: AssistantProductDraft }
   | { kind: 'change'; change: AssistantProductChange };
 export type Turn =
