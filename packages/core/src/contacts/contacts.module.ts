@@ -10,6 +10,7 @@ import { ContactDeletionService } from './contact-deletion.service';
 import { ContactErasureModule } from './contact-erasure.module';
 import { ContactExportRepository } from './contact-export.repository';
 import { ContactExportService } from './contact-export.service';
+import { ContactFollowUpQueueModule } from './contact-follow-up-queue.module';
 import { ContactIdentitiesRepository } from './contact-identities.repository';
 import { ContactIdentitiesService } from './contact-identities.service';
 import { ContactListRepository } from './contact-list.repository';
@@ -29,7 +30,15 @@ import { KhataCustomersService } from './khata-customers.service';
 import { OrderContactsRepository } from './order-contacts.repository';
 
 @Module({
-  imports: [AuditModule, CacheModule, ClockModule, OutboxModule, TeamModule, ContactErasureModule],
+  imports: [
+    AuditModule,
+    CacheModule,
+    ClockModule,
+    OutboxModule,
+    TeamModule,
+    ContactErasureModule,
+    ContactFollowUpQueueModule,
+  ],
   controllers: [ContactsController, ContactMatchSuggestionsController],
   providers: [
     ContactClassificationService,

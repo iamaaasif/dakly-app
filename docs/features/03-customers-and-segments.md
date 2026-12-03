@@ -677,6 +677,8 @@ Bugs in the mock: a segment "View" says "Showing 2 of 186" but "Page 1 of 208", 
 
 **Why it's needed.** The customer profile lets the owner set a follow-up (Call, WhatsApp or SMS; tomorrow, in 3 days, in 1 week), but nothing shows those follow-ups afterwards. The customer list has checkboxes on every row but no actions for the selected customers.
 
+The Follow-ups link on All customers opens the shop’s open customer tasks by due date. Due today, Overdue and Upcoming follow the shop’s calendar, and Upcoming also lists tasks without a due date. Each row shows the customer and assignee and opens that customer’s Activity.
+
 **Follow-ups, design:**
 
 - A **Follow-ups list** (its own page, or a tab in Notifications "To do"): due today, overdue, upcoming; customer, reason, channel, who it's assigned to.
