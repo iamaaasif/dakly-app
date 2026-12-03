@@ -1,5 +1,6 @@
 import { releaseOneMessagingChannels } from '../channels';
 import { type AutomationPrerequisite } from './catalogue';
+import { crossSellAfterDelivery } from './cross-sell-after-delivery';
 import { deliveryFeedback } from './delivery-feedback';
 import { firstOrderFollowUp } from './first-order-follow-up';
 import {
@@ -237,6 +238,7 @@ export const automationTemplates = {
     },
   },
   delivery_feedback: deliveryFeedback,
+  cross_sell_after_delivery: crossSellAfterDelivery,
   thank_you_first_order: {
     name: 'Thank you after the first order',
     description: 'Thank a new customer the day after their first order.',
