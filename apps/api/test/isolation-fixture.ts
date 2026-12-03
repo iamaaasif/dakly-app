@@ -31,6 +31,7 @@ export class IsolationFixture {
   private planCreated = false;
   readonly users: string[] = [];
   readonly staff: string[] = [];
+  readonly emails: { to: string; text: string }[] = [];
   readonly sms: { to: string; text: string; sender?: string }[] = [];
   constructor(readonly app: NestFastifyApplication) {}
   request(
@@ -125,6 +126,23 @@ export class IsolationFixture {
     return id;
   }
 
+  private supportEmail(actor: Actor) {
+    return `${actor.id}@example.test`;
+  }
+
+  async verifySupportEmail(actor: Actor) {
+    await this.admin.pool.query('update users set email=$2, email_verified_at=now() where id=$1', [
+      actor.id,
+      this.supportEmail(actor),
+    ]);
+  }
+
+  supportCode(actor: Actor) {
+    const message = this.emails.findLast(({ to }) => to === this.supportEmail(actor));
+    expect(message).toBeDefined();
+    return message!.text.match(/\b\d{6}\b/)![0];
+  }
+
   async grant(shop: Shop, sendCode = true) {
     const id = await this.staffUser();
     await this.app
@@ -146,6 +164,7 @@ export class IsolationFixture {
       );
       return { id: grantId, staff };
     }
+    await this.verifySupportEmail(shop.owner);
     const grant = await this.app.get(SupportService).request(
       staff,
       {
@@ -164,7 +183,7 @@ export class IsolationFixture {
   async support(shop: Shop) {
     const grant = await this.grant(shop);
     const approved = await this.request(shop.owner, 'POST', `/support-access/${grant.id}/approve`, {
-      code: this.code(shop.owner),
+      code: this.supportCode(shop.owner),
     });
     expect(approved.statusCode, approved.body).toBe(201);
     const handoff = await this.app

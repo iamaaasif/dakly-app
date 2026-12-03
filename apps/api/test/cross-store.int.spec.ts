@@ -17,6 +17,7 @@ import { AnalyticsService } from '@dakly/core/analytics/analytics.service';
 import { CampaignApprovalService } from '@dakly/core/campaigns/campaign-approval.service';
 import { META_CHANNEL_DRIVER } from '@dakly/core/channels/meta-channel-driver';
 import { DeliveryService } from '@dakly/core/delivery/delivery.service';
+import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
@@ -3785,7 +3786,7 @@ for (const accept of [false, true])
       expect(await f.row('memberships', a.membership)).toEqual(memberBefore);
     },
   );
-smsFixture('GET /support-access', async () => {
+fixture('GET /support-access', async () => {
   const { a, b } = await pair(),
     aGrant = await f.grant(a),
     bGrant = await f.grant(b);
@@ -3801,30 +3802,31 @@ smsFixture('GET /support-access', async () => {
   ).toEqual([bGrant.id]);
 });
 for (const action of ['code', 'approve', 'deny', 'end'])
-  smsFixture(`POST /support-access/:id/${action}`, async () => {
+  fixture(`POST /support-access/:id/${action}`, async () => {
     const positive = await f.shop(),
       { a, b } = await pair(),
       grant = await f.grant(positive, action !== 'code'),
       foreign = await f.grant(a);
+    if (action === 'code') await f.verifySupportEmail(positive.owner);
     if (action === 'end') {
       await success(positive, 'POST', `/support-access/${grant.id}/approve`, 201, {
-        code: f.code(positive.owner),
+        code: f.supportCode(positive.owner),
       });
       await success(a, 'POST', `/support-access/${foreign.id}/approve`, 201, {
-        code: f.code(a.owner),
+        code: f.supportCode(a.owner),
       });
     }
-    const payload = action === 'approve' ? { code: f.code(positive.owner) } : {};
+    const payload = action === 'approve' ? { code: f.supportCode(positive.owner) } : {};
     await success(positive, 'POST', `/support-access/${grant.id}/${action}`, 201, payload);
     if (action !== 'code')
       expect(await f.row('support_grants', grant.id)).toMatchObject({
         status: { approve: 'approved', deny: 'denied', end: 'ended' }[action],
       });
-    else expect(f.code(positive.owner)).toMatch(/^\d{6}$/);
+    else expect(f.supportCode(positive.owner)).toMatch(/^\d{6}$/);
     let foreignPayload = payload;
     if (action === 'approve') {
       await f.grant(b);
-      foreignPayload = { code: f.code(b.owner) };
+      foreignPayload = { code: f.supportCode(b.owner) };
     }
     const before = await f.row('support_grants', foreign.id);
     await hidden(
@@ -3836,7 +3838,7 @@ for (const action of ['code', 'approve', 'deny', 'end'])
     );
     expect(await f.row('support_grants', foreign.id)).toEqual(before);
   });
-smsFixture('GET /support/session', async () => {
+fixture('GET /support/session', async () => {
   const { a, b } = await pair(),
     supportA = await f.support(a),
     supportB = await f.support(b);
@@ -3853,7 +3855,7 @@ smsFixture('GET /support/session', async () => {
     });
   }
 });
-smsFixture('GET /support/customers/:id', async () => {
+fixture('GET /support/customers/:id', async () => {
   const { a, b } = await pair(),
     id = await contact(a),
     supportA = await f.support(a),
@@ -3867,7 +3869,7 @@ smsFixture('GET /support/customers/:id', async () => {
   expect(absent.statusCode, absent.body).toBe(404);
   expect(foreign.json()).toEqual(absent.json());
 });
-smsFixture('POST /support/customers', async () => {
+fixture('POST /support/customers', async () => {
   const { a, b } = await pair(),
     supportA = await f.support(a),
     supportB = await f.support(b);
@@ -7646,6 +7648,9 @@ describe('every production shop route isolates its data', () => {
       f.sms.push(message);
       return { providerMessageId: 'test-sms' };
     });
+    vi.spyOn(app.get(EmailService), 'send').mockImplementation(async (message) => {
+      f.emails.push(message);
+    });
     await registerSessionCookies(app);
     await app.init();
     await adapter.getInstance().ready();
@@ -7791,8 +7796,6 @@ describe('every production shop route isolates its data', () => {
     atNoonInDhaka(async () => {
       const shop = await f.shop();
       const contactId = await overdueCustomer(shop);
-      const grant = await f.grant(shop, false);
-      const before = await f.row('support_grants', grant.id);
       const delivered = f.sms.length;
 
       await smsComingSoon(shop, `/due-book/customers/${contactId}/reminders`);
@@ -7800,9 +7803,6 @@ describe('every production shop route isolates its data', () => {
       await smsComingSoon(shop, '/store/ownership-transfer/code', {
         membershipId: shop.membership,
       });
-      await smsComingSoon(shop, `/support-access/${grant.id}/code`, {});
-
-      expect(await f.row('support_grants', grant.id)).toEqual(before);
       expect((await success(shop, 'GET', '/store/ownership-transfer', 200)).json()).toEqual({
         transfer: null,
       });
@@ -7813,6 +7813,17 @@ describe('every production shop route isolates its data', () => {
       expect(reminders).toEqual([]);
       expect(f.sms).toHaveLength(delivered);
     }));
+  it('keeps phone-only support approval pending without sending a code', async () => {
+    const shop = await f.shop();
+    const grant = await f.grant(shop, false);
+    const before = await f.row('support_grants', grant.id);
+    const delivered = f.sms.length;
+
+    const response = await success(shop, 'POST', `/support-access/${grant.id}/code`, 409, {});
+    expect(response.json().error.code).toBe('SUPPORT_EMAIL_REQUIRED');
+    expect(await f.row('support_grants', grant.id)).toEqual(before);
+    expect(f.sms).toHaveLength(delivered);
+  });
   it('finds an answer taught from a bad reply for Bangla, Banglish and mixed questions', async () => {
     const shop = await f.shop();
     await enableChats(shop);

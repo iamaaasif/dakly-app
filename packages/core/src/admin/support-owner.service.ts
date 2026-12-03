@@ -76,18 +76,18 @@ export class SupportOwnerService {
       return this.transaction.runLocked(storeId, async () => {
         await assertRequester();
         const grant = await this.pending(storeId, id);
-        if (!identity?.phone || !identity.phoneVerifiedAt)
-          throw supportError('SUPPORT_PHONE_REQUIRED');
+        if (!identity?.email || !identity.emailVerifiedAt)
+          throw supportError('SUPPORT_EMAIL_REQUIRED');
         const subject = {
           userId,
-          target: identity.phone,
-          phone: identity.phone,
+          target: identity.email,
+          email: identity.email,
           binding: JSON.stringify([
             storeId,
             id,
             userId,
-            identity.phone,
-            identity.phoneVerifiedAt.toISOString(),
+            identity.email,
+            identity.emailVerifiedAt.toISOString(),
             grant.access,
             grant.scopes,
             grant.durationMinutes,

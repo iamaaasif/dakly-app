@@ -16,7 +16,7 @@ export function OwnerSupport() {
       <h1 className="text-xl font-semibold">Support access</h1>
       <p>
         Only the current Owner can approve, deny or end support access. Approval requires the code
-        sent to your verified phone.
+        sent to your verified email.
       </p>
       <Button onClick={() => list.refetch()}>Refresh requests</Button>
       {list.isPending ? <p role="status">Loading requests…</p> : null}
