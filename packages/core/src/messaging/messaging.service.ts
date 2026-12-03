@@ -310,15 +310,16 @@ export class MessagingService {
     outboundProviderMessageId: string,
     inboundMessageId?: string,
   ): Promise<boolean> {
-    return this.inbound.hasInboundReplyAfterOutbound(storeId, {
-      conversationId,
-      outboundProviderMessageId,
-      inboundMessageId,
-    });
+    const target = { conversationId, outboundProviderMessageId, inboundMessageId };
+    return this.inbound.hasInboundReplyAfterOutbound(storeId, target);
   }
 
   hasInboundReplyAfterOperation(storeId: string, contactId: string, operationKey: string) {
     return this.inbound.hasInboundReplyAfterOperation(storeId, contactId, operationKey);
+  }
+
+  hasInboundReplyAfterTrigger(storeId: string, contactId: string, inboundMessageId: string) {
+    return this.inbound.hasInboundReplyAfterTrigger(storeId, contactId, inboundMessageId);
   }
 
   hasStaffReplySince(storeId: string, contactId: string, since: Date) {
