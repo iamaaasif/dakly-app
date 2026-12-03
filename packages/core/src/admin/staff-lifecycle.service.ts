@@ -1,0 +1,50 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import { Clock } from '../platform/clock';
+import { StaffTransaction } from '../platform/database/staff-transaction';
+import { staffLifecycleError } from './staff-lifecycle.errors';
+import { StaffLifecycleRepository } from './staff-lifecycle.repository';
+import { isStaffSessionCurrent } from './staff-session-policy';
+
+@Injectable()
+export class StaffLifecycleService {
+  constructor(
+    @Inject(StaffLifecycleRepository) private readonly repository: StaffLifecycleRepository,
+    @Inject(StaffTransaction) private readonly transaction: StaffTransaction,
+    @Inject(Clock) private readonly clock: Clock,
+  ) {}
+
+  disable(
+    { id, sessionId }: { id: string; sessionId: string },
+    staffId: string,
+    reason: string,
+    ip: string,
+  ) {
+    return this.transaction.run(id, async () => {
+      const accounts = await this.repository.lockAccounts(id, staffId);
+      const actor = accounts.find((account) => account.id === id);
+      const session = await this.repository.session(id, sessionId);
+      const now = this.clock.now();
+      if (
+        actor?.role !== 'super_admin' ||
+        actor.status !== 'active' ||
+        !actor.enrolledAt ||
+        !actor.accessSubject ||
+        !session ||
+        !isStaffSessionCurrent(session, now)
+      )
+        throw staffLifecycleError('STAFF_ACCOUNT_ACCESS_CHANGED');
+
+      const target = accounts.find((account) => account.id === staffId);
+      if (!target) throw staffLifecycleError('STAFF_ACCOUNT_NOT_FOUND');
+      if (target.status === 'disabled') return;
+      if (
+        target.role === 'super_admin' &&
+        !(await this.repository.hasOtherEnrolledSuperAdmin(id, staffId))
+      )
+        throw staffLifecycleError('STAFF_LAST_SUPER_ADMIN');
+
+      await this.repository.disable(id, target, reason, ip, now);
+    });
+  }
+}
