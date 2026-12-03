@@ -160,6 +160,8 @@ export type PostListQuery = z.infer<typeof postListQuerySchema>;
 export type PostResponse = Omit<CreatePostInput, 'targets'> & {
   id: string;
   photos: { id: string; url: string }[];
+  // Populated by the post list. Null when attribution is unavailable for the post.
+  attributedOrders?: number | null;
   createdByUserId: string | null;
   approvedByUserId: string | null;
   approvedAt: string | null;

@@ -22,6 +22,7 @@ describe('SocialService duplicatePost', () => {
       unused,
       unused,
       unused,
+      unused,
     );
   }
 

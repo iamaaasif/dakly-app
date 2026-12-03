@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 
 import type { attributionSourceTypes } from '@dakly/contracts/orders';
 import { orders } from '@dakly/db/schema/orders';
@@ -46,6 +46,25 @@ const attributionFields = {
 @Injectable()
 export class OrderAttributionRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  countByPost(storeId: string, postIds: string[]) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ postId: orders.attributedSourceId, total: count() })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            eq(orders.attributedSourceType, 'post'),
+            inArray(orders.attributedSourceId, postIds),
+            // Q17 uses the approved 7-day last-touch attribution rule for posts.
+            eq(orders.attributedWindowDays, 7),
+            ne(orders.stage, 'cancelled'),
+          ),
+        )
+        .groupBy(orders.attributedSourceId),
+    );
+  }
 
   rebuildPage(
     storeId: string,

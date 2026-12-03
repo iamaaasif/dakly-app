@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { OrderAttributionRepository } from './order-attribution.repository';
 import { OrderInvoiceRepository } from './order-invoice.repository';
 import { OrderReportingRepository } from './order-reporting.repository';
 import { OrderShippingLabelsRepository } from './order-shipping-labels.repository';
@@ -21,6 +22,33 @@ describe('order summaries without RLS assistance', () => {
       [fixture.a, fixture.b],
     ]);
     await fixture.close();
+  });
+
+  it('counts only seven-day post credits for non-cancelled orders in the selected store', async () => {
+    const measured = randomUUID();
+    const attribution = new OrderAttributionRepository(fixture.tenant);
+    for (const [number, storeId, sourceType, windowDays, stage] of [
+      [9001, fixture.a, 'post', 7, 'to_confirm'],
+      [9002, fixture.a, 'post', 7, 'to_confirm'],
+      [9003, fixture.a, 'post', 7, 'cancelled'],
+      [9004, fixture.a, 'post', 3, 'to_confirm'],
+      [9005, fixture.a, 'campaign', 7, 'to_confirm'],
+      [9001, fixture.b, 'post', 7, 'to_confirm'],
+    ] as const) {
+      await fixture.connection.pool.query(
+        `insert into orders(id,store_id,number,source,created_by_type,recipient_name,recipient_phone,
+          recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha,
+          attributed_source_type,attributed_source_id,attributed_window_days,stage,cancel_reason)
+         values(gen_random_uuid(),$1,$2,'manual','user','রিনা','01710000005','Mirpur','Dhaka',12000,12000,
+          $3,$4,$5,$6,case when $6 = 'cancelled' then 'duplicate' end)`,
+        [storeId, number, sourceType, measured, windowDays, stage],
+      );
+    }
+
+    expect(await attribution.countByPost(fixture.a, [measured])).toEqual([
+      { postId: measured, total: 2 },
+    ]);
+    expect(await attribution.countByPost(fixture.a, [randomUUID()])).toEqual([]);
   });
 
   it('looks up and counts only orders in the selected store', async () => {
