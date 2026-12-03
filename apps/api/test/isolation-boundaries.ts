@@ -100,6 +100,11 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/staff-lifecycle.int.spec.ts',
+    boundary: 'super admin only, audited disabling and revocation for global staff accounts',
+    routes: ['POST /admin/staff/:staffId/disable'],
+  },
+  {
     evidence:
       'admin/support.int.spec.ts; admin/staff-history.spec.ts; admin/staff-seal.int.spec.ts; admin/staff-recovery.int.spec.ts',
     boundary: 'approved staff cross-store metadata, audited recovery and break-glass operations',
