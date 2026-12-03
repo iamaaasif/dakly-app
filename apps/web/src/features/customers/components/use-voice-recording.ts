@@ -38,8 +38,13 @@ export function useVoiceRecording(onCapture: (blob: Blob) => void) {
           live.current = null;
           if (!mounted.current) return;
           setActive(false);
-          if (blob.size) onCapture(blob);
-          else setError('No audio was captured. Try again or choose a recording.');
+          if (blob?.size) onCapture(blob);
+          else
+            setError(
+              blob
+                ? 'No audio was captured. Try again or choose a recording.'
+                : 'Recording stopped unexpectedly. Try again or choose a recording.',
+            );
         },
         setElapsedSeconds,
       );
@@ -59,12 +64,12 @@ export function useVoiceRecording(onCapture: (blob: Blob) => void) {
     if (recorder?.state === 'recording') recorder.stop();
   }
 
-  return { active, elapsedSeconds, starting, error, start, stop };
+  return { active, elapsedSeconds, starting, error, start, stop, clearError: () => setError('') };
 }
 
 function startRecording(
   stream: MediaStream,
-  onCapture: (blob: Blob) => void,
+  onCapture: (blob: Blob | null) => void,
   onElapsed: (seconds: number) => void,
 ): Recording {
   let recorder: MediaRecorder;
@@ -87,6 +92,9 @@ function startRecording(
   function release() {
     window.clearInterval(ticker);
     window.clearTimeout(timer);
+    recorder.ondataavailable = null;
+    recorder.onstop = null;
+    recorder.onerror = null;
     stopTracks(stream);
   }
 
@@ -94,6 +102,11 @@ function startRecording(
   recorder.onstop = () => {
     release();
     onCapture(new Blob(chunks, { type: recorder.mimeType }));
+  };
+  // Browsers can emit a stop event with partial audio after an error.
+  recorder.onerror = () => {
+    release();
+    onCapture(null);
   };
   return { recorder, release };
 }

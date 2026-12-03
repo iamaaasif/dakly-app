@@ -92,7 +92,10 @@ export function VoiceContactForm({
         recording={recording}
         busy={busy}
         selected={selected}
-        onSelect={(file) => choose(file, file.name)}
+        onSelect={(file) => {
+          recording.clearError();
+          choose(file, file.name);
+        }}
       />
       <VoiceProblem error={error || recording.error || preview.error?.message} />
       <div className="flex flex-wrap justify-end gap-2">
