@@ -1,6 +1,7 @@
 'use client';
 import { Lightbulb } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import { customerInsightSources } from '@dakly/contracts/contacts';
 import {
@@ -15,12 +16,23 @@ import { EmptyState } from '@dakly/ui/empty-state';
 import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
+import {
+  customerInsightsHref,
+  insightViews,
+  insightViewSchema,
+  parseCustomerInsightsQuery,
+  type CustomerInsightsQuery,
+  type InsightView,
+} from '../customer-insights-query';
+import { InsightCampaignAction } from './insight-campaign-action';
 import { InsightFiguresList, insightTitles } from './insight-figures';
-import { formatDateSmart, formatDayRange } from '@/lib/format-date';
-import { useUrlRouter } from '@/lib/use-url-query';
+import { InsightKpiCards } from './insight-kpi-cards';
+import { InsightMethodDetails } from './insight-method-details';
+import { formatDateSmart, formatDateTime, formatDayRange } from '@/lib/format-date';
+import { useSessionContext } from '@/lib/session-context';
 
 type Source = (typeof customerInsightSources)[number];
 
@@ -31,9 +43,32 @@ const sourceLabels: Record<Source, string> = {
   store: 'Store',
 };
 
-export function CustomerInsightsScreen({ source }: { source: Source }) {
-  const router = useUrlRouter();
+const viewLabels: Record<InsightView, string> = {
+  top: 'Top',
+  habits: 'Buying habits',
+  products: 'Products',
+  loyalty: 'Loyalty',
+  places: 'Places',
+};
+
+const viewKinds: Record<Exclude<InsightView, 'top'>, CustomerInsightResponse['kind'][]> = {
+  habits: ['due_to_reorder', 'best_time'],
+  products: ['first_product_regulars'],
+  loyalty: ['loyalty_steps'],
+  places: ['places'],
+};
+
+export function CustomerInsightsScreen({ source, view }: CustomerInsightsQuery) {
+  const router = useRouter();
   const insights = useCustomerInsights(source);
+  const changeView = (next: string) =>
+    router.push(
+      customerInsightsHref({
+        source,
+        view: insightViewSchema.parse(next),
+      }),
+      { scroll: false },
+    );
   return (
     <main className="mx-auto max-w-7xl space-y-5 p-4 md:p-8">
       <PageHeader
@@ -47,8 +82,11 @@ export function CustomerInsightsScreen({ source }: { source: Source }) {
       />
       <Tabs
         value={source}
+        activationMode="manual"
         onValueChange={(next) =>
-          router.push(next === 'all' ? '/customers/insights' : `?source=${next}`)
+          router.push(customerInsightsHref(parseCustomerInsightsQuery({ source: next, view })), {
+            scroll: false,
+          })
         }
       >
         <TabsList aria-label="Where the orders came from">
@@ -67,12 +105,27 @@ export function CustomerInsightsScreen({ source }: { source: Source }) {
         />
       ) : null}
       {insights.isPending ? <InsightsSkeleton /> : null}
-      {insights.data ? <InsightsResults data={insights.data} source={source} /> : null}
+      {insights.data ? (
+        <InsightsResults
+          data={insights.data}
+          source={source}
+          view={view}
+          onViewChange={changeView}
+        />
+      ) : null}
     </main>
   );
 }
 
-function InsightsResults({ data, source }: { data: CustomerInsightsResponse; source: Source }) {
+function InsightsResults({
+  data,
+  source,
+  view,
+  onViewChange,
+}: CustomerInsightsQuery & {
+  data: CustomerInsightsResponse;
+  onViewChange: (view: string) => void;
+}) {
   if (!data.ready)
     return (
       <EmptyState
@@ -82,6 +135,10 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
         className="py-20"
       />
     );
+  const visible =
+    view === 'top'
+      ? data.insights
+      : data.insights.filter(({ kind }) => viewKinds[view].includes(kind));
   return (
     <>
       <p className="text-sm text-text-muted">
@@ -89,22 +146,59 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
         {data.periodStart && data.periodEnd ? formatDayRange(data.periodStart, data.periodEnd) : ''}
         . Rebuilt every night.
       </p>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {data.insights.map((insight) => (
-          <InsightCard key={insight.id} insight={insight} source={source} />
-        ))}
-      </div>
-      {!data.insights.length ? (
-        <p role="status" className="py-10 text-center text-sm text-text-muted">
-          The cards appear after tonight's update.
-        </p>
-      ) : null}
+      {data.kpis ? <InsightKpiCards kpis={data.kpis} orders={data.ordersInPeriod} /> : null}
+      <Tabs value={view} onValueChange={onViewChange} activationMode="manual">
+        <InsightGroupList />
+        <TabsContent value={view}>
+          {visible.length ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {visible.map((insight) => (
+                <InsightCard
+                  key={insight.id}
+                  insight={insight}
+                  source={source}
+                  scheduledFor={
+                    insight.kind === 'best_time' ? data.suggestedCampaignTime : undefined
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p role="status" className="py-10 text-center text-sm text-text-muted">
+              {data.insights.length
+                ? 'No insights in this group for the selected source.'
+                : "The cards appear after tonight's update."}
+            </p>
+          )}
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
 
-function InsightCard({ insight, source }: { insight: CustomerInsightResponse; source: Source }) {
+function InsightGroupList() {
+  return (
+    <TabsList aria-label="Insight groups">
+      {insightViews.map((value) => (
+        <TabsTrigger key={value} value={value} className="mb-0 px-1 text-sm sm:px-3 sm:text-base">
+          {viewLabels[value]}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  );
+}
+
+function InsightCard({
+  insight,
+  source,
+  scheduledFor,
+}: {
+  insight: CustomerInsightResponse;
+  source: Source;
+  scheduledFor?: string;
+}) {
   const hide = useHideInsight(source);
+  const { data: session } = useSessionContext();
   return (
     <Card className="space-y-3 p-4 sm:p-5">
       <h2 className="text-md font-semibold">{insightTitles[insight.kind]}</h2>
@@ -121,6 +215,17 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      {insight.kind === 'loyalty_steps' && session?.currentStore?.canEditAutomations && (
+        <Link
+          href="/automations/new?template=first_order_follow_up"
+          className="inline-block text-sm font-medium text-action hover:underline"
+        >
+          Set up first-order follow-up
+        </Link>
+      )}
+      {scheduledFor && <ScheduleCampaign scheduledFor={scheduledFor} />}
+      <InsightCampaignAction insight={insight} />
+      <InsightMethodDetails kind={insight.kind} sourceLabel={sourceLabels[source]} />
       {hide.error ? (
         <p role="alert" className="text-sm text-danger">
           {hide.error.message}
@@ -138,6 +243,24 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </Button>
       </div>
     </Card>
+  );
+}
+
+function ScheduleCampaign({ scheduledFor }: { scheduledFor: string }) {
+  const { data } = useSessionContext();
+  if (!data?.currentStore?.canEditCampaigns) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-text-muted">
+        Next suggested time <time dateTime={scheduledFor}>{formatDateTime(scheduledFor)}</time>
+      </p>
+      <Link
+        href={`/campaigns/new?schedule=${encodeURIComponent(scheduledFor)}`}
+        className="text-sm font-medium text-action hover:underline"
+      >
+        Use this time for a campaign
+      </Link>
+    </div>
   );
 }
 

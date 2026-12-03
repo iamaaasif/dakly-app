@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
+import { recordRefundRequestSchema, refundRequestSchema } from './admin-refunds';
 import { type gateways, type settlementLineStatuses } from './payments';
 import { supportReasonSchema } from './support';
 
-// Hand matching and refunds need the payment lookup and gateway refund calls, which come later.
 export const settlementLineActions = ['gateway_error', 'escalated'] as const;
 
 export const settlementLineActionSchema = z.strictObject({
@@ -24,3 +24,32 @@ export type ReconciliationLine = {
   note: string | null;
 };
 export type ReconciliationQueueResponse = { lines: ReconciliationLine[] };
+
+export const settlementManualMatchSchema = settlementLineActionSchema
+  .omit({ action: true })
+  .extend({
+    paymentIntentId: z.uuid(),
+  });
+export type SettlementManualMatchInput = z.infer<typeof settlementManualMatchSchema>;
+
+export const settlementRefundSchema = refundRequestSchema.omit({ paymentIntentId: true });
+export const settlementRecordRefundSchema = recordRefundRequestSchema.omit({
+  paymentIntentId: true,
+});
+export type SettlementRefundInput = z.infer<typeof settlementRefundSchema>;
+export type SettlementRecordRefundInput = z.infer<typeof settlementRecordRefundSchema>;
+
+export const settlementPageSchema = z.strictObject({ after: z.uuid().optional() });
+export type SettlementPage = z.infer<typeof settlementPageSchema>;
+export type MatchedSettlementResponse = { lines: ReconciliationLine[]; next: string | null };
+export type UnconfirmedSettlementResponse = {
+  payments: {
+    id: string;
+    storeId: string;
+    gateway: (typeof gateways)[number];
+    gatewayTransactionId: string | null;
+    amountPoisha: number;
+    succeededAt: string;
+  }[];
+  next: string | null;
+};

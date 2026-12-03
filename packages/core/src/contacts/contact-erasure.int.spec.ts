@@ -68,6 +68,13 @@ describe('contact erasure (Postgres)', () => {
   afterAll(async () => {
     await app.pool.end();
     await owner.query('delete from orders where store_id = $1', [fixture.a]);
+    await owner.query('delete from messages where store_id = $1', [fixture.a]);
+    await owner.query('delete from conversations where store_id = $1', [fixture.a]);
+    await owner.query('delete from sms_messages where store_id in ($1,$2)', [fixture.a, fixture.b]);
+    await owner.query('delete from social_comments where store_id in ($1,$2)', [
+      fixture.a,
+      fixture.b,
+    ]);
     await fixture.close();
   });
 
@@ -109,6 +116,123 @@ describe('contact erasure (Postgres)', () => {
       conversationIds: [],
       attachmentKeys: [],
     });
+  });
+
+  it('clears legacy message text and phone while keeping delivery and credit history', async () => {
+    const erasedId = randomUUID();
+    await owner.query(
+      "insert into contacts (id,store_id,name,source,kind) values ($1,$2,'মিতা','manual','customer')",
+      [erasedId, fixture.a],
+    );
+    const directId = randomUUID();
+    const subjectId = randomUUID();
+    const otherContactMessageId = randomUUID();
+    const otherStoreMessageId = randomUUID();
+    const phone = '01710000004';
+    const body = 'মিতা, আপনার রসিদ';
+    await owner.query(
+      `insert into sms_messages (id,store_id,contact_id,phone,purpose,subject_type,subject_id,
+        body,parts,credits_used,status,idempotency_key) values
+          ($1,$5,$7,$9,'manual','order',$11,$10,2,2,'delivered',$1::uuid::text),
+          ($2,$5,null,$9,'manual','contact',$7,$10,1,0,'queued',$2::uuid::text),
+          ($3,$5,$8,$9,'manual','contact',$8,$10,1,1,'sent',$3::uuid::text),
+          ($4,$6,null,$9,'manual','contact',$7,$10,1,1,'sent',$4::uuid::text)`,
+      [
+        directId,
+        subjectId,
+        otherContactMessageId,
+        otherStoreMessageId,
+        fixture.a,
+        fixture.b,
+        erasedId,
+        otherId,
+        phone,
+        body,
+        orderId,
+      ],
+    );
+
+    expect((await repository.erase(fixture.a, erasedId)).found).toBe(true);
+
+    const { rows } = await owner.query(
+      `select id,contact_id,subject_type,subject_id,phone,body,parts,credits_used,status
+        from sms_messages where id = any($1::uuid[])`,
+      [[directId, subjectId, otherContactMessageId, otherStoreMessageId]],
+    );
+    const messages = new Map(rows.map(({ id, ...message }) => [id, message]));
+    const redacted = { contact_id: null, phone: '', body: '' };
+    expect(messages.get(directId)).toEqual({
+      ...redacted,
+      subject_type: 'order',
+      subject_id: orderId,
+      parts: 2,
+      credits_used: 2,
+      status: 'delivered',
+    });
+    expect(messages.get(subjectId)).toEqual({
+      ...redacted,
+      subject_type: null,
+      subject_id: null,
+      parts: 1,
+      credits_used: 0,
+      status: 'queued',
+    });
+    expect(messages.get(otherContactMessageId)).toMatchObject({
+      contact_id: otherId,
+      subject_id: otherId,
+      phone,
+      body,
+    });
+    expect(messages.get(otherStoreMessageId)).toMatchObject({ subject_id: erasedId, phone, body });
+  });
+
+  it('erases comments that predate the contact on the same connected Page', async () => {
+    const erasedId = randomUUID();
+    const otherPage = randomUUID();
+    const otherShopPage = randomUUID();
+    await owner.query(
+      "insert into contacts (id,store_id,name,source,kind) values ($1,$2,'মিতা','manual','customer')",
+      [erasedId, fixture.a],
+    );
+    await owner.query(
+      `insert into channel_connections (id,store_id,kind,external_account_id,display_name) values
+        ($1,$3,'facebook_page',$1::uuid::text,'প্রথম পেজ'),
+        ($2,$4,'facebook_page',$2::uuid::text,'দ্বিতীয় পেজ')`,
+      [otherPage, otherShopPage, fixture.a, fixture.b],
+    );
+    const author = 'page-scoped-author';
+    const oldComment = randomUUID();
+    const differentAuthor = randomUUID();
+    const differentPage = randomUUID();
+    const differentShop = randomUUID();
+    const comments = [
+      [oldComment, fixture.a, connectionId, author],
+      [differentAuthor, fixture.a, connectionId, 'another-author'],
+      [differentPage, fixture.a, otherPage, author],
+      [differentShop, fixture.b, otherShopPage, author],
+    ];
+    for (const params of comments)
+      await owner.query(
+        `insert into social_comments
+          (id,store_id,channel_connection_id,author_external_id,external_comment_id,external_post_id,body,commented_at)
+          values ($1,$2,$3,$4,$1::uuid::text,'post','আমি জানতে চাই',now() - interval '1 day')`,
+        params,
+      );
+    await owner.query(
+      `insert into contact_identities (id,store_id,contact_id,channel_connection_id,channel,external_id)
+       values (gen_random_uuid(),$1,$2,$3,'messenger',$4)`,
+      [fixture.a, erasedId, connectionId, author],
+    );
+
+    expect((await repository.erase(fixture.a, erasedId)).found).toBe(true);
+
+    const { rows } = await owner.query<{ id: string }>(
+      'select id from social_comments where id = any($1::uuid[])',
+      [comments.map(([id]) => id)],
+    );
+    expect(new Set(rows.map(({ id }) => id))).toEqual(
+      new Set([differentAuthor, differentPage, differentShop]),
+    );
   });
 
   it('lists customers deleted more than 30 days ago as due', async () => {

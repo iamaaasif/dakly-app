@@ -92,6 +92,154 @@ function inbound(
   };
 }
 
+async function workflowSend(storeId: string, account: string, providerMessageId: string) {
+  const service = app.get(MessagingService);
+  expect(await service.receiveInboundMessage(storeId, inbound(account, 'opens-chat'))).toBe(
+    'stored',
+  );
+  const { rows } = await admin.pool.query<{ id: string; contact_id: string }>(
+    'select id, contact_id from conversations where store_id = $1 and channel_connection_id = $2',
+    [storeId, account],
+  );
+  expect(rows).toHaveLength(1);
+  const conversation = rows[0]!;
+  await recordWorkflowSend(
+    storeId,
+    conversation.id,
+    providerMessageId,
+    new Date(sentAt.getTime() + 10_000),
+  );
+  return conversation;
+}
+
+async function recordWorkflowSend(
+  storeId: string,
+  conversationId: string,
+  providerMessageId: string,
+  at: Date,
+) {
+  await admin.pool.query(
+    `insert into messages (id, store_id, conversation_id, direction, author_type, kind, status,
+      external_id, sent_at, created_at) values ($1, $2, $3, 'out', 'system', 'text', 'sent', $4, $5, $5)`,
+    [randomUUID(), storeId, conversationId, providerMessageId, at],
+  );
+}
+
+it('finds a customer reply strictly after the exact workflow send', async () => {
+  const storeId = await store();
+  const account = await connection(storeId);
+  const outboundId = 'workflow-provider-send';
+  const { id } = await workflowSend(storeId, account, outboundId);
+  const service = app.get(MessagingService);
+  const later = new Date(sentAt.getTime() + MINUTE_MS);
+  const hasReply = (providerId: string) =>
+    service.hasInboundReplyAfterOutbound(storeId, id, providerId);
+
+  expect(await service.receivePostback(storeId, tap(account))).toBe('stored');
+  for (const [messageId, offset] of [
+    ['older-delayed-reply', 5_000],
+    ['same-time-reply', 10_000],
+  ] as const) {
+    expect(
+      await service.receiveInboundMessage(storeId, {
+        ...inbound(account, messageId),
+        sentAt: new Date(sentAt.getTime() + offset),
+        receivedAt: later,
+      }),
+    ).toBe('stored');
+  }
+  expect(await hasReply(outboundId)).toBe(false);
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(account, 'later-reply'),
+      sentAt: later,
+      receivedAt: later,
+    }),
+  ).toBe('stored');
+  const newerOutboundId = 'newer-workflow-send';
+  await recordWorkflowSend(storeId, id, newerOutboundId, new Date(later.getTime() + MINUTE_MS));
+  expect(await hasReply(outboundId)).toBe(true);
+  expect(await hasReply(newerOutboundId)).toBe(false);
+  expect(await hasReply('missing-provider-id')).toBe(false);
+  expect(await hasReply('older-delayed-reply')).toBe(false);
+
+  const { rows: replies } = await admin.pool.query<{ id: string }>(
+    `select id from messages where store_id = $1 and conversation_id = $2
+      and external_id in ('older-delayed-reply', 'later-reply') order by sent_at`,
+    [storeId, id],
+  );
+  expect(replies).toHaveLength(2);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId, replies[0]!.id)).toBe(
+    false,
+  );
+  expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId, replies[1]!.id)).toBe(
+    true,
+  );
+});
+
+it('keeps a workflow reply in the sent conversation when the buyer also writes to another Page', async () => {
+  const storeId = await store();
+  const account = await connection(storeId);
+  const otherPage = await connection(storeId);
+  const outboundId = 'workflow-provider-send';
+  const conversation = await workflowSend(storeId, account, outboundId);
+  const service = app.get(MessagingService);
+  await admin.pool.query(
+    `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+      values ($1, $2, $3, $4, 'messenger', 'sender-test')`,
+    [randomUUID(), storeId, conversation.contact_id, otherPage],
+  );
+  const later = new Date(sentAt.getTime() + MINUTE_MS);
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(otherPage, 'other-page-reply'),
+      sentAt: later,
+      receivedAt: later,
+    }),
+  ).toBe('stored');
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(account, 'other-buyer-reply'),
+      externalSenderId: 'other-buyer',
+      sentAt: later,
+      receivedAt: later,
+    }),
+  ).toBe('stored');
+  const { rows } = await admin.pool.query<{ id: string; contact_id: string }>(
+    'select id, contact_id from conversations where store_id = $1 and channel_connection_id = $2',
+    [storeId, otherPage],
+  );
+  expect(rows).toEqual([{ id: expect.any(String), contact_id: conversation.contact_id }]);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, conversation.id, outboundId)).toBe(
+    false,
+  );
+  expect(await service.hasInboundReplyAfterOutbound(storeId, rows[0]!.id, outboundId)).toBe(false);
+  await recordWorkflowSend(storeId, rows[0]!.id, outboundId, sentAt);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, rows[0]!.id, outboundId)).toBe(true);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, conversation.id, outboundId)).toBe(
+    false,
+  );
+});
+
+it('does not read a sent conversation or its reply from another store', async () => {
+  const storeId = await store();
+  const otherStore = await store();
+  const account = await connection(storeId);
+  const outboundId = 'workflow-provider-send';
+  const { id } = await workflowSend(storeId, account, outboundId);
+  const service = app.get(MessagingService);
+  const later = new Date(sentAt.getTime() + MINUTE_MS);
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(account, 'later-reply'),
+      sentAt: later,
+      receivedAt: later,
+    }),
+  ).toBe('stored');
+  expect(await service.hasInboundReplyAfterOutbound(otherStore, id, outboundId)).toBe(false);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId)).toBe(true);
+});
+
 it('stores a duplicate only once and makes one contact and conversation for concurrent arrivals with Chats off', async () => {
   const storeId = await store();
   const otherStore = await store();

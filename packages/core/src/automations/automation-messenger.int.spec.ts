@@ -16,6 +16,7 @@ import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-c
 import { MailpitSmsDriver } from '@dakly/providers/sms/mailpit/mailpit-sms-driver';
 
 import { BillingModule } from '../billing/billing.module';
+import { LinksService } from '../links/links.service';
 import { OrdersService } from '../orders/orders.service';
 import { Clock } from '../platform/clock';
 import { loadEnv, resetEnvForTests } from '../platform/config/env';
@@ -307,6 +308,57 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     }
   });
 
+  it('redirects the sent link and records its first tap against the exact workflow send', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'link', hoursAgo: 2 }]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'tracked-workflow-send' });
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('Expected a send step');
+    const target = 'https://shop.example.com/collection';
+    const runId = await dueRun(
+      {
+        ...step,
+        message: { text: `দেখুন: ${target}`, trackLinks: true, buttons: [] },
+      },
+      contactId,
+    );
+
+    await runStep(runId);
+
+    const {
+      rows: [link],
+    } = await admin.pool.query<{ id: string; code: string; source_id: string }>(
+      `select l.id, l.code, l.source_id
+       from tracked_links l
+       join automation_run_steps s on s.store_id=l.store_id and s.id=l.source_id
+       where s.run_id=$1 and l.contact_id=$2 and l.source_type='automation'`,
+      [runId, contactId],
+    );
+    expect(link).toBeDefined();
+    expect(provider.mock.lastCall?.[1].text).toContain(
+      app.get(LinksService).redirectUrl(link!.code),
+    );
+    const visitor = { ip: '198.51.100.31', userAgent: 'workflow-integration-fixture' };
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
+    const { rows } = await admin.pool.query(
+      `select payload from outbox_events where store_id=$1 and type='message.tapped'
+       and payload->>'trackedLinkId'=$2`,
+      [storeId, link!.id],
+    );
+    expect(rows).toEqual([
+      {
+        payload: {
+          trackedLinkId: link!.id,
+          contactId,
+          sourceType: 'automation',
+          sourceId: link!.source_id,
+        },
+      },
+    ]);
+  });
+
   it.each([
     {
       key: 'confirm',
@@ -468,6 +520,29 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
         },
       ],
     });
+  });
+
+  it.each([
+    ['সুমি আক্তার', '{first_name}, নতুন কালেকশন এসেছে', 'সুমি, নতুন কালেকশন এসেছে'],
+    [null, '{first_name}, নতুন কালেকশন এসেছে', 'বন্ধু, নতুন কালেকশন এসেছে'],
+    [null, 'Hi {first_name}, our new collection is here', 'Hi there, our new collection is here'],
+    ['https://example.test/', 'Hi {first_name}', 'Hi there'],
+  ])('fills the first name in a chat message for %s', async (name, text, expected) => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'first-name', hoursAgo: 2 }]);
+    await admin.pool.query('update contacts set name=$2 where id=$1', [contactId, name]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'first-name-message' });
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, messengerText: text } },
+      contactId,
+    );
+
+    await runStep(runId);
+
+    expect(provider.mock.lastCall?.[1].text).toBe(expected);
   });
 
   it('ends a queued automation without sending when the shop is suspended', async () => {

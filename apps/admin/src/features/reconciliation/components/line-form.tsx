@@ -18,8 +18,10 @@ export function LineForm({ lineId }: { lineId: string }) {
     resolver: zodResolver(settlementLineActionSchema),
     defaultValues: { reason: '' },
   });
-  const submit = (action: SettlementLineActionInput['action']) =>
-    form.handleSubmit((values) => close.mutate({ ...values, action }));
+  const submit = (action: SettlementLineActionInput['action']) => () => {
+    form.setValue('action', action);
+    void form.handleSubmit((values) => close.mutate(values))();
+  };
   return (
     <form className="space-y-3" onSubmit={(event) => event.preventDefault()}>
       <label htmlFor={`${lineId}-reason`}>Reason (at least 10 characters)</label>
@@ -44,7 +46,7 @@ export function LineForm({ lineId }: { lineId: string }) {
           Give a reason of at least 10 characters and confirm.
         </p>
       ) : null}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="button" loading={close.isPending} onClick={submit('gateway_error')}>
           Mark gateway error
         </Button>

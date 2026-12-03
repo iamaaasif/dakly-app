@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,12 +12,8 @@ import { sessionContextKey } from '@/lib/session-context';
 
 const urlPush = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: urlPush }),
   useSearchParams: () => new URLSearchParams(),
-}));
-vi.mock('@/lib/use-url-query', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  useUrlRouter: () => ({ push: urlPush, replace: vi.fn() }),
 }));
 afterEach(() => {
   cleanup();
@@ -30,6 +26,7 @@ const ready: CustomerInsightsResponse = {
   periodStart: '2026-08-31',
   periodEnd: '2026-11-28',
   ordersInPeriod: 240,
+  kpis: { repeatPurchasePercent: 40, usualGapDays: 21, averageSpendPoisha: 85000 },
   ready: true,
   insights: [
     {
@@ -68,7 +65,11 @@ function serve(body: CustomerInsightsResponse, hideFails = false) {
   return paths;
 }
 
-function show(source: 'all' | 'store' = 'all') {
+function show(
+  source: 'all' | 'store' = 'all',
+  canEditAutomations = false,
+  view: 'top' | 'loyalty' = 'top',
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'actor', name: 'Actor' },
@@ -93,7 +94,7 @@ function show(source: 'all' | 'store' = 'all') {
       canViewSocial: false,
       canEditSocial: false,
       canViewAutomations: false,
-      canEditAutomations: false,
+      canEditAutomations,
       canViewCustomers: true,
       canCreateCustomer: true,
       canExportCustomers: true,
@@ -114,17 +115,39 @@ function show(source: 'all' | 'store' = 'all') {
   client.setQueryData(sessionContextKey, context);
   return render(
     <QueryClientProvider client={client}>
-      <CustomerInsightsScreen source={source} />
+      <CustomerInsightsScreen source={source} view={view} />
     </QueryClientProvider>,
   );
 }
 
 describe('CustomerInsightsScreen', () => {
+  it.each([true, false])(
+    'shows the first-order workflow action for workflow editors (%s)',
+    async (canEdit) => {
+      serve(ready);
+      show('all', canEdit);
+      await screen.findByRole('heading', { name: 'Loyalty steps' });
+      const link = screen.queryByRole('link', { name: 'Set up first-order follow-up' });
+      expect(link?.getAttribute('href')).toBe(
+        canEdit ? '/automations/new?template=first_order_follow_up' : undefined,
+      );
+    },
+  );
+
   it('tells a small shop how many orders it needs', async () => {
     serve({ ...ready, ready: false, ordersInPeriod: 12, insights: [] });
     show();
     expect(await screen.findByText('Insights appear after 100 orders')).toBeTruthy();
     expect(screen.getByText('12 orders in the last 90 days so far.')).toBeTruthy();
+  });
+
+  it('shows the source KPIs and the exact numbers next to each chart bar', async () => {
+    serve(ready);
+    show();
+    expect(await screen.findByText('40.00%', { exact: true })).toBeTruthy();
+    expect(screen.getByText('21 days', { exact: true })).toBeTruthy();
+    expect(screen.getByText('৳850', { exact: true })).toBeTruthy();
+    expect(screen.getByText('Reached 2nd order')).toBeTruthy();
   });
 
   it('shows the fact and tip and hides a card marked not useful', async () => {
@@ -161,6 +184,49 @@ describe('CustomerInsightsScreen', () => {
     serve(ready);
     show();
     await userEvent.click(await screen.findByRole('tab', { name: 'Store' }));
-    expect(urlPush).toHaveBeenCalledWith('?source=store');
+    expect(urlPush).toHaveBeenCalledWith('?source=store', { scroll: false });
+  });
+  it('shows only the selected insight group and preserves it when changing the source', async () => {
+    serve({
+      ...ready,
+      insights: [
+        ...ready.insights,
+        {
+          ...ready.insights[0]!,
+          id: 'f01e5730-be93-49a8-8dfe-31dce278f003',
+          kind: 'places',
+          figures: {
+            kind: 'places',
+            districts: [{ district: 'Dhaka', orders: 30, customers: 20, percentRepeat: 20 }],
+          },
+        },
+      ],
+    });
+    show('store', false, 'loyalty');
+    expect(await screen.findByRole('heading', { name: 'Loyalty steps' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Places' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Loyalty' }).getAttribute('aria-selected')).toBe('true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Facebook' }));
+    expect(urlPush).toHaveBeenLastCalledWith('?source=facebook&view=loyalty', { scroll: false });
+  });
+  it('explains the selected insight without requesting new data', async () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const paths = serve(ready);
+    show('store');
+    const button = await screen.findByRole('button', { name: 'See details for Loyalty steps' });
+    const before = [...paths];
+    await userEvent.click(button);
+    const details = screen.getByRole('dialog', { name: 'How Dakly knows' });
+    expect(within(details).getByText('Loyalty steps', { exact: true })).toBeTruthy();
+    expect(within(details).getByText(/bought during the selected period/)).toBeTruthy();
+    expect(within(details).getByText('Store', { exact: true })).toBeTruthy();
+    expect(paths).toEqual(before);
+    await userEvent.click(within(details).getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog', { name: 'How Dakly knows' })).toBeNull();
   });
 });

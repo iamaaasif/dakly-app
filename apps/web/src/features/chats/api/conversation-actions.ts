@@ -3,8 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeConversationLabelInput,
   ConversationResponse,
+  MarkNotCustomerInput,
   UpdateConversationInput,
 } from '@dakly/contracts/chats';
+import type { SetContactBlockedInput } from '@dakly/contracts/contacts';
 
 import { useStoreRequest } from '@/lib/store-request';
 
@@ -24,6 +26,28 @@ export function useUpdateConversation(id: string) {
   return useChatAction<UpdateConversationInput>((request, body) =>
     request<ConversationResponse>(`/conversations/${id}`, { method: 'PATCH', body }),
   );
+}
+
+export function useMarkNotCustomer(id: string) {
+  const { contextTag } = useStoreRequest();
+  const client = useQueryClient();
+  return useChatAction<MarkNotCustomerInput>(async (request, body) => {
+    const updated = await request<ConversationResponse>(`/conversations/${id}/not-a-customer`, {
+      method: 'PATCH',
+      body,
+    });
+    await client.invalidateQueries({ queryKey: ['customers', contextTag] });
+    return updated;
+  });
+}
+
+export function useSetChatContactBlocked(contactId: string) {
+  const { contextTag } = useStoreRequest();
+  const client = useQueryClient();
+  return useChatAction<SetContactBlockedInput>(async (request, body) => {
+    await request<void>(`/contacts/${contactId}/blocked`, { method: 'PATCH', body });
+    await client.invalidateQueries({ queryKey: ['customers', contextTag] });
+  });
 }
 
 export function useChangeLabel(id: string) {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { bdAreaKinds } from './orders';
+import { bdAreaKinds } from './orders';
 
 const name = z.string().trim().min(1).max(80);
 const chargePoisha = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -58,7 +58,16 @@ export type AreaResponse = {
   kind: (typeof bdAreaKinds)[number];
 };
 // A district, or an upazila with the district it sits in, so a search for "mirpur" reads "Mirpur, Dhaka".
-export type AreaSearchResult = AreaResponse & { districtId: number; districtName: string };
+export const areaSearchResultSchema = z.strictObject({
+  id: areaId,
+  name: z.string(),
+  nameBn: z.string().nullable(),
+  parentId: areaId.nullable(),
+  kind: z.enum(bdAreaKinds),
+  districtId: areaId,
+  districtName: z.string(),
+});
+export type AreaSearchResult = z.infer<typeof areaSearchResultSchema>;
 export type AreaSearchResponse = { items: AreaSearchResult[] };
 export type AreaListResponse = { items: AreaResponse[]; nextCursor: number | null };
 export type DeliveryChargeResponse = {

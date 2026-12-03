@@ -176,14 +176,14 @@ Used for flow A (cards) and flow B (cards). City Bank's e-commerce acquiring run
 1. Trial ends or the owner upgrades. Dakly creates an invoice and a payment intent on Dakly's own merchant account.
 2. The owner pays by bKash (optionally saving an agreement), Nagad or card.
 3. On success the invoice is marked paid, the plan period starts, and a receipt goes by SMS or WhatsApp with a link to the PDF in Dakly.
-4. **Renewal:** on the renewal date at 10:00 Dhaka time, Dakly charges the bKash agreement if there is one. Otherwise it sends a pay link by SMS and WhatsApp 3 days before and on the day.
+4. **Renewal:** the owner gets an in-app reminder and an email three days before the due date. On the due date the reminder links to Billing for a one-time Nagad payment.
 5. **Failed renewal (dunning):** status past\_due. Retries on day 1, 3 and 5 after the due date, each with a reminder. All features keep working for 7 days of grace. On day 8 the store goes read-only: inbox and orders can be viewed, but AI replies, campaigns, posts and automations stop. Paying at any time restores everything at once. After 60 days unpaid, the store is scheduled for data deletion with 14 days' notice.
 6. **Plan changes:** upgrades start now and charge the prorated difference; downgrades start at the next renewal.
 
 #### Reconciliation
 
 - A job runs at 1, 5, 15 and 60 minutes after an intent goes `pending`, and then every 6 hours for 3 days, calling the gateway's query or status API. This catches customers who paid but closed the page before the callback.
-- Every night, Dakly imports or fetches each gateway's settlement report for Dakly's own merchant accounts (flow A) and matches by trxID and amount. Unmatched lines go to the admin panel's Reconciliation queue (tab 11).
+- The nightly job matches settlement lines loaded for Dakly's own merchant accounts (flow A) by gateway, trxID and verified gross amount. Unmatched lines go to the admin Reconciliation queue. The job starts from rows already loaded in `gateway_settlement_lines`. Production report loading still needs a feed.
 - For flow B, Dakly does not reconcile settlements (that money is the shop's), but it shows the shop a CSV export they can match against their own gateway statement.
 
 ### Business rules
@@ -421,7 +421,10 @@ also creates an in-app notice.
 Nightly reconciliation matches loaded settlement lines for Dakly billing by
 gateway, transaction id and verified gross amount. A match updates the line and
 the intent together. Unmatched lines remain available for staff review. Shop and
-sandbox payments are excluded from this settlement match.
+sandbox payments are excluded. A staff match uses a verified live payment on the
+same gateway for the same gross amount. The queue also shows payments still
+waiting for settlement 72 hours after success and opens the standard staff
+refund flow from a matched settlement line.
 
 ### bKash driver (PAY-3)
 
@@ -441,27 +444,27 @@ Staff with `orders.edit` make a link for an order with `POST /orders/:orderId/pa
 - The amount comes from the order, never from the caller's own total. A full payment asks for what is still unpaid. An advance asks for the delivery charge unless staff name an amount; it is refused when it is zero or above what is still unpaid.
 - Making a link moves a cash-on-delivery order to "waiting for advance" (`advance_requested`) and voids the shop's older unpaid links for that order, so one amount is open at a time (PAY-R7). Only to-confirm and to-pack orders that are not synced from another system can take a link.
 - When a payment is verified, the `payment.succeeded` event runs a job that sets the order's received money to verified minus refunded across the order's live intents. Running it twice changes nothing. Sandbox payments never count. A fully paid order is `paid`, a partly paid one `advance_paid`, and an order cancelled meanwhile shows `refund_due`. If more than the order total arrives, the order keeps the total and the extra stays visible on the payment for a refund (PAY-R9).
-- The link address is `SHORT_LINK_BASE_URL/p/<short code>`. The page behind it, the gateway start and refunds follow in the next PAY-6 parts.
+- New links use `SHORT_LINK_BASE_URL/pay/<short code>`. Earlier `/p` links open the same Bangla page. The exact short code selects the store and payment. The customer completes Turnstile and pays the stored amount on Nagad’s hosted checkout. The page reports success only after server verification. IP and checkout-attempt limits apply. `GET /l/pay/:code/quote` returns only the amount in poisha, expiry and open status. The public page has no design and follows order confirmation.
 
-Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns only each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. In Settings › Shop payments, owners can connect a live or sandbox account and copy the URL for Nagad callbacks. Saved keys are cleared from the form and the account list shows its mode and status. Sandbox verification is owed.
+Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns the callback URL and each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. In Settings › Shop payments, owners can connect a live or sandbox account and copy the URL for Nagad callbacks. Saved keys are cleared from the form and the account list shows its mode and status. Owners can replace credentials with `POST /payment-gateways/nagad/:credentialId/replace`. The replacement keeps the mode and has a new credential ID. Started checkouts verify with the original encrypted credentials. New links use the replacement. Owners need to recreate links whose checkout has yet to start. In Shop payments, the owner can use Replace keys beside each connected or needs-attention account. The dialog keeps the existing mode, starts with blank fields and asks the owner to recreate links whose checkout has yet to start. Sandbox verification is owed.
 
 ### Subscription renewal (PAY-7)
 
 Owners of past-due and read-only shops can start Nagad checkout from the billing overview. The amount uses the next period’s plan, billing cycle, coupon and VAT. The same open checkout can be resumed for 15 minutes. The verification worker checks the payment before the subscription advances and an invoice is issued. If the quoted period or price changes while the shop is paying, staff review the payment.
 
-`SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
+`SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps stores due through the next three days every day at 10:00 Asia/Dhaka and queues a renewal job and a reminder job per store. Each job checks whether the store is due for its action.
 
 A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
 
 - A due free plan, or one a coupon makes free, rolls into the next period by itself. A paid plan with no payment becomes `past_due` with `past_due_since` set to the due date. A cancellation scheduled for period end sets `cancelled`.
-- Dunning steps count from the due date: retries on day 1, 3 and 5, then `read_only` on day 8. Each step publishes `subscription.past_due` with the attempt number, and day 8 publishes `subscription.read_only`. Reminders and the guard read these.
+- Dunning steps count from the due date: retries on day 1, 3 and 5, then `read_only` on day 8. Each step publishes `subscription.past_due` with the attempt number, and day 8 publishes `subscription.read_only`. The owner gets an in-app notice on the due date and each dunning step. Each notice links to Billing for a one-time Nagad payment.
 - A succeeded billing payment with purpose `subscription` starts the next period at once (from the due date when paid early, otherwise from now), clears past-due and read-only state, and publishes `subscription.renewed`. The payment id is kept in `last_payment_intent_id`, so the same payment applies once. A payment below the next period's price is not applied: staff get an alert with the store, payment and amounts to settle it by hand, and the job ends without retrying.
 - The next period's plan and price come from a scheduled plan change, or a price change whose 30-day notice has passed (ADM-R10), less a coupon that still runs. They are catalogue data, never constants.
 - Read-only mode (`read_only` status, from day 8) is enforced in one place per path, and reading stays open:
   - Routes that start sending or automation carry `@RequireWritableStore()` and answer `402 STORE_READ_ONLY`: campaign approve, resume and test send; post approve, schedule and reschedule; automation publish and enable. Pause, cancel, edit and delete stay open.
   - Background work waits instead of failing, so it continues as soon as the plan is paid: the campaign batch and post publish jobs defer five minutes, and an automation step is left for the sweep.
   - The AI agent hands the chat to a person with the reason `store_read_only` and the owner sees why.
-- Payment reminders by email and in-app are planned.
+- A paid plan due within three days gets an in-app notice and an email to the owner if their email is verified. Both link to Billing, where the owner can pay with Nagad once the period is due. The owner also gets an email on the due date and at each dunning step while payment is still outstanding.
 
 ### Rules
 
@@ -497,7 +500,7 @@ Wallet writers take a transaction-scoped advisory lock for `(store_id, wallet)`,
 
 ### AI credit top-ups (PAY-12)
 
-`AiCreditsService` in `ai-credits/` sells extra AI credits. Prices live in one typed file, `packages/contracts/src/pricing.ts` (`aiTopUpPricing`), until the admin panel can edit them. Every number in it is a placeholder; change it there and nothing else. It holds the packs, the custom amount rule (minimum, maximum, step, credits per step), the VAT rate (zero for now, the fields stay on every quote and invoice), how long a quote lasts, and the enabled gateways (only Nagad).
+`AiCreditsService` in `ai-credits/` sells extra AI credits. The default pack prices and other top-up settings live in `packages/contracts/src/pricing.ts` (`aiTopUpPricing`). A staff override in `platform_settings` takes effect in the shop pack list and when a new quote is issued. An issued quote keeps its price until it expires. The config also holds the custom amount rule (minimum, maximum, step, credits per step), the VAT rate (zero for now, the fields stay on every quote and invoice), how long a quote lasts, and the enabled gateways (only Nagad).
 
 - `GET /billing/ai-credit-packs` returns the packs, the custom rule and the enabled gateways. It needs `billing.view`.
 - `POST /billing/ai-credit-quotes` takes `{ packId }` or `{ amountPoisha }` and stores the server's price: subtotal, VAT, total, credits and expiry. It needs `billing.edit`. A custom amount outside the minimum or maximum, or not a whole number of steps, is `AI_TOP_UP_AMOUNT_INVALID`.
@@ -508,7 +511,7 @@ Wallet writers take a transaction-scoped advisory lock for `(store_id, wallet)`,
 
 **Refunds.** Only staff refund a top-up, through the staff refund path above (reason and audit rows first, gateway call after the commit). Customers cannot. The rules live in `aiTopUpPricing.refund` in `pricing.ts`: `isEnabled` and `windowDays` (7, a placeholder). A top-up is refundable only when it was granted, is not already refunded, refunds are on, the grant is inside the window, and no `spend` row came after the grant (credits are one pool, so any later spend counts as use). There is no override role. A refund must be for the whole amount paid; a part is refused. The staff payments list returns `aiTopUp: { credits, blockedReason }` for these payments, and the screen shows the reason in plain words instead of the form. When the refund is reserved, in the same transaction, `AiCreditsService.takeBackForRefund` locks the purchase row, then the credit ledger lock that settlement and spending use, checks the rules and appends a `refund_reversal` row (key `purchase:<id>:refund:<refund key>:reversal`). A spend and a refund started together serialise on that lock, so one of them loses cleanly: either the refund is refused with `409 AI_TOP_UP_REFUND_NOT_ALLOWED` or the spend is refused for lack of balance. When the gateway pays out (or staff record or confirm it), `completeRefund` issues a credit note for the purchase's own invoice and saves it on the purchase (`credit_note_id`); a retry finds it and does nothing. If the gateway refuses, `releaseRefund` appends a `grant` row (key `...:restore`) and clears `refunded_at`, so the top-up can be refunded again. A refund left pending by a silent gateway keeps the credits out until staff resolve it.
 
-Staff can see every current price on `/pricing` in the admin app (`GET /admin/pricing`, finance, analyst and super admin). It is read-only: `AdminPricingService` builds it from `plan-pricing.ts` and `pricing.ts`, and is the one method to change when the numbers move to the database. Migration 0153 gives each existing plan an `ai_credits` limit and drops the four per-unit limits.
+Finance, analysts and super admins can see current pack prices and plan allowances on `/pricing` in the admin app (`GET /admin/pricing`). Finance and super admins can edit a fixed pack's price (`PUT /admin/pricing/packs/:packId`) or a plan's `ai_credits` allowance (`PUT /admin/plans/:code/ai-credits`) after confirming the effect and giving a reason. Migration 0153 gives each existing plan an `ai_credits` limit and drops the four per-unit limits.
 
 ### Wallets (PAY-11)
 

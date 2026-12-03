@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
@@ -11,6 +12,7 @@ import { ToastProvider } from '@dakly/ui/toast';
 
 import { chatScreenQuerySchema } from '../chat-filters';
 import { ChatsScreen } from './chats-screen';
+import { ConversationMoreMenu } from './conversation-more-menu';
 import { ShellNavigationCollapse } from '@/components/shell-navigation-collapse';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -115,6 +117,13 @@ function sidebarResponse(path: string) {
 let setNavigationCollapsed = vi.fn();
 
 function show(query = defaults, access: Partial<SessionContext['currentStore']> = {}) {
+  return renderWithChatSession(<ChatsScreen query={query} />, access);
+}
+
+function renderWithChatSession(
+  view: ReactNode,
+  access: Partial<SessionContext['currentStore']> = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'member', name: 'Member' },
@@ -159,7 +168,7 @@ function show(query = defaults, access: Partial<SessionContext['currentStore']> 
     hasMemberships: true,
   };
   client.setQueryData(sessionContextKey, context);
-  return render(<ChatsScreen query={query} />, {
+  return render(view, {
     wrapper: ({ children }) => (
       <ShellNavigationCollapse value={setNavigationCollapsed}>
         <QueryClientProvider client={client}>
@@ -352,7 +361,7 @@ describe('Chat list', () => {
     connectionKinds = ['facebook_page', 'whatsapp'];
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
     expect(await screen.findByRole('link', { name: 'Messenger' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -363,7 +372,7 @@ describe('Chat list', () => {
     connectionsForbidden = true;
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
     expect(await screen.findByRole('link', { name: 'Instagram' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -399,7 +408,7 @@ describe('Chat list', () => {
     await waitFor(() =>
       expect(paths.some((path) => path.startsWith('/api/channel-connections'))).toBe(true),
     );
-    expect(screen.queryByRole('button', { name: 'Channels' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Channels$/ })).toBeNull();
   });
 
   it('offers a retry when the list fails', async () => {
@@ -722,7 +731,7 @@ describe('Conversation actions', () => {
   const sent: { method: string; path: string; body: unknown }[] = [];
 
   function respondToActions(chat: Partial<ConversationResponse>) {
-    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
       if (init?.method && init.method !== 'GET') {
         sent.push({
           method: init.method,
@@ -739,12 +748,16 @@ describe('Conversation actions', () => {
           ],
           verified,
         );
+      if (path === `/api/contacts/${sadia.contactId}`)
+        return Response.json({ kind: sadia.contactKind, phone: null, isBlocked: false }, verified);
       if (path.startsWith(`/api/conversations/${chatId}/messages`))
         return Response.json({ items: [], nextCursor: null }, verified);
       if (path.startsWith(`/api/conversations/${chatId}`))
         return Response.json({ ...sadia, unreadCount: 0, ...chat }, verified);
       return sidebarResponse(path) ?? ok([sadia]);
     });
+    vi.stubGlobal('fetch', fetcher);
+    return fetcher;
   }
 
   afterEach(() => {
@@ -847,12 +860,103 @@ describe('Conversation actions', () => {
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
+  it('marks the contact as not a customer from the conversation menu', async () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    respondToActions({});
+    renderWithChatSession(<ConversationMoreMenu conversation={sadia} />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More chat actions' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mark as not a customer' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mark as not a customer' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Courier' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as not a customer' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      method: 'PATCH',
+      path: `/api/conversations/${chatId}/not-a-customer`,
+      body: { reason: 'courier' },
+    });
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+  });
+
+  it('keeps a failed block open, then reads the saved state after retry', async () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const contactPath = `/api/contacts/${sadia.contactId}`;
+    let isBlocked = false;
+    let reject = true;
+    const changes: boolean[] = [];
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if (path === contactPath) return Response.json({ isBlocked }, verified);
+      if (path === contactPath + '/blocked' && init?.method === 'PATCH') {
+        const input = JSON.parse(String(init.body)) as { isBlocked: boolean };
+        changes.push(input.isBlocked);
+        if (reject) {
+          reject = false;
+          return Response.json(
+            { error: { code: 'UNAVAILABLE', message: 'Try again in a moment.' } },
+            { ...verified, status: 503 },
+          );
+        }
+        isBlocked = input.isBlocked;
+        return new Response(null, { ...verified, status: 204 });
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    renderWithChatSession(<ConversationMoreMenu conversation={sadia} />, {
+      canViewCustomers: true,
+      canCreateCustomer: true,
+    });
+    const more = screen.getByRole('button', { name: 'More chat actions' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Block$/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Block contact?' });
+    expect(changes).toEqual([]);
+    const confirm = within(dialog).getByRole('button', { name: /^Block$/ });
+    fireEvent.click(confirm);
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Try again in a moment.');
+    expect(isBlocked).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+    fireEvent.keyDown(more, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: /^Unblock$/ })).toBeTruthy();
+    expect(changes).toEqual([true, true]);
+  });
+
+  it('links to the customer profile for a member who can read customers and chats', async () => {
+    const fetcher = respondToActions({});
+    show(chatScreenQuerySchema.parse({ chat: chatId }), {
+      canEditChats: false,
+      canViewCustomers: true,
+    });
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledWith(`/api/contacts/${sadia.contactId}`, expect.anything());
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    expect(
+      (await screen.findByRole('menuitem', { name: 'Open customer profile' })).getAttribute('href'),
+    ).toBe(`/customers/${sadia.contactId}`);
+    expect(screen.queryByRole('menuitem', { name: 'Mark as not a customer' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Block$/ })).toBeNull();
+  });
+
   it('shows no actions to a member who can only read chats', async () => {
     respondToActions({});
     show(chatScreenQuerySchema.parse({ chat: chatId }), { canEditChats: false });
     expect(await screen.findByText('Dakly AI is handling this chat')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More chat actions' })).toBeNull();
   });
 });
 

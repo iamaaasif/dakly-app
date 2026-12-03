@@ -1,6 +1,9 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { FakeBotCheckDriver } from '@dakly/providers/bot-check/fake-bot-check-driver';
+import { TurnstileDriver } from '@dakly/providers/bot-check/turnstile-driver';
+
 import { AuditModule } from '../audit/audit.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -13,6 +16,14 @@ import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { BillingPaymentStartService } from './billing-payment-start.service';
+import { CustomerNagadCheckoutController } from './customer-nagad-checkout.controller';
+import {
+  CUSTOMER_PAYMENT_BOT_CHECK,
+  CUSTOMER_PAYMENT_LINK_BASE,
+  CustomerNagadCheckoutService,
+} from './customer-nagad-checkout.service';
+import { CustomerPaymentQuotesController } from './customer-payment-quotes.controller';
+import { CustomerPaymentQuotesService } from './customer-payment-quotes.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
 import { NagadShopCredentialsController } from './nagad-shop-credentials.controller';
 import {
@@ -51,6 +62,8 @@ import { RefundsService } from './refunds.service';
   ],
   controllers: [
     PaymentCallbacksController,
+    CustomerPaymentQuotesController,
+    CustomerNagadCheckoutController,
     OrderPaymentLinksController,
     NagadShopCredentialsController,
   ],
@@ -58,6 +71,10 @@ import { RefundsService } from './refunds.service';
     { provide: PAYMENT_DRIVERS, useFactory: () => buildPaymentDrivers(loadEnv()) },
     PaymentCallbacksRepository,
     PaymentCallbacksService,
+    CustomerPaymentQuotesService,
+    CustomerNagadCheckoutService,
+    { provide: CUSTOMER_PAYMENT_LINK_BASE, useFactory: () => loadEnv().SHORT_LINK_BASE_URL },
+    { provide: CUSTOMER_PAYMENT_BOT_CHECK, useFactory: customerPaymentBotCheck },
     OrderPaymentLinksService,
     NagadShopCredentialsService,
     { provide: NAGAD_SHOP_WEB_ORIGIN, useFactory: () => loadEnv().WEB_ORIGINS[0] },
@@ -85,3 +102,10 @@ export class PaymentsModule {}
   providers: [PaymentCallbackVerificationService, ProcessPaymentCallbackJob],
 })
 export class PaymentCallbackWorkerModule {}
+
+function customerPaymentBotCheck() {
+  const env = loadEnv();
+  if (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY)
+    return new TurnstileDriver(env.TURNSTILE_SITE_KEY, env.TURNSTILE_SECRET_KEY);
+  return env.NODE_ENV === 'production' ? null : new FakeBotCheckDriver();
+}

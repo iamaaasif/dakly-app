@@ -16,6 +16,7 @@ import { AiCreditsJobsModule } from '@dakly/core/ai-credits/ai-credits-jobs.modu
 import { AiEvalModule } from '@dakly/core/ai-eval/ai-eval.module';
 import { AnalyticsModule } from '@dakly/core/analytics/analytics.module';
 import { AnswerSuggestionJobsModule } from '@dakly/core/answer-suggestions/answer-suggestion-jobs.module';
+import { AssistantHistoryJobsModule } from '@dakly/core/assistant/assistant-history-jobs.module';
 import { SendDueSecurityNoticesJob } from '@dakly/core/auth/jobs/send-due-security-notices.job';
 import { SendSecurityNoticeJob } from '@dakly/core/auth/jobs/send-security-notice.job';
 import { SecurityNoticesModule } from '@dakly/core/auth/security-notices.module';
@@ -52,8 +53,10 @@ import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
 import { ContactErasureModule } from '@dakly/core/contacts/contact-erasure.module';
+import { ContactFollowUpRemindersModule } from '@dakly/core/contacts/contact-follow-up-reminders.module';
 import { ContactStatsRepairModule } from '@dakly/core/contacts/contact-stats-repair.module';
 import { CustomerInsightsRepairModule } from '@dakly/core/contacts/customer-insights-repair.module';
+import { RemindDueContactFollowUpsJob } from '@dakly/core/contacts/jobs/remind-due-contact-follow-ups.job';
 import { DueBookModule } from '@dakly/core/due-book/due-book.module';
 import { SendBakiNoticeOnDueAdded } from '@dakly/core/due-book/jobs/send-baki-notice-on-due-added.job';
 import { SendDueReminderOnRequested } from '@dakly/core/due-book/jobs/send-due-reminder-on-requested.job';
@@ -153,6 +156,7 @@ import { JobSchedulers } from './job-schedulers';
     StreamInboxOnMessageRead,
     StreamInboxOnMessageFailed,
     WakeSnoozedNotificationsJob,
+    RemindDueContactFollowUpsJob,
     EscalateUnopenedFixNowJob,
     WakeDueRunsJob,
     RecordAutomationBirthdaysJob,
@@ -200,6 +204,7 @@ import { JobSchedulers } from './job-schedulers';
     SecurityNoticesModule,
     OutboxRelayModule,
     NotificationsModule,
+    ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,
     PaymentCallbackWorkerModule,
     MetaWebhookMaintenanceModule,
@@ -229,6 +234,7 @@ import { JobSchedulers } from './job-schedulers';
     AiCreditsJobsModule,
     BillingModule,
     PaymentJobsModule,
+    AssistantHistoryJobsModule,
     MaintenanceModule,
     KnowledgeIndexModule,
     AiAgentModule,

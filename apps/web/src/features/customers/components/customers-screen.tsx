@@ -1,5 +1,6 @@
 'use client';
 import { Users } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { formatCount } from '@dakly/contracts/money';
@@ -47,14 +48,7 @@ export function CustomersScreen(initial: CustomersScreenState) {
             ? `${formatCount(counts.data.customers)} customers · ${formatCount(counts.data.boughtMoreThanOnce)} bought more than once · ${formatCount(counts.data.canReceiveMarketing)} can receive marketing messages`
             : undefined
         }
-        actions={
-          <UrlLink
-            href="/customers/insights"
-            className="text-sm font-medium text-action hover:underline"
-          >
-            Customer insights
-          </UrlLink>
-        }
+        actions={<CustomerHeaderLinks />}
       />
       <TableCard className="motion-enter">
         {noCustomersAtAll ? (
@@ -80,6 +74,22 @@ export function CustomersScreen(initial: CustomersScreenState) {
         )}
       </TableCard>
     </main>
+  );
+}
+
+function CustomerHeaderLinks() {
+  return (
+    <div className="flex flex-wrap gap-3">
+      <Link
+        href="/customers/follow-ups"
+        className="text-sm font-medium text-action hover:underline"
+      >
+        Follow-ups
+      </Link>
+      <Link href="/customers/insights" className="text-sm font-medium text-action hover:underline">
+        Customer insights
+      </Link>
+    </div>
   );
 }
 

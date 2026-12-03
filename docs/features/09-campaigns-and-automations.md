@@ -473,7 +473,7 @@ Checked 13 Nov 2026; sources are in the market study. Confirm the SMS rules with
 | Messenger | Marketing Messages API not offered in Bangladesh. POST_PURCHASE_UPDATE, CONFIRMED_EVENT_UPDATE and ACCOUNT_UPDATE tags rejected since 27 Apr 2026. HUMAN_AGENT lets a person reply for 7 days.                                                                |
 | SMS       | Marketing goes on the aggregator's promotional route with its Do Not Call filter; codes and order updates on the masking route. A2P cannot receive replies. Bangla is the suggested default (70 characters a part).                                           |
 
-Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A wait can end "before the window closes".
+Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A Messenger closing wait reads the last inbound message when the run reaches the wait. It sets the next step for the chosen number of minutes before Dakly’s 23-hour send limit. With no Messenger route, or after that point has passed, the wait ends immediately. The next send still checks the current window and consent.
 
 ### Core send step
 
@@ -553,6 +553,7 @@ In CAMP-5, the `wake-due-runs` job on the `workflow` queue runs every minute in 
 
 - Before every other step the goal (`goal`), the exit conditions (`exit_condition`) and the workflow filters (`workflow_filter`) are checked, in that order.
 - `wait` sets `wake_at` and moves the run to the next step: a duration, or a time of day or weekday in the store's time zone. Quiet hours do not apply to waits. A wait for a reply or tap lasts its timeout, and a wait for the Messenger window ends at once, until CHAT-2 brings replies and windows.
+- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count.
 - `random_split` picks its path from a hash of the run id and step key, so a retry takes the same path. The step row's `outcome` is `path_1` to `path_4`.
 - `exit` ends the run as `done`.
 
@@ -577,11 +578,21 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 - Advancing to the next step sets its due time to the advancement time. Renewing the same step keeps its existing due time. A worker lease that expires during SMS preparation also keeps the original due time for recovery.
 - Step outcomes: `scheduled` (wait), `path_N` or `else` (splits), `sending`, `sent`, `skipped`, `late`, `unconfirmed` and `failed` (send), `done` (action and exit).
 
+### First name in workflow chat messages (CAMP-14)
+
+`{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
+
 ### Order fields in workflow text (ORD-4)
 
 A workflow that starts from an order can write `{order_number}`, `{order_total}` and `{confirm_link}` in a send step's text. The graph is refused when another trigger uses them. The run keeps the order that started it (`trigger_order_id`). On the first send the runner reads the order, fills the fields, and counts SMS parts on the filled text with a stand-in link of the real length before it reserves credits. The filled text is kept on the send step (`rendered_text`), so a retry sends the same words even if the order is edited meanwhile.
 
 `{confirm_link}` is `<short link base>/c/<token>`, where the token is 32 random bytes in base64url. `order_confirmations` keeps one row per issued token with only its sha256, so the address cannot be guessed or rebuilt from the database, and a tracked-link code never confirms anything. Every message with a confirmation link gets its own token, and all of them work while the order is in To confirm; a token left by a send that rolled back is harmless because nobody holds it. The page behind the address is described in feature 06, "Customer confirm page". `{order_total}` uses the shared `formatMoney` in `packages/contracts`. CAMP-14 adds the customer, link and product fields to the same renderer.
+
+### Tracking links in workflow messages (CAMP-14)
+
+Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
+
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
 
 ### COD order confirmation template (ORD-4)
 

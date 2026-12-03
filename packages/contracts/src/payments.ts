@@ -19,6 +19,8 @@ export const connectNagadShopSchema = z.strictObject({
   nagadPublicKey: z.string().trim().min(1).max(6000),
 });
 export type ConnectNagadShop = z.infer<typeof connectNagadShopSchema>;
+export const replaceNagadShopSchema = connectNagadShopSchema.omit({ mode: true });
+export type ReplaceNagadShop = z.infer<typeof replaceNagadShopSchema>;
 export type NagadShopCredential = {
   id: string;
   mode: (typeof gatewayModes)[number];
@@ -121,6 +123,17 @@ export const paymentCallbackSchema = z.strictObject({
 });
 
 export const orderPaymentLinkKinds = ['advance', 'full'] as const;
+
+export const orderPaymentLinkCodeSchema = z.uuidv4();
+export const startCustomerPaymentSchema = z.strictObject({
+  botCheckToken: z.string().min(1).max(2048),
+});
+export type StartCustomerPayment = z.infer<typeof startCustomerPaymentSchema>;
+export type CustomerPaymentQuote = {
+  amountPoisha: number;
+  expiresAt: string;
+  status: 'created' | 'pending';
+};
 
 // An advance defaults to the delivery charge. The amount of a full payment is the unpaid rest of
 // the order, so only an advance can name an amount.

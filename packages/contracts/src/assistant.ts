@@ -9,6 +9,7 @@ const MAX_HISTORY_TURNS = 6;
 
 export const askDaklyRequestSchema = z.strictObject({
   question: searchText.max(MAX_QUESTION_LENGTH),
+  threadId: z.uuid().optional(),
   // Earlier turns of this panel session, so a follow-up such as "and last week?" makes sense.
   history: z
     .array(
@@ -22,6 +23,25 @@ export const askDaklyRequestSchema = z.strictObject({
 });
 export type AskDaklyRequest = z.infer<typeof askDaklyRequestSchema>;
 
+export const assistantThreadIdSchema = z.uuid();
+export const assistantHistoryQuerySchema = z.strictObject({
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+export type AssistantHistoryQuery = z.infer<typeof assistantHistoryQuerySchema>;
+export type AssistantThread = { id: string; title: string; createdAt: string };
+export type AssistantSavedMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  sources: string[];
+  restricted: boolean;
+  productDraft?: AssistantProductDraft;
+  createdAt: string;
+};
+export type AssistantHistoryPage<T> = { items: T[]; nextCursor: string | null };
+
 export type AskDaklyAnswer =
   | {
       kind: 'answer';
@@ -33,6 +53,8 @@ export type AskDaklyAnswer =
   | { kind: 'cannot_answer'; text: string }
   | { kind: 'product_draft'; text: string; draft: AssistantProductDraft; creditsLeft: number }
   | { kind: 'product_change'; text: string; change: AssistantProductChange; creditsLeft: number };
+
+export type AskDaklyConversationAnswer = AskDaklyAnswer & { threadId: string };
 
 // What the owner said for a new product. The Add product page fills itself from this; nothing is saved.
 export const assistantProductDraftSchema = z.strictObject({

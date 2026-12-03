@@ -39,6 +39,33 @@ const CONTACT_ERRORS = {
     status: 422,
     message: 'Too many customers to download at once. Narrow the filters',
   },
+  FOLLOW_UP_NOT_FOUND: { status: 404, message: 'Follow-up not found' },
+  FOLLOW_UP_CLOSED: { status: 409, message: 'This follow-up is closed' },
+  FOLLOW_UP_CHANGED: { status: 409, message: 'This follow-up changed. Refresh and try again' },
+  FOLLOW_UP_EDIT_NOT_ALLOWED: { status: 403, message: 'You cannot change this follow-up' },
+  FOLLOW_UP_DUE_IN_PAST: { status: 400, message: 'Choose a future date for the follow-up' },
+  FOLLOW_UP_ASSIGNEE_UNAVAILABLE: {
+    status: 400,
+    message: 'Choose an active team member with customer access',
+  },
+  CONTACT_VOICE_SIZE: { status: 400, message: 'Choose a voice recording up to 650 KB' },
+  CONTACT_VOICE_CREDITS: { status: 409, message: 'Your shop has used its AI conversation credits' },
+  CONTACT_VOICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Voice reading is unavailable. Try again shortly',
+  },
+  INSIGHT_CAMPAIGN_FORBIDDEN: {
+    status: 403,
+    message: 'You need customer access and permission to edit segments',
+  },
+  INSIGHT_CAMPAIGN_UNAVAILABLE: {
+    status: 409,
+    message: 'A campaign audience is unavailable for this insight',
+  },
+  INSIGHT_CAMPAIGN_TOO_LARGE: {
+    status: 409,
+    message: 'This insight has more customers than a picked campaign audience can hold',
+  },
   CUSTOMER_INSIGHT_NOT_FOUND: { status: 404, message: 'Insight not found' },
 } as const satisfies ErrorCatalog;
 

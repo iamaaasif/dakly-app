@@ -156,6 +156,8 @@ The prototype is a concept with sample data. Build from this doc, not from the p
 
 ### Design review: Social hub and My posts
 
+The My posts browser test uses a future month with the design's weekday layout so the live test worker does not expire its scheduled posts.
+
 The post composer and scheduling are well thought out. But the design can't decide whether Instagram is supported: it shows a connected Instagram account with scheduled posts, while the connect and compose screens say Instagram is "Coming soon". The team needs to settle that before build.
 
 | Feature            | What the design shows                                                                                                                                                                                                                                                                                   | Gaps and questions for build                                                                                                                                                                     |

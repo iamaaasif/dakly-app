@@ -185,13 +185,14 @@ const groups = [
       'GET /admin/plans',
       'POST /admin/plans',
       'PUT /admin/plans/:code',
+      'PUT /admin/plans/:code/ai-credits',
       'POST /admin/plans/:code/retire',
     ],
   },
   {
-    evidence: 'admin/admin-pricing.service.spec.ts',
-    boundary: 'staff read of the pricing config files, which hold no shop data',
-    routes: ['GET /admin/pricing'],
+    evidence: 'admin/plan-catalogue.int.spec.ts',
+    boundary: 'staff pricing catalogue and audited edits of global AI credit pack prices',
+    routes: ['GET /admin/pricing', 'PUT /admin/pricing/packs/:packId'],
   },
   {
     evidence: 'ai-rate/ai-rate.int.spec.ts',
@@ -220,6 +221,24 @@ const groups = [
     evidence: 'admin/reconciliation.int.spec.ts',
     boundary: 'audited staff closing of global gateway settlement lines, which hold no shop data',
     routes: ['GET /admin/reconciliation', 'POST /admin/reconciliation/lines/:lineId'],
+  },
+  {
+    evidence: 'admin/reconciliation.int.spec.ts',
+    boundary:
+      'staff-only settlement reports, audited match in the verified payment’s shop and refunds bound to the matched line',
+    routes: [
+      'GET /admin/reconciliation/lines/:lineId/refund',
+      'GET /admin/reconciliation/matched',
+      'GET /admin/reconciliation/unconfirmed',
+      'POST /admin/reconciliation/lines/:lineId/match',
+      'POST /admin/reconciliation/lines/:lineId/refund',
+      'POST /admin/reconciliation/lines/:lineId/refund/record',
+    ],
+  },
+  {
+    evidence: 'admin/ops-reports.int.spec.ts',
+    boundary: 'staff-only aggregates and request metadata assigned to the current staff member',
+    routes: ['GET /admin/home'],
   },
   {
     evidence: 'admin/ops-reports.int.spec.ts',

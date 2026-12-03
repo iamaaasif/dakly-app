@@ -45,7 +45,6 @@ import {
   messageBody,
   runRandomSplit,
   requiresSendReview,
-  scheduleWait,
   sendLateness,
   shouldPrepareSender,
   type RunFacts,
@@ -54,6 +53,7 @@ import {
   workflowDestinationHash,
   WORKFLOW_LEASE_MS,
 } from './automation-step-rules';
+import { scheduleWait } from './automation-waits';
 import { AutomationsService } from './automations.service';
 
 // One sweep claims at most this many runs, and no more than the queue has room for.
@@ -180,10 +180,11 @@ export class AutomationRunsService {
   ): Promise<StepResult | undefined> {
     const { stepKey } = claim;
     switch (step.kind) {
-      case 'wait': {
-        const timeZone = (await this.stores.sendingSettings(facts.storeId)).timeZone;
-        return scheduleWait(stepKey, step, now, timeZone);
-      }
+      case 'wait':
+        return scheduleWait(
+          { stepKey, step, now, facts },
+          { messaging: this.messaging, stores: this.stores },
+        );
       case 'condition': {
         const choice = (await this.conditions.firstHoldingPath(step.paths, facts, now)) ?? {
           outcome: 'else',

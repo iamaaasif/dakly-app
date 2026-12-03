@@ -14,7 +14,9 @@ type StoreSwitcherProps = {
 export function StoreSwitcher({ session, onSwitch }: StoreSwitcherProps) {
   const { shops, options } = useStoreOptions(session);
   const selectId = useId();
+  const planId = useId();
   const current = session.currentStore;
+  const plan = current?.planName;
   if (!session.hasMemberships) return <p className="px-2 text-sm text-text-muted">No shop yet</p>;
   return (
     <div className="relative w-full min-w-0">
@@ -25,17 +27,11 @@ export function StoreSwitcher({ session, onSwitch }: StoreSwitcherProps) {
         >
           {current ? initialsOf(current.name) : ''}
         </span>
-        <div className="min-w-0 flex-1">
-          <label htmlFor={selectId} className="block text-xs leading-4 text-text-muted">
-            Current shop
-          </label>
-          <p aria-hidden="true" className="truncate text-sm leading-5 font-semibold">
-            {current?.name ?? 'Choose a shop'}
-          </p>
-        </div>
+        <ShopChoiceLabel selectId={selectId} planId={planId} shopName={current?.name} plan={plan} />
         <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-text-muted" />
         <select
           id={selectId}
+          aria-describedby={plan ? planId : undefined}
           value={session.currentStore?.storeId ?? ''}
           onChange={(event) => void onSwitch(event.target.value)}
           className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -51,6 +47,37 @@ export function StoreSwitcher({ session, onSwitch }: StoreSwitcherProps) {
         </select>
       </div>
       <ShopListStatus shops={shops} />
+    </div>
+  );
+}
+
+function ShopChoiceLabel({
+  selectId,
+  planId,
+  shopName,
+  plan,
+}: {
+  selectId: string;
+  planId: string;
+  shopName?: string;
+  plan?: string;
+}) {
+  return (
+    <div className="min-w-0 flex-1">
+      <label
+        htmlFor={selectId}
+        className={plan ? 'sr-only' : 'block text-xs leading-4 text-text-muted'}
+      >
+        Current shop
+      </label>
+      <p aria-hidden="true" className="truncate text-sm leading-5 font-semibold">
+        {shopName ?? 'Choose a shop'}
+      </p>
+      {plan ? (
+        <p id={planId} className="truncate text-xs leading-4 text-text-muted">
+          {plan} plan
+        </p>
+      ) : null}
     </div>
   );
 }

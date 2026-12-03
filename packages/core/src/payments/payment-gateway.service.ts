@@ -54,7 +54,11 @@ export class PaymentGatewayService {
     if (intent.flow === 'billing') return use(driver, { flow: 'billing' });
     const credential =
       intent.credentialId &&
-      (await this.repository.credential(storeId, intent.credentialId, driver.gateway));
+      (await this.repository.credentialForVerification(
+        storeId,
+        intent.credentialId,
+        driver.gateway,
+      ));
     if (!credential || (credential.mode === 'sandbox') !== intent.isSandbox)
       throw new AppError(
         'PAYMENT_CREDENTIAL_UNAVAILABLE',

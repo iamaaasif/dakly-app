@@ -31,11 +31,16 @@ export function ChatChannelFilter({
     query.channel && !connected.includes(query.channel) ? [...connected, query.channel] : connected;
   // One channel means nothing to choose between.
   if (channels.length < 2) return null;
+  const label = query.channel ? chatChannelLabels[query.channel] : 'All Channels';
   const picker = (
     <Popover>
       <PopoverTrigger asChild>
-        <Button aria-label="Channels" variant="secondary" size="sm">
-          {query.channel ? chatChannelLabels[query.channel] : 'All Channels'}
+        <Button
+          aria-label={query.channel ? `${label}, Channels` : label}
+          variant="secondary"
+          size="sm"
+        >
+          {label}
           <ChevronDown aria-hidden="true" size={16} />
         </Button>
       </PopoverTrigger>

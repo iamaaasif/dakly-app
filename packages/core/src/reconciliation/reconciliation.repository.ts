@@ -1,23 +1,37 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 
-import type { SettlementLineActionInput } from '@dakly/contracts/admin-reconciliation';
+import type {
+  SettlementLineActionInput,
+  UnconfirmedSettlementResponse,
+} from '@dakly/contracts/admin-reconciliation';
 import type { Database } from '@dakly/db/client';
 import { staffAuditLog } from '@dakly/db/schema/admin';
 import { gatewaySettlementLines as lines } from '@dakly/db/schema/payments';
 
 import { DATABASE } from '../platform/database/database.tokens';
+import type { Transaction } from '../platform/database/scoped-transactions';
 import { StaffDatabase } from '../platform/database/staff-database';
+import { TenantDatabase } from '../platform/database/tenant-database';
 import { reconciliationError } from './reconciliation.errors';
 
 export type SettlementLine = typeof lines.$inferSelect;
-const openStatuses = ['unmatched', 'escalated'] as const;
+export const openStatuses = ['unmatched', 'escalated'] as const;
+type AuditDetails = {
+  auditId: string;
+  staffUserId: string;
+  reason: string;
+  ip: string;
+  match?: { storeId: string; paymentIntentId: string };
+};
+type UnconfirmedPayment = UnconfirmedSettlementResponse['payments'][number];
 
 @Injectable()
 export class ReconciliationRepository {
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(StaffDatabase) private readonly staff: StaffDatabase,
+    @Inject(TenantDatabase) private readonly tenants: TenantDatabase,
   ) {}
 
   // Settlement lines hold Dakly's own gateway money, not shop data, so they have no row security.
@@ -30,6 +44,60 @@ export class ReconciliationRepository {
       .limit(limit);
   }
 
+  matchedLines(after: string | undefined, limit: number): Promise<SettlementLine[]> {
+    return this.database
+      .select()
+      .from(lines)
+      .where(
+        and(
+          eq(lines.status, 'matched'),
+          isNotNull(lines.paymentIntentId),
+          after ? lt(lines.id, after) : undefined,
+        ),
+      )
+      .orderBy(desc(lines.id))
+      .limit(limit);
+  }
+
+  async findLine(lineId: string): Promise<SettlementLine | undefined> {
+    const [line] = await this.database.select().from(lines).where(eq(lines.id, lineId));
+    return line;
+  }
+
+  async liveBillingStore(paymentIntentId: string): Promise<string | null> {
+    const { rows } = await this.database.execute<{ store_id: string | null }>(
+      sql`select live_billing_payment_store(${paymentIntentId}) as store_id`,
+    );
+    return rows[0]?.store_id ?? null;
+  }
+
+  async unconfirmedPayments(before: Date, after: string | undefined, limit: number) {
+    const { rows } = await this.database.execute<
+      Omit<UnconfirmedPayment, 'amountPoisha' | 'succeededAt'> & {
+        amountPoisha: string;
+        succeededAt: Date;
+      }
+    >(sql`
+      select id, store_id as "storeId", gateway, gateway_transaction_id as "gatewayTransactionId",
+        amount_poisha as "amountPoisha", succeeded_at as "succeededAt"
+      from unconfirmed_settlement_payments(${before}, ${after ?? null}, ${limit})`);
+    return rows.map((payment) => ({
+      ...payment,
+      amountPoisha: Number(payment.amountPoisha),
+      succeededAt: new Date(payment.succeededAt).toISOString(),
+    }));
+  }
+
+  auditMatch(storeId: string, line: SettlementLine, audit: AuditDetails) {
+    return this.tenants.inTransaction(storeId, (tx) => writeAudit(tx, line, 'matched', audit));
+  }
+
+  markMatched(storeId: string, line: SettlementLine, audit: AuditDetails, now: Date) {
+    return this.tenants.inTransaction(storeId, (tx) =>
+      updateLine(tx, line, { ...audit, status: 'matched', now }),
+    );
+  }
+
   // The audit row goes in first (D28); a line that is no longer open rolls it back.
   close(input: {
     auditId: string;
@@ -40,33 +108,66 @@ export class ReconciliationRepository {
     now: Date;
   }): Promise<SettlementLine> {
     return this.staff.forStaff(input.staffUserId, async (tx) => {
-      const [line] = await tx.select().from(lines).where(eq(lines.id, input.lineId)).for('update');
+      const [line] = await tx.select().from(lines).where(eq(lines.id, input.lineId));
       if (!line) throw reconciliationError('SETTLEMENT_LINE_NOT_FOUND');
-      if (!openStatuses.some((status) => status === line.status))
-        throw reconciliationError('SETTLEMENT_LINE_NOT_OPEN');
-      await tx.insert(staffAuditLog).values({
-        id: input.auditId,
-        staffUserId: input.staffUserId,
-        action: `settlement_line.${input.change.action}`,
-        targetType: 'settlement_line',
-        targetId: line.id,
-        reason: input.change.reason,
-        actionDetails: { gateway: line.gateway, gatewayTransactionId: line.gatewayTransactionId },
-        ip: input.ip,
-      });
-      const [updated] = await tx
-        .update(lines)
-        .set({
-          status: input.change.action,
-          note: input.change.reason,
-          matchedByStaffId: input.staffUserId,
-          matchedAt: input.now,
-          updatedAt: input.now,
-        })
-        .where(eq(lines.id, line.id))
-        .returning();
-      if (!updated) throw reconciliationError('SETTLEMENT_LINE_NOT_FOUND');
-      return updated;
+      const { action, reason } = input.change;
+      const audit = { ...input, reason };
+      await writeAudit(tx, line, action, audit);
+      return updateLine(tx, line, { ...audit, status: action });
     });
   }
+}
+
+function writeAudit(
+  tx: Transaction,
+  line: SettlementLine,
+  action: SettlementLine['status'],
+  audit: AuditDetails,
+) {
+  const { match } = audit;
+  return tx.insert(staffAuditLog).values({
+    id: audit.auditId,
+    staffUserId: audit.staffUserId,
+    action: `settlement_line.${action}`,
+    targetType: 'settlement_line',
+    targetId: line.id,
+    storeId: match?.storeId,
+    reason: audit.reason,
+    actionDetails: {
+      gateway: line.gateway,
+      gatewayTransactionId: line.gatewayTransactionId,
+      paymentIntentId: match?.paymentIntentId,
+    },
+    ip: audit.ip,
+  });
+}
+
+async function updateLine(
+  tx: Transaction,
+  line: SettlementLine,
+  change: AuditDetails & { status: SettlementLine['status']; now: Date },
+): Promise<SettlementLine> {
+  const { status, now, match } = change;
+  const [updated] = await tx
+    .update(lines)
+    .set({
+      status,
+      paymentIntentId: match?.paymentIntentId,
+      note: change.reason,
+      matchedByStaffId: change.staffUserId,
+      matchedAt: now,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(lines.id, line.id),
+        eq(lines.amountPoisha, line.amountPoisha),
+        eq(lines.gateway, line.gateway),
+        eq(lines.gatewayTransactionId, line.gatewayTransactionId),
+        inArray(lines.status, [...openStatuses]),
+      ),
+    )
+    .returning();
+  if (!updated) throw reconciliationError('SETTLEMENT_LINE_NOT_OPEN');
+  return updated;
 }

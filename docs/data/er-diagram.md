@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0168_snapshot.json`: **125 tables, 1617 columns, 483 explicit indexes and 380 foreign keys**.
+Built from `packages/db/migrations/meta/0170_snapshot.json`: **125 tables, 1617 columns, 484 explicit indexes and 380 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 

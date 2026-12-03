@@ -89,6 +89,6 @@ function toLink(intent: Intent): OrderPaymentLink {
     status: intent.status,
     isVoided: intent.voidedAt !== null,
     expiresAt: intent.expiresAt.toISOString(),
-    url: `${loadEnv().SHORT_LINK_BASE_URL}/p/${intent.shortCode ?? ''}`,
+    url: `${loadEnv().SHORT_LINK_BASE_URL}/pay/${intent.shortCode ?? ''}`,
   };
 }

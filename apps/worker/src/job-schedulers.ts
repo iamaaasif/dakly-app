@@ -8,6 +8,7 @@ import { SEND_LATER_LEAD_FOLLOW_UPS } from '@dakly/core/ai-agent/jobs/send-later
 import { CHECK_AI_COST_CEILING } from '@dakly/core/ai-cost/jobs/check-ai-cost-ceiling.job';
 import { RUN_GOLDEN_EVAL } from '@dakly/core/ai-eval/jobs/run-golden-eval.job';
 import { SWEEP_ANALYTICS } from '@dakly/core/analytics/jobs/sweep-analytics.job';
+import { PURGE_ASSISTANT_HISTORY } from '@dakly/core/assistant/jobs/purge-assistant-history.job';
 import { SEND_DUE_SECURITY_NOTICES } from '@dakly/core/auth/jobs/send-due-security-notices.job';
 import { SWEEP_AUTOMATION_BIRTHDAYS } from '@dakly/core/automations/jobs/sweep-automation-birthdays.job';
 import { WAKE_DUE_RUNS } from '@dakly/core/automations/jobs/wake-due-runs.job';
@@ -19,6 +20,7 @@ import { RECONCILE_META_PAGE_SUBSCRIPTIONS } from '@dakly/core/channels/jobs/rec
 import { RECOVER_WEBHOOK_EVENTS } from '@dakly/core/channels/jobs/recover-webhook-events.job';
 import { QUEUE_CONVERSATION_MEMORIES } from '@dakly/core/contact-memory/jobs/queue-conversation-memories.job';
 import { ERASE_DELETED_CONTACTS } from '@dakly/core/contacts/jobs/erase-deleted-contacts.job';
+import { REMIND_DUE_CONTACT_FOLLOW_UPS } from '@dakly/core/contacts/jobs/remind-due-contact-follow-ups.job';
 import { SWEEP_CONTACT_STATS } from '@dakly/core/contacts/jobs/sweep-contact-stats.job';
 import { SWEEP_CUSTOMER_INSIGHTS } from '@dakly/core/contacts/jobs/sweep-customer-insights.job';
 import { FAIL_STUCK_IMPORTS } from '@dakly/core/imports/jobs/fail-stuck-imports.job';
@@ -69,6 +71,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),
       scheduleJob(this.transactional, RELAY_OUTBOX, RELAY_OUTBOX_INTERVAL_MS),
       scheduleJob(this.transactional, WAKE_SNOOZED_NOTIFICATIONS),
+      scheduleJob(this.transactional, REMIND_DUE_CONTACT_FOLLOW_UPS, 5 * MINUTE_MS),
       scheduleJob(this.transactional, ESCALATE_UNOPENED_FIX_NOW, MINUTE_MS),
       scheduleJob(this.transactional, RECOVER_WEBHOOK_EVENTS, MINUTE_MS),
       scheduleJob(this.bulk, STAFF_AUDIT_MAINTENANCE),
@@ -77,6 +80,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       scheduleJob(this.campaign, START_DUE_CAMPAIGNS, MINUTE_MS),
       scheduleJob(this.bulk, FAIL_STUCK_IMPORTS),
       scheduleJob(this.bulk, ERASE_DELETED_CONTACTS, { pattern: '30 1 * * *', tz: 'UTC' }),
+      scheduleJob(this.bulk, PURGE_ASSISTANT_HISTORY, { pattern: '30 2 * * *', tz: 'UTC' }),
       scheduleJob(this.bulk, SWEEP_CONTACT_STATS, { pattern: '0 0 * * *', tz: 'UTC' }),
       scheduleJob(this.bulk, SWEEP_AUTOMATION_BIRTHDAYS, { pattern: '0 * * * *', tz: 'UTC' }),
       scheduleJob(this.sync, QUEUE_CHANNEL_TOKEN_CHECKS, DAY_MS),

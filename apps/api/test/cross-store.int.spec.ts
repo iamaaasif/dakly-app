@@ -21,6 +21,10 @@ import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
+import { CUSTOMER_PAYMENT_BOT_CHECK } from '@dakly/core/payments/customer-nagad-checkout.service';
+import { type buildPaymentDrivers, PAYMENT_DRIVERS } from '@dakly/core/payments/payment-drivers';
+import { PaymentsService } from '@dakly/core/payments/payments.service';
+import { RateLimiter } from '@dakly/core/platform/cache/rate-limiter';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
 import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
@@ -33,6 +37,7 @@ import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/htt
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
+import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
 
 import { AppModule } from '../src/app.module';
@@ -686,6 +691,47 @@ fixture('POST /payment-gateways/nagad', async () => {
   expect(audit.rows).toEqual([{ after: { state: 'sandbox' } }]);
 });
 
+fixture('POST /payment-gateways/nagad/:credentialId/replace', async () => {
+  const { a, b } = await pair();
+  const id = await paymentCredential(a);
+  const url = (credentialId: string) => `/payment-gateways/nagad/${credentialId}/replace`;
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const input = {
+    merchantId: 'replacement-merchant',
+    merchantPrivateKey: privateKey,
+    nagadPublicKey: publicKey,
+  };
+  await hidden(b, 'POST', url, id, () => input);
+  expect((await f.request(a.member, 'POST', url(id), input)).statusCode).toBe(403);
+  const old = await f.row('payment_gateway_credentials', id);
+  await success(a, 'POST', url(id), 400, { ...input, merchantPrivateKey: 'invalid' });
+  expect(await f.row('payment_gateway_credentials', id)).toEqual(old);
+
+  const [first, second] = await Promise.all([
+    f.request(a.owner, 'POST', url(id), input),
+    f.request(a.owner, 'POST', url(id), input),
+  ]);
+  expect([first.statusCode, second.statusCode].sort()).toEqual([201, 404]);
+  const account = (first.statusCode === 201 ? first : second).json();
+  expect(account).toEqual({ id: expect.any(String), mode: 'live', status: 'connected' });
+  expect(account.id).not.toBe(id);
+  expect((await success(a, 'GET', '/payment-gateways/nagad', 200)).json().accounts).toEqual([
+    account,
+  ]);
+  const retired = await f.row('payment_gateway_credentials', id);
+  expect(retired).toMatchObject({ ...old, status: 'disconnected', updated_at: expect.any(String) });
+
+  const { rows } = await f.admin.pool.query(
+    "select after from audit_log where store_id=$1 and action='payment_gateway.replaced' and entity_id=$2",
+    [a.id, account.id],
+  );
+  expect(rows).toEqual([{ after: { state: 'live' } }]);
+});
+
 fixture('POST /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();
   const foreign = await order(a);
@@ -707,6 +753,198 @@ fixture('POST /orders/:orderId/payment-links', async () => {
   });
   expect(other.statusCode, other.body).toBe(409);
 });
+
+fixture('GET /l/pay/:code/quote', async () => {
+  const { a, b } = await pair();
+  const orderId = await order(a);
+  const credentialId = await paymentCredential(a);
+  const created = await success(a, 'POST', `/orders/${orderId}/payment-links`, 201, {
+    gateway: 'nagad',
+    credentialId,
+    kind: 'advance',
+    amountPoisha: 3000,
+  });
+  const link = created.json();
+  const code = new URL(link.url).pathname.split('/').at(-1)!;
+  const quoteUrl = (value: string) => `/l/pay/${value}/quote`;
+  expect(new URL(link.url).pathname).toMatch(/\/pay\/[a-f0-9-]{36}$/);
+
+  const anonymous = await app.inject({ url: quoteUrl(code) });
+  expect(anonymous.statusCode, anonymous.body).toBe(200);
+  expect(anonymous.headers['cache-control']).toBe('no-store');
+  expect(anonymous.headers['referrer-policy']).toBe('no-referrer');
+  expect(anonymous.json()).toEqual({
+    amountPoisha: 3000,
+    expiresAt: link.expiresAt,
+    status: 'created',
+  });
+  const otherShop = await success(b, 'GET', `${quoteUrl(code)}?storeId=${b.id}`, 200);
+  expect(otherShop.json()).toEqual(anonymous.json());
+
+  const absent = await app.inject({ url: quoteUrl(randomUUID()) });
+  expect(absent.statusCode, absent.body).toBe(404);
+  expect(absent.json().error.code).toBe('PAYMENT_LINK_NOT_FOUND');
+  const publicId = await app.inject({ url: quoteUrl(link.id) });
+  expect(publicId.statusCode, publicId.body).toBe(400);
+  expect(publicId.json().error.code).toBe('VALIDATION_FAILED');
+  const malformed = await app.inject({ url: quoteUrl('not-a-uuid') });
+  expect(malformed.statusCode).toBe(400);
+
+  const merchantReference = randomUUID();
+  await f.admin.pool.query('update payment_intents set merchant_reference=$1 where id=$2', [
+    merchantReference,
+    link.id,
+  ]);
+  const merchant = await app.inject({ url: quoteUrl(merchantReference) });
+  expect(merchant.statusCode, merchant.body).toBe(404);
+  expect(merchant.json()).toEqual(absent.json());
+
+  const limiter = vi.spyOn(app.get(RateLimiter), 'consume');
+  try {
+    limiter.mockResolvedValueOnce({ allowed: false, retryAfter: 60 });
+    const limited = await app.inject({ url: quoteUrl(code) });
+    expect(limited.statusCode, limited.body).toBe(429);
+    expect(limited.json().error.code).toBe('PAYMENT_LINK_RATE_LIMITED');
+  } finally {
+    limiter.mockRestore();
+  }
+
+  await f.admin.pool.query('update payment_gateway_credentials set status=$1 where id=$2', [
+    'needs_attention',
+    credentialId,
+  ]);
+  const disabledAccount = await app.inject({ url: quoteUrl(code) });
+  expect(disabledAccount.statusCode, disabledAccount.body).toBe(404);
+  expect(disabledAccount.json()).toEqual(absent.json());
+  await f.admin.pool.query('update payment_gateway_credentials set status=$1 where id=$2', [
+    'connected',
+    credentialId,
+  ]);
+
+  await f.admin.pool.query('update payment_intents set expires_at=$1 where id=$2', [
+    new Date('2000-01-01T00:00:00Z'),
+    link.id,
+  ]);
+  const expired = await app.inject({ url: quoteUrl(code) });
+  expect(expired.statusCode, expired.body).toBe(404);
+  expect(expired.json()).toEqual(absent.json());
+  await f.admin.pool.query('update payment_intents set expires_at=$1 where id=$2', [
+    link.expiresAt,
+    link.id,
+  ]);
+
+  await success(a, 'POST', `/orders/${orderId}/payment-links/${link.id}/void`, 204);
+  const voided = await app.inject({ url: quoteUrl(code) });
+  expect(voided.statusCode, voided.body).toBe(404);
+  expect(voided.json()).toEqual(absent.json());
+});
+
+async function customerNagadLink(shop: Shop, mode: 'live' | 'sandbox' = 'live') {
+  const orderId = await order(shop);
+  const credentialId = await paymentCredential(shop);
+  const sealed = app
+    .get(EnvelopeEncryption)
+    .encrypt(
+      { owner: 'store', storeId: shop.id, purpose: 'payment-gateway-credentials' },
+      Buffer.from('fake Nagad merchant credentials'),
+    );
+  await f.admin.pool.query(
+    'update payment_gateway_credentials set ciphertext=$1, key_version=$2, mode=$3 where id=$4 and store_id=$5',
+    [sealed.ciphertext, sealed.keyVersion, mode, credentialId, shop.id],
+  );
+  const created = (
+    await success(shop, 'POST', `/orders/${orderId}/payment-links`, 201, {
+      gateway: 'nagad',
+      credentialId,
+      kind: 'advance',
+      amountPoisha: 3000,
+    })
+  ).json();
+  return { id: created.id, code: new URL(created.url).pathname.split('/').at(-1)! };
+}
+
+for (const path of ['p', 'pay']) {
+  fixture(`GET /l/${path}/:code`, async () => {
+    const shop = await f.shop();
+    const link = await customerNagadLink(shop);
+    const open = await app.inject({ url: `/l/${path}/${link.code}?status=Success` });
+    expect(open.statusCode, open.body).toBe(200);
+    expect(open.headers['cache-control']).toBe('no-store');
+    expect(open.headers['referrer-policy']).toBe('no-referrer');
+    expect(open.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(open.body).toContain('নগদে পেমেন্ট করুন');
+    expect(open.body).toContain('৳30');
+    expect(open.body).not.toContain('পেমেন্ট সম্পন্ন হয়েছে');
+    expect(open.body).not.toContain(link.id);
+    const closed = await app.inject({ url: `/l/${path}/${randomUUID()}` });
+    expect(closed.statusCode, closed.body).toBe(404);
+    expect(closed.body).toContain('এই পেমেন্ট লিংক এখন ব্যবহার করা যাচ্ছে না');
+  });
+
+  fixture(`POST /l/${path}/:code`, async () => {
+    const shop = await f.shop();
+    const sandbox = path === 'p';
+    const link = await customerNagadLink(shop, sandbox ? 'sandbox' : 'live');
+    const url = `/l/${path}/${link.code}`;
+    const nagad = app
+      .get<ReturnType<typeof buildPaymentDrivers>>(PAYMENT_DRIVERS)
+      .find(({ gateway }) => gateway === 'nagad')!;
+    const bot = app.get<{ verify(token: string, ip: string): Promise<boolean> }>(
+      CUSTOMER_PAYMENT_BOT_CHECK,
+    );
+    const check = vi.spyOn(bot, 'verify').mockImplementation(async (token) => token === 'checked');
+    const redirectUrl = 'https://nagad.example.test/checkout';
+    const start = vi.spyOn(nagad, 'createPayment').mockResolvedValue({
+      redirectUrl,
+      gatewayPaymentId: `fake-${link.code}`,
+    });
+    const headers = { origin: new URL(loadEnv().SHORT_LINK_BASE_URL).origin };
+    const post = (payload: object) => app.inject({ method: 'POST', url, headers, payload });
+    try {
+      const invalid = await post({ botCheckToken: 'wrong' });
+      expect(invalid.statusCode, invalid.body).toBe(403);
+      expect((await post({ botCheckToken: 'checked', amountPoisha: 1 })).statusCode).toBe(400);
+      expect(start).not.toHaveBeenCalled();
+      const first = await post({ botCheckToken: 'checked' });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toEqual({ redirectUrl });
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({ amountPoisha: 3000 }),
+        expect.objectContaining({ flow: 'shop' }),
+      );
+      const returned = await app.inject({ url: `${url}?return=1&status=Success` });
+      expect(returned.statusCode, returned.body).toBe(200);
+      expect(returned.body).toContain('পেমেন্ট যাচাই করা হচ্ছে');
+      expect(returned.body).not.toContain('পেমেন্ট সম্পন্ন হয়েছে');
+      const resumed = await post({ botCheckToken: 'checked' });
+      expect(resumed.statusCode, resumed.body).toBe(200);
+      expect(resumed.json()).toEqual({ redirectUrl });
+      expect(start).toHaveBeenCalledTimes(1);
+      const [input] = start.mock.calls[0]!;
+      await app.get(PaymentsService).applyStatus(
+        shop.id,
+        link.id,
+        {
+          status: 'paid',
+          amountPoisha: 3000,
+          currency: 'BDT',
+          merchantReference: input.orderReference,
+          transactionId: `verification-${link.code}`,
+        },
+        new Date(),
+      );
+      const verified = await app.inject({ url: `${url}?return=1` });
+      expect(verified.statusCode, verified.body).toBe(200);
+      expect(verified.body).toContain(
+        sandbox ? 'পরীক্ষামূলক পেমেন্ট সম্পন্ন হয়েছে' : 'দোকান আপনার পেমেন্ট পেয়েছে।',
+      );
+      if (sandbox) expect(verified.body).not.toContain('দোকান আপনার পেমেন্ট পেয়েছে।');
+    } finally {
+      start.mockRestore();
+      check.mockRestore();
+    }
+  });
+}
 
 fixture('GET /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();
@@ -773,6 +1011,131 @@ fixture('GET /contacts/:contactId', async () => {
   expect((await success(a, 'GET', `/contacts/${id}`, 200)).json().id).toBe(id);
   await hidden(b, 'GET', (value) => `/contacts/${value}`, id);
 });
+fixture('PATCH /contacts/:contactId/blocked', async () => {
+  const { a, b } = await pair();
+  const foreign = await contact(a);
+  const own = await contact(b);
+  const removed = await contact(b);
+  const url = (id: string) => `/contacts/${id}/blocked`;
+  const blocking = { isBlocked: true };
+  await success(b, 'DELETE', `/contacts/${removed}`, 204);
+  expect((await f.request(b.member, 'PATCH', url(own), blocking)).statusCode).toBe(403);
+  await hidden(b, 'PATCH', url, foreign, () => blocking);
+  await success(b, 'PATCH', url(own), 400, { ...blocking, storeId: a.id });
+  await success(b, 'PATCH', url(own), 400, { isBlocked: 'true' });
+  await success(b, 'PATCH', url(removed), 404, blocking);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  await Promise.all([
+    success(b, 'PATCH', url(own), 204, blocking),
+    success(b, 'PATCH', url(own), 204, blocking),
+  ]);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(true);
+  expect((await success(a, 'GET', `/contacts/${foreign}`, 200)).json().isBlocked).toBe(false);
+  await success(b, 'PATCH', url(own), 204, { isBlocked: false });
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  const audit = await f.admin.pool.query(
+    `select action, actor_user_id, "before", "after" from audit_log
+     where store_id=$1 and entity_id=$2 and action in ('contacts.blocked', 'contacts.unblocked')
+     order by action`,
+    [b.id, own],
+  );
+  expect(audit.rows).toEqual([
+    {
+      action: 'contacts.blocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'unblocked' },
+      after: { state: 'blocked' },
+    },
+    {
+      action: 'contacts.unblocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'blocked' },
+      after: { state: 'unblocked' },
+    },
+  ]);
+});
+
+fixture('GET /contacts/follow-ups', async () => {
+  const { a, b } = await pair();
+  const own = await contact(a);
+  const foreign = await contact(b);
+  const date = new Date();
+  await queueTask(a, own, 'Today', date);
+  await queueTask(a, own, 'Also today', date);
+  await queueTask(a, own, 'Overdue', new Date(date.getTime() - 86_400_000));
+  await queueTask(a, own, 'Unscheduled', null);
+  await queueTask(b, foreign, 'Other shop', date);
+
+  const route = '/contacts/follow-ups';
+  const first = (await success(a, 'GET', `${route}?bucket=today&limit=1`, 200)).json();
+  expect(first.items).toHaveLength(1);
+  expect(first.nextCursor).toEqual(expect.any(String));
+  const next = new URLSearchParams({ bucket: 'today', cursor: first.nextCursor });
+  const second = (await success(a, 'GET', `${route}?${next}`, 200)).json();
+  expect(second.items).toHaveLength(1);
+  expect(second.items[0].id).not.toBe(first.items[0].id);
+  expect(second.items[0].contactId).toBe(own);
+  expect((await success(a, 'GET', `${route}?bucket=overdue`, 200)).json().items).toMatchObject([
+    { title: 'Overdue', contactId: own },
+  ]);
+  expect((await success(a, 'GET', `${route}?bucket=upcoming`, 200)).json().items).toMatchObject([
+    { title: 'Unscheduled', contactId: own, dueAt: null },
+  ]);
+  expect((await success(b, 'GET', route, 200)).json().items).toMatchObject([
+    { title: 'Other shop', contactId: foreign },
+  ]);
+});
+
+async function queueTask(shop: Shop, contactId: string, title: string, dueAt: Date | null) {
+  await f.admin.pool.query(
+    'insert into tasks(id,store_id,contact_id,assignee_user_id,title,due_at) values(gen_random_uuid(),$1,$2,$3,$4,$5)',
+    [shop.id, contactId, shop.owner.id, title, dueAt],
+  );
+}
+
+fixture('POST /contacts/voice-drafts', async () => {
+  const { a, b } = await pair();
+  const path = '/contacts/voice-drafts';
+  const payload = { audio: 'YWJjZA==', contentType: 'audio/webm', attemptId: randomUUID() };
+  const usage = app.get(UsageService);
+  const ai = app.get(AiService);
+  const allowance = vi.spyOn(usage, 'hasAllowance').mockResolvedValue(true);
+  const consumed = vi.spyOn(usage, 'isConsumed').mockResolvedValue(false);
+  const transcribe = vi.spyOn(ai, 'transcribe').mockImplementation(async (storeId) => ({
+    kind: 'output',
+    text: storeId === a.id ? 'নাম রিনা' : 'Name Karim',
+  }));
+  const extract = vi.spyOn(ai, 'run').mockResolvedValue({ kind: 'failure', code: 'LLM_TIMEOUT' });
+  try {
+    expect((await f.request(a.member, 'POST', path, payload)).statusCode).toBe(403);
+    expect((await f.request(b.owner, 'POST', path, { ...payload, storeId: a.id })).statusCode).toBe(
+      400,
+    );
+    expect((await success(a, 'POST', path, 200, payload)).json()).toEqual({
+      transcript: 'নাম রিনা',
+      fields: {},
+    });
+    expect((await success(b, 'POST', path, 200, payload)).json()).toEqual({
+      transcript: 'Name Karim',
+      fields: {},
+    });
+    const contacts = await f.admin.pool.query('select id from contacts where store_id in ($1,$2)', [
+      a.id,
+      b.id,
+    ]);
+    expect(contacts.rows).toEqual([]);
+    allowance.mockResolvedValue(false);
+    expect((await f.request(b.owner, 'POST', path, payload)).statusCode).toBe(409);
+  } finally {
+    extract.mockRestore();
+    transcribe.mockRestore();
+    consumed.mockRestore();
+    allowance.mockRestore();
+  }
+});
+
 fixture('POST /contacts', async () => {
   const { a, b } = await pair(),
     id = await contact(a),
@@ -2259,6 +2622,91 @@ for (const part of [
     await hidden(b, 'GET', (value) => `/contacts/${value}/${part}`, id);
   });
 }
+fixture('GET /contacts/:contactId/follow-ups', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const url = (value: string) => `/contacts/${value}/follow-ups`;
+  const created = await success(a, 'POST', url(id), 201, followUpInput(a.owner.id));
+  const page = (await success(a, 'GET', url(id), 200)).json();
+  expect(page.items).toEqual([created.json()]);
+  await hidden(b, 'GET', url, id);
+});
+
+fixture('POST /contacts/:contactId/follow-ups', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const url = (value: string) => `/contacts/${value}/follow-ups`;
+  const input = followUpInput(a.owner.id);
+  expect((await success(a, 'POST', url(id), 201, input)).json()).toMatchObject({
+    ...input,
+    status: 'open',
+  });
+  await hidden(b, 'POST', url, id, () => followUpInput(b.owner.id));
+  expect((await f.request(a.owner, 'POST', url(id), followUpInput(b.owner.id))).statusCode).toBe(
+    400,
+  );
+  expect(
+    (await f.request(a.owner, 'POST', url(id), { ...input, dueAt: '2020-01-01T00:00:00.000Z' }))
+      .statusCode,
+  ).toBe(400);
+});
+
+fixture('PATCH /contacts/:contactId/follow-ups/:followUpId', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const path = `/contacts/${id}/follow-ups`;
+  const created = (await success(a, 'POST', path, 201, followUpInput(a.owner.id))).json();
+  const own = `${path}/${created.id}`;
+  expect((await f.request(a.member, 'POST', path, followUpInput(a.member.id))).statusCode).toBe(
+    403,
+  );
+  expect((await f.request(a.member, 'PATCH', own, { action: 'complete' })).statusCode).toBe(403);
+  await success(a, 'PATCH', own, 200, { action: 'assign', assigneeUserId: a.member.id });
+  expect(
+    (await f.request(a.member, 'PATCH', own, { action: 'assign', assigneeUserId: null }))
+      .statusCode,
+  ).toBe(403);
+  const otherContact = await contact(b);
+  await hidden(
+    b,
+    'PATCH',
+    (value) => `/contacts/${otherContact}/follow-ups/${value}`,
+    created.id,
+    () => ({
+      action: 'complete',
+    }),
+  );
+  const dueAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+  const snoozed = await f.request(a.member, 'PATCH', own, { action: 'snooze', dueAt });
+  expect(snoozed.statusCode, snoozed.body).toBe(200);
+  expect(snoozed.json().dueAt).toBe(dueAt);
+  const unassigned = await success(a, 'PATCH', own, 200, {
+    action: 'assign',
+    assigneeUserId: null,
+  });
+  expect(unassigned.json().assigneeUserId).toBeNull();
+  const completed = await success(a, 'PATCH', own, 200, { action: 'complete' });
+  expect(completed.json()).toMatchObject({ status: 'done', doneAt: expect.any(String) });
+  expect((await f.request(a.owner, 'PATCH', own, { action: 'snooze', dueAt })).statusCode).toBe(
+    409,
+  );
+});
+
+fixture('GET /contacts/follow-up-assignees', async () => {
+  const { a, b } = await pair();
+  const users = (await success(a, 'GET', '/contacts/follow-up-assignees', 200)).json();
+  expect(users).toContainEqual({ userId: a.owner.id, name: expect.any(String) });
+  expect(users.map((entry: { userId: string }) => entry.userId)).not.toContain(b.owner.id);
+});
+
+function followUpInput(assigneeUserId: string) {
+  return {
+    title: 'শুক্রবারে কল করুন',
+    dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+    assigneeUserId,
+  };
+}
+
 fixture('POST /contacts/:contactId/notes', async () => {
   const { a, b } = await pair(),
     id = await contact(a);
@@ -2705,6 +3153,64 @@ fixture('GET /imports/:importId', async () => {
   });
   await hidden(b, 'GET', (value) => `/imports/${value}`, id);
 });
+const posMapping = { mapping: { reference: 0, soldAt: 1, total: 2, phone: 3 } };
+
+async function posImport(shop: Shop) {
+  const body = new TextEncoder().encode('Ref,Date,Total,Phone\nR-1,2026-11-01,225.50,01712345678');
+  const issued = (
+    await success(shop, 'POST', '/pos-imports', 201, { sizeBytes: body.byteLength })
+  ).json();
+  expect(
+    (
+      await fetch(issued.uploadUrl, {
+        method: 'PUT',
+        body,
+        headers: { 'Content-Type': 'text/csv' },
+      })
+    ).status,
+  ).toBe(200);
+  return issued.importId as string;
+}
+
+fixture('POST /pos-imports', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  expect(await f.row('imports', id)).toMatchObject({ store_id: a.id, kind: 'pos_csv' });
+  expect((await f.request(b.member, 'POST', '/pos-imports', { sizeBytes: 120 })).statusCode).toBe(
+    403,
+  );
+});
+
+fixture('POST /pos-imports/:importId/preview', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}/preview`;
+  expect((await success(a, 'POST', url(id), 200, posMapping)).json()).toMatchObject({
+    counts: { new: 1 },
+  });
+  await hidden(b, 'POST', url, id, () => posMapping);
+  await hidden(a, 'POST', url, await customerImport(a), () => posMapping);
+});
+
+fixture('POST /pos-imports/:importId/start', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}/start`;
+  await hidden(b, 'POST', url, id, () => posMapping);
+  expect((await success(a, 'POST', url(id), 202, posMapping)).json()).toMatchObject({
+    id,
+    status: 'importing',
+  });
+});
+
+fixture('GET /pos-imports/:importId', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, status: 'uploaded' });
+  await hidden(b, 'GET', url, id);
+});
+
 async function productImport(shop: Shop) {
   const result = await success(shop, 'POST', '/product-imports', 201, { sizeBytes: 120 });
   expect(result.json().uploadUrl).toContain(`/imports/${shop.id}/`);
@@ -2874,6 +3380,52 @@ fixture('GET /customer-insights', async () => {
   }
   await success(a, 'GET', '/customer-insights?source=bogus', 400);
 });
+fixture('POST /customer-insights/:insightId/campaign-audience', async () => {
+  const { a, b } = await pair();
+  const buyer = await contact(a);
+  const unrelated = await contact(a);
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     select gen_random_uuid(),$1,number,$2,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000
+     from generate_series(1,100) number`,
+    [a.id, buyer, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     values(gen_random_uuid(),$1,101,$2,'manual','user','করিম',$3,'চট্টগ্রাম','Chattogram',9000,9000)`,
+    [a.id, unrelated, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+      values($1,$2,'places','store',current_date-89,current_date,$3,now())`,
+    [
+      insightId,
+      a.id,
+      {
+        kind: 'places',
+        districts: [{ district: 'Dhaka', orders: 100, customers: 1, percentRepeat: 100 }],
+      },
+    ],
+  );
+  const url = (id: string) => `/customer-insights/${id}/campaign-audience`;
+  expect((await f.request(a.member, 'POST', url(insightId))).statusCode).toBe(403);
+  await hidden(b, 'POST', url, insightId);
+  const { segmentId } = (await success(a, 'POST', url(insightId), 201)).json();
+  expect(await f.row('segments', segmentId)).toMatchObject({
+    store_id: a.id,
+    one_off: true,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'contact', operator: 'is_any_of', values: [buyer] }],
+    },
+  });
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  await hidden(a, 'POST', url, insightId);
+});
+
 fixture('POST /customer-insights/:insightId/hide', async () => {
   const { a, b } = await pair();
   const insightId = randomUUID();
@@ -7745,6 +8297,52 @@ fixture('POST /products/:productId/write-description', async () => {
   } finally {
     model.mockRestore();
   }
+});
+
+async function savedAssistantThread(shop: Shop) {
+  const threadId = randomUUID();
+  await f.admin.pool.query(
+    `insert into assistant_messages(id,store_id,user_id,thread_id,role,content,data_used) values
+       (gen_random_uuid(),$1,$2,$3,'user','How many orders?','{"unanswered":true}'),
+       (gen_random_uuid(),$1,$2,$3,'assistant','I cannot answer that yet.','{"sources":[]}')`,
+    [shop.id, shop.owner.id, threadId],
+  );
+  return threadId;
+}
+
+fixture('GET /assistant/threads', async () => {
+  const { a, b } = await pair();
+  const id = await savedAssistantThread(a);
+  const url = '/assistant/threads';
+  expect((await success(a, 'GET', url, 200)).json().items).toContainEqual(
+    expect.objectContaining({ id }),
+  );
+  expect((await success(b, 'GET', url, 200)).json().items).toEqual([]);
+  const member = await f.request(a.member, 'GET', url);
+  expect(member.statusCode).toBe(200);
+  expect(member.json().items).toEqual([]);
+});
+
+fixture('GET /assistant/threads/:threadId', async () => {
+  const { a, b } = await pair();
+  const id = await savedAssistantThread(a);
+  const url = (value: string) => `/assistant/threads/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json().items).toHaveLength(2);
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(404);
+});
+
+fixture('GET /assistant/unanswered', async () => {
+  const { a, b } = await pair();
+  await savedAssistantThread(a);
+  const url = '/assistant/unanswered';
+  expect((await success(a, 'GET', url, 200)).json().items).toContainEqual(
+    expect.objectContaining({ text: 'How many orders?' }),
+  );
+  expect((await success(b, 'GET', url, 200)).json().items).toEqual([]);
+  const member = await f.request(a.member, 'GET', url);
+  expect(member.statusCode).toBe(200);
+  expect(member.json().items).toEqual([]);
 });
 
 fixture('POST /assistant/messages', async () => {
