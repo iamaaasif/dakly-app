@@ -23,13 +23,21 @@ function threadHref(threadId: string | null) {
   return threadId ? `/ask-dakly?thread=${encodeURIComponent(threadId)}` : '/ask-dakly';
 }
 
-function toTurn({ role, text, sources, restricted, productDraft }: AssistantSavedMessage): Turn {
+function toTurn({
+  role,
+  text,
+  sources,
+  restricted,
+  productDraft,
+  productReview,
+}: AssistantSavedMessage): Turn {
   if (role === 'user') return { role, text };
   return {
     role,
     text,
     sources,
     proposal: !restricted && productDraft ? { kind: 'draft', draft: productDraft } : undefined,
+    productReview: restricted ? undefined : productReview,
   };
 }
 
