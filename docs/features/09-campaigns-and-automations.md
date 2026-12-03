@@ -592,9 +592,11 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approved WhatsApp template value. Dakly reads the name saved on the first delivered line of the customer’s most recent delivery. A partial delivery contributes only items the customer received. If the customer has no delivered product name the message can use, the step fails before dispatch.
 
-### Waiting for a workflow reply or link tap (CAMP-14)
+### Workflow reply and link tap rules (CAMP-14)
 
 An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
+
+A condition split can check **Replied after step** for an earlier chat send. When the split runs, it looks up that run's exact send and checks for a saved customer message sent later in the same conversation. Button-specific splits still need a workflow button event source.
 
 ### Order fields in workflow text (ORD-4)
 
