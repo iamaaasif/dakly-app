@@ -17,6 +17,7 @@ import { changeTrigger, pickableTriggers, type TriggerChange } from '../workflow
 import { findFilter, setFilter, toggleValue } from '../workflow-trigger-filters';
 import { ChoiceChips, KeywordChips } from './workflow-filter-chips';
 import { PostPicker, ProductPicker } from './workflow-filter-pickers';
+import { WorkflowTagFilter } from './workflow-tag-filter';
 import { OrderTotalFilters } from './workflow-total-filters';
 import { SessionDialog } from '@/components/session-dialog';
 
@@ -139,6 +140,7 @@ function hasTriggerForm(graph: AutomationGraph) {
   return (
     graph.trigger.key === 'comment_on_post' ||
     graph.trigger.key === 'message_received' ||
+    graph.trigger.key === 'tag_added' ||
     hasOrderTotals(graph)
   );
 }
@@ -177,8 +179,13 @@ function TriggerChoice({ graph, onChange }: FormProps) {
     : [current, ...pickableTriggers];
   function choose(key: TriggerKey) {
     const change = changeTrigger(graph, key);
-    if (change.orderDetailSteps.length || change.replySteps.length) setPending({ key, change });
+    if (key === 'tag_added' || change.orderDetailSteps.length || change.replySteps.length)
+      setPending({ key, change });
     else onChange(change.graph);
+  }
+  function apply(next: AutomationGraph) {
+    onChange(next);
+    setPending(undefined);
   }
   return (
     <div className="space-y-1.5">
@@ -200,16 +207,21 @@ function TriggerChoice({ graph, onChange }: FormProps) {
           title={`Change trigger to ${triggerTitles[pending.key]}?`}
           onClose={() => setPending(undefined)}
         >
-          <ChangeWarning change={pending.change} />
-          <Button
-            className="mt-4"
-            onClick={() => {
-              onChange(pending.change.graph);
-              setPending(undefined);
-            }}
-          >
-            Change trigger
-          </Button>
+          <div className="space-y-4">
+            {pending.change.orderDetailSteps.length > 0 || pending.change.replySteps.length > 0 ? (
+              <ChangeWarning change={pending.change} />
+            ) : null}
+            {pending.key === 'tag_added' ? (
+              <WorkflowTagFilter
+                submitLabel="Change trigger"
+                onSubmit={(tag) =>
+                  apply(setFilter(pending.change.graph, 'tag', { field: 'tag', tag }))
+                }
+              />
+            ) : (
+              <Button onClick={() => apply(pending.change.graph)}>Change trigger</Button>
+            )}
+          </div>
         </SessionDialog>
       )}
     </div>
@@ -217,6 +229,7 @@ function TriggerChoice({ graph, onChange }: FormProps) {
 }
 
 export function WorkflowTriggerPanel({ graph, onChange, onClose }: Props) {
+  const tag = findFilter(graph, 'tag')?.tag;
   return (
     <Sheet
       open
@@ -233,6 +246,14 @@ export function WorkflowTriggerPanel({ graph, onChange, onClose }: Props) {
         )}
         {graph.trigger.key === 'message_received' && (
           <MessageFilters graph={graph} onChange={onChange} />
+        )}
+        {graph.trigger.key === 'tag_added' && (
+          <WorkflowTagFilter
+            key={tag}
+            tag={tag}
+            submitLabel="Apply tag"
+            onSubmit={(next) => onChange(setFilter(graph, 'tag', { field: 'tag', tag: next }))}
+          />
         )}
         {hasOrderTotals(graph) && <OrderTotalFilters graph={graph} onChange={onChange} />}
         {!hasTriggerForm(graph) && (
