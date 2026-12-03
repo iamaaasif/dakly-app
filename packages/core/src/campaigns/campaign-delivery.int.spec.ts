@@ -277,6 +277,7 @@ describe('Campaign sender (Postgres)', () => {
       await admin.pool.query("update stores set status='active', delete_after=null where id=$1", [
         storeId,
       ]);
+      await campaigns.cancel(storeId, id, actor);
     }
   });
 
