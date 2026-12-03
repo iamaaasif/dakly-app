@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 
+import { ContactsService } from '../contacts/contacts.service';
 import { LinksService } from '../links/links.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { newId } from '../platform/database/new-id';
@@ -24,6 +25,7 @@ import {
 
 type Route = NonNullable<Awaited<ReturnType<MessagingService['latestChatRoute']>>>;
 const CHAT_CHANNELS: readonly ChatChannel[] = ['whatsapp', 'messenger', 'instagram'];
+const FIRST_NAME = '{first_name}';
 const CHANNEL_NAMES = {
   whatsapp: 'WhatsApp',
   messenger: 'Messenger',
@@ -42,6 +44,7 @@ export class AutomationMessengerSendService {
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
     @Inject(WhatsAppTemplateLookupService)
     private readonly templates: WhatsAppTemplateLookupService,
+    @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(LinksService) private readonly links: LinksService,
   ) {}
 
@@ -115,7 +118,7 @@ export class AutomationMessengerSendService {
     times: { sentAt: Date; firstTriedAt: Date },
   ): Promise<GateResult> {
     if (!route) return { decision: skipped('no_address') };
-    const planned = await this.plan(storeId, { orderId, step, channel, route });
+    const planned = await this.plan(storeId, { orderId, contactId, step, channel, route });
     if ('problem' in planned) return { outcome: 'template_unavailable', problem: planned.problem };
     const { template } = planned;
     const stepId = newId();
@@ -189,24 +192,24 @@ export class AutomationMessengerSendService {
   }
 
   // The words the customer gets. WhatsApp has no short limit, so it keeps the full text; a
-  // template's variables take the same order fields as the text.
+  // template's variables take the same fields as the text.
   private async plan(
     storeId: string,
     {
-      orderId,
       step,
       channel,
       route,
-    }: { orderId: string | null; step: SendStep; channel: ChatChannel; route: Route },
+      ...recipient
+    }: Pick<ReserveInput, 'orderId' | 'contactId' | 'step' | 'channel'> & { route: Route },
   ) {
-    const render = async (text: string) =>
-      (await (await this.orderText.prepare(storeId, orderId, text))?.render()) ?? text;
     const wanted = channel === 'whatsapp' ? step.message.whatsappTemplate : undefined;
     if (!wanted) {
       const text =
         channel === 'whatsapp'
           ? step.message.text
           : (step.message.messengerText ?? step.message.text);
+      const fallback = /\p{Script=Bengali}/u.test(text) ? 'বন্ধু' : 'there';
+      const render = await this.messageRenderer(storeId, recipient, [text], fallback);
       return { body: await render(text), template: undefined };
     }
     const found = await this.templates.check(storeId, wanted.templateId, {
@@ -215,14 +218,35 @@ export class AutomationMessengerSendService {
       connectionId: route.connectionId,
     });
     if ('problem' in found) return found;
+    const { templateId, name, language, renderBody } = found.template;
+    const fallback = language.split(/[-_]/u)[0] === 'bn' ? 'বন্ধু' : 'there';
+    const render = await this.messageRenderer(storeId, recipient, wanted.variables, fallback);
     // Meta refuses a variable with a line break, a tab or a run of spaces.
     const values: string[] = [];
     for (const variable of wanted.variables)
       values.push((await render(variable)).replace(/\s+/g, ' ').trim());
-    const { templateId, name, language, renderBody } = found.template;
     return {
       body: renderBody(values),
       template: { templateId, name, language, parameters: values },
+    };
+  }
+
+  private async messageRenderer(
+    storeId: string,
+    { contactId, orderId }: Pick<ReserveInput, 'contactId' | 'orderId'>,
+    texts: string[],
+    fallback: string,
+  ) {
+    const recipient = texts.some((text) => text.includes(FIRST_NAME))
+      ? await this.contacts.findRecipient(storeId, contactId)
+      : undefined;
+    const name = recipient?.name?.trim().split(/\s+/u)[0];
+    // A profile name can be an address or an account identifier. Use a greeting for those.
+    const firstName = name && /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(name) ? name : fallback;
+    return async (text: string) => {
+      const prepared = await this.orderText.prepare(storeId, orderId, text);
+      const body = prepared ? await prepared.render() : text;
+      return body.replaceAll(FIRST_NAME, () => firstName);
     };
   }
 

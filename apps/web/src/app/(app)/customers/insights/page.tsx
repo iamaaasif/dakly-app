@@ -1,11 +1,6 @@
-import { z } from 'zod';
-
-import { customerInsightSources } from '@dakly/contracts/contacts';
-
 import { CustomerInsightsScreen } from '@/features/customer-insights/components/customer-insights-screen';
+import { parseCustomerInsightsQuery } from '@/features/customer-insights/customer-insights-query';
 import { requireSession } from '@/lib/require-session';
-
-const insightsQuerySchema = z.object({ source: z.enum(customerInsightSources).catch('all') });
 
 export default async function CustomerInsightsPage({
   searchParams,
@@ -19,6 +14,6 @@ export default async function CustomerInsightsPage({
         You need permission to view customers to see customer insights.
       </p>
     );
-  const { source } = insightsQuerySchema.parse(await searchParams);
-  return <CustomerInsightsScreen source={source} />;
+  const query = parseCustomerInsightsQuery(await searchParams);
+  return <CustomerInsightsScreen {...query} />;
 }

@@ -577,6 +577,10 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 - Advancing to the next step sets its due time to the advancement time. Renewing the same step keeps its existing due time. A worker lease that expires during SMS preparation also keeps the original due time for recovery.
 - Step outcomes: `scheduled` (wait), `path_N` or `else` (splits), `sending`, `sent`, `skipped`, `late`, `unconfirmed` and `failed` (send), `done` (action and exit).
 
+### First name in workflow chat messages (CAMP-14)
+
+`{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
+
 ### Order fields in workflow text (ORD-4)
 
 A workflow that starts from an order can write `{order_number}`, `{order_total}` and `{confirm_link}` in a send step's text. The graph is refused when another trigger uses them. The run keeps the order that started it (`trigger_order_id`). On the first send the runner reads the order, fills the fields, and counts SMS parts on the filled text with a stand-in link of the real length before it reserves credits. The filled text is kept on the send step (`rendered_text`), so a retry sends the same words even if the order is edited meanwhile.

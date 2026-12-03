@@ -485,6 +485,7 @@ describe('AutomationRunsService', () => {
         orderText,
         repository as unknown as AutomationRunsRepository,
         { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
+        contacts as unknown as ContactsService,
         links as unknown as LinksService,
       ),
       conditions,
