@@ -58,6 +58,6 @@ export class GoldenEvalService {
 
   // Asks the real agent pipeline of the eval shop, which holds the catalog the cases assume.
   liveResponder(storeId: string): EvalResponder {
-    return (golden) => this.practice.ask(storeId, golden.question);
+    return (golden) => this.practice.askForEvaluation(storeId, golden.question);
   }
 }

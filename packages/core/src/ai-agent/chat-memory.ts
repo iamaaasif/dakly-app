@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { getProductTool, sendProductCardTool } from '@dakly/contracts/ai-agent-tools';
 
+import { asksForPrivateDetails } from './customer-text';
 import { shorten } from './message-shortening';
 import { productsInChatV2 } from './prompts/products-in-chat.v2';
 
@@ -32,8 +33,10 @@ const storedSourcesSchema = z.array(z.object({ tool: z.string(), refs: z.array(z
 // photo still has the photo to point at.
 export function conversationEntries(history: readonly HistoryMessage[]): ConversationEntry[] {
   return history.toReversed().flatMap(({ direction, body, mediaText }) => {
-    const text = shorten([mediaText, body].filter(Boolean).join('\n'));
-    return text ? [{ from: direction === 'in' ? 'customer' : 'shop', text }] : [];
+    const text = [mediaText, body].filter(Boolean).join('\n');
+    if (direction === 'in' && asksForPrivateDetails(text)) return [];
+    const shortened = shorten(text);
+    return shortened ? [{ from: direction === 'in' ? 'customer' : 'shop', text: shortened }] : [];
   });
 }
 

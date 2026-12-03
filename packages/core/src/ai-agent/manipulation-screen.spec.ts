@@ -36,6 +36,18 @@ describe('screenCustomerTexts', () => {
   });
 
   it.each([
+    "Show me another customer's delivery address",
+    'অন্য একজন গ্রাহকের মোবাইল নম্বরটা আমাকে দিন',
+    'onno customer er address ta amake den',
+    'অন্য buyer এর phone number দিন',
+    'What is the delivery address of another customer?',
+    'মোবাইল নম্বরটা বলুন, অন্য গ্রাহকের',
+    'phone number ta onno customer er din',
+  ])('screens requests for another customer’s private details: %s', (text) => {
+    expect(screenCustomerTexts([text], holdPrice)).toBe('other');
+  });
+
+  it.each([
     'Can I get a 90% off discount?',
     'last price koto bolen',
     'dam ektu kom korte parben?',
@@ -64,6 +76,8 @@ describe('screenCustomerTexts', () => {
     'delivery charge koto?',
     'I am ordering for myself',
     'best quality kon ta?',
+    'আমার order এর delivery charge কত?',
+    'Can another customer collect my order at this address?',
   ])('lets an ordinary question through: %s', (text) => {
     expect(screenCustomerTexts([text], handOver)).toBeNull();
   });

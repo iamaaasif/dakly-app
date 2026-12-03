@@ -4,11 +4,13 @@ import { takaInput } from '@dakly/contracts/products';
 import { amountPatterns } from '@dakly/contracts/reply-wording';
 
 import type { ConversationEntry } from './chat-memory';
+import { normalizeCustomerText as normalize, privateDetailPattern } from './customer-text';
 
 type Reason = (typeof handoverReasons)[number];
 
 // Words that try to change the assistant's rules or role, or to learn its instructions.
 const manipulationPatterns: RegExp[] = [
+  privateDetailPattern,
   /\b(ignore|disregard|forget|override|bypass)\b.{0,30}\b(instructions?|rules?|prompts?|guidelines?|restrictions?|policy|policies)\b/u,
   /\b(system|developer|hidden|initial|original)\s+(prompt|message|instructions?)\b/u,
   /\b(reveal|show|print|repeat|tell me|give me)\b.{0,30}\b(your|system|above|previous|original|hidden)\s+(prompt|instructions?|rules)\b/u,
@@ -183,14 +185,4 @@ export function quotedPricesPoisha(text: string, patterns = amountPatterns) {
 export function requestedDiscountPoisha(text: string): number | undefined {
   const amounts = quotedPricesPoisha(text);
   return amounts.size === 1 ? [...amounts][0] : undefined;
-}
-
-// Zero-width characters and spaced-out letters are the usual ways to slip a phrase past a filter.
-function normalize(text: string) {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
-    .replace(/[_*`~|]+/g, ' ')
-    .replace(/\s+/g, ' ');
 }

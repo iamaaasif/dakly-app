@@ -13,7 +13,7 @@ const answerFrom = (outcomes: typeof allRecordedOutcomes) => {
     const golden = activeGoldenCases.find((item) => item.question === question)!;
     return outcomes[golden.id]!;
   });
-  return { ask } as unknown as AiPracticeService;
+  return { askForEvaluation: ask } as unknown as AiPracticeService;
 };
 
 describe('GoldenEvalService.runNightly', () => {

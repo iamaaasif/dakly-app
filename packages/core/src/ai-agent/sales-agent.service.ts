@@ -429,10 +429,5 @@ function isUnconfirmed(
 ) {
   if (call.name !== CONFIRM_TOOL) return false;
   if (!customerConfirms(customerTexts)) return true;
-  return results.some(
-    ({ tool, result }) =>
-      tool === DRAFT_TOOL &&
-      'orderNumber' in result &&
-      call.argumentsJson.includes(String(result.orderNumber)),
-  );
+  return results.some(({ tool, result }) => tool === DRAFT_TOOL && 'orderNumber' in result);
 }

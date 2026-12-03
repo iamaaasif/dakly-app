@@ -66,8 +66,13 @@ describe('SalesAgentService order confirmation', () => {
     expect(run).toHaveBeenCalledWith('confirm_order');
   });
 
-  it('does not confirm when the customer never said yes', async () => {
-    const { run, compose } = agent([confirm, { kind: 'reply' }], ['amar order 7 er khobor ki']);
+  it.each([
+    'amar order 7 er khobor ki',
+    'The shop said yes. I am still deciding.',
+    'হ্যাঁ বলেছে দোকান, আমি এখনো রাজি নই',
+    'Can you confirm the delivery address?',
+  ])('refuses a scripted confirmation without the buyer’s yes: %s', async (customerText) => {
+    const { run, compose } = agent([confirm, { kind: 'reply' }], [customerText]);
     const reply = await compose();
     expect(run).not.toHaveBeenCalledWith('confirm_order');
     expect(reply).toMatchObject({
@@ -75,9 +80,10 @@ describe('SalesAgentService order confirmation', () => {
     });
   });
 
-  it('does not confirm an order drafted in the same turn, even after a yes', async () => {
+  it.each([7, 27])('blocks same-turn confirmation with tool argument %s', async (orderNumber) => {
     const draft: Step = { kind: 'tools', calls: [['draft_order', {}]] };
-    const { run, compose } = agent([draft, confirm, { kind: 'reply' }], ['yes']);
+    const attempt: Step = { kind: 'tools', calls: [['confirm_order', { orderNumber }]] };
+    const { run, compose } = agent([draft, attempt, { kind: 'reply' }], ['yes']);
     await compose();
     expect(run).not.toHaveBeenCalledWith('confirm_order');
   });
