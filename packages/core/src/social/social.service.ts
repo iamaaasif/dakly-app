@@ -15,6 +15,7 @@ import type { FileStorageDriver } from '@dakly/providers/file-storage/file-stora
 
 import { AuditService } from '../audit/audit.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
+import { OrderAttributionService } from '../orders/order-attribution.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
@@ -25,7 +26,7 @@ import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { nextPostingSlot, recommendedPostingSlots } from './next-posting-slot';
 import { validateInstagramPhotos, validateInstagramPost } from './post-content';
-import { copyOf, photosOf, response } from './post-response';
+import { copyOf, listedPosts, photosOf, publishedIds, response } from './post-response';
 import { socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
 
@@ -50,6 +51,7 @@ export class SocialService {
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(FILE_STORAGE_DRIVER)
     private readonly storage: Pick<FileStorageDriver, 'createDownloadUrl'>,
+    @Inject(OrderAttributionService) private readonly attribution: OrderAttributionService,
   ) {}
 
   createDraft(
@@ -105,11 +107,12 @@ export class SocialService {
   }
 
   private async respondAll(storeId: string, rows: { post: Post; targets: Target[] }[]) {
-    const urls = await this.photoUrls(
-      storeId,
-      rows.map(({ post }) => post),
-    );
-    return rows.map(({ post, targets }) => response(post, targets, photosOf(post, urls)));
+    const posts = rows.map(({ post }) => post);
+    const [urls, counts] = await Promise.all([
+      this.photoUrls(storeId, posts),
+      this.attribution.countsByPost(storeId, publishedIds(rows)),
+    ]);
+    return listedPosts(rows, urls, counts);
   }
 
   private async photoUrls(storeId: string, posts: Post[]) {

@@ -12,6 +12,7 @@ import type { PushDriver } from '@dakly/providers/push/push-driver';
 import { DatabaseModule } from '../platform/database/database.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { NotificationsModule } from './notifications.module';
+import { NotificationsRepository, type UnopenedCursor } from './notifications.repository';
 import { type NotifyInput, NotificationsService } from './notifications.service';
 import { PUSH_DRIVER, PushSubscriptionsService } from './push-subscriptions.service';
 
@@ -128,6 +129,15 @@ describe('unopened Fix now alerts', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('sends when the owner chooses the full 24-hour wait and the next sweep runs a minute later', async () => {
+    const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
+    const a = await shop({ fixNowAlertAfterMinutes: 1440 });
+    await cardAged(a.storeId, 1441);
+    await notifications.escalateUnopenedFixNow();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await escalatedAt(a.storeId)).not.toBeNull();
+  });
+
   it('sends nothing for a member without the push channel, or for an opened card', async () => {
     const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
     const smsOnly = await shop({ fixNowAlertAfterMinutes: 15, fixNowAlertChannels: ['sms'] });
@@ -159,7 +169,7 @@ describe('unopened Fix now alerts', () => {
     expect(left.rows.map((row) => row.id)).toEqual([kept]);
   });
 
-  it('reaches a due card even when over 500 older cards stay unalerted', async () => {
+  it('keeps team cards in the app when the owner has switched push off', async () => {
     const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
     const a = await shop({ fixNowAlertAfterMinutes: 15, fixNowAlertChannels: ['sms'] });
     await admin.pool.query(
@@ -188,12 +198,11 @@ describe('unopened Fix now alerts', () => {
       [a.storeId, other],
     );
     await notifications.escalateUnopenedFixNow();
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('ends after the last page when many unalerted cards share one created time', async () => {
-    const send = vi.spyOn(driver, 'send').mockResolvedValue('sent');
-    const a = await shop({ fixNowAlertAfterMinutes: 15, fixNowAlertChannels: ['sms'] });
+  it('pages owner cards without skipping any that share a microsecond timestamp', async () => {
+    const a = await shop({ fixNowAlertAfterMinutes: 15 });
     // One statement, so every row gets the same now() with its microseconds.
     await admin.pool.query(
       `insert into notifications(id,store_id,user_id,category,type,title,status,dedupe_key,created_at)
@@ -201,8 +210,26 @@ describe('unopened Fix now alerts', () => {
        from generate_series(1,1001) n`,
       [a.storeId, a.userId],
     );
-    await notifications.escalateUnopenedFixNow();
-    expect(send).not.toHaveBeenCalled();
-    expect(await escalatedAt(a.storeId)).toBeNull();
+    const repository = app.get(NotificationsRepository);
+    const to = new Date();
+    const from = new Date(to.getTime() - 24 * 60 * 60 * 1000);
+    let after: UnopenedCursor | undefined;
+    const ids: string[] = [];
+    for (const size of [500, 500, 1]) {
+      const page = await repository.unopenedFixNow(a.storeId, {
+        userId: a.userId,
+        from,
+        to,
+        after,
+      });
+      expect(page).toHaveLength(size);
+      ids.push(...page.map(({ id }) => id));
+      const last = page.at(-1)!;
+      after = { id: last.id, time: last.cursorTime };
+    }
+    expect(new Set(ids).size).toBe(1001);
+    expect(
+      await repository.unopenedFixNow(a.storeId, { userId: a.userId, from, to, after }),
+    ).toEqual([]);
   });
 });

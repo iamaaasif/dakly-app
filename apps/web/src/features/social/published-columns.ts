@@ -6,6 +6,7 @@ export const publishedColumns = [
   'comments',
   'shares',
   'linkClicks',
+  'orders',
 ] as const;
 export type PublishedColumn = (typeof publishedColumns)[number];
 
@@ -17,6 +18,7 @@ export const publishedColumnLabels: Record<PublishedColumn, string> = {
   comments: 'Comments',
   shares: 'Shares',
   linkClicks: 'Link clicks',
+  orders: 'Orders',
 };
 
 // An absent `columns` address value means all of them; an empty one means none.
