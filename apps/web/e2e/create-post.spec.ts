@@ -129,6 +129,9 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await expect(page.getByLabel('Post to Urban Trend', { exact: true })).toBeChecked();
     await capture(page, 'step-4-publish-now');
     await page.getByRole('radio', { name: /Choose a time/ }).check();
+    const upcoming = page.getByRole('region', { name: 'Next open times' });
+    await expect(upcoming.locator('time')).toHaveCount(3);
+    await capture(page, 'step-4-next-open-times', upcoming);
     await page.getByLabel('Schedule date').fill('2027-03-06');
     await page.getByLabel('Schedule time').fill('20:30');
     await capture(page, 'step-4-publish-schedule');

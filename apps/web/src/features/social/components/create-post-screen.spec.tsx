@@ -76,7 +76,15 @@ function show(accounts: unknown[] = [account]) {
     if (url.includes('/channel-connections'))
       return Response.json({ items: accounts, nextCursor: null }, { headers });
     if (url.includes('/queue-slots'))
-      return Response.json({ items: [], nextCursor: null }, { headers });
+      return Response.json(
+        {
+          channelConnectionId: pageId,
+          slots: [{ weekday: 6, time: '20:30' }],
+          timeZone: 'Asia/Dhaka',
+          nextOpenTimes: ['2099-11-07T14:30:00.000Z'],
+        },
+        { headers },
+      );
     if (url.includes('/content-pieces/generate'))
       return Response.json({ options: ['Winter kurtis, 15% off'], aiRunId: 'run' }, { headers });
     return Response.json(draft, { headers });
@@ -156,6 +164,7 @@ it('schedules at the chosen time and says when it will go out', async () => {
   await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
   await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
   await user.click(await screen.findByRole('radio', { name: /Choose a time/ }));
+  expect(await screen.findByText('Sat, Nov 7 at 8:30 pm')).toBeTruthy();
   await user.type(screen.getByLabelText('Schedule date'), '2099-11-07');
   await user.type(screen.getByLabelText('Schedule time'), '20:30');
   await user.click(screen.getByRole('button', { name: 'Schedule Post' }));
