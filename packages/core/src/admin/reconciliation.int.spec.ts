@@ -5,29 +5,18 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { Queue } from 'bullmq';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { nightlySettlementFeed } from '../../test/settlement-job-feed';
 import { AuthModule } from '../auth/auth.module';
-import { ReconcilePaymentSettlementsJob } from '../payments/jobs/reconcile-payment-settlements.job';
-import { SweepPaymentSettlementsJob } from '../payments/jobs/sweep-payment-settlements.job';
-import { PaymentCallbacksRepository } from '../payments/payment-callbacks.repository';
-import {
-  PaymentJobsService,
-  RECONCILE_PAYMENT_SETTLEMENTS,
-} from '../payments/payment-jobs.service';
-import { PaymentSettlementsRepository } from '../payments/payment-settlements.repository';
-import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StaffTransaction } from '../platform/database/staff-transaction';
-import { TenantDatabase } from '../platform/database/tenant-database';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { createHttpServer } from '../platform/http/http-server';
 import { registerSessionCookies } from '../platform/http/session-cookie';
-import { StoresService } from '../stores/stores.service';
 import { AdminModule } from './admin.module';
 import { StaffSessionsService } from './staff-sessions.service';
 
@@ -35,12 +24,15 @@ class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule, AdminModule] })(TestModule);
 const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const staffIds: string[] = [];
+const gateway = vi.fn<typeof fetch>();
 let app: NestFastifyApplication;
 let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
 
-async function staff(role: 'finance' | 'ops' | 'super_admin' | 'analyst' = 'finance') {
-  const staffId = randomUUID(),
-    email = `${staffId}@example.test`;
+async function staff(
+  role: 'finance' | 'ops' | 'super_admin' | 'analyst' = 'finance',
+  staffId = randomUUID(),
+) {
+  const email = `${staffId}@example.test`;
   staffIds.push(staffId);
   await database.pool.query(
     'insert into staff_users(id,name,email,role,access_subject,enrolled_at) values($1::uuid,$2,$3,$4,$1::text,now())',
@@ -70,6 +62,7 @@ type Headers = Awaited<ReturnType<typeof staff>>;
 
 const lineIds: string[] = [];
 const storeIds: string[] = [];
+const memberIds: string[] = [];
 const close = {
   action: 'gateway_error',
   reason: 'Gateway reported a duplicate line',
@@ -106,6 +99,9 @@ async function payment({
 } = {}) {
   const storeId = randomUUID(),
     id = randomUUID();
+  const source = shop
+    ? { flow: 'shop', purpose: 'order_full', gateway: 'manual' }
+    : { flow: 'billing', purpose: 'subscription', gateway };
   storeIds.push(storeId);
   await database.pool.query('insert into stores(id,name) values ($1,$2)', [storeId, 'রিনার দোকান']);
   await database.pool.query(
@@ -117,7 +113,7 @@ async function payment({
     [
       id,
       storeId,
-      shop ? 'manual' : gateway,
+      source.gateway,
       amount,
       `ref-${id}`,
       `pay-${id}`,
@@ -125,8 +121,8 @@ async function payment({
       days,
       settled,
       sandbox,
-      shop ? 'shop' : 'billing',
-      shop ? 'order_full' : 'subscription',
+      source.flow,
+      source.purpose,
     ],
   );
   return { id, storeId, transactionId: `trx-${id}` };
@@ -161,6 +157,9 @@ beforeAll(async () => {
     JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'reconciliation' }] }),
   );
   vi.stubEnv('STAFF_SESSION_SIGNING_KEY', randomBytes(32).toString('base64'));
+  for (const name of ['APP_KEY', 'APP_SECRET', 'USERNAME', 'PASSWORD'])
+    vi.stubEnv(`BKASH_BILLING_${name}`, 'test');
+  vi.stubGlobal('fetch', gateway);
   app = await NestFactory.create<NestFastifyApplication>(
     TestModule,
     new FastifyAdapter(createHttpServer([])),
@@ -184,10 +183,16 @@ afterAll(async () => {
   ]);
   for (const table of ['refunds', 'payment_events', 'payment_intents', 'audit_log'])
     await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
+  await database.pool.query('delete from staff_user_links where staff_user_id=any($1::uuid[])', [
+    staffIds,
+  ]);
+  await database.pool.query('delete from memberships where user_id=any($1::uuid[])', [memberIds]);
   await database.pool.query('delete from stores where id=any($1::uuid[])', [storeIds]);
+  await database.pool.query('delete from users where id=any($1::uuid[])', [memberIds]);
   await database.pool.query('delete from staff_users where id=any($1::uuid[])', [staffIds]);
   await database.pool.end();
   await app?.close();
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -328,6 +333,69 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
     expect(audit.rowCount).toBe(0);
   });
 
+  it('refuses to match a payment for a shop the staff member owns', async () => {
+    const staffId = randomUUID();
+    const headers = await staff('finance', staffId);
+    const intent = await payment();
+    const userId = randomUUID();
+    memberIds.push(userId);
+    await database.pool.query("insert into users(id,name,email) values($1,'Owner',$2)", [
+      userId,
+      `${userId}@example.test`,
+    ]);
+    await database.pool.query(
+      "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'owner','active')",
+      [intent.storeId, userId],
+    );
+    await database.pool.query(
+      'insert into staff_user_links(id,staff_user_id,user_id) values(gen_random_uuid(),$1,$2)',
+      [staffId, userId],
+    );
+    const id = await line();
+    const response = await request(headers, 'POST', `/admin/reconciliation/lines/${id}/match`, {
+      paymentIntentId: intent.id,
+      reason: close.reason,
+      confirmed: true,
+    });
+    expect(response.statusCode, response.body).toBe(403);
+    expect((await statusOf(id)).status).toBe('unmatched');
+    const audit = await database.pool.query('select 1 from staff_audit_log where target_id=$1', [
+      id,
+    ]);
+    expect(audit.rowCount).toBe(0);
+  });
+
+  it('keeps an exact gateway reference paired with its own payment across shops', async () => {
+    const headers = await staff();
+    const original = await payment();
+    const other = await payment();
+    const exact = await line('unmatched', 'bkash', original.transactionId);
+    const alternate = await line('unmatched');
+    for (const [lineId, paymentIntentId] of [
+      [exact, other.id],
+      [alternate, original.id],
+    ]) {
+      const response = await request(
+        headers,
+        'POST',
+        `/admin/reconciliation/lines/${lineId}/match`,
+        {
+          paymentIntentId,
+          reason: close.reason,
+          confirmed: true,
+        },
+      );
+      expect(response.statusCode, response.body).toBe(409);
+    }
+    expect((await statusOf(exact)).status).toBe('unmatched');
+    expect((await statusOf(alternate)).status).toBe('unmatched');
+    const remaining = await database.pool.query(
+      'select id from payment_intents where id=any($1::uuid[]) and settled_at is null',
+      [[original.id, other.id]],
+    );
+    expect(remaining.rowCount).toBe(2);
+  });
+
   it('binds a recorded Nagad refund to its matched line and retries once', async () => {
     const headers = await staff();
     const analyst = await staff('analyst');
@@ -372,6 +440,44 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
     expect(refunds.rows).toEqual([{ payment_intent_id: intent.id }]);
   });
 
+  it('sends one gateway refund and records the originating settlement line', async () => {
+    const headers = await staff();
+    const intent = await payment({ settled: true });
+    const id = await matchedLine(intent.id, 'bkash');
+    const url = `/admin/reconciliation/lines/${id}/refund`;
+    const calls: object[] = [];
+    gateway.mockImplementation(async (url, request) => {
+      if (String(url).endsWith('/token/grant'))
+        return Response.json({ statusCode: '0000', id_token: 'test-token', expires_in: 3600 });
+      calls.push(JSON.parse(request?.body as string));
+      return Response.json({
+        statusCode: '0000',
+        transactionStatus: 'Completed',
+        refundTrxId: 'BKASH-REF',
+      });
+    });
+    try {
+      const input = {
+        amountPoisha: 2000,
+        idempotencyKey: randomUUID(),
+        confirmed: true,
+        reason: close.reason,
+      };
+      const result = await request(headers, 'POST', url, input);
+      expect(result.statusCode, result.body).toBe(201);
+      expect(result.json()).toMatchObject({ status: 'succeeded', gatewayRefundId: 'BKASH-REF' });
+      expect((await request(headers, 'POST', url, input)).json()).toEqual(result.json());
+      expect(calls).toEqual([expect.objectContaining({ trxId: intent.transactionId })]);
+      const audit = await database.pool.query(
+        "select action_details->>'settlementLineId' as line_id from staff_audit_log where target_id=$1",
+        [input.idempotencyKey],
+      );
+      expect(audit.rows).toEqual([{ line_id: id }]);
+    } finally {
+      gateway.mockReset();
+    }
+  });
+
   it('feeds loaded settlement lines through the nightly sweep and leaves mismatches in the staff queue', async () => {
     const headers = await staff();
     const exact = await payment();
@@ -383,34 +489,12 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
     const sandboxLine = await line('unmatched', 'bkash', sandbox.transactionId);
     const automaticLine = await line('unmatched', 'bkash', manual.transactionId);
     const staffLine = await line('escalated');
-    const enqueued: Parameters<Queue['addBulk']>[0] = [];
-    const queue = {
-      addBulk: (jobs: typeof enqueued) => {
-        enqueued.push(...jobs);
-      },
-    } as unknown as Queue;
-    const jobs = new PaymentJobsService(
-      app.get(PaymentCallbacksRepository),
-      new PaymentSettlementsRepository(app.get(TenantDatabase)),
-      app.get(StoresService),
-      app.get(Clock),
-      queue,
-    );
-    await new SweepPaymentSettlementsJob(jobs).handle();
-    const worker = new ReconcilePaymentSettlementsJob(jobs);
-    const feedFor = (storeId: string) => {
-      const job = enqueued.find(
-        ({ name, data }) => name === RECONCILE_PAYMENT_SETTLEMENTS && data.storeId === storeId,
-      );
-      expect(job).toBeDefined();
-      return job?.data;
-    };
-    const runFeed = (storeId: string) => worker.handle(feedFor(storeId));
+    const runFeed = await nightlySettlementFeed(app);
     await runFeed(exact.storeId);
     await runFeed(exact.storeId);
     await runFeed(amountDiffers.storeId);
     await runFeed(sandbox.storeId);
-    await Promise.all([
+    const [, staffResponse] = await Promise.all([
       runFeed(manual.storeId),
       request(headers, 'POST', `/admin/reconciliation/lines/${staffLine}/match`, {
         paymentIntentId: manual.id,
@@ -423,8 +507,8 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
       "select id from gateway_settlement_lines where status='matched' and payment_intent_id=$1",
       [manual.id],
     );
-    expect(claimed.rowCount).toBe(1);
-    expect([staffLine, automaticLine]).toContain(claimed.rows[0].id);
+    expect(staffResponse.statusCode).toBe(409);
+    expect(claimed.rows).toEqual([{ id: automaticLine }]);
     const open = await request(headers, 'GET', '/admin/reconciliation');
     const ids = open.json().lines.map((row: { id: string }) => row.id);
     expect(ids).toEqual(expect.arrayContaining([leftover, sandboxLine]));

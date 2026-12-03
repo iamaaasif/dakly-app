@@ -37,7 +37,7 @@ import { newId } from '../platform/database/new-id';
 import { StaffAccess } from '../platform/tenancy/access.decorators';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { ReconciliationService } from '../reconciliation/reconciliation.service';
-import { AdminSettlementRefundService } from './settlement-refund.service';
+import { AdminSettlementService } from './settlement.service';
 import type { StaffRequest } from './staff.guard';
 import { reconciliationEditRoles, reconciliationViewRoles, refundRoles } from './support-roles';
 
@@ -45,8 +45,8 @@ import { reconciliationEditRoles, reconciliationViewRoles, refundRoles } from '.
 export class ReconciliationController {
   constructor(
     @Inject(ReconciliationService) private readonly reconciliation: ReconciliationService,
-    @Inject(AdminSettlementRefundService)
-    private readonly settlementRefunds: AdminSettlementRefundService,
+    @Inject(AdminSettlementService)
+    private readonly settlement: AdminSettlementService,
     @Inject(RefundsService) private readonly refunds: RefundsService,
   ) {}
 
@@ -79,13 +79,7 @@ export class ReconciliationController {
     @Param('lineId', ParseUUIDPipe) lineId: string,
     @Body(new ZodValidationPipe(settlementManualMatchSchema)) change: SettlementManualMatchInput,
   ): Promise<ReconciliationLine> {
-    return this.reconciliation.match({
-      auditId: newId(),
-      staffUserId: request.staff.id,
-      lineId,
-      change,
-      ip: request.ip,
-    });
+    return this.settlement.match(request.staff, lineId, change, request.ip);
   }
 
   @Get('lines/:lineId/refund')
@@ -94,7 +88,7 @@ export class ReconciliationController {
     @Req() request: StaffRequest,
     @Param('lineId', ParseUUIDPipe) lineId: string,
   ): Promise<RefundablePaymentsResponse> {
-    return this.settlementRefunds.payment(request.staff, lineId);
+    return this.settlement.payment(request.staff, lineId);
   }
 
   @Post('lines/:lineId/refund')
@@ -104,7 +98,7 @@ export class ReconciliationController {
     @Param('lineId', ParseUUIDPipe) lineId: string,
     @Body(new ZodValidationPipe(settlementRefundSchema)) input: SettlementRefundInput,
   ): Promise<RefundResponse> {
-    return this.settlementRefunds.submit(request.staff, lineId, input, request.ip);
+    return this.settlement.submit(request.staff, lineId, input, request.ip);
   }
 
   @Post('lines/:lineId/refund/record')
@@ -114,7 +108,7 @@ export class ReconciliationController {
     @Param('lineId', ParseUUIDPipe) lineId: string,
     @Body(new ZodValidationPipe(settlementRecordRefundSchema)) input: SettlementRecordRefundInput,
   ): Promise<RefundResponse> {
-    return this.settlementRefunds.submit(request.staff, lineId, input, request.ip);
+    return this.settlement.submit(request.staff, lineId, input, request.ip);
   }
 
   // Refunds the gateway never answered, in every shop. Staff settle each one on the shop page.

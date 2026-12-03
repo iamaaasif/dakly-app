@@ -16,16 +16,14 @@ const queueKey = ['reconciliation-queue'] as const;
 const unconfirmedKey = ['unconfirmed-settlements'] as const;
 const matchedKey = ['matched-settlements'] as const;
 
-function reportPage(report: 'matched' | 'unconfirmed', after: string | null) {
-  return `reconciliation/${report}${after ? `?after=${after}` : ''}`;
-}
-
 export const useMatchedLines = () =>
   useInfiniteQuery({
     queryKey: matchedKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      adminApi<MatchedSettlementResponse>(reportPage('matched', pageParam)),
+      adminApi<MatchedSettlementResponse>(
+        `reconciliation/matched${pageParam ? `?after=${pageParam}` : ''}`,
+      ),
     getNextPageParam: (page) => page.next,
   });
 
@@ -34,7 +32,9 @@ export const useUnconfirmedPayments = () =>
     queryKey: unconfirmedKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      adminApi<UnconfirmedSettlementResponse>(reportPage('unconfirmed', pageParam)),
+      adminApi<UnconfirmedSettlementResponse>(
+        `reconciliation/unconfirmed${pageParam ? `?after=${pageParam}` : ''}`,
+      ),
     getNextPageParam: (page) => page.next,
   });
 

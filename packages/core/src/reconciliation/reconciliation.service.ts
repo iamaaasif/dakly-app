@@ -10,7 +10,6 @@ import type {
 
 import { PaymentSettlementsService } from '../payments/payment-settlements.service';
 import { Clock } from '../platform/clock';
-import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS } from '../platform/time';
 import { reconciliationError } from './reconciliation.errors';
 import {
@@ -21,14 +20,12 @@ import {
 
 const QUEUE_PAGE = 200;
 const REPORT_PAGE = 50;
-const SETTLEMENT_GRACE_PERIOD = 3 * DAY_MS;
 
 @Injectable()
 export class ReconciliationService {
   constructor(
     @Inject(ReconciliationRepository) private readonly repository: ReconciliationRepository,
     @Inject(PaymentSettlementsService) private readonly payments: PaymentSettlementsService,
-    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
@@ -42,42 +39,37 @@ export class ReconciliationService {
   }
 
   async unconfirmed(after?: string): Promise<UnconfirmedSettlementResponse> {
-    const before = new Date(this.clock.now().getTime() - SETTLEMENT_GRACE_PERIOD);
+    const before = new Date(this.clock.now().getTime() - 3 * DAY_MS);
     const rows = await this.repository.unconfirmedPayments(before, after, REPORT_PAGE + 1);
     return { payments: rows.slice(0, REPORT_PAGE), next: nextPage(rows) };
   }
 
   async refundTarget(lineId: string) {
-    const line = await this.requireLine(lineId);
-    if (line.status !== 'matched' || !line.paymentIntentId)
+    const { status, paymentIntentId } = await this.requireLine(lineId);
+    if (status !== 'matched' || !paymentIntentId)
       throw reconciliationError('SETTLEMENT_LINE_NOT_MATCHED');
-    return {
-      storeId: await this.requireBillingStore(line.paymentIntentId),
-      paymentIntentId: line.paymentIntentId,
-    };
+    return { storeId: await this.requireBillingStore(paymentIntentId), paymentIntentId };
   }
 
-  async match(input: {
-    auditId: string;
-    staffUserId: string;
-    lineId: string;
-    change: SettlementManualMatchInput;
-    ip: string;
-  }): Promise<ReconciliationLine> {
-    const { paymentIntentId, reason } = input.change;
-    const line = await this.requireLine(input.lineId);
+  async matchTarget(lineId: string, paymentIntentId: string) {
+    const line = await this.requireLine(lineId);
     if (!openStatuses.some((status) => status === line.status))
       throw reconciliationError('SETTLEMENT_LINE_NOT_OPEN');
+    return { line, storeId: await this.requireBillingStore(paymentIntentId) };
+  }
 
-    const storeId = await this.requireBillingStore(paymentIntentId);
+  async match(
+    storeId: string,
+    line: SettlementLine,
+    input: { auditId: string; staffUserId: string; change: SettlementManualMatchInput; ip: string },
+  ): Promise<ReconciliationLine> {
+    const { paymentIntentId, reason } = input.change;
     const now = this.clock.now();
     const audit = { ...input, reason, match: { storeId, paymentIntentId } };
-    return this.transaction.run(storeId, async () => {
-      await this.repository.auditMatch(storeId, line, audit);
-      if (!(await this.payments.confirmManually(storeId, paymentIntentId, line, now)))
-        throw reconciliationError('SETTLEMENT_PAYMENT_NOT_MATCHABLE');
-      return toLine(await this.repository.markMatched(storeId, line, audit, now));
-    });
+    await this.repository.auditMatch(storeId, line, audit);
+    if (!(await this.payments.confirmManually(storeId, paymentIntentId, line, now)))
+      throw reconciliationError('SETTLEMENT_PAYMENT_NOT_MATCHABLE');
+    return toLine(await this.repository.markMatched(storeId, line, audit, now));
   }
 
   private async requireLine(lineId: string): Promise<SettlementLine> {

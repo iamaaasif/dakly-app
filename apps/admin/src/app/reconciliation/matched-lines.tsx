@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { Button } from '@dakly/ui/button';
 import { Skeleton } from '@dakly/ui/skeleton';
 
-import { useMatchedLines } from '../api/reconciliation';
-import { LineCard } from './line-card';
+import { useMatchedLines } from '@/features/reconciliation/api/reconciliation';
+import { LineCard } from '@/features/reconciliation/components/line-card';
 import { useSettlementRefundPayment } from '@/features/refunds/api/refunds';
 import { RefundPaymentCard } from '@/features/refunds/components/refunds-panel';
 
@@ -19,9 +19,23 @@ function LineRefund({ lineId }: { lineId: string }) {
   return <RefundPaymentCard target={{ lineId }} payment={details} />;
 }
 
+function RefundDisclosure({ lineId }: { lineId: string }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details
+      className="space-y-3"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary className="cursor-pointer font-medium text-action">Refund payment</summary>
+      {opened ? <LineRefund lineId={lineId} /> : null}
+    </details>
+  );
+}
+
 export function MatchedLines() {
   const matched = useMatchedLines();
-  const [refundLine, setRefundLine] = useState<string>();
   const lines = matched.data?.pages.flatMap((page) => page.lines);
   return (
     <section className="space-y-3" aria-labelledby="matched-lines">
@@ -34,15 +48,7 @@ export function MatchedLines() {
       <div className="grid items-start gap-4 md:grid-cols-2">
         {lines?.map((line) => (
           <LineCard key={line.id} line={line}>
-            <Button
-              type="button"
-              variant="secondary"
-              aria-expanded={refundLine === line.id}
-              onClick={() => setRefundLine(refundLine === line.id ? undefined : line.id)}
-            >
-              Refund payment
-            </Button>
-            {refundLine === line.id ? <LineRefund lineId={line.id} /> : null}
+            <RefundDisclosure lineId={line.id} />
           </LineCard>
         ))}
       </div>

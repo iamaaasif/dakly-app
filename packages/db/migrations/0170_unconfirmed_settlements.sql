@@ -36,3 +36,28 @@ END
 $$;--> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION unconfirmed_settlement_payments(timestamptz, uuid, integer) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION unconfirmed_settlement_payments(timestamptz, uuid, integer) TO dakly_app;
+--> statement-breakpoint
+CREATE FUNCTION settlement_reference_conflicts(p_line_id uuid, p_payment_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.gateway_settlement_lines AS line
+    JOIN public.payment_intents AS payment
+      ON payment.gateway = line.gateway AND payment.gateway_transaction_id = line.gateway_transaction_id
+    WHERE line.id = p_line_id AND payment.id <> p_payment_id
+      AND payment.flow = 'billing' AND NOT payment.is_sandbox
+  ) OR EXISTS (
+    SELECT 1
+    FROM public.payment_intents AS payment
+    JOIN public.gateway_settlement_lines AS line
+      ON line.gateway = payment.gateway AND line.gateway_transaction_id = payment.gateway_transaction_id
+      AND line.amount_poisha = payment.verified_amount_poisha
+    WHERE payment.id = p_payment_id AND line.id <> p_line_id
+      AND payment.flow = 'billing' AND NOT payment.is_sandbox
+      AND line.status IN ('unmatched', 'escalated')
+  );
+$$;--> statement-breakpoint
+REVOKE EXECUTE ON FUNCTION settlement_reference_conflicts(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION settlement_reference_conflicts(uuid, uuid) TO dakly_app;

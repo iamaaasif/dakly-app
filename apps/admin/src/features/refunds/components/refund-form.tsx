@@ -49,6 +49,8 @@ function ConfirmField({
 }
 
 function RefundResult({ result }: { result: RefundResponse }) {
+  if (result.status === 'failed')
+    return <p role="status">The refund failed. The reserved amount was released.</p>;
   return (
     <p role="status">
       {result.status === 'succeeded' || result.status === 'recorded_manually'

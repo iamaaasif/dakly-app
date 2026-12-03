@@ -183,7 +183,7 @@ Used for flow A (cards) and flow B (cards). City Bank's e-commerce acquiring run
 #### Reconciliation
 
 - A job runs at 1, 5, 15 and 60 minutes after an intent goes `pending`, and then every 6 hours for 3 days, calling the gateway's query or status API. This catches customers who paid but closed the page before the callback.
-- The nightly job matches settlement lines loaded for Dakly's own merchant accounts (flow A) by gateway, trxID and verified gross amount. Unmatched lines go to the admin Reconciliation queue. The report loader is a separate input to this job and needs a production gateway report source.
+- The nightly job matches settlement lines loaded for Dakly's own merchant accounts (flow A) by gateway, trxID and verified gross amount. Unmatched lines go to the admin Reconciliation queue. The job starts from rows already loaded in `gateway_settlement_lines`. Production report loading still needs a feed.
 - For flow B, Dakly does not reconcile settlements (that money is the shop's), but it shows the shop a CSV export they can match against their own gateway statement.
 
 ### Business rules

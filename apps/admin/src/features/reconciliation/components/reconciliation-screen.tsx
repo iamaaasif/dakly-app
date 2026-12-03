@@ -1,19 +1,23 @@
 'use client';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useReconciliationQueue } from '../api/reconciliation';
 import { LineCard } from './line-card';
-import { MatchedLines } from './matched-lines';
 import { StalledRefunds } from './stalled-refunds';
 import { UnconfirmedPayments } from './unconfirmed-payments';
 
-const editRoles: StaffIdentity['role'][] = ['super_admin', 'finance'];
-
-export function ReconciliationScreen({ role }: { role: StaffIdentity['role'] }) {
-  const canEdit = editRoles.includes(role);
+export function ReconciliationScreen({
+  role,
+  children,
+}: {
+  role: StaffIdentity['role'];
+  children: ReactNode;
+}) {
+  const canEdit = role === 'finance' || role === 'super_admin';
   const queue = useReconciliationQueue();
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4">
@@ -39,7 +43,7 @@ export function ReconciliationScreen({ role }: { role: StaffIdentity['role'] }) 
         </div>
       </section>
       <UnconfirmedPayments />
-      {canEdit ? <MatchedLines /> : null}
+      {canEdit ? children : null}
       {canEdit ? <StalledRefunds /> : null}
     </main>
   );

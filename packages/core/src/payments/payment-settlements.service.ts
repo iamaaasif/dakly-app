@@ -13,7 +13,7 @@ export class PaymentSettlementsService {
   confirmManually(
     storeId: string,
     paymentIntentId: string,
-    line: Pick<ReconciliationLine, 'gateway' | 'amountPoisha'>,
+    line: Pick<ReconciliationLine, 'id' | 'gateway' | 'amountPoisha'>,
     now: Date,
   ): Promise<boolean> {
     return this.repository.confirmManually(storeId, paymentIntentId, line, now);

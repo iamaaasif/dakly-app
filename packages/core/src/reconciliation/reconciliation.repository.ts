@@ -72,22 +72,19 @@ export class ReconciliationRepository {
   }
 
   async unconfirmedPayments(before: Date, after: string | undefined, limit: number) {
-    const { rows } = await this.database.execute<{
-      id: string;
-      store_id: string;
-      gateway: UnconfirmedPayment['gateway'];
-      gateway_transaction_id: string | null;
-      amount_poisha: string;
-      succeeded_at: Date;
-    }>(sql`select id, store_id, gateway, gateway_transaction_id, amount_poisha, succeeded_at
+    const { rows } = await this.database.execute<
+      Omit<UnconfirmedPayment, 'amountPoisha' | 'succeededAt'> & {
+        amountPoisha: string;
+        succeededAt: Date;
+      }
+    >(sql`
+      select id, store_id as "storeId", gateway, gateway_transaction_id as "gatewayTransactionId",
+        amount_poisha as "amountPoisha", succeeded_at as "succeededAt"
       from unconfirmed_settlement_payments(${before}, ${after ?? null}, ${limit})`);
-    return rows.map((row): UnconfirmedPayment => ({
-      id: row.id,
-      storeId: row.store_id,
-      gateway: row.gateway,
-      gatewayTransactionId: row.gateway_transaction_id,
-      amountPoisha: Number(row.amount_poisha),
-      succeededAt: new Date(row.succeeded_at).toISOString(),
+    return rows.map((payment) => ({
+      ...payment,
+      amountPoisha: Number(payment.amountPoisha),
+      succeededAt: new Date(payment.succeededAt).toISOString(),
     }));
   }
 
@@ -139,7 +136,7 @@ function writeAudit(
     actionDetails: {
       gateway: line.gateway,
       gatewayTransactionId: line.gatewayTransactionId,
-      ...(match ? { paymentIntentId: match.paymentIntentId } : {}),
+      paymentIntentId: match?.paymentIntentId,
     },
     ip: audit.ip,
   });

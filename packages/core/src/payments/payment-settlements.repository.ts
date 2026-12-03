@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { gatewaySettlementLines, paymentIntents } from '@dakly/db/schema/payments';
 
@@ -50,7 +50,7 @@ export class PaymentSettlementsRepository {
   async confirmManually(
     storeId: string,
     paymentIntentId: string,
-    line: { gateway: (typeof lines.$inferSelect)['gateway']; amountPoisha: number },
+    line: Pick<typeof lines.$inferSelect, 'id' | 'gateway' | 'amountPoisha'>,
     now: Date,
   ): Promise<boolean> {
     const changed = await this.database.forStore(storeId, (tx) =>
@@ -63,6 +63,7 @@ export class PaymentSettlementsRepository {
             eq(paymentIntents.id, paymentIntentId),
             eq(paymentIntents.gateway, line.gateway),
             eq(paymentIntents.verifiedAmountPoisha, line.amountPoisha),
+            sql`not settlement_reference_conflicts(${line.id}, ${paymentIntentId})`,
           ),
         )
         .returning({ id: paymentIntents.id }),
