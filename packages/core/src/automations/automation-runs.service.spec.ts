@@ -495,6 +495,7 @@ describe('AutomationRunsService', () => {
         contacts as unknown as ContactsService,
         { record: async () => undefined } as AuditService,
       ),
+      { scheduleReplyWait: async () => undefined },
     );
   });
 

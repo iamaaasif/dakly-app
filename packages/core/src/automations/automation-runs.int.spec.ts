@@ -37,6 +37,7 @@ import { AutomationsModule } from './automations.module';
 import { AutomationsRepository } from './automations.repository';
 import { ContinueAutomationRunJob } from './jobs/continue-automation-run.job';
 import { ResumeWorkflowsOnWalletCredited } from './jobs/resume-workflows-on-wallet-credited.job';
+import { WakeAutomationOnReply } from './jobs/wake-automation-on-reply.job';
 import { WakeDueRunsJob } from './jobs/wake-due-runs.job';
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
@@ -117,6 +118,7 @@ async function worker() {
     },
     resumeOnCredit: (data: unknown) =>
       run(() => application.get(ResumeWorkflowsOnWalletCredited).handle(data)),
+    receiveReply: (data: unknown) => run(() => application.get(WakeAutomationOnReply).handle(data)),
     wallets: {
       credit: (...args: Parameters<typeof wallets.credit>) => run(() => wallets.credit(...args)),
     },
@@ -225,6 +227,70 @@ async function dueRuns(
   return { automationId, runIds: await startRuns(automationId, versionId, { count, forContact }) };
 }
 
+async function dueReplyWait() {
+  const graph = graphWith({
+    kind: 'wait',
+    wait: { until: 'event', event: 'replied', stepKey: 'welcome', timeoutMinutes: 120 },
+    next: 'end',
+  });
+  graph.firstStepKey = 'welcome';
+  graph.steps.welcome = {
+    kind: 'send',
+    channels: ['messenger'],
+    category: 'transactional',
+    message: { text: 'কীভাবে সাহায্য করতে পারি?', buttons: [] },
+    ifNotReachable: 'skip',
+    reviewBeforeSending: false,
+    next: 'first',
+  };
+  const automationId = await workflow();
+  const version = await publish(automationId, 1, graph);
+  const [runId] = await startRuns(automationId, version);
+  return runId!;
+}
+
+async function messengerConversation() {
+  const connectionId = randomUUID();
+  const conversationId = randomUUID();
+  const senderIdentityId = randomUUID();
+  await admin.pool.query(
+    `insert into channel_connections (id,store_id,kind,external_account_id,display_name,connected_at)
+     values ($1,$2,'facebook_page',$3,'Workflow reply test',now())`,
+    [connectionId, storeId, connectionId],
+  );
+  await admin.pool.query(
+    `insert into contact_identities (id,store_id,contact_id,channel_connection_id,channel,external_id)
+     values ($1,$2,$3,$4,'messenger',$5)`,
+    [senderIdentityId, storeId, contactId, connectionId, randomUUID()],
+  );
+  await admin.pool.query(
+    `insert into conversations (id,store_id,contact_id,channel_connection_id,channel)
+     values ($1,$2,$3,$4,'messenger')`,
+    [conversationId, storeId, contactId, connectionId],
+  );
+  return { conversationId, senderIdentityId };
+}
+
+async function messengerReply(
+  { conversationId, senderIdentityId }: Awaited<ReturnType<typeof messengerConversation>>,
+  sentAt: Date,
+) {
+  const messageId = randomUUID();
+  const { rows } = await admin.pool.query<{ received_at: Date }>(
+    `insert into messages (id,store_id,conversation_id,direction,author_type,kind,status,sent_at,sender_identity_id)
+     values ($1,$2,$3,'in','customer','text','received',$4,$5)
+     returning clock_timestamp() as received_at`,
+    [messageId, storeId, conversationId, sentAt, senderIdentityId],
+  );
+  return {
+    id: randomUUID(),
+    type: 'message.received',
+    storeId,
+    occurredAt: rows[0]!.received_at.toISOString(),
+    payload: { messageId, conversationId, contactId, channel: 'messenger' },
+  };
+}
+
 async function run(runId: string) {
   const result = await admin.pool.query(
     'select status,exit_reason,current_step_key,wake_at,claimed_at,attempts from automation_runs where id=$1',
@@ -323,6 +389,10 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       await admin.pool.query('delete from tracked_links where store_id=$1', [storeId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
+      await admin.pool.query('delete from messages where store_id=$1', [storeId]);
+      await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
+      await admin.pool.query('delete from contact_identities where store_id=$1', [storeId]);
+      await admin.pool.query('delete from channel_connections where store_id=$1', [storeId]);
       await admin.pool.query('delete from contacts where store_id=$1', [storeId]);
       await admin.pool.query('delete from stores where id=$1', [storeId]);
       await admin.pool.query('delete from staff_users where id=$1', [staffUserId]);
@@ -410,6 +480,67 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     const again = await worker();
     await again.sweep();
     expect((await queuedSteps(again)).map((step) => step.automationRunId)).not.toContain(runId);
+  });
+
+  it('stays on the reply wait until its deadline and schedules that step only once', async () => {
+    const runId = await dueReplyWait();
+    const first = await worker();
+    await first.sweep();
+    await first.runStep(await queuedStep(first, runId));
+
+    expect(await run(runId)).toMatchObject({ status: 'waiting', current_step_key: 'first' });
+    await admin.pool.query(
+      "update automation_runs set wake_at=now() - interval '1 second' where id=$1",
+      [runId],
+    );
+    const again = await worker();
+    await again.sweep();
+    await again.runStep(await queuedStep(again, runId));
+
+    expect(await run(runId)).toMatchObject({ current_step_key: 'end' });
+    expect(await steps(runId)).toEqual([{ step_key: 'first', kind: 'wait', outcome: 'scheduled' }]);
+  });
+
+  it('wakes on a later customer reply in the conversation that received the referenced send', async () => {
+    const runId = await dueReplyWait();
+    const conversation = await messengerConversation();
+    const otherConversation = await messengerConversation();
+    const providerId = randomUUID();
+    const outboundAt = new Date(Date.now() - MINUTE);
+    await admin.pool.query(
+      `insert into messages (id,store_id,conversation_id,direction,author_type,kind,status,external_id,sent_at)
+       values ($1,$2,$3,'out','system','text','sent',$4,$5)`,
+      [randomUUID(), storeId, conversation.conversationId, providerId, outboundAt],
+    );
+    await admin.pool.query(
+      `insert into automation_run_steps (id,store_id,run_id,contact_id,step_key,kind,outcome,provider_message_id,sent_at)
+       values ($1,$2,$3,$4,'welcome','send','sent',$5,$6)`,
+      [randomUUID(), storeId, runId, contactId, providerId, outboundAt],
+    );
+    const first = await worker();
+    const beforeWait = await messengerReply(conversation, new Date());
+    await first.sweep();
+    await first.runStep(await queuedStep(first, runId));
+    const { wake_at: deadline } = await run(runId);
+
+    await first.receiveReply(beforeWait);
+    expect((await run(runId)).wake_at).toEqual(deadline);
+    await first.receiveReply(await messengerReply(otherConversation, new Date()));
+    expect((await run(runId)).wake_at).toEqual(deadline);
+    await first.receiveReply(await messengerReply(conversation, new Date(Date.now() - 2 * MINUTE)));
+    expect((await run(runId)).wake_at).toEqual(deadline);
+
+    const reply = await messengerReply(conversation, new Date());
+    await first.receiveReply(reply);
+    const { wake_at: wokenAt } = await run(runId);
+    expect(wokenAt.getTime()).toBeLessThan(deadline.getTime());
+    await first.receiveReply(reply);
+    expect((await run(runId)).wake_at).toEqual(wokenAt);
+
+    const again = await worker();
+    await again.sweep();
+    await again.runStep(await queuedStep(again, runId));
+    expect(await run(runId)).toMatchObject({ current_step_key: 'end' });
   });
 
   it('picks the same random path when the step runs again', async () => {

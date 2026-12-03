@@ -17,6 +17,7 @@ import { AutomationActionsService } from './automation-actions.service';
 import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationReplyWakeService } from './automation-reply-wake.service';
 import {
   AutomationRunsRepository,
   type ClaimedRun,
@@ -53,7 +54,7 @@ import {
   workflowDestinationHash,
   WORKFLOW_LEASE_MS,
 } from './automation-step-rules';
-import { scheduleWait } from './automation-waits';
+import { type ReplyWaitScheduler, scheduleWait } from './automation-waits';
 import { AutomationsService } from './automations.service';
 
 // One sweep claims at most this many runs, and no more than the queue has room for.
@@ -84,6 +85,7 @@ export class AutomationRunsService {
     @Inject(AutomationConditionsService) private readonly conditions: AutomationConditionsService,
     @Inject(AutomationsService) private readonly automations: AutomationsService,
     @Inject(AutomationActionsService) private readonly actions: AutomationActionsService,
+    @Inject(AutomationReplyWakeService) private readonly replies: ReplyWaitScheduler,
   ) {}
 
   attributionSources(storeId: string, contactId: string, ids: string[]) {
@@ -183,7 +185,7 @@ export class AutomationRunsService {
       case 'wait':
         return scheduleWait(
           { stepKey, step, now, facts },
-          { messaging: this.messaging, stores: this.stores },
+          { messaging: this.messaging, stores: this.stores, replies: this.replies },
         );
       case 'condition': {
         const choice = (await this.conditions.firstHoldingPath(step.paths, facts, now)) ?? {
