@@ -251,23 +251,36 @@ describe('Workflow WhatsApp send steps (Postgres and Valkey)', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
-  it('sends an approved template after the window has closed', async () => {
-    const provider = vi
-      .spyOn(FakeMetaChannelDriver.prototype, 'send')
-      .mockResolvedValue({ externalMessageId: 'wamid.TEMPLATE1' });
-    const runId = await dueRun(whatsappStep('transactional', orderTemplate.id), await shopper(30));
+  it.each([
+    ['সুমি আক্তার', 'সুমি'],
+    [null, 'বন্ধু'],
+  ])(
+    'sends an approved template after the window has closed with name %s',
+    async (name, expected) => {
+      const externalMessageId = `wamid.${randomUUID()}`;
+      const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+        externalMessageId,
+      });
+      const contactId = await shopper(30);
+      await admin.pool.query('update contacts set name=$2 where id=$1', [contactId, name]);
+      const step = whatsappStep('transactional', orderTemplate.id);
+      if (step.kind !== 'send' || !step.message.whatsappTemplate)
+        throw new Error('expected a template send step');
+      step.message.whatsappTemplate.variables[0] = '{first_name}';
+      const runId = await dueRun(step, contactId);
 
-    expect(await runStep(runId)).toEqual([expect.objectContaining({ outcome: 'sent' })]);
-    const { rows } = await admin.pool.query(
-      "select body from messages where store_id=$1 and external_id='wamid.TEMPLATE1'",
-      [storeId],
-    );
-    expect(rows).toEqual([{ body: 'হ্যালো রিনা, আপনার অর্ডার #1042 প্রস্তুত।' }]);
-    expect(provider.mock.lastCall?.[1]).toMatchObject({
-      channel: 'whatsapp',
-      template: { name: 'order_ready', language: 'bn', parameters: ['রিনা', '#1042'] },
-    });
-  });
+      expect(await runStep(runId)).toEqual([expect.objectContaining({ outcome: 'sent' })]);
+      const { rows } = await admin.pool.query(
+        'select body from messages where store_id=$1 and external_id=$2',
+        [storeId, externalMessageId],
+      );
+      expect(rows).toEqual([{ body: `হ্যালো ${expected}, আপনার অর্ডার #1042 প্রস্তুত।` }]);
+      expect(provider.mock.lastCall?.[1]).toMatchObject({
+        channel: 'whatsapp',
+        template: { name: 'order_ready', language: 'bn', parameters: [expected, '#1042'] },
+      });
+    },
+  );
 
   it('fails the step, without sending, when Meta has paused the template', async () => {
     const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
