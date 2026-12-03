@@ -15,6 +15,7 @@ import { Sheet } from '@dakly/ui/sheet';
 import { Textarea } from '@dakly/ui/textarea';
 
 import { channelLabels } from '../automation-labels';
+import type { ReplyWaitSource } from '../workflow-checks';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
@@ -25,6 +26,7 @@ import { smsAvailable } from '@/lib/messaging-channels';
 type Props = {
   step: AutomationStep;
   number: number;
+  replySources?: ReplyWaitSource[];
   onChange: (step: AutomationStep) => void;
   onClose: () => void;
 };
@@ -148,14 +150,73 @@ function ChannelOrder({ step, onChange }: { step: SendStep; onChange: Props['onC
   );
 }
 
-function WaitFields({ step, onChange }: { step: WaitStep; onChange: Props['onChange'] }) {
-  const { wait } = step;
-  if (wait.until === 'duration')
-    return (
+function ReplyWaitFields({
+  wait,
+  sources,
+  onChange,
+}: {
+  wait: Extract<WaitStep['wait'], { until: 'duration' | 'event' }>;
+  sources: ReplyWaitSource[];
+  onChange: (wait: WaitStep['wait']) => void;
+}) {
+  const duration = wait.until === 'duration';
+  const minutes = duration ? wait.minutes : wait.timeoutMinutes;
+  const choice = duration ? 'duration' : `reply:${wait.stepKey}`;
+  function changeSource(value: string) {
+    if (value === 'duration') {
+      onChange({ until: 'duration', minutes });
+      return;
+    }
+    const source = sources.find(({ key }) => `reply:${key}` === value);
+    if (source)
+      onChange({ until: 'event', event: 'replied', stepKey: source.key, timeoutMinutes: minutes });
+  }
+  return (
+    <>
+      {(sources.length > 0 || !duration) && (
+        <Field label="Continue after">
+          <Select value={choice} onValueChange={changeSource}>
+            <SelectTrigger aria-label="Continue after">
+              <SelectValue placeholder="Choose a message" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="duration">Time passes</SelectItem>
+              {sources.map(({ key, number }) => (
+                <SelectItem key={key} value={`reply:${key}`}>
+                  Reply to step {number}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       <DelayFields
-        label="Wait for"
-        minutes={wait.minutes}
-        onChange={(minutes) => onChange({ ...step, wait: { until: 'duration', minutes } })}
+        label={duration ? 'Wait for' : 'Give up after'}
+        minutes={minutes}
+        onChange={(minutes) =>
+          onChange(duration ? { ...wait, minutes } : { ...wait, timeoutMinutes: minutes })
+        }
+      />
+    </>
+  );
+}
+
+function WaitFields({
+  step,
+  replySources,
+  onChange,
+}: {
+  step: WaitStep;
+  replySources: ReplyWaitSource[];
+  onChange: Props['onChange'];
+}) {
+  const { wait } = step;
+  if (wait.until === 'duration' || (wait.until === 'event' && wait.event === 'replied'))
+    return (
+      <ReplyWaitFields
+        wait={wait}
+        sources={replySources}
+        onChange={(wait) => onChange({ ...step, wait })}
       />
     );
   if (wait.until === 'event')
@@ -296,15 +357,20 @@ function ActionFields({
   return null;
 }
 
-function stepFields({ step, onChange }: Pick<Props, 'step' | 'onChange'>) {
+function stepFields({
+  step,
+  onChange,
+  replySources = [],
+}: Pick<Props, 'step' | 'onChange' | 'replySources'>) {
   if (step.kind === 'send') return <SendFields step={step} onChange={onChange} />;
-  if (step.kind === 'wait') return <WaitFields step={step} onChange={onChange} />;
+  if (step.kind === 'wait')
+    return <WaitFields step={step} replySources={replySources} onChange={onChange} />;
   if (step.kind === 'action') return <ActionFields step={step} onChange={onChange} />;
   return null;
 }
 
-export function WorkflowStepPanel({ step, number, onChange, onClose }: Props) {
-  const fields = stepFields({ step, onChange });
+export function WorkflowStepPanel({ step, number, replySources, onChange, onClose }: Props) {
+  const fields = stepFields({ step, replySources, onChange });
   return (
     <Sheet
       open
