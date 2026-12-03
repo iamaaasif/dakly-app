@@ -26,6 +26,7 @@ import { PossibleSamePerson } from './possible-same-person';
 import { ProfileActivity } from './profile-activity';
 import { ProfileAddresses } from './profile-addresses';
 import { ProfileCampaigns } from './profile-campaigns';
+import { ProfileFollowUps } from './profile-follow-ups';
 import { ProfileMarketing } from './profile-marketing';
 import { ProfileNotes } from './profile-notes';
 import { ProfileOrders } from './profile-orders';
@@ -104,6 +105,7 @@ function ProfileTabs({ tab, contactId, summary, children }: ProfileTabsProps) {
           <ProfileOrders contactId={contactId} />
         </TabsContent>
         <TabsContent value="activity" className={panel}>
+          <ProfileFollowUps key={contactId} contactId={contactId} canEdit={canEdit} />
           <ProfileActivity contactId={contactId} />
         </TabsContent>
         <TabsContent value="campaigns" className={panel}>

@@ -2342,6 +2342,91 @@ for (const part of [
     await hidden(b, 'GET', (value) => `/contacts/${value}/${part}`, id);
   });
 }
+fixture('GET /contacts/:contactId/follow-ups', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const url = (value: string) => `/contacts/${value}/follow-ups`;
+  const created = await success(a, 'POST', url(id), 201, followUpInput(a.owner.id));
+  const page = (await success(a, 'GET', url(id), 200)).json();
+  expect(page.items).toEqual([created.json()]);
+  await hidden(b, 'GET', url, id);
+});
+
+fixture('POST /contacts/:contactId/follow-ups', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const url = (value: string) => `/contacts/${value}/follow-ups`;
+  const input = followUpInput(a.owner.id);
+  expect((await success(a, 'POST', url(id), 201, input)).json()).toMatchObject({
+    ...input,
+    status: 'open',
+  });
+  await hidden(b, 'POST', url, id, () => followUpInput(b.owner.id));
+  expect((await f.request(a.owner, 'POST', url(id), followUpInput(b.owner.id))).statusCode).toBe(
+    400,
+  );
+  expect(
+    (await f.request(a.owner, 'POST', url(id), { ...input, dueAt: '2020-01-01T00:00:00.000Z' }))
+      .statusCode,
+  ).toBe(400);
+});
+
+fixture('PATCH /contacts/:contactId/follow-ups/:followUpId', async () => {
+  const { a, b } = await pair();
+  const id = await contact(a);
+  const path = `/contacts/${id}/follow-ups`;
+  const created = (await success(a, 'POST', path, 201, followUpInput(a.owner.id))).json();
+  const own = `${path}/${created.id}`;
+  expect((await f.request(a.member, 'POST', path, followUpInput(a.member.id))).statusCode).toBe(
+    403,
+  );
+  expect((await f.request(a.member, 'PATCH', own, { action: 'complete' })).statusCode).toBe(403);
+  await success(a, 'PATCH', own, 200, { action: 'assign', assigneeUserId: a.member.id });
+  expect(
+    (await f.request(a.member, 'PATCH', own, { action: 'assign', assigneeUserId: null }))
+      .statusCode,
+  ).toBe(403);
+  const otherContact = await contact(b);
+  await hidden(
+    b,
+    'PATCH',
+    (value) => `/contacts/${otherContact}/follow-ups/${value}`,
+    created.id,
+    () => ({
+      action: 'complete',
+    }),
+  );
+  const dueAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+  const snoozed = await f.request(a.member, 'PATCH', own, { action: 'snooze', dueAt });
+  expect(snoozed.statusCode, snoozed.body).toBe(200);
+  expect(snoozed.json().dueAt).toBe(dueAt);
+  const unassigned = await success(a, 'PATCH', own, 200, {
+    action: 'assign',
+    assigneeUserId: null,
+  });
+  expect(unassigned.json().assigneeUserId).toBeNull();
+  const completed = await success(a, 'PATCH', own, 200, { action: 'complete' });
+  expect(completed.json()).toMatchObject({ status: 'done', doneAt: expect.any(String) });
+  expect((await f.request(a.owner, 'PATCH', own, { action: 'snooze', dueAt })).statusCode).toBe(
+    409,
+  );
+});
+
+fixture('GET /contacts/follow-up-assignees', async () => {
+  const { a, b } = await pair();
+  const users = (await success(a, 'GET', '/contacts/follow-up-assignees', 200)).json();
+  expect(users).toContainEqual({ userId: a.owner.id, name: expect.any(String) });
+  expect(users.map((entry: { userId: string }) => entry.userId)).not.toContain(b.owner.id);
+});
+
+function followUpInput(assigneeUserId: string) {
+  return {
+    title: 'শুক্রবারে কল করুন',
+    dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+    assigneeUserId,
+  };
+}
+
 fixture('POST /contacts/:contactId/notes', async () => {
   const { a, b } = await pair(),
     id = await contact(a);
