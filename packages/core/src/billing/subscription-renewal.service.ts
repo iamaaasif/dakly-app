@@ -6,6 +6,7 @@ import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 
 import { StaffAlertsService } from '../admin/staff-alerts.service';
 import { InvoicesService } from '../invoices/invoices.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
@@ -23,6 +24,10 @@ type Subscription = NonNullable<Awaited<ReturnType<BillingRepository['lockForRen
 type PaidSubscription = NonNullable<
   Awaited<ReturnType<PaymentsService['succeededSubscriptionPayment']>>
 >;
+type DunningEvent = Extract<
+  DaklyEvent,
+  { type: 'subscription.past_due' | 'subscription.read_only' }
+>;
 
 @Injectable()
 export class SubscriptionRenewalService {
@@ -34,6 +39,7 @@ export class SubscriptionRenewalService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(StaffAlertsService) private readonly alerts: StaffAlertsService,
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private readonly logger = new Logger(SubscriptionRenewalService.name);
@@ -66,7 +72,7 @@ export class SubscriptionRenewalService {
         nextRenewalAttemptAt: dunningStepAt(dueAt, 0),
         updatedAt: now,
       });
-      await this.publish({
+      await this.publishDunning(dueAt, {
         type: 'subscription.past_due',
         storeId,
         occurredAt: now.toISOString(),
@@ -215,7 +221,8 @@ export class SubscriptionRenewalService {
       updatedAt: now,
     });
     const occurredAt = now.toISOString();
-    await this.publish(
+    await this.publishDunning(
+      pastDueSince,
       isReadOnlyStep
         ? {
             type: 'subscription.read_only',
@@ -230,6 +237,22 @@ export class SubscriptionRenewalService {
             payload: { subscriptionId: subscription.id, attempt: step + 1 },
           },
     );
+  }
+
+  private async publishDunning(dueAt: Date, event: DunningEvent) {
+    await this.publish(event);
+    const isReadOnly = event.type === 'subscription.read_only';
+    const step = isReadOnly ? 'read-only' : event.payload.attempt;
+    await this.notifications.notifyOwner(event.storeId, {
+      type: event.type,
+      category: 'billing',
+      dedupeKey: `subscription:${event.payload.subscriptionId}:${dueAt.toISOString()}:${step}`,
+      title: isReadOnly ? 'Your shop is read-only' : 'Your plan payment is due',
+      body: isReadOnly
+        ? 'Pay with Nagad to resume sending, posting and automation.'
+        : 'Open Billing to pay for your next period with Nagad.',
+      actionUrl: '/billing',
+    });
   }
 
   private async startNextPeriod({

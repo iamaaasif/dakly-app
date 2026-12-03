@@ -5,6 +5,7 @@ import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 
 import type { StaffAlertsService } from '../admin/staff-alerts.service';
 import type { InvoicesService } from '../invoices/invoices.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { PaymentsService } from '../payments/payments.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
@@ -52,6 +53,10 @@ function setup(
   const alerts: { id: string; text: string }[] = [];
   const invoices: object[] = [];
   const review: string[] = [];
+  const notifications: {
+    storeId: string;
+    notice: Parameters<NotificationsService['notifyOwner']>[1];
+  }[] = [];
   const linked: { intentId: string; invoiceId: string }[] = [];
   const service = new SubscriptionRenewalService(
     {
@@ -88,8 +93,17 @@ function setup(
         return 'issued-invoice';
       },
     } as unknown as InvoicesService,
+    {
+      notifyOwner: async (
+        storeId: string,
+        notice: Parameters<NotificationsService['notifyOwner']>[1],
+      ) => {
+        notifications.push({ storeId, notice });
+        return true;
+      },
+    } as NotificationsService,
   );
-  return { service, updates, events, alerts, invoices, linked, review };
+  return { service, updates, events, alerts, invoices, linked, review, notifications };
 }
 
 describe('SubscriptionRenewalService.renew', () => {
@@ -100,7 +114,7 @@ describe('SubscriptionRenewalService.renew', () => {
   });
 
   it('rolls a free plan into the next period without a payment', async () => {
-    const { service, updates, events } = setup({ pricePoisha: 0 }, due);
+    const { service, updates, events, notifications } = setup({ pricePoisha: 0 }, due);
     await service.renew('store-id');
     expect(updates[0]).toMatchObject({
       status: 'active',
@@ -108,6 +122,7 @@ describe('SubscriptionRenewalService.renew', () => {
       currentPeriodEnd: new Date('2028-03-10T04:00:00Z'),
     });
     expect(events.map((event) => event.type)).toEqual(['subscription.renewed']);
+    expect(notifications).toEqual([]);
   });
 
   it('rolls a plan fully covered by a coupon without a payment', async () => {
@@ -118,7 +133,10 @@ describe('SubscriptionRenewalService.renew', () => {
   });
 
   it('marks an unpaid plan past due and schedules the first retry for day 1', async () => {
-    const { service, updates, events } = setup({}, new Date(due.getTime() + 6 * 60 * 60 * 1000));
+    const { service, updates, events, notifications } = setup(
+      {},
+      new Date(due.getTime() + 6 * 60 * 60 * 1000),
+    );
     await service.renew('store-id');
     expect(updates[0]).toMatchObject({
       status: 'past_due',
@@ -126,6 +144,17 @@ describe('SubscriptionRenewalService.renew', () => {
       nextRenewalAttemptAt: new Date(due.getTime() + day),
     });
     expect(events[0]).toMatchObject({ type: 'subscription.past_due', payload: { attempt: 0 } });
+    expect(notifications).toEqual([
+      {
+        storeId: 'store-id',
+        notice: expect.objectContaining({
+          type: 'subscription.past_due',
+          category: 'billing',
+          actionUrl: '/billing',
+          dedupeKey: `subscription:subscription-id:${due.toISOString()}:0`,
+        }),
+      },
+    ]);
   });
 
   it('cancels a plan whose cancellation was scheduled', async () => {
@@ -144,7 +173,7 @@ describe('SubscriptionRenewalService.renew', () => {
     for (const { attempts, nextDay, type } of steps) {
       const days = [1, 3, 5, 8][attempts] ?? 0;
       const attemptAt = new Date(due.getTime() + days * day);
-      const { service, updates, events } = setup(
+      const { service, updates, events, notifications } = setup(
         {
           status: 'past_due',
           pastDueSince: due,
@@ -159,6 +188,17 @@ describe('SubscriptionRenewalService.renew', () => {
       );
       expect(updates[0]?.status).toBe(type === 'subscription.read_only' ? 'read_only' : 'past_due');
       expect(events[0]?.type).toBe(type);
+      expect(notifications).toEqual([
+        {
+          storeId: 'store-id',
+          notice: expect.objectContaining({
+            type,
+            category: 'billing',
+            actionUrl: '/billing',
+            dedupeKey: `subscription:subscription-id:${due.toISOString()}:${nextDay === null ? 'read-only' : attempts + 1}`,
+          }),
+        },
+      ]);
     }
   });
 
