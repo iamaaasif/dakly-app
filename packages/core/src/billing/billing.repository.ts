@@ -358,6 +358,7 @@ export class BillingRepository {
             discountAmountPoisha: coupons.discountAmountPoisha,
           },
           couponEndsAt: subscriptions.couponEndsAt,
+          currentPeriodStart: subscriptions.currentPeriodStart,
           currentPeriodEnd: subscriptions.currentPeriodEnd,
           isCancellationScheduled: subscriptions.isCancellationScheduled,
           pastDueSince: subscriptions.pastDueSince,

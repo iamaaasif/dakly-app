@@ -28,6 +28,7 @@ const base: Row = {
   priceChangeStartsAt: null,
   coupon: null,
   couponEndsAt: null,
+  currentPeriodStart: new Date(due.getTime() - 31 * day),
   currentPeriodEnd: due,
   isCancellationScheduled: false,
   pastDueSince: null,
@@ -41,6 +42,7 @@ function setup(
   now: Date,
   payment?: {
     amountPoisha: number;
+    succeededAt?: Date;
     invoiceId?: string;
     subscriptionTerms?: SubscriptionPaymentTerms;
   },
@@ -49,6 +51,7 @@ function setup(
   const events: DaklyEvent[] = [];
   const alerts: { id: string; text: string }[] = [];
   const invoices: object[] = [];
+  const review: string[] = [];
   const linked: { intentId: string; invoiceId: string }[] = [];
   const service = new SubscriptionRenewalService(
     {
@@ -59,6 +62,9 @@ function setup(
     } as unknown as BillingRepository,
     {
       succeededSubscriptionPayment: async () => payment && { gateway: 'nagad', ...payment },
+      flagSubscriptionUpgradeForReview: async (_storeId: string, id: string) => {
+        review.push(id);
+      },
       linkSubscriptionInvoice: async (_storeId: string, intentId: string, invoiceId: string) => {
         linked.push({ intentId, invoiceId });
       },
@@ -83,7 +89,7 @@ function setup(
       },
     } as unknown as InvoicesService,
   );
-  return { service, updates, events, alerts, invoices, linked };
+  return { service, updates, events, alerts, invoices, linked, review };
 }
 
 describe('SubscriptionRenewalService.renew', () => {
@@ -171,6 +177,66 @@ describe('SubscriptionRenewalService.renew', () => {
 });
 
 describe('SubscriptionRenewalService.applyPayment', () => {
+  it('applies a verified upgrade within the same period and invoices the difference', async () => {
+    const now = new Date(due.getTime() - day);
+    const { service, updates, invoices, linked } = setup(
+      {
+        status: 'past_due',
+        pendingPlan: { id: 'starter', monthlyPricePoisha: 149_000 },
+      },
+      new Date(due.getTime() + day),
+      {
+        amountPoisha: 23_000,
+        succeededAt: now,
+        subscriptionTerms: {
+          periodEnd: due.toISOString(),
+          planId: 'business',
+          billingCycle: 'monthly',
+          upgrade: { fromPlanId: 'growth', pricePoisha: 649_000, subtotalPoisha: 20_000 },
+        },
+      },
+    );
+    await service.applyPayment('store-id', 'upgrade-intent');
+    expect(updates).toEqual([
+      expect.objectContaining({
+        planId: 'business',
+        currentPeriodPricePoisha: 649_000,
+        lastPaymentIntentId: 'upgrade-intent',
+      }),
+    ]);
+    expect(updates[0]).not.toHaveProperty('currentPeriodEnd');
+    expect(updates[0]).not.toHaveProperty('pendingPlanId');
+    expect(invoices).toEqual([
+      expect.objectContaining({
+        planId: 'business',
+        periodEnd: due,
+        periodStart: now,
+        subtotalPoisha: 20_000,
+        vatPoisha: 3_000,
+      }),
+    ]);
+    expect(linked).toEqual([{ intentId: 'upgrade-intent', invoiceId: 'issued-invoice' }]);
+  });
+
+  it('alerts staff if an upgrade payment arrives after the quoted period', async () => {
+    const now = new Date(due.getTime() + day);
+    const { service, updates, alerts, invoices, review } = setup({}, now, {
+      amountPoisha: 23_000,
+      succeededAt: now,
+      subscriptionTerms: {
+        periodEnd: due.toISOString(),
+        planId: 'business',
+        billingCycle: 'monthly',
+        upgrade: { fromPlanId: 'growth', pricePoisha: 649_000, subtotalPoisha: 20_000 },
+      },
+    });
+    await service.applyPayment('store-id', 'expired-upgrade');
+    expect(updates).toEqual([]);
+    expect(invoices).toEqual([]);
+    expect(review).toEqual(['expired-upgrade']);
+    expect(alerts).toEqual([expect.objectContaining({ id: 'subscription-stale-expired-upgrade' })]);
+  });
+
   it('starts the next period and ends read-only mode', async () => {
     const now = new Date(due.getTime() + 9 * day);
     const { service, updates, events, invoices, linked } = setup(

@@ -4,6 +4,7 @@ import { addSubscriptionVat } from '@dakly/contracts/billing';
 import type {
   StartSubscriptionPayment,
   SubscriptionPaymentCheckout,
+  SubscriptionPaymentTerms,
 } from '@dakly/contracts/payments';
 
 import { BillingPaymentStartService } from '../payments/billing-payment-start.service';
@@ -13,7 +14,15 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
 import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
-import { matchesSubscriptionTerms, nextPeriodTerms } from './subscription-renewal';
+import {
+  isOffered,
+  matchesSubscriptionTerms,
+  nextPeriodTerms,
+  offeredPrice,
+  renewalAmountPoisha,
+} from './subscription-renewal';
+
+type Subscription = NonNullable<Awaited<ReturnType<BillingRepository['lockForRenewal']>>>;
 
 export const SUBSCRIPTION_CHECKOUT_ORIGIN = Symbol('SUBSCRIPTION_CHECKOUT_ORIGIN');
 
@@ -31,53 +40,79 @@ export class SubscriptionCheckoutService {
   async start(
     storeId: string,
     userId: string,
-    { gateway }: StartSubscriptionPayment,
+    { gateway, upgradePlanCode }: StartSubscriptionPayment,
   ): Promise<SubscriptionPaymentCheckout> {
     this.payments.requireAvailableGateway(gateway);
     const reservation = await this.transaction.run(storeId, async () => {
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
       const now = this.clock.now();
-      const terms = nextPeriodTerms(subscription);
-      if (
-        subscription.status === 'cancelled' ||
-        subscription.isCancellationScheduled ||
-        subscription.currentPeriodEnd > now ||
-        terms.amountPoisha === 0
-      )
-        throw billingError('SUBSCRIPTION_PAYMENT_NOT_DUE');
-      const amountPoisha = addSubscriptionVat(terms.amountPoisha);
+      const quote = upgradePlanCode
+        ? await this.upgradeQuote(storeId, subscription, upgradePlanCode, now)
+        : renewalQuote(subscription, now);
       const existing = await this.payments.subscriptionCheckout(storeId, now);
       if (existing)
-        return {
-          kind: 'redirect',
-          redirectUrl: existingRedirect(
-            existing,
-            subscription.currentPeriodEnd,
-            terms,
-            amountPoisha,
-          ),
-        } as const;
+        return { kind: 'redirect', redirectUrl: existingRedirect(existing, quote) } as const;
       const intent = await this.payments.create(
         storeId,
         {
           flow: 'billing',
           purpose: 'subscription',
           gateway,
-          amountPoisha,
-          expiresAt: new Date(now.getTime() + 15 * MINUTE_MS),
+          amountPoisha: quote.amountPoisha,
+          expiresAt: quote.expiresAt,
         },
         userId,
-        {
-          periodEnd: subscription.currentPeriodEnd.toISOString(),
-          planId: terms.planId,
-          billingCycle: terms.billingCycle,
-        },
+        quote.terms,
       );
       return { kind: 'created', intentId: intent.id } as const;
     });
     if (reservation.kind === 'redirect') return { redirectUrl: reservation.redirectUrl };
     return this.openCheckout(storeId, reservation.intentId);
+  }
+
+  private async upgradeQuote(storeId: string, subscription: Subscription, code: string, now: Date) {
+    const { currentPeriodStart, currentPeriodEnd, billingCycle, coupon, couponEndsAt } =
+      subscription;
+    if (
+      subscription.status !== 'active' ||
+      subscription.isCancellationScheduled ||
+      currentPeriodEnd <= now
+    )
+      throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
+    const plan = await this.repository.findPlan(storeId, code);
+    if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
+    const pricePoisha = offeredPrice(plan, billingCycle);
+    const currentCharge = renewalAmountPoisha(
+      subscription.pricePoisha,
+      coupon,
+      couponEndsAt,
+      currentPeriodStart,
+    );
+    const targetCharge = renewalAmountPoisha(pricePoisha, coupon, couponEndsAt, currentPeriodStart);
+    const remaining = currentPeriodEnd.getTime() - now.getTime();
+    const duration = currentPeriodEnd.getTime() - currentPeriodStart.getTime();
+    if (
+      plan.id === subscription.planId ||
+      plan.monthlyPricePoisha <= subscription.plan.monthlyPricePoisha ||
+      targetCharge <= currentCharge ||
+      duration < remaining
+    )
+      throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
+    const subtotalPoisha = Number(
+      (BigInt(targetCharge - currentCharge) * BigInt(remaining)) / BigInt(duration),
+    );
+    if (subtotalPoisha === 0) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
+    return {
+      amountPoisha: addSubscriptionVat(subtotalPoisha),
+      expiresAt: new Date(Math.min(currentPeriodEnd.getTime(), now.getTime() + 15 * MINUTE_MS)),
+      terms: {
+        periodEnd: currentPeriodEnd.toISOString(),
+        planId: plan.id,
+        billingCycle,
+        upgrade: { fromPlanId: subscription.planId, pricePoisha, subtotalPoisha },
+      },
+    };
   }
 
   private async openCheckout(storeId: string, intentId: string) {
@@ -95,18 +130,40 @@ export class SubscriptionCheckoutService {
   }
 }
 
+function renewalQuote(subscription: Subscription, now: Date) {
+  const terms = nextPeriodTerms(subscription);
+  if (
+    subscription.status === 'cancelled' ||
+    subscription.isCancellationScheduled ||
+    subscription.currentPeriodEnd > now ||
+    terms.amountPoisha === 0
+  )
+    throw billingError('SUBSCRIPTION_PAYMENT_NOT_DUE');
+  return {
+    amountPoisha: addSubscriptionVat(terms.amountPoisha),
+    expiresAt: new Date(now.getTime() + 15 * MINUTE_MS),
+    terms: {
+      periodEnd: subscription.currentPeriodEnd.toISOString(),
+      planId: terms.planId,
+      billingCycle: terms.billingCycle,
+    },
+  };
+}
+
 function existingRedirect(
   intent: NonNullable<Awaited<ReturnType<PaymentsService['subscriptionCheckout']>>>,
-  periodEnd: Date,
-  terms: ReturnType<typeof nextPeriodTerms>,
-  amountPoisha: number,
+  { terms, amountPoisha }: { terms: SubscriptionPaymentTerms; amountPoisha: number },
 ) {
+  const quoted = intent.subscriptionTerms;
   if (
     intent.status === 'pending' &&
     intent.redirectUrl &&
-    intent.subscriptionTerms &&
-    intent.amountPoisha === amountPoisha &&
-    matchesSubscriptionTerms(intent.subscriptionTerms, periodEnd, terms)
+    quoted &&
+    matchesSubscriptionTerms(quoted, new Date(terms.periodEnd), terms) &&
+    (terms.upgrade
+      ? quoted.upgrade?.fromPlanId === terms.upgrade.fromPlanId &&
+        quoted.upgrade.pricePoisha === terms.upgrade.pricePoisha
+      : !quoted.upgrade && intent.amountPoisha === amountPoisha)
   )
     return intent.redirectUrl;
   throw billingError('SUBSCRIPTION_PAYMENT_PENDING');

@@ -112,8 +112,18 @@ export class PaymentsService {
           gateway: intent.gateway,
           invoiceId: intent.invoiceId,
           subscriptionTerms: intent.subscriptionTerms,
+          succeededAt: intent.succeededAt,
         }
       : undefined;
+  }
+
+  flagSubscriptionUpgradeForReview(storeId: string, intentId: string) {
+    return this.transaction.run(storeId, async () => {
+      const intent = await this.lockIntent(storeId, intentId);
+      if (intent.status !== 'succeeded' || intent.invoiceId || !intent.subscriptionTerms?.upgrade)
+        return;
+      await this.transition(storeId, intent, { status: 'needs_review' }, { now: this.clock.now() });
+    });
   }
 
   async linkSubscriptionInvoice(storeId: string, intentId: string, invoiceId: string) {

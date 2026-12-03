@@ -10,6 +10,10 @@ const BILLING_ERRORS = {
     message: 'This plan is not offered for that billing cycle yet',
   },
   PLAN_UNCHANGED: { status: 409, message: 'You are already on this plan' },
+  SUBSCRIPTION_UPGRADE_NOT_AVAILABLE: {
+    status: 409,
+    message: 'An immediate upgrade is not available for this plan and billing period',
+  },
   SUBSCRIPTION_PAYMENT_NOT_DUE: { status: 409, message: 'There is no plan payment due' },
   SUBSCRIPTION_PAYMENT_PENDING: {
     status: 409,

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { changePlanSchema } from './billing';
+
 export const gateways = ['bkash', 'nagad', 'city_bank'] as const;
 export const releaseOnePaymentGateways: readonly (typeof gateways)[number][] = ['nagad'];
 export const paymentGatewaySchema = z.enum(gateways);
@@ -104,13 +106,17 @@ export const createPaymentIntentSchema = z.discriminatedUnion('flow', [
   }),
 ]);
 
-export const startSubscriptionPaymentSchema = z.strictObject({ gateway: paymentGatewaySchema });
+export const startSubscriptionPaymentSchema = z.strictObject({
+  gateway: paymentGatewaySchema,
+  upgradePlanCode: changePlanSchema.shape.planCode.optional(),
+});
 export type StartSubscriptionPayment = z.infer<typeof startSubscriptionPaymentSchema>;
 export type SubscriptionPaymentCheckout = { redirectUrl: string };
 export type SubscriptionPaymentTerms = {
   periodEnd: string;
   planId: string;
   billingCycle: 'monthly' | 'quarterly' | 'yearly';
+  upgrade?: { fromPlanId: string; pricePoisha: number; subtotalPoisha: number };
 };
 
 export type CreatePaymentIntent = z.infer<typeof createPaymentIntentSchema>;
