@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
+import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
 import type { AiService } from '../ai.service';
 import { KnowledgeIndexService, splitKnowledgeText } from './knowledge-index.service';
 import type { KnowledgeItem, KnowledgeRepository } from './knowledge.repository';
 import type { WebPageFetcher, WebPageResult } from './web-page/web-page-fetcher';
+
+const safeUploads = new UploadSafetyService(new FakeMalwareScanDriver());
 
 describe('splitKnowledgeText', () => {
   it('preserves Bangla words and drops blank passages', () => {
@@ -67,6 +71,7 @@ describe('KnowledgeIndexService website links', () => {
         },
       } as unknown as AiService,
       { fetch: () => Promise.resolve(result) } as unknown as WebPageFetcher,
+      safeUploads,
     );
     return { service, finished, embedded };
   }
@@ -172,6 +177,7 @@ describe('KnowledgeIndexService PDF files', () => {
         },
       } as unknown as AiService,
       {} as WebPageFetcher,
+      safeUploads,
     );
     return { service, finished, embedded, runs };
   }

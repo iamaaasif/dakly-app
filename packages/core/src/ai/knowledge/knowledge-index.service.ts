@@ -10,7 +10,9 @@ import { LlmError } from '@dakly/providers/llm/llm-driver';
 
 import { AppError } from '../../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
 import { AiService } from '../ai.service';
+import { knowledgeError } from './knowledge.errors';
 import {
   KnowledgeRepository,
   type KnowledgeChunk,
@@ -26,7 +28,9 @@ const scannedPageLimit = 20;
 const minimumLettersPerPage = 10;
 const scannedTextSchema = z.strictObject({ text: z.string() });
 
-type FileText = ({ text: string } | { rejection: string }) & { sha256?: Buffer };
+type FileText = ({ text: string } | { rejection: string } | { scannerUnavailable: true }) & {
+  sha256?: Buffer;
+};
 type PdfText = { text: string; pageCount: number } | { rejection: string };
 
 @Injectable()
@@ -36,6 +40,7 @@ export class KnowledgeIndexService {
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
     @Inject(AiService) private readonly ai: AiService,
     @Inject(WebPageFetcher) private readonly pages: WebPageFetcher,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   async index(
@@ -46,6 +51,11 @@ export class KnowledgeIndexService {
     const item = await this.repository.find(storeId, itemId);
     if (!isCurrentRevision(item, attempt.revision)) return;
     const source = await this.sourceText(storeId, item, attempt.finalAttempt);
+    if ('scannerUnavailable' in source) {
+      // Another active item may already use this file. A scanner outage says nothing about it.
+      await this.repository.finishIndex(storeId, item.id, item.updatedAt, { chunks: [] });
+      return;
+    }
     const rejection = 'rejection' in source ? source.rejection : 'knowledge_file_empty';
     const passages =
       'text' in source ? splitKnowledgeText(source.text.replaceAll('\u0000', '')) : [];
@@ -129,16 +139,32 @@ export class KnowledgeIndexService {
     const sha256 = createHash('sha256').update(stored.bytes).digest();
     if (stored.bytes.length !== file.sizeBytes)
       return { rejection: 'knowledge_file_invalid', sha256 };
-    if (file.contentType === 'application/pdf')
-      return { ...(await this.pdfText(storeId, stored.bytes, finalAttempt)), sha256 };
-    try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(stored.bytes);
-      return text.length > textLimit
-        ? { rejection: 'knowledge_file_text_limit', sha256 }
-        : { text, sha256 };
-    } catch {
-      return { rejection: 'knowledge_file_invalid', sha256 };
+    const source = await this.readScreenedDocument(
+      storeId,
+      stored.bytes,
+      file.contentType,
+      finalAttempt,
+    );
+    return { ...source, sha256 };
+  }
+
+  private async readScreenedDocument(
+    storeId: string,
+    bytes: Uint8Array,
+    contentType: string,
+    finalAttempt: boolean,
+  ): Promise<FileText> {
+    const document = await this.uploads.screenDocument(bytes, contentType);
+    if (document.kind === 'pdf') return this.pdfText(storeId, bytes, finalAttempt);
+    if (document.kind === 'text')
+      return document.text.length > textLimit
+        ? { rejection: 'knowledge_file_text_limit' }
+        : { text: document.text };
+    if (document.kind === 'unavailable') {
+      if (!finalAttempt) throw knowledgeError('KNOWLEDGE_SCAN_UNAVAILABLE');
+      return { scannerUnavailable: true };
     }
+    return { rejection: `knowledge_file_${document.kind}` };
   }
 
   private async pdfText(
