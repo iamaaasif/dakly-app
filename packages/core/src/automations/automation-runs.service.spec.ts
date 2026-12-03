@@ -495,6 +495,7 @@ describe('AutomationRunsService', () => {
         contacts as unknown as ContactsService,
         { record: async () => undefined } as AuditService,
         { createFromAutomation: async () => true },
+        { notify: async () => undefined },
       ),
     );
   });
@@ -1772,7 +1773,7 @@ describe('AutomationRunsService', () => {
     it('fails the run on an action with no owning service yet', async () => {
       await start({
         kind: 'action',
-        action: { action: 'notify_team', text: 'ফোন করুন' },
+        action: { action: 'give_coupon', discount: { kind: 'free_delivery' }, validDays: 7 },
         next: 'end',
       });
 

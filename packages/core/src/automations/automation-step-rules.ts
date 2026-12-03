@@ -104,6 +104,7 @@ export type StepResult = {
   stepChange?: RunStepChange;
   tagChange?: TagChange;
   followUpTitle?: string;
+  teamNotice?: string;
   next?: Omit<RunClaim, 'runId'>;
 };
 
@@ -162,24 +163,23 @@ export function firstSendStop(
   };
 }
 
-// The follow-up and the tag change are written with the step, under the claim.
+// Local action writes commit with the step under the claim.
 export function runAction(
   stepKey: string,
   { action, next }: Extract<AutomationStep, { kind: 'action' }>,
   now: Date,
 ): StepResult {
-  if (action.action === 'create_task')
-    return {
-      ...goOn(next, now),
-      step: { stepKey, kind: 'action', outcome: 'done' },
-      followUpTitle: action.title,
-    };
+  const done = {
+    ...goOn(next, now),
+    step: { stepKey, kind: 'action', outcome: 'done' },
+  } satisfies StepResult;
+  if (action.action === 'create_task') return { ...done, followUpTitle: action.title };
+  if (action.action === 'notify_team') return { ...done, teamNotice: action.text };
   if (action.action !== 'add_tag' && action.action !== 'remove_tag')
     return failed('This action is not available yet', now);
   const change = action.action === 'add_tag' ? 'add' : 'remove';
   return {
-    ...goOn(next, now),
-    step: { stepKey, kind: 'action', outcome: 'done' },
+    ...done,
     tagChange: { tag: action.tag, change },
   };
 }

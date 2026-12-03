@@ -43,6 +43,8 @@ const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
 const contactId = randomUUID();
 const ownerId = randomUUID();
+const marketerId = randomUUID();
+const supportId = randomUUID();
 const staffUserId = randomUUID();
 const ownerEmail = `owner-${ownerId}@example.test`;
 const MINUTE = 60 * 1000;
@@ -313,7 +315,9 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from memberships where store_id=$1', [storeId]);
-      await admin.pool.query('delete from users where id=$1', [ownerId]);
+      await admin.pool.query('delete from users where id=any($1::uuid[])', [
+        [ownerId, marketerId, supportId],
+      ]);
       await admin.pool.query('update automations set published_version_id=null where store_id=$1', [
         storeId,
       ]);
@@ -610,6 +614,53 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     ]);
     expect(await steps(runId!)).toEqual([{ step_key: 'first', kind: 'action', outcome: 'done' }]);
     expect((await run(runId!)).current_step_key).toBe('end');
+  });
+
+  it('notifies members with workflow access once when a team notice step is retried', async () => {
+    await admin.pool.query(
+      `insert into users(id,name,email) values
+         ($1::uuid,'তামান্না',$1::text || '@example.test'),
+         ($2::uuid,'নাসিম',$2::text || '@example.test')`,
+      [marketerId, supportId],
+    );
+    await admin.pool.query(
+      `insert into memberships(id,store_id,user_id,built_in_role,status) values
+         (gen_random_uuid(),$1,$2,'marketer','active'),
+         (gen_random_uuid(),$1,$3,'support_agent','active')`,
+      [storeId, marketerId, supportId],
+    );
+    const text = 'একজন ক্রেতা অর্ডার করতে চান।';
+    const {
+      automationId,
+      runIds: [runId],
+    } = await dueRuns({
+      kind: 'action',
+      action: { action: 'notify_team', text },
+      next: 'end',
+    });
+    const runner = await worker();
+    await runner.sweep();
+    const job = await queuedStep(runner, runId!);
+    await runner.runStep(job);
+    await runner.runStep(job);
+
+    const { rows } = await admin.pool.query(
+      `select user_id, category, body, action_url from notifications
+       where store_id=$1 and type='automation.team_notice'`,
+      [storeId],
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining(
+        [ownerId, marketerId].map((userId) => ({
+          user_id: userId,
+          category: 'activity',
+          body: text,
+          action_url: `/automations/${automationId}/canvas`,
+        })),
+      ),
+    );
+    expect(await steps(runId!)).toEqual([{ step_key: 'first', kind: 'action', outcome: 'done' }]);
   });
 
   it('does not count claims whose job never started toward the limit', async () => {
