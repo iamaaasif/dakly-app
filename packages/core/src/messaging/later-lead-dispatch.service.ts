@@ -1,11 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { sentMessageTemplateSchema } from '@dakly/contracts/chats';
+import { toAsciiDigits } from '@dakly/contracts/digits';
+import { amountPatterns, bareOfferPattern, offerWords } from '@dakly/contracts/reply-wording';
+import type { WhatsAppTemplate } from '@dakly/contracts/whatsapp-templates';
 
 import { BillingService } from '../billing/billing.service';
 import { ConsentService } from '../consents/consent.service';
 import { KillSwitchesService } from '../kill-switches/kill-switches.service';
 import { AppError } from '../platform/errors/app-error';
+import { DAY_MS } from '../platform/time';
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { LaterLeadsRepository } from './later-leads.repository';
 import type { OutboundMessagingRepository } from './outbound-messaging.repository';
@@ -34,6 +38,27 @@ export class LaterLeadDispatchService {
     return !message.template || this.templateIsCurrent(storeId, message);
   }
 
+  async restartAfterWindow(storeId: string, message: Message, at: Date) {
+    const { laterLeadSource, channel, template, windowExpiresAt, connectionId } = message;
+    if (
+      !laterLeadSource ||
+      channel !== 'whatsapp' ||
+      template ||
+      !windowExpiresAt ||
+      at.getTime() - windowExpiresAt.getTime() > DAY_MS
+    )
+      return;
+    try {
+      const approved = await this.templates.restartTemplate(storeId, connectionId);
+      if (!approved) return;
+      const { text, ...replacement } = approved;
+      const source: [string, string] = [laterLeadSource[0], ''];
+      return { body: text, template: replacement, laterLeadSource: source };
+    } catch (error) {
+      if (!isTemplateStateError(error)) throw error;
+    }
+  }
+
   private async templateIsCurrent(storeId: string, message: Message) {
     const parsed = sentMessageTemplateSchema.safeParse(message.template);
     if (!parsed.success || parsed.data.parameters.length || message.channel !== 'whatsapp')
@@ -44,14 +69,44 @@ export class LaterLeadDispatchService {
         connectionId: message.connectionId,
         parameters: [],
       });
+      const { items } = await this.templates.listSendable(storeId);
+      const template = items.find(
+        ({ id, body }) => id === current.templateId && body === current.text,
+      );
       return (
+        template !== undefined &&
+        hasSafeTemplateText(template) &&
         current.text === message.body &&
         current.name === parsed.data.name &&
         current.language === parsed.data.language
       );
     } catch (error) {
-      if (error instanceof AppError && error.code.startsWith('WHATSAPP_TEMPLATE_')) return false;
+      if (isTemplateStateError(error)) return false;
       throw error;
     }
   }
+}
+
+function isTemplateStateError(error: unknown): boolean {
+  return error instanceof AppError && error.code.startsWith('WHATSAPP_TEMPLATE_');
+}
+
+const priceWords = /৳|টাকা|দাম|মূল্য|\b(?:bdt|taka|tk|price|cost|dam)\b/iu;
+
+function hasSafeTemplateText(template: WhatsAppTemplate): boolean {
+  const text = [
+    template.headerText,
+    template.body,
+    template.footer,
+    ...template.buttons.map(({ text }) => text),
+  ];
+  return text.every((value) => {
+    if (!value) return true;
+    const normal = toAsciiDigits(value.normalize('NFKC'));
+    return (
+      !priceWords.test(normal) &&
+      offerWords(normal).length === 0 &&
+      [...amountPatterns, bareOfferPattern].every((pattern) => normal.search(pattern) === -1)
+    );
+  });
 }

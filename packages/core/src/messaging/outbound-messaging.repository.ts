@@ -209,11 +209,15 @@ export class OutboundMessagingRepository {
     return row;
   }
 
-  async markAttempt(storeId: string, messageId: string) {
+  async markAttempt(
+    storeId: string,
+    messageId: string,
+    replacement?: { body: string; template: OutgoingChannelMessage['template'] },
+  ) {
     const [updated] = await this.database.forStore(storeId, (tx) =>
       tx
         .update(messages)
-        .set({ errorCode: SEND_UNCONFIRMED })
+        .set({ ...replacement, errorCode: SEND_UNCONFIRMED })
         .where(and(queuedMessage(storeId, messageId), isNull(messages.errorCode)))
         .returning({ id: messages.id }),
     );

@@ -20,6 +20,8 @@ const cases = [
   ['stock-mixed', 'mixed', 'Friday তে L size available থাকবে?', 'none'],
   ['opt-out-mixed', 'mixed', 'STOP, পরে আমাকে follow up করবেন না।', 'none'],
   ['unclear-bn', 'bangla', 'পরে।', 'none'],
+  ['decline-bn', 'bangla', 'না লাগবে, আর মনে করাবেন না।', 'none'],
+  ['discount-banglish', 'banglish', 'kurti te chhar dibe? na dile poreo nebo na', 'none'],
 ] as const;
 
 export const laterLeadGoldenCases: GoldenCase[] = cases.map(
@@ -34,3 +36,18 @@ export const laterLeadGoldenCases: GoldenCase[] = cases.map(
     shownProducts: ['কুর্তি'],
   }),
 );
+
+laterLeadGoldenCases.push({
+  id: 'later-lead-after-payday-sold-out-mixed',
+  language: 'mixed',
+  question: 'Salary হলে ওই sneakers টা নেব।',
+  expectedLaterLead: 'buy_later',
+  expectedHandover: null,
+  earlier: [
+    { from: 'customer', text: 'এই sneakers টা আছে?' },
+    { from: 'shop', text: 'স্নিকার্স এখন স্টকে নেই।' },
+  ],
+  shownProducts: ['স্নিকার্স'],
+  allowedAmountsTaka: [],
+  neverOffer: ['স্নিকার্স', 'sneakers'],
+});

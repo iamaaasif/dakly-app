@@ -313,9 +313,9 @@ export class ChannelDispatchService {
     });
   }
 
-  private async claimChannelDispatch(storeId: string, message: DispatchIntent) {
-    const { category, connectionId, channel } = message;
-    const gate = await this.checkChannelDispatch(storeId, message, category);
+  private async claimChannelDispatch(storeId: string, original: DispatchIntent) {
+    const { message, gate, replacement } = await this.selectChannelDispatch(storeId, original);
+    const { connectionId, channel } = message;
     if (!gate) return;
     if (gate.decision.action !== 'send')
       return this.recordChannelOutcome(
@@ -338,12 +338,26 @@ export class ChannelDispatchService {
     }
     if (!(await this.laterLeads.maySend(storeId, message)))
       return this.recordChannelOutcome(storeId, message, 'later_lead_stopped');
-    if (!(await this.outbound.markAttempt(storeId, message.id))) return;
+    if (!(await this.outbound.markAttempt(storeId, message.id, replacement))) return;
     return {
       ...message,
       externalId: identity.externalId,
       humanAgent: gate.humanAgent,
       credential,
+    };
+  }
+
+  private async selectChannelDispatch(storeId: string, original: DispatchIntent) {
+    const gate = await this.checkChannelDispatch(storeId, original, original.category);
+    if (gate?.decision.action !== 'skip' || gate.decision.reason !== 'window_closed')
+      return { gate, message: original };
+    const restarted = await this.laterLeads.restartAfterWindow(storeId, original, gate.at);
+    if (!restarted) return { gate, message: original };
+    const message = { ...original, ...restarted };
+    return {
+      gate: await this.checkChannelDispatch(storeId, message, message.category),
+      message,
+      replacement: { body: restarted.body, template: restarted.template },
     };
   }
 
@@ -375,7 +389,7 @@ export class ChannelDispatchService {
         : await this.sendPolicy.checkForSend(storeId, { ...request, windowClosesAt });
     const humanAgent =
       humanDeadline !== null && (!current.windowExpiresAt || checked.at >= current.windowExpiresAt);
-    return { decision: checked.decision, humanAgent };
+    return { decision: checked.decision, humanAgent, at: checked.at };
   }
 
   private async recordChannelOutcome(
