@@ -90,6 +90,9 @@ export const customerInsightsResponseSchema = z.strictObject({
   kpis: customerInsightKpisSchema.nullable().optional(),
   // False below MIN_INSIGHT_ORDERS: the screen says "Insights appear after 100 orders".
   ready: z.boolean(),
+  suggestedCampaignTime: z.iso.datetime().optional(),
   insights: z.array(customerInsightSchema),
 });
 export type CustomerInsightsResponse = z.infer<typeof customerInsightsResponseSchema>;
+
+export type InsightCampaignAudience = { segmentId: string };

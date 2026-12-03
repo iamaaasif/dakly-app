@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+
+import { createDatabase } from '@dakly/db/client';
 
 const viewports = [
   { width: 1440, height: 900 },
@@ -14,6 +18,31 @@ async function scan(page: Page) {
     impact,
     targets: nodes.map(({ target }) => target),
   }));
+}
+
+async function scanConnectedInbox(page: Page, storeId: string) {
+  const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const connectionId = randomUUID();
+  try {
+    await database.pool.query(
+      `insert into channel_connections (id, store_id, kind, external_account_id, display_name)
+       values ($1::uuid, $2, 'facebook_page', $1::text, 'Accessibility fixture')`,
+      [connectionId, storeId],
+    );
+    await page.goto('/chats');
+    await expect(page.getByRole('region', { name: 'Chat list' })).toBeVisible();
+    await expect(page.getByText('No chats here yet.', { exact: true })).toBeVisible();
+    return await scan(page);
+  } finally {
+    try {
+      await database.pool.query('delete from channel_connections where id = $1 and store_id = $2', [
+        connectionId,
+        storeId,
+      ]);
+    } finally {
+      await database.pool.end();
+    }
+  }
 }
 
 async function verifyAccountMenu(page: Page) {
@@ -67,16 +96,17 @@ for (const viewport of viewports) {
       await page.goto('/chats');
       await expect(page.getByRole('region', { name: 'Connect your channel' })).toBeVisible();
       const inbox = await scan(page);
+      const connectedInbox = await scanConnectedInbox(page, fixture.storeIds[0]);
       await page.goto('/ai-agent');
       await page.getByRole('tab', { name: 'Settings' }).click();
       await expect(page.getByRole('switch', { name: /AI auto-reply/ })).toBeVisible();
       const agent = await scan(page);
-      const violations = [inbox, agent];
+      const violations = { inbox, connectedInbox, agent };
       await info.attach('accessibility', {
-        body: JSON.stringify({ inbox: violations[0], agent: violations[1] }),
+        body: JSON.stringify(violations),
         contentType: 'application/json',
       });
-      expect(violations).toEqual([[], []]);
+      expect(violations).toEqual({ inbox: [], connectedInbox: [], agent: [] });
       await verifyAccountMenu(page);
     });
   });

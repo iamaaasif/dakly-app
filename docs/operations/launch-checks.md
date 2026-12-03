@@ -6,11 +6,11 @@ Use a disposable local database and queue with fake integrations for launch chec
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inbox intake and fake AI reply | Replay 20 sample conversations. Every inbound message appears once and every eligible reply is sent once. Record inbox p95 under 2 seconds and reply p95 under 8 seconds. |
 | Browser                        | Run the browser suite with its isolated fixture. Record the commit, browser and any failed scenario.                                                                      |
-| Accessibility                  | Run the sign-in, inbox connection state and AI Agent settings scans at 360 and 1440 px. Record every WCAG A or AA finding and the screen it affects.                      |
+| Accessibility                  | Run the sign-in, disconnected inbox, connected empty inbox and AI Agent settings scans at 360 and 1440 px. Record every WCAG A or AA finding and the screen it affects.   |
 
 Run `pnpm test:e2e accessibility.spec.ts` through the local browser harness. It uses [Playwright with axe](https://playwright.dev/docs/accessibility-testing).
 
-Local axe passed sign-in, the inbox connection state and AI Agent settings at 360 and 1440 px. The Account menu includes the visible Bangla initials in its accessible name and opens with Enter at both widths. Scan the connected inbox with a staging fixture shop.
+Local axe passed sign-in, the disconnected and connected empty inbox, and AI Agent settings at 360 and 1440 px. The Account menu includes the visible Bangla initials in its accessible name and opens with Enter at both widths. The connected inbox uses a disposable Messenger connection fixture. Verify provider delivery and concurrent load in staging.
 
 ## Provider sandboxes
 

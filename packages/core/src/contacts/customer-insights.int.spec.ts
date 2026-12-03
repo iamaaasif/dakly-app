@@ -10,6 +10,7 @@ import { AiService } from '../ai/ai.service';
 import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { CustomerInsightsModule } from './customer-insights.module';
+import { CustomerInsightsRepository } from './customer-insights.repository';
 import { CustomerInsightsService } from './customer-insights.service';
 
 class TestModule {}
@@ -172,9 +173,22 @@ describe('Customer insights', () => {
     });
   });
 
+  it('uses the following week when the current slot is too close', async () => {
+    const repository = app.get(CustomerInsightsRepository);
+    await expect(
+      repository.nextCampaignTime(fixture.a, {
+        weekday: 5,
+        hour: 20,
+        timeZone: 'Asia/Dhaka',
+        earliest: new Date('2026-12-04T14:30:00Z'),
+      }),
+    ).resolves.toBe('2026-12-11T14:00:00.000Z');
+  });
+
   it('builds the five cards from the orders', async () => {
     await insights.rebuild(fixture.a);
-    const { insights: cards } = await insights.list(fixture.a, 'all');
+    const { insights: cards, suggestedCampaignTime } = await insights.list(fixture.a, 'all');
+    expect(suggestedCampaignTime).toBe('2026-12-04T14:00:00.000Z');
     expect(cards.map((card) => card.kind)).toEqual([
       'first_product_regulars',
       'due_to_reorder',

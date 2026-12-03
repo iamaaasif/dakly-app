@@ -1057,6 +1057,44 @@ fixture('PATCH /contacts/:contactId/blocked', async () => {
   ]);
 });
 
+fixture('GET /contacts/follow-ups', async () => {
+  const { a, b } = await pair();
+  const own = await contact(a);
+  const foreign = await contact(b);
+  const date = new Date();
+  await queueTask(a, own, 'Today', date);
+  await queueTask(a, own, 'Also today', date);
+  await queueTask(a, own, 'Overdue', new Date(date.getTime() - 86_400_000));
+  await queueTask(a, own, 'Unscheduled', null);
+  await queueTask(b, foreign, 'Other shop', date);
+
+  const route = '/contacts/follow-ups';
+  const first = (await success(a, 'GET', `${route}?bucket=today&limit=1`, 200)).json();
+  expect(first.items).toHaveLength(1);
+  expect(first.nextCursor).toEqual(expect.any(String));
+  const next = new URLSearchParams({ bucket: 'today', cursor: first.nextCursor });
+  const second = (await success(a, 'GET', `${route}?${next}`, 200)).json();
+  expect(second.items).toHaveLength(1);
+  expect(second.items[0].id).not.toBe(first.items[0].id);
+  expect(second.items[0].contactId).toBe(own);
+  expect((await success(a, 'GET', `${route}?bucket=overdue`, 200)).json().items).toMatchObject([
+    { title: 'Overdue', contactId: own },
+  ]);
+  expect((await success(a, 'GET', `${route}?bucket=upcoming`, 200)).json().items).toMatchObject([
+    { title: 'Unscheduled', contactId: own, dueAt: null },
+  ]);
+  expect((await success(b, 'GET', route, 200)).json().items).toMatchObject([
+    { title: 'Other shop', contactId: foreign },
+  ]);
+});
+
+async function queueTask(shop: Shop, contactId: string, title: string, dueAt: Date | null) {
+  await f.admin.pool.query(
+    'insert into tasks(id,store_id,contact_id,assignee_user_id,title,due_at) values(gen_random_uuid(),$1,$2,$3,$4,$5)',
+    [shop.id, contactId, shop.owner.id, title, dueAt],
+  );
+}
+
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
@@ -3342,6 +3380,52 @@ fixture('GET /customer-insights', async () => {
   }
   await success(a, 'GET', '/customer-insights?source=bogus', 400);
 });
+fixture('POST /customer-insights/:insightId/campaign-audience', async () => {
+  const { a, b } = await pair();
+  const buyer = await contact(a);
+  const unrelated = await contact(a);
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     select gen_random_uuid(),$1,number,$2,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000
+     from generate_series(1,100) number`,
+    [a.id, buyer, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     values(gen_random_uuid(),$1,101,$2,'manual','user','করিম',$3,'চট্টগ্রাম','Chattogram',9000,9000)`,
+    [a.id, unrelated, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+      values($1,$2,'places','store',current_date-89,current_date,$3,now())`,
+    [
+      insightId,
+      a.id,
+      {
+        kind: 'places',
+        districts: [{ district: 'Dhaka', orders: 100, customers: 1, percentRepeat: 100 }],
+      },
+    ],
+  );
+  const url = (id: string) => `/customer-insights/${id}/campaign-audience`;
+  expect((await f.request(a.member, 'POST', url(insightId))).statusCode).toBe(403);
+  await hidden(b, 'POST', url, insightId);
+  const { segmentId } = (await success(a, 'POST', url(insightId), 201)).json();
+  expect(await f.row('segments', segmentId)).toMatchObject({
+    store_id: a.id,
+    one_off: true,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'contact', operator: 'is_any_of', values: [buyer] }],
+    },
+  });
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  await hidden(a, 'POST', url, insightId);
+});
+
 fixture('POST /customer-insights/:insightId/hide', async () => {
   const { a, b } = await pair();
   const insightId = randomUUID();

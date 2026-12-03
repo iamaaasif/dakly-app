@@ -16,6 +16,7 @@ import { AiCreditsJobsModule } from '@dakly/core/ai-credits/ai-credits-jobs.modu
 import { AiEvalModule } from '@dakly/core/ai-eval/ai-eval.module';
 import { AnalyticsModule } from '@dakly/core/analytics/analytics.module';
 import { AnswerSuggestionJobsModule } from '@dakly/core/answer-suggestions/answer-suggestion-jobs.module';
+import { AssistantHistoryJobsModule } from '@dakly/core/assistant/assistant-history-jobs.module';
 import { SendDueSecurityNoticesJob } from '@dakly/core/auth/jobs/send-due-security-notices.job';
 import { SendSecurityNoticeJob } from '@dakly/core/auth/jobs/send-security-notice.job';
 import { SecurityNoticesModule } from '@dakly/core/auth/security-notices.module';
@@ -233,6 +234,7 @@ import { JobSchedulers } from './job-schedulers';
     AiCreditsJobsModule,
     BillingModule,
     PaymentJobsModule,
+    AssistantHistoryJobsModule,
     MaintenanceModule,
     KnowledgeIndexModule,
     AiAgentModule,
