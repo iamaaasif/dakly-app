@@ -47,11 +47,8 @@ test('shows the verified shop plan beside its name at both widths', async ({
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
 
-    const chooser = page.getByRole('combobox', {
-      name: 'Current shop',
-      description: 'Growth plan',
-    });
-    await expect(chooser).toBeVisible();
+    const chooser = page.getByRole('combobox', { name: 'Current shop' });
+    await expect(chooser).toHaveAccessibleDescription('Growth plan');
     const evidence = resolve('e2e-artifacts/chat-14-plan');
     await mkdir(evidence, { recursive: true });
     for (const [width, height] of [
