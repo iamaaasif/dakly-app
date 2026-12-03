@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
@@ -632,6 +632,54 @@ async function paymentCredential(shop: Shop) {
   );
   return id;
 }
+
+fixture('GET /payment-gateways/nagad', async () => {
+  const { a, b } = await pair();
+  const url = '/payment-gateways/nagad';
+  const id = await paymentCredential(a);
+  expect((await success(a, 'GET', url, 200)).json()).toEqual({
+    accounts: [{ id, mode: 'live', status: 'connected' }],
+  });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+});
+
+fixture('POST /payment-gateways/nagad', async () => {
+  const { a, b } = await pair();
+  const url = '/payment-gateways/nagad';
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const input = {
+    mode: 'sandbox',
+    merchantId: 'fixture-merchant',
+    merchantPrivateKey: privateKey,
+    nagadPublicKey: publicKey,
+  };
+  expect((await f.request(a.member, 'POST', url, input)).statusCode).toBe(403);
+  await success(b, 'POST', url, 400, { ...input, storeId: a.id });
+  await success(a, 'POST', url, 400, { ...input, merchantId: 'invalid/path' });
+  const invalid = await success(a, 'POST', url, 400, { ...input, merchantPrivateKey: 'invalid' });
+  expect(invalid.json().error.code).toBe('PAYMENT_NAGAD_KEYS_INVALID');
+  const connected = (await success(a, 'POST', url, 201, input)).json();
+  expect(connected).toEqual({ id: expect.any(String), mode: 'sandbox', status: 'connected' });
+  const repeated = await success(a, 'POST', url, 409, input);
+  expect(repeated.json().error.code).toBe('PAYMENT_NAGAD_ALREADY_CONNECTED');
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  const { rows } = await f.admin.pool.query(
+    'select store_id, ciphertext, key_version from payment_gateway_credentials where id=$1',
+    [connected.id],
+  );
+  expect(rows[0]).toMatchObject({ store_id: a.id, key_version: expect.any(Number) });
+  expect(rows[0].ciphertext.toString()).not.toContain(input.merchantId);
+  const audit = await f.admin.pool.query(
+    "select after from audit_log where store_id=$1 and action='payment_gateway.connected' and entity_id=$2",
+    [a.id, connected.id],
+  );
+  expect(audit.rows).toEqual([{ after: { state: 'sandbox' } }]);
+});
 
 fixture('POST /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();

@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrdersModule } from '../orders/orders.module';
 import { CacheModule } from '../platform/cache/cache.module';
@@ -12,6 +13,8 @@ import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { BillingPaymentStartService } from './billing-payment-start.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
+import { NagadShopCredentialsController } from './nagad-shop-credentials.controller';
+import { NagadShopCredentialsService } from './nagad-shop-credentials.service';
 import { OrderPaymentLinksController } from './order-payment-links.controller';
 import { OrderPaymentLinksService } from './order-payment-links.service';
 import { PaymentCallbackVerificationService } from './payment-callback-verification.service';
@@ -26,7 +29,9 @@ import { RefundsService } from './refunds.service';
 
 @Module({
   imports: [
+    AuditModule,
     CacheModule,
+    CryptoModule,
     ClockModule,
     NotificationsModule,
     OrdersModule,
@@ -39,12 +44,17 @@ import { RefundsService } from './refunds.service';
       },
     }),
   ],
-  controllers: [PaymentCallbacksController, OrderPaymentLinksController],
+  controllers: [
+    PaymentCallbacksController,
+    OrderPaymentLinksController,
+    NagadShopCredentialsController,
+  ],
   providers: [
     { provide: PAYMENT_DRIVERS, useFactory: () => buildPaymentDrivers(loadEnv()) },
     PaymentCallbacksRepository,
     PaymentCallbacksService,
     OrderPaymentLinksService,
+    NagadShopCredentialsService,
     BillingPaymentStartService,
     PaymentsRepository,
     PaymentsService,
