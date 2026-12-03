@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
+import { UsersModule } from '../auth/users.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -10,6 +11,9 @@ import { ContactDeletionService } from './contact-deletion.service';
 import { ContactErasureModule } from './contact-erasure.module';
 import { ContactExportRepository } from './contact-export.repository';
 import { ContactExportService } from './contact-export.service';
+import { ContactFollowUpsController } from './contact-follow-ups.controller';
+import { ContactFollowUpsRepository } from './contact-follow-ups.repository';
+import { ContactFollowUpsService } from './contact-follow-ups.service';
 import { ContactIdentitiesRepository } from './contact-identities.repository';
 import { ContactIdentitiesService } from './contact-identities.service';
 import { ContactListRepository } from './contact-list.repository';
@@ -29,8 +33,16 @@ import { KhataCustomersService } from './khata-customers.service';
 import { OrderContactsRepository } from './order-contacts.repository';
 
 @Module({
-  imports: [AuditModule, CacheModule, ClockModule, OutboxModule, TeamModule, ContactErasureModule],
-  controllers: [ContactsController, ContactMatchSuggestionsController],
+  imports: [
+    AuditModule,
+    CacheModule,
+    ClockModule,
+    OutboxModule,
+    TeamModule,
+    ContactErasureModule,
+    UsersModule,
+  ],
+  controllers: [ContactsController, ContactMatchSuggestionsController, ContactFollowUpsController],
   providers: [
     ContactClassificationService,
     ContactListRepository,
@@ -43,6 +55,8 @@ import { OrderContactsRepository } from './order-contacts.repository';
     KhataCustomersService,
     ContactExportService,
     ContactExportRepository,
+    ContactFollowUpsRepository,
+    ContactFollowUpsService,
     ContactsRepository,
     ContactRecipientsRepository,
     ContactIdentitiesRepository,
