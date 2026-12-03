@@ -108,15 +108,22 @@ function RecordingInput({
   selected?: SelectedRecording;
   onSelect: (file: File) => void;
 }) {
+  const minutes = Math.floor(recording.elapsedSeconds / 60);
+  const seconds = String(recording.elapsedSeconds % 60).padStart(2, '0');
   return (
     <div className="space-y-3">
       <p className="text-sm text-text-muted">
         Say one contact’s details in Bangla, English or both.
       </p>
       {recording.active ? (
-        <Button type="button" variant="secondary" onClick={recording.stop}>
-          Stop recording
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="secondary" onClick={recording.stop}>
+            Stop recording
+          </Button>
+          <span role="timer" aria-label="Recording time" className="text-sm tabular-nums">
+            {minutes}:{seconds}
+          </span>
+        </div>
       ) : (
         <Button
           type="button"
