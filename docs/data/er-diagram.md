@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0166_snapshot.json`: **124 tables, 1608 columns, 481 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0167_snapshot.json`: **124 tables, 1610 columns, 481 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1319,6 +1319,8 @@ erDiagram
         text short_code UK "NULL; text"
         text__ allowed_payment_methods "NULL; text[]"
         text gateway_payment_id "NULL; text"
+        text redirect_url "NULL; text"
+        jsonb subscription_terms "NULL; jsonb"
         text gateway_transaction_id "NULL; text"
         text status "NOT NULL; text"
         text review_reason "NULL; text"

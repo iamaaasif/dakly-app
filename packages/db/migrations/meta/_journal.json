@@ -1170,6 +1170,13 @@
       "when": 1796227575052,
       "tag": "0166_later_lead_follow_ups",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1796273226978,
+      "tag": "0167_subscription_checkout",
+      "breakpoints": true
     }
   ]
 }
