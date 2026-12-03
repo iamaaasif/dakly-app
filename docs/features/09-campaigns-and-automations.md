@@ -553,6 +553,7 @@ In CAMP-5, the `wake-due-runs` job on the `workflow` queue runs every minute in 
 
 - Before every other step the goal (`goal`), the exit conditions (`exit_condition`) and the workflow filters (`workflow_filter`) are checked, in that order.
 - `wait` sets `wake_at` and moves the run to the next step: a duration, or a time of day or weekday in the store's time zone. Quiet hours do not apply to waits. A wait for a reply or tap lasts its timeout, and a wait for the Messenger window ends at once, until CHAT-2 brings replies and windows.
+- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count.
 - `random_split` picks its path from a hash of the run id and step key, so a retry takes the same path. The step row's `outcome` is `path_1` to `path_4`.
 - `exit` ends the run as `done`.
 
