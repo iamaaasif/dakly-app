@@ -1191,6 +1191,13 @@
       "when": 1796285546599,
       "tag": "0169_pos_order_recipients",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1796292448142,
+      "tag": "0170_unconfirmed_settlements",
+      "breakpoints": true
     }
   ]
 }

@@ -1,14 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import type {
-  AskDaklyAnswer,
-  AskDaklyConversationAnswer,
-  AskDaklyRequest,
-  AssistantHistoryPage,
-  AssistantHistoryQuery,
-  AssistantSavedMessage,
-  AssistantThread,
+import {
+  assistantProductDraftSchema,
+  type AskDaklyAnswer,
+  type AskDaklyConversationAnswer,
+  type AskDaklyRequest,
+  type AssistantHistoryPage,
+  type AssistantHistoryQuery,
+  type AssistantSavedMessage,
+  type AssistantThread,
 } from '@dakly/contracts/assistant';
 import type { PermissionArea, StoreAccess } from '@dakly/contracts/team';
 
@@ -22,7 +23,10 @@ import { AssistantService } from './assistant.service';
 
 const HISTORY_DAYS = 90;
 const CONTEXT_TURNS = 6;
-const metadataSchema = z.object({ sources: z.array(z.string()) });
+const metadataSchema = z.object({
+  sources: z.array(z.string()),
+  productDraft: z.unknown().optional(),
+});
 const sourceAccess = new Map<string, { area: PermissionArea; level: 'view' | 'edit' }>([
   ['Orders', { area: 'orders', level: 'view' }],
   ['Marketing results', { area: 'analytics', level: 'view' }],
@@ -67,6 +71,7 @@ export class AssistantHistoryService {
       question,
       answer: answer.text,
       sources: [...sources],
+      productDraft: answer.kind === 'product_draft' ? answer.draft : undefined,
       unanswered: answer.kind === 'cannot_answer',
       createdAt: this.clock.now(),
     });
@@ -151,8 +156,18 @@ export class AssistantHistoryService {
     if (
       details.success &&
       details.data.sources.every((source) => this.mayReadSource(access, source))
-    )
-      return { ...result, text: content, sources: details.data.sources, restricted: false };
+    ) {
+      const draft = this.team.canAccess(access, 'products', 'edit')
+        ? assistantProductDraftSchema.safeParse(details.data.productDraft)
+        : undefined;
+      return {
+        ...result,
+        text: content,
+        sources: details.data.sources,
+        restricted: false,
+        ...(draft?.success ? { productDraft: draft.data } : {}),
+      };
+    }
     return {
       ...result,
       text: 'Your access to the data in this answer has changed.',

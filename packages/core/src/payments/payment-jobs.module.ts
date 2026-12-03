@@ -14,7 +14,7 @@ import { VerifyPaymentOnCallback } from './jobs/verify-payment-on-callback.job';
 import { VerifyPaymentJob } from './jobs/verify-payment.job';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { PaymentJobsService } from './payment-jobs.service';
-import { PaymentSettlementsRepository } from './payment-settlements.repository';
+import { PaymentSettlementsModule } from './payment-settlements.module';
 import { PaymentsModule } from './payments.module';
 
 @Module({
@@ -23,12 +23,12 @@ import { PaymentsModule } from './payments.module';
     ClockModule,
     CryptoModule,
     PaymentsModule,
+    PaymentSettlementsModule,
     StoresModule,
   ],
   providers: [
     PaymentGatewayService,
     PaymentJobsService,
-    PaymentSettlementsRepository,
     ReconcilePaymentSettlementsJob,
     RecordOrderAdvanceOnPayment,
     RecoverPaymentCallbacksJob,

@@ -9,6 +9,7 @@ const errors = {
     status: 409,
     message: 'Your support access changed. Refresh before continuing.',
   },
+  REFUND_KEY_CONFLICT: { status: 409, message: 'This refund key belongs to another payment' },
   SUPPORT_DENIED: { status: 403, message: 'Support access is not allowed' },
   SUPPORT_ENDED: { status: 403, message: 'Support access has ended or expired' },
   SUPPORT_NOT_FOUND: { status: 404, message: 'Support request not found' },

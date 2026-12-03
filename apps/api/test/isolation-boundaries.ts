@@ -223,6 +223,19 @@ const groups = [
     routes: ['GET /admin/reconciliation', 'POST /admin/reconciliation/lines/:lineId'],
   },
   {
+    evidence: 'admin/reconciliation.int.spec.ts',
+    boundary:
+      'staff-only settlement reports, audited match in the verified payment’s shop and refunds bound to the matched line',
+    routes: [
+      'GET /admin/reconciliation/lines/:lineId/refund',
+      'GET /admin/reconciliation/matched',
+      'GET /admin/reconciliation/unconfirmed',
+      'POST /admin/reconciliation/lines/:lineId/match',
+      'POST /admin/reconciliation/lines/:lineId/refund',
+      'POST /admin/reconciliation/lines/:lineId/refund/record',
+    ],
+  },
+  {
     evidence: 'admin/ops-reports.int.spec.ts',
     boundary: 'staff reads of provider health and AI cost through definer functions, counts only',
     routes: ['GET /admin/provider-health', 'GET /admin/ai-cost'],

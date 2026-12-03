@@ -5,7 +5,7 @@ import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
 import { Skeleton } from '@dakly/ui/skeleton';
 
-import { useRefundablePayments } from '../api/refunds';
+import { useRefundablePayments, type RefundTarget } from '../api/refunds';
 import { PendingRefunds } from './pending-refunds';
 import { RefundForm } from './refund-form';
 import { formatDate } from '@/lib/format-date';
@@ -26,7 +26,13 @@ function TopUpNote({ payment }: { payment: RefundablePayment }) {
   );
 }
 
-function PaymentCard({ storeId, payment }: { storeId: string; payment: RefundablePayment }) {
+export function RefundPaymentCard({
+  target,
+  payment,
+}: {
+  target: RefundTarget;
+  payment: RefundablePayment;
+}) {
   return (
     <Card className="space-y-3">
       <p className="font-semibold">
@@ -39,9 +45,15 @@ function PaymentCard({ storeId, payment }: { storeId: string; payment: Refundabl
         {formatMoney(payment.refundablePoisha)}.
       </p>
       <TopUpNote payment={payment} />
-      {payment.refundablePoisha <= 0 ? <p>Fully refunded.</p> : null}
+      {payment.refundablePoisha <= 0 ? (
+        <p>
+          {payment.refundedPoisha === payment.paidPoisha
+            ? 'Fully refunded.'
+            : 'The remaining amount is reserved for pending refunds.'}
+        </p>
+      ) : null}
       {payment.refundablePoisha > 0 && !payment.aiTopUp?.blockedReason ? (
-        <RefundForm storeId={storeId} payment={payment} />
+        <RefundForm target={target} payment={payment} />
       ) : null}
     </Card>
   );
@@ -60,7 +72,7 @@ export function RefundsPanel({ storeId }: { storeId: string }) {
       {error ? <p role="alert">{error.message}</p> : null}
       {data?.payments.length === 0 ? <p>This shop has no verified billing payments.</p> : null}
       {data?.payments.map((payment) => (
-        <PaymentCard key={payment.id} storeId={storeId} payment={payment} />
+        <RefundPaymentCard key={payment.id} target={{ storeId }} payment={payment} />
       ))}
       <PendingRefunds storeId={storeId} />
     </section>
