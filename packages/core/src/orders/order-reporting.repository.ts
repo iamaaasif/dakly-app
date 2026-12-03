@@ -7,7 +7,7 @@ import { productVariants } from '@dakly/db/schema/products';
 import { TenantDatabase } from '../platform/database/tenant-database';
 
 const DELIVERED = sql`stage in ('delivered', 'partially_delivered')`;
-const NET_SPEND = sql<string>`coalesce(sum(coalesce(delivered_items_subtotal_poisha, items_subtotal_poisha)
+export const NET_SPEND = sql<string>`coalesce(sum(coalesce(delivered_items_subtotal_poisha, items_subtotal_poisha)
   - coalesce(delivered_order_discount_poisha, order_discount_poisha)) filter (
   where ${DELIVERED} and (
     payment_status = 'paid'
