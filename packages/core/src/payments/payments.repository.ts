@@ -115,6 +115,32 @@ export class PaymentsRepository {
     return intent;
   }
 
+  async hasUnappliedSubscriptionPayment(storeId: string): Promise<boolean> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: paymentIntents.id })
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.storeId, storeId),
+            eq(paymentIntents.flow, 'billing'),
+            eq(paymentIntents.purpose, 'subscription'),
+            isNull(paymentIntents.invoiceId),
+            or(
+              inArray(paymentIntents.status, ['created', 'pending']),
+              and(
+                eq(paymentIntents.status, 'succeeded'),
+                isNotNull(paymentIntents.subscriptionTerms),
+              ),
+            ),
+          ),
+        )
+        .limit(1)
+        .for('no key update'),
+    );
+    return Boolean(row);
+  }
+
   async nagadCredentials(storeId: string) {
     return this.database.forStore(storeId, (tx) =>
       tx
@@ -268,6 +294,35 @@ export class PaymentsRepository {
         .returning({ id: paymentEvents.id }),
     );
     return event;
+  }
+
+  billingHistory(storeId: string, limit: number, cursor?: string) {
+    return this.database.forStore(storeId, (tx) => {
+      const billing = and(eq(paymentIntents.storeId, storeId), eq(paymentIntents.flow, 'billing'));
+      const before = cursor
+        ? sql`(${paymentIntents.createdAt}, ${paymentIntents.id}) < (${tx
+            .select({ createdAt: paymentIntents.createdAt, id: paymentIntents.id })
+            .from(paymentIntents)
+            .where(and(billing, eq(paymentIntents.id, cursor)))})`
+        : undefined;
+      return tx
+        .select({
+          id: paymentIntents.id,
+          invoiceId: paymentIntents.invoiceId,
+          purpose: paymentIntents.purpose,
+          gateway: paymentIntents.gateway,
+          status: paymentIntents.status,
+          amountPoisha: paymentIntents.amountPoisha,
+          verifiedAmountPoisha: paymentIntents.verifiedAmountPoisha,
+          refundedPoisha: paymentIntents.refundedPoisha,
+          isSandbox: paymentIntents.isSandbox,
+          createdAt: paymentIntents.createdAt,
+        })
+        .from(paymentIntents)
+        .where(and(billing, before))
+        .orderBy(desc(paymentIntents.createdAt), desc(paymentIntents.id))
+        .limit(limit);
+    });
   }
 
   listForOrder(storeId: string, orderId: string) {

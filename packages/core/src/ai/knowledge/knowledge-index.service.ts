@@ -8,9 +8,12 @@ import { knowledgeFileBytes } from '@dakly/contracts/knowledge';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
 
+import { Clock } from '../../platform/clock';
+import { StoreTransaction } from '../../platform/database/store-transaction';
 import { AppError } from '../../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../../platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
+import { OutboxService } from '../../platform/outbox/outbox.service';
 import { AiService } from '../ai.service';
 import { knowledgeError } from './knowledge.errors';
 import {
@@ -41,6 +44,9 @@ export class KnowledgeIndexService {
     @Inject(AiService) private readonly ai: AiService,
     @Inject(WebPageFetcher) private readonly pages: WebPageFetcher,
     @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
+    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(Clock) private readonly clock: Clock,
   ) {}
 
   async index(
@@ -61,14 +67,20 @@ export class KnowledgeIndexService {
       'text' in source ? splitKnowledgeText(source.text.replaceAll('\u0000', '')) : [];
 
     const chunks = await this.embedPassages(storeId, passages, attempt.finalAttempt);
-    await this.repository.finishIndex(
-      storeId,
-      item.id,
-      item.updatedAt,
-      chunks
-        ? { chunks, file: { rejection: chunks.length ? null : rejection, sha256: source.sha256 } }
-        : { chunks: [], file: source.sha256 && { sha256: source.sha256 } },
-    );
+    const result = chunks
+      ? { chunks, file: { rejection: chunks.length ? null : rejection, sha256: source.sha256 } }
+      : { chunks: [], file: source.sha256 && { sha256: source.sha256 } };
+    await this.transaction.run(storeId, async () => {
+      const committed = await this.repository.finishIndex(storeId, item.id, item.updatedAt, result);
+      if (committed && result.chunks.length) {
+        await this.outbox.publish({
+          type: 'knowledge.index_succeeded',
+          storeId,
+          occurredAt: this.clock.now().toISOString(),
+          payload: { knowledgeItemId: item.id },
+        });
+      }
+    });
   }
 
   private async embedPassages(

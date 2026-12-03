@@ -189,10 +189,19 @@ export const draftOrderTool = {
 export const confirmOrderTool = {
   name: 'confirm_order',
   description:
-    'Confirm an order waiting for confirmation, after the customer said yes to the summary (হ্যাঁ, yes, ji, ok, ঠিক আছে). Use the order number from draft_order or get_my_orders. When the result says ORDER_ADVANCE_REQUIRED, hand over with the reason other: a person asks this customer for the delivery charge in advance.',
+    'Confirm an order waiting for confirmation, after the customer said yes to the summary (হ্যাঁ, yes, ji, ok, ঠিক আছে). Use the order number from draft_order or get_my_orders. When ORDER_ADVANCE_REQUIRED names an order, call create_payment_link for that order.',
   aliases: ['হ্যাঁ', 'ji', 'yes', 'ok', 'ঠিক আছে', 'thik ache', 'confirm'],
   input: z.strictObject({ orderNumber: z.int().positive().max(2147483647) }),
   units: {},
+} satisfies AiToolDefinition;
+
+export const createPaymentLinkTool = {
+  name: 'create_payment_link',
+  description:
+    'Get the Nagad link and exact delivery advance in taka for this buyer’s order. Call after confirm_order says ORDER_ADVANCE_REQUIRED, or when the buyer explicitly asks for a payment link. Use the order number from the tools. Share only the returned link and amount.',
+  aliases: ['পেমেন্ট লিংক', 'অগ্রিম', 'payment link', 'nagad link'],
+  input: confirmOrderTool.input,
+  units: { amountTaka: 'taka, converted from poisha' },
 } satisfies AiToolDefinition;
 
 export const findAlternativesTool = {
@@ -277,5 +286,6 @@ export const salesAgentTools = [
   saveCustomerDetailsTool,
   draftOrderTool,
   confirmOrderTool,
+  createPaymentLinkTool,
   handOverTool,
 ] as const;

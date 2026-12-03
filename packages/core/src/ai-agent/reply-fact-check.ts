@@ -253,15 +253,52 @@ function deliveryChargesIn(value: unknown): number[] {
   );
 }
 
-function isAllowedLink(link: string, baseUrl: string) {
+function paymentLinksIn(results: readonly unknown[]): { paymentUrl: string; amountTaka: number }[] {
+  return results.flatMap((value) => {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('paymentUrl' in value) ||
+      typeof value.paymentUrl !== 'string' ||
+      !('amountTaka' in value) ||
+      typeof value.amountTaka !== 'number'
+    )
+      return [];
+    return [{ paymentUrl: value.paymentUrl, amountTaka: value.amountTaka }];
+  });
+}
+
+function checkPaymentAmount(text: string, payments: ReturnType<typeof paymentLinksIn>) {
+  if (!payments.length) return;
+  const quoted = payments.filter(({ paymentUrl }) => text.includes(paymentUrl));
+  if (!quoted.length) return 'link';
+  const amounts = claimedAmounts(text);
+  if (
+    !amounts.length ||
+    quoted.some(({ amountTaka }) => amounts.some(({ value }) => value !== amountTaka))
+  )
+    return 'amount';
+}
+
+function isAllowedLink(link: string, baseUrl: string, paymentUrls: readonly string[]) {
   if (!link.startsWith(`${baseUrl}/`)) return false;
-  if (publicOrderLinksAvailable) return true;
   const path = URL.parse(link)?.pathname;
+  if (path && /\/(?:pay|p)(?:\/|$)/iu.test(path)) return paymentUrls.includes(link);
+  if (publicOrderLinksAvailable) return true;
   return Boolean(path && !/^\/(?:l\/)?o(?:\/|$)/u.test(path));
 }
 
-function contactFailure(text: string, shop: Shop, customerTexts: readonly string[]) {
-  if ((text.match(linkPattern) ?? []).some((link) => !isAllowedLink(link, shop.linkBaseUrl)))
+function contactFailure(
+  text: string,
+  shop: Shop,
+  customerTexts: readonly string[],
+  paymentUrls: readonly string[],
+) {
+  if (
+    (text.match(linkPattern) ?? []).some(
+      (link) => !isAllowedLink(link, shop.linkBaseUrl, paymentUrls),
+    )
+  )
     return 'link';
   const allowed = new Set(
     [shop.phone ?? '', ...customerTexts.flatMap((t) => toAsciiDigits(t).match(phonePattern) ?? [])]
@@ -280,16 +317,20 @@ function earlyFailure(
   shop: Shop,
   customerTexts: readonly string[],
 ): FactCheckFailure | undefined {
+  const payments = paymentLinksIn(toolResults);
+  const paymentUrls = payments.map(({ paymentUrl }) => paymentUrl);
   // A number the shop's own knowledge holds, such as its bKash number, may be quoted from a tool.
-  const contact = contactFailure(text, shop, [
-    ...customerTexts,
-    ...(shop.earlierCustomerTexts ?? []),
-    JSON.stringify(toolResults),
-  ]);
+  const contact = contactFailure(
+    text,
+    shop,
+    [...customerTexts, ...(shop.earlierCustomerTexts ?? []), JSON.stringify(toolResults)],
+    paymentUrls,
+  );
   if (contact) return contact;
   if (otherScriptLetters.test(text)) return 'letters';
   if (!shop.photoSent && photoClaimPatterns.some((pattern) => pattern.test(text))) return 'photo';
-  return wordingFailure(text, toolResults);
+  const wording = text.replace(linkPattern, (link) => (paymentUrls.includes(link) ? '' : link));
+  return wordingFailure(wording, toolResults) ?? checkPaymentAmount(text, payments);
 }
 
 function wordingFailure(text: string, toolResults: readonly unknown[]) {

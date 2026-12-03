@@ -1,5 +1,6 @@
 import {
   confirmOrderTool,
+  createPaymentLinkTool,
   draftOrderTool,
   offerLowerPriceTool,
   saveCustomerDetailsTool,
@@ -42,7 +43,9 @@ export function salesAgentToolsFor(
     if (!channelOffers(tool.name, channel)) return false;
     if (
       !rules.takeOrders &&
-      (tool.name === draftOrderTool.name || tool.name === confirmOrderTool.name)
+      (tool.name === draftOrderTool.name ||
+        tool.name === confirmOrderTool.name ||
+        tool.name === createPaymentLinkTool.name)
     )
       return false;
     return true;
