@@ -26,11 +26,12 @@ class TestModule {}
 Module({ imports: [DatabaseModule, AuthModule, AdminModule] })(TestModule);
 const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeIds: string[] = [],
-  staffIds: string[] = [];
+  staffIds: string[] = [],
+  billingOwnerIds: string[] = [];
 let app: NestFastifyApplication;
 let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
 
-async function fixture(role: 'support' | 'super_admin' | 'finance' = 'finance') {
+async function fixture(role: 'support' | 'super_admin' | 'finance' | 'analyst' = 'finance') {
   const storeId = randomUUID(),
     staffId = randomUUID(),
     email = `${staffId}@example.test`;
@@ -178,6 +179,7 @@ afterAll(async () => {
     'refunds',
     'payment_events',
     'payment_intents',
+    'subscriptions',
     'audit_log',
   ])
     await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
@@ -190,6 +192,10 @@ afterAll(async () => {
     await database.pool.query(`delete from ${table} where staff_user_id=any($1::uuid[])`, [
       staffIds,
     ]);
+  await database.pool.query('delete from memberships where user_id=any($1::uuid[])', [
+    billingOwnerIds,
+  ]);
+  await database.pool.query('delete from users where id=any($1::uuid[])', [billingOwnerIds]);
   await database.pool.query('delete from stores where id=any($1::uuid[])', [storeIds]);
   await database.pool.query('delete from staff_users where id=any($1::uuid[])', [staffIds]);
   await database.pool.end();
@@ -633,5 +639,122 @@ describe('Staff refunds of AI top-ups', () => {
     expect(response.statusCode, response.body).toBe(201);
     expect(await balance(f.storeId)).toBe(0);
     expect((await refundOf(purchaseId)).credit_note_id).toEqual(expect.any(String));
+  });
+});
+
+describe('Staff shop billing tab', () => {
+  const root = (f: Fixture) => `/admin/stores/${f.storeId}/billing`;
+  const request = (f: Fixture, method: 'GET' | 'POST', path = '', payload?: object) =>
+    app.inject({ method, url: root(f) + path, headers: f.headers, payload });
+
+  it('shows only the target shop’s billing metadata to billing readers', async () => {
+    const analyst = await fixture('analyst');
+    const other = await fixture();
+    const support = await fixture('support');
+    const id = await payment(analyst.storeId, 12_300);
+    const otherId = await payment(other.storeId, 34_500);
+    await database.pool.query(
+      "update payment_intents set gateway='nagad', is_sandbox=true where id=$1",
+      [id],
+    );
+    const forbidden = await request(support, 'GET');
+    expect(forbidden.statusCode, forbidden.body).toBe(403);
+    const response = await request(analyst, 'GET');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({
+      subscription: null,
+      invoices: { invoices: [] },
+      payments: {
+        rows: [
+          expect.objectContaining({ id, gateway: 'nagad', amountPoisha: 12300, isSandbox: true }),
+        ],
+      },
+    });
+    expect(response.body).not.toContain(otherId);
+    expect(response.json().payments.rows[0]).not.toHaveProperty('gatewayPaymentId');
+    const paged = await request(analyst, 'GET', `?paymentCursor=${id}`);
+    expect(paged.statusCode, paged.body).toBe(200);
+    expect(paged.json().payments.rows).toEqual([]);
+
+    const denied = await request(analyst, 'POST', '/changes', {
+      kind: 'plan',
+      planCode: 'starter',
+      reason,
+      confirmed: true,
+    });
+    expect(denied.statusCode, denied.body).toBe(403);
+  });
+
+  it('refuses billing history for a shop the staff reader owns', async () => {
+    const f = await fixture('analyst');
+    const owner = randomUUID();
+    billingOwnerIds.push(owner);
+    await database.pool.query("insert into users(id,name,email) values($1,'Owner',$2)", [
+      owner,
+      `${owner}@example.test`,
+    ]);
+    await database.pool.query(
+      "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'owner','active')",
+      [f.storeId, owner],
+    );
+    await database.pool.query(
+      'insert into staff_user_links(id,staff_user_id,user_id) values(gen_random_uuid(),$1,$2)',
+      [f.staffId, owner],
+    );
+    const denied = await request(f, 'GET');
+    expect(denied.statusCode, denied.body).toBe(403);
+    expect(denied.json().error.code).toBe('SUPPORT_DENIED');
+  });
+
+  it('audits an absolute trial extension and schedules the plan only after checkout clears', async () => {
+    const f = await fixture();
+    const subscriptionId = randomUUID();
+    await database.pool.query(
+      `insert into subscriptions(id, store_id, plan_id, status, current_period_price_poisha,
+         trial_ends_at, current_period_start, current_period_end)
+       select $1, $2, id, 'trialing', 149000, now() + interval '7 days',
+         now(), now() + interval '7 days' from plans where code='starter'`,
+      [subscriptionId, f.storeId],
+    );
+    const deadline = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    const extension = { kind: 'trial', trialEndsAt: deadline, reason, confirmed: true };
+    const scheduled = { kind: 'plan', planCode: 'free', reason, confirmed: true };
+    const first = await request(f, 'POST', '/changes', extension);
+    expect(first.statusCode, first.body).toBe(201);
+    const replay = await request(f, 'POST', '/changes', extension);
+    expect(replay.statusCode, replay.body).toBe(409);
+
+    const attempt = await payment(f.storeId);
+    await database.pool.query(
+      "update payment_intents set status='pending', gateway='nagad', is_sandbox=true, expires_at=now()-interval '1 second' where id=$1",
+      [attempt],
+    );
+    const outstanding = await request(f, 'POST', '/changes', scheduled);
+    expect(outstanding.statusCode, outstanding.body).toBe(409);
+    expect(outstanding.json().error.code).toBe('SHOP_BILLING_CHECKOUT_OPEN');
+    await database.pool.query("update payment_intents set status='failed' where id=$1", [attempt]);
+
+    const plan = await request(f, 'POST', '/changes', scheduled);
+    expect(plan.statusCode, plan.body).toBe(201);
+    const repeatedPlan = await request(f, 'POST', '/changes', scheduled);
+    expect(repeatedPlan.statusCode, repeatedPlan.body).toBe(409);
+    const current = await request(f, 'GET');
+    expect(current.statusCode, current.body).toBe(200);
+    expect(current.json().subscription).toMatchObject({
+      planCode: 'starter',
+      pendingPlanName: 'Free',
+      status: 'trialing',
+      trialEndsAt: deadline,
+      currentPeriodEnd: deadline,
+    });
+    const audit = await database.pool.query(
+      `select action, reason from staff_audit_log
+       where store_id=$1 and target_id=$2 and action like 'subscription.%' order by created_at`,
+      [f.storeId, subscriptionId],
+    );
+    expect(audit.rows).toEqual([
+      { action: 'subscription.trial_extended', reason },
+      { action: 'subscription.plan_change_scheduled', reason },
+    ]);
   });
 });

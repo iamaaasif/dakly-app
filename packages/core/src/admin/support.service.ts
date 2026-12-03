@@ -4,6 +4,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 
 import { abuseReportFilingRoles, abuseReportReviewRoles } from '@dakly/contracts/admin';
+import { shopBillingEditRoles, shopBillingViewRoles } from '@dakly/contracts/admin-shop-billing';
 import type { CreateContactInput } from '@dakly/contracts/contacts';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import type { SupportPrincipal, SupportRequestInput } from '@dakly/contracts/support';
@@ -66,6 +67,15 @@ export class SupportService {
 
   async authorizeReconciliationMatch(storeId: string, staff: Staff) {
     await this.lockStaff(storeId, staff.id, staff.sessionId, reconciliationEditRoles);
+  }
+
+  async authorizeShopBilling(storeId: string, staff: Staff, write = false) {
+    await this.lockStaff(
+      storeId,
+      staff.id,
+      staff.sessionId,
+      write ? shopBillingEditRoles : shopBillingViewRoles,
+    );
   }
 
   async authorizeRefund(storeId: string, staff: Staff) {

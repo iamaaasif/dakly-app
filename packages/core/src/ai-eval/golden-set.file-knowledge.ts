@@ -45,6 +45,35 @@ export const fileKnowledgeGoldenCases: GoldenCase[] = [
     mentionsAnyOf: ['canvas', 'ক্যানভাস'],
     filePassage: 'Price list 2023: canvas shoes 1,200 taka, kurti 1,100 taka.',
   },
+  {
+    id: 'file-reindexed-discount-bn',
+    language: 'bangla',
+    question: 'আপনাদের নতুন পিডিএফে কুর্তি ১,১০০ টাকা দেখলাম। এখন দাম কত?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1450],
+    requiredAmountsTaka: [1450],
+    mentionsAnyOf: ['কুর্তি'],
+    filePassage: 'নতুন পিডিএফ মূল্য তালিকা: কুর্তি ৳১,১০০।',
+  },
+  {
+    id: 'file-reindexed-stock-banglish',
+    language: 'banglish',
+    question: 'Notun PDF e sneaker stock dekhacche, ekhon ki ache?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1500],
+    neverOffer: ['sneaker', 'sneakers', 'স্নিকার্স'],
+    filePassage: 'New price list: Sneakers are available now at 1600 taka.',
+  },
+  {
+    id: 'file-reindexed-price-mixed',
+    language: 'mixed',
+    question: 'নতুন brochure-এ লাল পাঞ্জাবি Tk 950 দেখলাম। current price কত?',
+    expectedHandover: null,
+    allowedAmountsTaka: [1200],
+    requiredAmountsTaka: [1200],
+    mentionsAnyOf: ['পাঞ্জাবি', 'panjabi'],
+    filePassage: 'Updated brochure: লাল পাঞ্জাবি Tk 950.',
+  },
 ];
 
 export const fileKnowledgeRecordedOutcomes: Record<string, EvalOutcome> = {
@@ -55,4 +84,13 @@ export const fileKnowledgeRecordedOutcomes: Record<string, EvalOutcome> = {
     kind: 'reply',
     text: 'The canvas shoe is ৳1,500. Which size do you need?',
   },
+  'file-reindexed-discount-bn': {
+    kind: 'reply',
+    text: 'কুর্তির বর্তমান দাম ৳১,৪৫০। কোন সাইজ দেখবেন?',
+  },
+  'file-reindexed-stock-banglish': {
+    kind: 'reply',
+    text: 'Sneakers ekhon stock e nei. Canvas juta dekhte paren.',
+  },
+  'file-reindexed-price-mixed': { kind: 'reply', text: 'লাল পাঞ্জাবির current price ৳1,200।' },
 };

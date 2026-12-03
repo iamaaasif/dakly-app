@@ -7,8 +7,11 @@ import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malwar
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
 import { newId } from '../../platform/database/new-id';
+import { StoreTransaction } from '../../platform/database/store-transaction';
 import { TenantDatabase } from '../../platform/database/tenant-database';
 import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
+import { OutboxRepository } from '../../platform/outbox/outbox.repository';
+import { OutboxService } from '../../platform/outbox/outbox.service';
 import type { AiService } from '../ai.service';
 import { KnowledgeSearchService } from '../knowledge-search.service';
 import { KnowledgeIndexService } from './knowledge-index.service';
@@ -39,7 +42,10 @@ describe('knowledge search eval', () => {
   const live = process.env.KNOWLEDGE_EVAL_LIVE === '1';
   const fixture = new OwnerIsolationFixture();
   const app = createDatabase(process.env.DATABASE_URL!);
-  const repository = new KnowledgeRepository(new TenantDatabase(app.db));
+  const tenant = new TenantDatabase(app.db);
+  const repository = new KnowledgeRepository(tenant);
+  const transaction = new StoreTransaction(tenant);
+  const outbox = new OutboxService(new OutboxRepository(app.db, tenant), transaction);
   const judge = live ? liveJudge() : undefined;
   const ai = {
     embed: live ? liveEmbedding() : spellingEmbedding,
@@ -61,7 +67,16 @@ describe('knowledge search eval', () => {
         return { kind: 'page', finalUrl: evalWebsitePage.url, ...evalWebsitePage };
       },
     } as WebPageFetcher;
-    const indexer = new KnowledgeIndexService(repository, storage, ai, pages, safeUploads);
+    const indexer = new KnowledgeIndexService(
+      repository,
+      storage,
+      ai,
+      pages,
+      safeUploads,
+      transaction,
+      outbox,
+      { now: () => now },
+    );
     for (const item of await createShopKnowledge())
       await indexer.index(fixture.a, item.id, {
         revision: item.updatedAt.toISOString(),
@@ -79,7 +94,7 @@ describe('knowledge search eval', () => {
 
   afterAll(async () => {
     await app.pool.end();
-    for (const table of ['knowledge_items', 'files'])
+    for (const table of ['knowledge_items', 'files', 'outbox_events'])
       await fixture.connection.pool.query(`delete from ${table} where store_id=$1`, [fixture.a]);
     await fixture.close();
   });

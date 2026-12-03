@@ -33,10 +33,15 @@ export class OrderAdvancesService {
   ) {}
 
   // Moves a cash-on-delivery order to "waiting for advance" and returns what it can be paid.
-  requestAdvance(storeId: string, orderId: string): Promise<OrderPaymentTarget> {
+  requestAdvance(
+    storeId: string,
+    orderId: string,
+    buyerContactId?: string,
+  ): Promise<OrderPaymentTarget> {
     return this.transaction.run(storeId, async () => {
       const order = await this.repository.lock(storeId, orderId);
-      if (!order) throw orderError('ORDER_NOT_FOUND');
+      if (!order || (buyerContactId !== undefined && order.buyerContactId !== buyerContactId))
+        throw orderError('ORDER_NOT_FOUND');
       if (
         isSyncedOrder(order.source) ||
         !payableStages.includes(order.stage) ||
