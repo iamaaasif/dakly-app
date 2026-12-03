@@ -4,9 +4,8 @@ import type { AdminPlan, UpdatePlanAiCreditsInput } from '@dakly/contracts/admin
 import type { UpdateAiCreditPackPriceInput } from '@dakly/contracts/admin-pricing';
 import type { AiCreditPack } from '@dakly/contracts/ai-credits';
 
-import { pricingKey } from './pricing';
-import { planKeys } from '@/features/plans/api/plans';
 import { adminPut } from '@/lib/api-client';
+import { plansKey, pricingKey } from '@/lib/catalogue-query-keys';
 
 type PricingChange =
   | { kind: 'pack'; id: string; values: UpdateAiCreditPackPriceInput }
@@ -24,7 +23,7 @@ export function useUpdatePricing() {
     async onSuccess(_saved, change) {
       await Promise.all([
         client.invalidateQueries({ queryKey: pricingKey }),
-        change.kind === 'plan' && client.invalidateQueries({ queryKey: planKeys.all }),
+        change.kind === 'plan' && client.invalidateQueries({ queryKey: plansKey }),
       ]);
     },
   });

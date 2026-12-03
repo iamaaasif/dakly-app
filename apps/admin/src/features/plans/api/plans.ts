@@ -9,13 +9,11 @@ import type {
 } from '@dakly/contracts/admin-plans';
 import { ApiError } from '@dakly/ui/api-client';
 
-import { pricingKey } from '@/features/pricing/api/pricing';
 import { adminApi, adminPut } from '@/lib/api-client';
-
-export const planKeys = { all: ['admin-plans'] as const };
+import { plansKey, pricingKey } from '@/lib/catalogue-query-keys';
 
 export const usePlans = () =>
-  useQuery({ queryKey: planKeys.all, queryFn: () => adminApi<AdminPlansResponse>('plans') });
+  useQuery({ queryKey: plansKey, queryFn: () => adminApi<AdminPlansResponse>('plans') });
 
 export function useUpdatePlan(code: string) {
   const client = useQueryClient();
@@ -23,7 +21,7 @@ export function useUpdatePlan(code: string) {
     mutationFn: (change: UpdatePlanInput) => adminPut<AdminPlan>(`plans/${code}`, change),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'PLAN_ALLOWANCE_CHANGED')
-        return client.invalidateQueries({ queryKey: planKeys.all });
+        return client.invalidateQueries({ queryKey: plansKey });
     },
     onSuccess: () => refreshPlanCatalogue(client),
   });
@@ -47,7 +45,7 @@ export function useRetirePlan(code: string) {
 
 function refreshPlanCatalogue(client: QueryClient) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: planKeys.all }),
+    client.invalidateQueries({ queryKey: plansKey }),
     client.invalidateQueries({ queryKey: pricingKey }),
   ]);
 }
