@@ -10,7 +10,11 @@ export function useAccountRequest() {
     contextTag,
     request: <T>(
       path: string,
-      options: { body?: unknown; signal?: AbortSignal; method?: 'GET' | 'POST' | 'DELETE' } = {},
+      options: {
+        body?: unknown;
+        signal?: AbortSignal;
+        method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+      } = {},
     ) => {
       if (!contextTag) throw new ApiError('AUTH_REQUIRED', 'Sign in to continue.');
       return apiRequest<T>(path, { ...options, contextTag });

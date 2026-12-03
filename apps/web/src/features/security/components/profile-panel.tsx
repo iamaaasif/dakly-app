@@ -7,6 +7,7 @@ import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 
 import { useSecurityRefresh } from '../hooks/use-security-refresh';
+import { DisplayNameForm } from './display-name-form';
 import { EmailForm } from './email-form';
 import { PasswordForm } from './password-form';
 import { ProfileDetails } from './profile-details';
@@ -23,14 +24,21 @@ function ProfileAvatarHeader({ name }: { name: string }) {
   );
 }
 
+const profileEdits = {
+  name: { title: 'Edit display name', saved: 'Display name saved.' },
+  email: { title: 'Verify account email', saved: 'Email verified.' },
+  password: { title: 'Change account password', saved: 'Password saved.' },
+};
+type ProfileEdit = keyof typeof profileEdits;
+
 export function ProfilePanel({ profile }: { profile: AccountProfile }) {
-  const [editing, setEditing] = useState<'email' | 'password'>();
+  const [editing, setEditing] = useState<ProfileEdit>();
   const [saved, setSaved] = useState('');
   const refresh = useSecurityRefresh();
   let emailLabel = 'Add email';
   if (profile.email) emailLabel = profile.isEmailVerified ? 'Change email' : 'Verify email';
   function done() {
-    setSaved(editing === 'email' ? 'Email verified.' : 'Password saved.');
+    if (editing) setSaved(profileEdits[editing].saved);
     setEditing(undefined);
     void refresh();
   }
@@ -47,7 +55,10 @@ export function ProfilePanel({ profile }: { profile: AccountProfile }) {
         <ProfileDetails profile={profile} />
 
         <div className="flex flex-wrap gap-3 border-t border-border pt-4">
-          <Button onClick={() => setEditing('email')}>{emailLabel}</Button>
+          <Button onClick={() => setEditing('name')}>Edit name</Button>
+          <Button variant="secondary" onClick={() => setEditing('email')}>
+            {emailLabel}
+          </Button>
         </div>
       </Card>
 
@@ -61,14 +72,12 @@ export function ProfilePanel({ profile }: { profile: AccountProfile }) {
       {editing ? (
         <SessionDialog
           open
-          title={editing === 'email' ? 'Verify account email' : 'Change account password'}
+          title={profileEdits[editing].title}
           onClose={() => setEditing(undefined)}
         >
-          {editing === 'email' ? (
-            <EmailForm profile={profile} onDone={done} />
-          ) : (
-            <PasswordForm profile={profile} onDone={done} />
-          )}
+          {editing === 'name' && <DisplayNameForm profile={profile} onDone={done} />}
+          {editing === 'email' && <EmailForm profile={profile} onDone={done} />}
+          {editing === 'password' && <PasswordForm profile={profile} onDone={done} />}
         </SessionDialog>
       ) : null}
     </section>
