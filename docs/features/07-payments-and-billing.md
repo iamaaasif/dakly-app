@@ -128,6 +128,8 @@ Used for flow A (including auto-renew) and flow B. Steps, per bKash's tokenized 
 
 #### Nagad Online Payment
 
+Billing uses the sandbox or live credentials for the configured mode. Local testing uses `NAGAD_BILLING_MODE=fake` without credentials. See the [Nagad sandbox checklist](../operations/nagad-sandbox-checklist.md).
+
 Used for flow A (one-time payments only at launch) and flow B. Nagad gives its API docs and sandbox only to approved merchants, so the details below come from published SDKs and must be confirmed during onboarding.
 
 1. **Keys.** The merchant generates an RSA key pair in the Nagad merchant panel, keeps the private key, and gets Nagad's public key. Dakly stores both encrypted.
@@ -432,6 +434,8 @@ Staff with `orders.edit` make a link for an order with `POST /orders/:orderId/pa
 - Making a link moves a cash-on-delivery order to "waiting for advance" (`advance_requested`) and voids the shop's older unpaid links for that order, so one amount is open at a time (PAY-R7). Only to-confirm and to-pack orders that are not synced from another system can take a link.
 - When a payment is verified, the `payment.succeeded` event runs a job that sets the order's received money to verified minus refunded across the order's live intents. Running it twice changes nothing. Sandbox payments never count. A fully paid order is `paid`, a partly paid one `advance_paid`, and an order cancelled meanwhile shows `refund_due`. If more than the order total arrives, the order keeps the total and the extra stays visible on the payment for a refund (PAY-R9).
 - The link address is `SHORT_LINK_BASE_URL/p/<short code>`. The page behind it, the gateway start and refunds follow in the next PAY-6 parts.
+
+Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns only each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. The connect screen and sandbox verification are owed.
 
 ### Subscription renewal (PAY-7)
 

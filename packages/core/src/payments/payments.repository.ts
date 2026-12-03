@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, inArray, isNull, sql } from 'drizzle-orm';
 
 import {
   paymentEvents,
@@ -52,6 +52,12 @@ const intentColumns = {
   checkCount: paymentIntents.checkCount,
 };
 
+const nagadCredentialStatus = {
+  id: paymentGatewayCredentials.id,
+  mode: paymentGatewayCredentials.mode,
+  status: paymentGatewayCredentials.status,
+};
+
 @Injectable()
 export class PaymentsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
@@ -75,6 +81,39 @@ export class PaymentsRepository {
       return lock ? query.for('no key update') : query;
     });
     return intent;
+  }
+
+  async nagadCredentials(storeId: string) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select(nagadCredentialStatus)
+        .from(paymentGatewayCredentials)
+        .where(
+          and(
+            eq(paymentGatewayCredentials.storeId, storeId),
+            eq(paymentGatewayCredentials.gateway, 'nagad'),
+            ne(paymentGatewayCredentials.status, 'disconnected'),
+          ),
+        )
+        .orderBy(paymentGatewayCredentials.mode),
+    );
+  }
+
+  async insertNagadCredential(
+    storeId: string,
+    input: Pick<
+      typeof paymentGatewayCredentials.$inferInsert,
+      'mode' | 'ciphertext' | 'keyVersion' | 'connectedByUserId'
+    >,
+  ) {
+    const [saved] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .insert(paymentGatewayCredentials)
+        .values({ ...input, storeId, gateway: 'nagad', accountLabel: 'Nagad' })
+        .onConflictDoNothing()
+        .returning(nagadCredentialStatus),
+    );
+    return saved;
   }
 
   async credential(storeId: string, id: string, gateway: PaymentGateway) {

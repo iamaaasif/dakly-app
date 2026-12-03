@@ -19,6 +19,11 @@ export const PAYMENT_ERRORS = {
     status: 409,
     message: 'This payment method is coming soon. Use Nagad.',
   },
+  PAYMENT_NAGAD_KEYS_INVALID: { status: 400, message: 'Enter valid Nagad RSA keys' },
+  PAYMENT_NAGAD_ALREADY_CONNECTED: {
+    status: 409,
+    message: 'A Nagad account is already connected in this mode',
+  },
   PAYMENT_GATEWAY_UNAVAILABLE: { status: 503, message: 'Payment gateway is unavailable' },
   REFUND_PAYMENT_NOT_REFUNDABLE: {
     status: 409,

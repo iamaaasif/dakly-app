@@ -260,6 +260,15 @@ export class NagadPaymentDriver implements PaymentDriver {
   }
 }
 
+export function areNagadKeysValid(credentials: NagadCredentials): boolean {
+  try {
+    const { privateKey, nagadKey } = buildAccount('sandbox', credentials);
+    return privateKey.asymmetricKeyType === 'rsa' && nagadKey.asymmetricKeyType === 'rsa';
+  } catch {
+    return false;
+  }
+}
+
 function buildAccount(mode: 'live' | 'sandbox', credentials: NagadCredentials): NagadAccount {
   try {
     return {
