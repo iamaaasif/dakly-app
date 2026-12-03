@@ -179,7 +179,7 @@ function InsightGroupList() {
   return (
     <TabsList aria-label="Insight groups">
       {insightViews.map((value) => (
-        <TabsTrigger key={value} value={value} className="px-1 text-sm sm:px-3 sm:text-base">
+        <TabsTrigger key={value} value={value} className="mb-0 px-1 text-sm sm:px-3 sm:text-base">
           {viewLabels[value]}
         </TabsTrigger>
       ))}
