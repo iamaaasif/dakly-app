@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AuditService } from '../audit/audit.service';
+import type { Clock } from '../platform/clock';
 import type { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import { NagadShopCredentialsService } from './nagad-shop-credentials.service';
@@ -17,6 +18,7 @@ describe('NagadShopCredentialsService.list', () => {
       {} as StoreTransaction,
       {} as AuditService,
       'https://shop.example.com',
+      {} as Clock,
     );
 
     await expect(service.list('shop')).resolves.toEqual({

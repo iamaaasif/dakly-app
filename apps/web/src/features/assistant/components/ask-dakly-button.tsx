@@ -10,14 +10,16 @@ import { useSessionContext } from '@/lib/session-context';
 
 export function AskDaklyButton() {
   const { data } = useSessionContext();
-  // Keyed by the shop, so one shop's conversation never shows in or goes to the model for another.
-  return data?.currentStore ? <StoreAskDaklyButton key={data.currentStore.storeId} /> : null;
+  return data?.currentStore ? (
+    <StoreAskDaklyButton key={`${data.currentStore.storeId}:${data.contextTag}`} />
+  ) : null;
 }
 
 function StoreAskDaklyButton() {
   const [isOpen, setOpen] = useAskPanel();
   // Kept here, so closing the panel does not lose the conversation.
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [threadId, setThreadId] = useState<string>();
   return (
     <>
       <Button
@@ -29,7 +31,13 @@ function StoreAskDaklyButton() {
         <span className="max-sm:sr-only">Ask Dakly AI</span>
       </Button>
       {isOpen ? (
-        <AskDaklyPanel turns={turns} onTurns={setTurns} onClose={() => setOpen(false)} />
+        <AskDaklyPanel
+          turns={turns}
+          onTurns={setTurns}
+          onClose={() => setOpen(false)}
+          threadId={threadId}
+          onThreadId={setThreadId}
+        />
       ) : null}
     </>
   );

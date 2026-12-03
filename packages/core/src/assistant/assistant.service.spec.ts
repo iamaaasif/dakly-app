@@ -208,6 +208,17 @@ describe('Ask Dakly AI', () => {
     expect((await service.ask(storeId, owner, question)).kind).toBe('cannot_answer');
   });
 
+  it.each([
+    'আপনার অর্ডার লিংক শেয়ার করতে পারি।',
+    'Chaile public order link dite pari.',
+    'আজকের sales দেখুন, and share /l/o/shop/product.',
+  ])('rejects a public order link offer (%s)', async (text) => {
+    const { service } = assistant([salesCall, reply(text)]);
+    const answer = await service.ask(storeId, owner, question);
+    expect(answer.kind).toBe('cannot_answer');
+    expect(answer.text).not.toContain(text);
+  });
+
   it('passes on the model’s own words when it says it cannot answer', async () => {
     const { service } = assistant([reply('I can’t answer that yet.')]);
     expect(await service.ask(storeId, owner, question)).toEqual({
