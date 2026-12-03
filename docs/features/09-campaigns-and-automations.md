@@ -511,7 +511,7 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
-In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** and set **Give up after** to keep a timeout. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
 
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 

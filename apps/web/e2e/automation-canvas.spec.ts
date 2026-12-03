@@ -406,6 +406,50 @@ test('configures a delay to continue after a chat reply', async ({ page, context
   }
 });
 
+test('configures a delay to continue after a tracked link tap', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Wait for a collection tap', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 1' }).click();
+    await page
+      .getByRole('textbox', { name: 'Message', exact: true })
+      .fill('নতুন কালেকশন দেখুন: https://shop.example.com/collection');
+    await page.getByRole('checkbox', { name: 'Track links in plain-text messages' }).check();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    const mode = page.getByRole('combobox', { name: 'Continue after' });
+    await mode.click();
+    await page.getByRole('option', { name: 'Tap link in step 1' }).click();
+    await expect(page.getByText('Give up after', { exact: true })).toBeVisible();
+    const amount = page.getByRole('spinbutton', { name: 'Amount' });
+    await amount.fill('2');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-tap-wait');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'tap-wait');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    await expect(mode).toHaveText('Tap link in step 1');
+    await expect(amount).toHaveValue('2');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows how many entries reached each step', async ({ page, context, baseURL }) => {
   const { headers, storeIds } = await signIn(context, baseURL!);
   const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
