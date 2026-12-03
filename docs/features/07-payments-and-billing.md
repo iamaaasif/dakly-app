@@ -27,6 +27,12 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 - D51: Nagad is the release 1 gateway for Dakly billing and shop payments. bKash, City Bank cards, Bangla QR and SMS packs are coming soon. Renewal uses a one-time pay link, with reminders by email and in-app as planned in PAY-16. Earlier requirements below for SMS notices, bKash auto-renew and card tokenisation are deferred. D44 leaves WhatsApp charges with Meta.
 - D1: the Shop counter staff column in the permissions table applies from release 2.
 
+## Release 1 invoice scope
+
+Plan payments issue numbered, printable invoices. Refunds of unused AI credits issue a numbered credit note linked to the original invoice and use the same print page. Credit notes for subscription refunds wait on PAY-7 linking plan payments to their invoices.
+
+SMS packs are coming soon (D51). Meta bills shops directly for WhatsApp (D44).
+
 ## Product requirements
 
 ### What it is for
