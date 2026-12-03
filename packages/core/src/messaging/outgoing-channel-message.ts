@@ -1,6 +1,11 @@
 import type { ProductCarousel } from '@dakly/contracts/product-card';
 
+import { hashToken } from '../platform/crypto/token-hash';
 import type { SendCategory } from '../sending/send-policy.service';
+
+export function outboundIdempotencyKey(operationKey: string): string {
+  return `outbound:${hashToken(operationKey).toString('hex')}`;
+}
 
 export type OutgoingChannelMessage = {
   channel: 'messenger' | 'instagram' | 'whatsapp' | 'website';

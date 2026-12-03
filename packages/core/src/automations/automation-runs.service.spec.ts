@@ -363,6 +363,7 @@ describe('AutomationRunsService', () => {
     };
     // Like the SMS driver: the same operation key sends nothing new.
     const messaging = {
+      hasInboundReplyAfterOperation: async () => false,
       latestChatRoute: async (
         _storeId: string,
         _contactId: string,

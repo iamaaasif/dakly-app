@@ -41,6 +41,8 @@ import { PaymentsRepository } from './payments.repository';
 import { PaymentsService } from './payments.service';
 import { RefundsRepository } from './refunds.repository';
 import { RefundsService } from './refunds.service';
+import { ShopRefundsRepository } from './shop-refunds.repository';
+import { ShopRefundsService } from './shop-refunds.service';
 
 @Module({
   imports: [
@@ -83,6 +85,8 @@ import { RefundsService } from './refunds.service';
     PaymentsService,
     RefundsRepository,
     RefundsService,
+    ShopRefundsRepository,
+    ShopRefundsService,
   ],
   exports: [
     BillingPaymentStartService,

@@ -12,21 +12,35 @@ import { ShopOverview } from './shop-overview';
 type ShopDetailTabsProps = {
   shop: AdminShopDetail;
   tab?: string;
+  billing: ReactNode;
   credits: ReactNode;
   refunds: ReactNode;
   dangerAccess: ShopDangerZoneAccess;
 };
 
-export function ShopDetailTabs({ shop, tab, credits, refunds, dangerAccess }: ShopDetailTabsProps) {
+export function ShopDetailTabs({
+  shop,
+  tab,
+  billing,
+  credits,
+  refunds,
+  dangerAccess,
+}: ShopDetailTabsProps) {
   const searchParams = useSearchParams();
   const requested = searchParams ? searchParams.get('tab') : tab;
-  const activeTab = visibleShopTab(requested, credits, refunds);
+  const activeTab =
+    requested === 'billing' && billing ? 'billing' : visibleShopTab(requested, credits, refunds);
   return (
     <Tabs value={activeTab} onValueChange={changeShopTab}>
       <TabsList className="flex-wrap">
         <TabsTrigger value="overview" className="px-2 sm:px-3">
           Overview
         </TabsTrigger>
+        {billing ? (
+          <TabsTrigger value="billing" className="px-2 sm:px-3">
+            Billing
+          </TabsTrigger>
+        ) : null}
         {credits ? (
           <TabsTrigger value="credits" className="px-2 sm:px-3">
             Credits
@@ -44,6 +58,7 @@ export function ShopDetailTabs({ shop, tab, credits, refunds, dangerAccess }: Sh
       <TabsContent value="overview">
         <ShopOverview shop={shop} />
       </TabsContent>
+      {billing ? <TabsContent value="billing">{billing}</TabsContent> : null}
       {credits ? <TabsContent value="credits">{credits}</TabsContent> : null}
       {refunds ? <TabsContent value="refunds">{refunds}</TabsContent> : null}
       <TabsContent value="danger-zone">
@@ -62,6 +77,10 @@ function visibleShopTab(tab: string | null | undefined, credits: ReactNode, refu
 
 function changeShopTab(tab: string) {
   const url = new URL(window.location.href);
+  if (tab !== 'billing') {
+    url.searchParams.delete('invoiceCursor');
+    url.searchParams.delete('paymentCursor');
+  }
   if (tab === 'overview') url.searchParams.delete('tab');
   else url.searchParams.set('tab', tab);
   if (url.href !== window.location.href) window.history.pushState(null, '', url);

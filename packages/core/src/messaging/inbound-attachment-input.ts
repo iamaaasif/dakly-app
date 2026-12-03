@@ -1,6 +1,14 @@
 import type { channelConnectionKinds } from '@dakly/contracts/channels';
 import type { MessageAttachment, messageAttachmentKinds } from '@dakly/contracts/chats';
 
+export type ReceiveOutcome =
+  | 'stored'
+  | 'duplicate'
+  | 'unknown_account'
+  | 'unknown_contact'
+  | 'stale_delivery'
+  | 'invalid_timestamp';
+
 export type InboundAttachmentInput = {
   content: string | null;
   attachments: { kind: (typeof messageAttachmentKinds)[number]; sourceUrl: string }[];

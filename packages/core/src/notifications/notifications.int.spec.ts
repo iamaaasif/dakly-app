@@ -57,8 +57,8 @@ async function member(storeId: string, role: string | { roleId: string }): Promi
   const userId = randomUUID();
   userIds.push(userId);
   await admin.pool.query(
-    'insert into users(id,name,phone,phone_verified_at) values($1,$2,$3,now())',
-    [userId, 'করিম', `017${randomInt(10000000, 99999999)}`],
+    'insert into users(id,name,email,email_verified_at) values($1,$2,$3,now())',
+    [userId, 'করিম', `${userId}@example.test`],
   );
   await admin.pool.query(
     "insert into memberships(id,store_id,user_id,built_in_role,role_id,status) values(gen_random_uuid(),$1,$2,$3,$4,'active')",

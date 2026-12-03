@@ -151,6 +151,118 @@ it('shows a single internal line for an AI handover with a reason', async () => 
   expect(events.rows).toEqual([]);
 });
 
+it('hands an unambiguous active chat to staff once with a workflow line', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const { contactId } = await inbox.get(storeId, conversationId);
+  expect(
+    (
+      await Promise.all([
+        inbox.handOverFromWorkflow(storeId, { contactId }),
+        inbox.handOverFromWorkflow(storeId, { contactId }),
+      ])
+    ).sort(),
+  ).toEqual(['already_human', 'handed_over']);
+  expect(await inbox.get(storeId, conversationId)).toMatchObject({
+    status: 'needs_you',
+    responder: 'human',
+  });
+  expect(
+    (await inbox.messages(storeId, conversationId, { limit: 50 })).items
+      .filter(({ kind }) => kind === 'system')
+      .map(({ body }) => body),
+  ).toEqual(['A workflow handed this chat to your team']);
+  const audit = await admin.pool.query(
+    "select id from audit_log where store_id = $1 and entity_id = $2 and action = 'conversation.updated'",
+    [storeId, conversationId],
+  );
+  expect(audit.rows).toHaveLength(1);
+});
+
+it('leaves an active chat untouched if Chats was switched off before workflow handover', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const { contactId, status, responder } = await inbox.get(storeId, conversationId);
+  await admin.pool.query("update stores set extensions = '{}' where id = $1", [storeId]);
+
+  expect(await inbox.handOverFromWorkflow(storeId, { contactId, conversationId })).toBe(
+    'no_active_chat',
+  );
+
+  const conversation = await admin.pool.query(
+    'select status, responder from conversations where store_id = $1 and id = $2',
+    [storeId, conversationId],
+  );
+  expect(conversation.rows).toEqual([{ status, responder }]);
+  const effects = await admin.pool.query(
+    `select id from messages where store_id = $1 and conversation_id = $2 and kind = 'system'
+     union all
+     select id from audit_log where store_id = $1 and entity_id = $2 and action = 'conversation.updated'`,
+    [storeId, conversationId],
+  );
+  expect(effects.rows).toHaveLength(0);
+});
+
+it('uses an exact active chat or refuses ambiguous, closed, and foreign chats', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const foreign = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const { contactId } = await inbox.get(storeId, conversationId);
+  const otherPage = randomUUID();
+  const otherChat = randomUUID();
+  await admin.pool.query(
+    `insert into channel_connections (id, store_id, kind, external_account_id, display_name)
+     values ($1::uuid, $2, 'facebook_page', $1::text, 'Another Page')`,
+    [otherPage, storeId],
+  );
+  await admin.pool.query(
+    `insert into conversations (id, store_id, contact_id, channel_connection_id, channel, status)
+     values ($1, $2, $3, $4, 'messenger', 'open')`,
+    [otherChat, storeId, contactId, otherPage],
+  );
+  expect(await inbox.handOverFromWorkflow(storeId, { contactId })).toBe('no_active_chat');
+  const {
+    rows: [trigger],
+  } = await admin.pool.query<{ id: string }>(
+    "select id from messages where store_id = $1 and conversation_id = $2 and direction = 'in'",
+    [storeId, conversationId],
+  );
+  expect(
+    await inbox.handOverFromWorkflow(storeId, { contactId, inboundMessageId: randomUUID() }),
+  ).toBe('no_active_chat');
+  expect(
+    await inbox.handOverFromWorkflow(storeId, {
+      contactId,
+      conversationId: otherChat,
+      inboundMessageId: trigger!.id,
+    }),
+  ).toBe('no_active_chat');
+  expect(
+    await inbox.handOverFromWorkflow(storeId, {
+      contactId,
+      conversationId: foreign.conversationId,
+    }),
+  ).toBe('no_active_chat');
+  expect(
+    await inbox.handOverFromWorkflow(storeId, { contactId: randomUUID(), conversationId }),
+  ).toBe('no_active_chat');
+  expect(
+    await inbox.handOverFromWorkflow(storeId, { contactId, inboundMessageId: trigger!.id }),
+  ).toBe('handed_over');
+  expect(await inbox.get(storeId, otherChat)).toMatchObject({ status: 'open', responder: 'ai' });
+  await admin.pool.query("update conversations set status = 'done' where id = $1", [otherChat]);
+  expect(
+    await inbox.handOverFromWorkflow(storeId, { contactId, inboundMessageId: 'missing' }),
+  ).toBe('no_active_chat');
+  expect(await inbox.handOverFromWorkflow(storeId, { contactId, conversationId: otherChat })).toBe(
+    'no_active_chat',
+  );
+  expect(await inbox.handOverFromWorkflow(storeId, { contactId, conversationId })).toBe(
+    'already_human',
+  );
+  expect(await inbox.get(storeId, otherChat)).toMatchObject({ status: 'done', responder: 'ai' });
+});
+
 it('rolls back the handover and its system line together', async () => {
   const { storeId, conversationId } = await chatWithCustomer();
   const inbox = app.get(InboxService);

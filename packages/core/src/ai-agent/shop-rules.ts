@@ -96,14 +96,39 @@ export function refuseToolCall(
   if (isOrderToolOff(rules, call.name)) return { kind: 'handover', reason: 'ready_to_buy' };
   if (call.name === 'offer_lower_price' && rules.handover.discounts)
     return { kind: 'handover', reason: 'discount' };
-  const wasted = refuseWastedCall(rules, call, earlierResults);
+  const wasted =
+    refusePaymentTool(rules, call, earlierResults) ?? refuseWastedCall(rules, call, earlierResults);
   if (wasted) return wasted;
+  return defaultHandoverRefusal(rules, call);
+}
+
+function defaultHandoverRefusal(rules: ShopRules, call: { name: string; argumentsJson: string }) {
   return call.name === 'hand_over' && answersItself(rules, call.argumentsJson)
     ? error(
         'HANDOVER_OFF',
         'This shop answers this itself. Call search_knowledge for its policy and answer from that.',
       )
     : undefined;
+}
+
+function refusePaymentTool(
+  rules: ShopRules,
+  call: { name: string; argumentsJson: string },
+  earlierResults: readonly unknown[],
+) {
+  if (call.name === 'create_payment_link' && !rules.takeOrders)
+    return error('ORDERS_OFF', 'Say the payment link is unavailable and keep helping.');
+  if (call.name !== 'hand_over' || handOverReasonOf(call.argumentsJson) !== 'ready_to_buy') return;
+  if (
+    earlierResults.some(
+      (entry) =>
+        entry &&
+        typeof entry === 'object' &&
+        'tool' in entry &&
+        entry.tool === 'create_payment_link',
+    )
+  )
+    return error('KEEP_HELPING', 'Answer the payment question and keep helping with the order.');
 }
 
 function refuseWastedCall(

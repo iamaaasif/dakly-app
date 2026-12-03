@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { CreateOrderPaymentLink, OrderPaymentLink } from '@dakly/contracts/payments';
 
+import { ChatOrdersService } from '../orders/chat-orders.service';
 import { OrderAdvancesService } from '../orders/order-advances.service';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
@@ -26,6 +27,7 @@ export class OrderPaymentLinksService {
     @Inject(OrderAdvancesService) private readonly orders: OrderAdvancesService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(ChatOrdersService) private readonly chatOrders: ChatOrdersService,
   ) {}
 
   // A new link voids the unpaid ones for the order, so only one amount is ever open (PAY-R7).
@@ -49,6 +51,38 @@ export class OrderPaymentLinksService {
         },
         userId,
       );
+      return toLink(intent);
+    });
+  }
+
+  createDeliveryAdvanceForBuyer(storeId: string, contactId: string, number: number) {
+    return this.transaction.run(storeId, async () => {
+      const orderId = await this.chatOrders.deliveryAdvanceOrderId(storeId, contactId, number);
+      const account = (await this.repository.nagadCredentials(storeId)).find(
+        ({ status, mode }) => status === 'connected' && mode === 'live',
+      );
+      if (!account)
+        throw new AppError(
+          'PAYMENT_CREDENTIAL_UNAVAILABLE',
+          PAYMENT_ERRORS.PAYMENT_CREDENTIAL_UNAVAILABLE,
+        );
+      const order = await this.orders.requestAdvance(storeId, orderId, contactId);
+      if (order.advancePaidPoisha > 0)
+        throw new AppError('PAYMENT_LINK_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_LINK_NOT_FOUND);
+      const amountPoisha = orderLinkAmount({ kind: 'advance' }, order);
+      const now = this.clock.now();
+      const intents = await this.repository.listForOrder(storeId, orderId);
+      const open = reusableAdvance(intents, { now, amountPoisha, credentialId: account.id });
+      if (open) return toLink(open);
+      const intent = await this.payments.create(storeId, {
+        flow: 'shop',
+        gateway: 'nagad',
+        purpose: 'order_advance',
+        credentialId: account.id,
+        orderId,
+        amountPoisha,
+        expiresAt: new Date(now.getTime() + 24 * HOUR_MS),
+      });
       return toLink(intent);
     });
   }
@@ -78,6 +112,43 @@ export class OrderPaymentLinksService {
       await this.orders.recordPaid(storeId, intent.orderId, received, actor);
     });
   }
+}
+
+function reusableAdvance(
+  intents: Intent[],
+  expected: { now: Date; amountPoisha: number; credentialId: string },
+) {
+  // Verification can finish before the order's accounting job updates its paid amount.
+  if (
+    intents.some(
+      ({ status, isSandbox, verifiedAmountPoisha, refundedPoisha }) =>
+        !isSandbox && (status === 'needs_review' || (verifiedAmountPoisha ?? 0) > refundedPoisha),
+    )
+  )
+    throw new AppError('PAYMENT_LINK_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_LINK_NOT_FOUND);
+  const open = intents.find(
+    ({ status, voidedAt, expiresAt }) =>
+      (!voidedAt && expiresAt > expected.now && status === 'created') || status === 'pending',
+  );
+  if (open && !matchesAdvance(open, expected))
+    throw new AppError('PAYMENT_LINK_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_LINK_NOT_FOUND);
+  return open;
+}
+
+function matchesAdvance(
+  intent: Intent,
+  { now, amountPoisha, credentialId }: { now: Date; amountPoisha: number; credentialId: string },
+) {
+  return (
+    !intent.voidedAt &&
+    intent.expiresAt > now &&
+    Boolean(intent.shortCode) &&
+    !intent.isSandbox &&
+    intent.purpose === 'order_advance' &&
+    intent.gateway === 'nagad' &&
+    intent.amountPoisha === amountPoisha &&
+    (intent.status === 'pending' || intent.credentialId === credentialId)
+  );
 }
 
 function toLink(intent: Intent): OrderPaymentLink {
