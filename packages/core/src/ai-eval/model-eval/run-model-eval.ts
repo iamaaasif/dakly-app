@@ -22,6 +22,7 @@ import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
 import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
+import { paymentLinkGoldenCases } from '../golden-set.payment-links';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
 import { syntheticShopCases } from '../golden-set.synthetic-shop';
@@ -128,6 +129,7 @@ function selectedCases() {
     ...adContextGoldenCases,
     ...ownerSettingsGoldenCases,
     ...addOnGoldenCases,
+    ...paymentLinkGoldenCases,
     ...complaintGoldenCases,
     ...chatGapGoldenCases,
     ...declineQuestionGoldenCases,

@@ -64,6 +64,7 @@ export const goldenCaseSchema = z.strictObject({
   // The products, by name in the eval catalog, of the order the customer is confirming. Only then
   // does confirm_order answer; with suggestAddOns on it carries the add-ons the shop would pick.
   draftedOrder: z.array(z.string().min(1)).optional(),
+  paymentAdvanceTaka: z.number().positive().optional(),
   // The shop's order tool is in the chat, so the AI can draft the customer's order at catalogue
   // prices; without it draft_order answers that the chat has no order.
   draftsOrder: z.literal(true).optional(),

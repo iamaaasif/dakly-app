@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import {
+  type AssistantProductChange,
   assistantProductDraftSchema,
+  assistantProductReviewSchema,
   type AskDaklyAnswer,
   type AskDaklyConversationAnswer,
   type AskDaklyRequest,
@@ -26,6 +28,7 @@ const CONTEXT_TURNS = 6;
 const metadataSchema = z.object({
   sources: z.array(z.string()),
   productDraft: z.unknown().optional(),
+  productReview: z.unknown().optional(),
 });
 const sourceAccess = new Map<string, { area: PermissionArea; level: 'view' | 'edit' }>([
   ['Orders', { area: 'orders', level: 'view' }],
@@ -72,6 +75,8 @@ export class AssistantHistoryService {
       answer: answer.text,
       sources: [...sources],
       productDraft: answer.kind === 'product_draft' ? answer.draft : undefined,
+      productReview:
+        answer.kind === 'product_change' ? snapshotProductReview(answer.change) : undefined,
       unanswered: answer.kind === 'cannot_answer',
       createdAt: this.clock.now(),
     });
@@ -157,15 +162,12 @@ export class AssistantHistoryService {
       details.success &&
       details.data.sources.every((source) => this.mayReadSource(access, source))
     ) {
-      const draft = this.team.canAccess(access, 'products', 'edit')
-        ? assistantProductDraftSchema.safeParse(details.data.productDraft)
-        : undefined;
       return {
         ...result,
         text: content,
         sources: details.data.sources,
         restricted: false,
-        ...(draft?.success ? { productDraft: draft.data } : {}),
+        ...this.visibleProductProposals(access, details.data),
       };
     }
     return {
@@ -176,11 +178,51 @@ export class AssistantHistoryService {
     };
   }
 
+  private visibleProductProposals(
+    access: StoreAccess,
+    { productDraft, productReview }: z.infer<typeof metadataSchema>,
+  ) {
+    if (!this.team.canAccess(access, 'products', 'edit')) return {};
+    const draft = assistantProductDraftSchema.safeParse(productDraft);
+    const review = assistantProductReviewSchema.safeParse(productReview);
+    return {
+      ...(draft.success ? { productDraft: draft.data } : {}),
+      ...(review.success ? { productReview: review.data } : {}),
+    };
+  }
+
   private mayReadSource(access: StoreAccess, source: string) {
     const [name = ''] = source.split(',', 1);
     const permission = sourceAccess.get(name);
     return Boolean(permission && this.team.canAccess(access, permission.area, permission.level));
   }
+}
+
+function snapshotProductReview({ products, rows }: AssistantProductChange) {
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  const snapshot = rows.map(({ productId, pricePoisha, stock }) => {
+    const product = productsById.get(productId);
+    if (!product) return undefined;
+    const variant = stock === undefined ? undefined : product.variants[0];
+    if (stock !== undefined && !variant) return undefined;
+    return {
+      productId,
+      name: product.name,
+      version: product.version,
+      price:
+        pricePoisha === undefined ? undefined : { before: product.pricePoisha, after: pricePoisha },
+      stock:
+        variant && stock !== undefined
+          ? {
+              variantId: variant.id,
+              before: variant.onHand,
+              reserved: variant.reserved,
+              after: stock,
+            }
+          : undefined,
+    };
+  });
+  return assistantProductReviewSchema.safeParse(snapshot).data;
 }
 
 function answerSources(answer: AskDaklyAnswer) {

@@ -41,7 +41,7 @@ Rules:
 
 ## Event subscribers
 
-A feature that reacts to an outbox event marks one job class with `@HandlesEvent(type, { queue })` from `platform/outbox/handles-event.ts`. The relay queues one job per subscriber with job id `<eventId>-<subscriber>`, and the queue's dispatcher runs it like any other job. The class name is the subscriber's job name and part of that id, so one class handles one event, and a rename fails the jobs already queued under the old name. The job data is the event plus its `id`; parse it with the event's schema and call a service, keyed so a second run changes nothing.
+A feature that reacts to an outbox event marks one job class with `@HandlesEvent(type, { queue })` from `platform/outbox/handles-event.ts`. The relay queues one job per subscriber with job id `<eventId>-<subscriber>`, and the queue's dispatcher runs it like any other job. The class name is the subscriber's job name and part of that id, so one class handles one event, and a rename fails the jobs already queued under the old name. Typically the job data is the event plus its `id`; parse it with the event's schema and call a service, keyed so a second run changes nothing. The `contact.tag_added` subscriber uses an [outbox reference](../data/jobs.md#events-in-m2-and-m3) so tag text stays out of queued jobs.
 
 Wrong:
 
