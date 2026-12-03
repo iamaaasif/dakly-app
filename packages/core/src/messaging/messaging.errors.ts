@@ -38,6 +38,7 @@ const MESSAGING_ERRORS = {
     status: 500,
     message: 'A message archive object was not stored completely',
   },
+  MESSAGE_ARCHIVE_UNREADABLE: { status: 500, message: 'A message archive could not be read' },
   MESSAGE_ARCHIVE_COUNT_CHANGED: {
     status: 500,
     message: 'A conversation month changed while it was archived',

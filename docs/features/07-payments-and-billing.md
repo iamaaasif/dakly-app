@@ -447,6 +447,8 @@ Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POS
 
 ### Subscription renewal (PAY-7)
 
+Owners of past-due and read-only shops can start Nagad checkout from the billing overview. The amount uses the next period’s plan, billing cycle, coupon and VAT. The same open checkout can be resumed for 15 minutes. The verification worker checks the payment before the subscription advances and an invoice is issued. If the quoted period or price changes while the shop is paying, staff review the payment.
+
 `SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
 
 A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
@@ -459,7 +461,7 @@ A verified subscription payment is linked to its issued invoice in the renewal t
   - Routes that start sending or automation carry `@RequireWritableStore()` and answer `402 STORE_READ_ONLY`: campaign approve, resume and test send; post approve, schedule and reschedule; automation publish and enable. Pause, cancel, edit and delete stay open.
   - Background work waits instead of failing, so it continues as soon as the plan is paid: the campaign batch and post publish jobs defer five minutes, and an automation step is left for the sweep.
   - The AI agent hands the chat to a person with the reason `store_read_only` and the owner sees why.
-- Agreement charges and reminders are added in later PAY-7 parts.
+- Payment reminders by email and in-app are planned.
 
 ### Rules
 

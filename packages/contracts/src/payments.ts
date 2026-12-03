@@ -104,6 +104,15 @@ export const createPaymentIntentSchema = z.discriminatedUnion('flow', [
   }),
 ]);
 
+export const startSubscriptionPaymentSchema = z.strictObject({ gateway: paymentGatewaySchema });
+export type StartSubscriptionPayment = z.infer<typeof startSubscriptionPaymentSchema>;
+export type SubscriptionPaymentCheckout = { redirectUrl: string };
+export type SubscriptionPaymentTerms = {
+  periodEnd: string;
+  planId: string;
+  billingCycle: 'monthly' | 'quarterly' | 'yearly';
+};
+
 export type CreatePaymentIntent = z.infer<typeof createPaymentIntentSchema>;
 
 export const paymentCallbackSchema = z.strictObject({

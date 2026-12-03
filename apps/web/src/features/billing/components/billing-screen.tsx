@@ -13,11 +13,12 @@ import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { usePlanOverview } from '../api/plan-overview';
-import { useCanChangeBilling } from '../billing-data';
+import { useCanChangeBilling, useIsBillingOwner } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { CancelPlan } from './cancel-plan';
 import { CreditTopUp } from './credit-top-up';
 import { PaymentHistory } from './payment-history';
+import { SubscriptionPayNow } from './subscription-pay-now';
 import { UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -41,6 +42,7 @@ export function BillingScreen() {
       {!overview.isError && !overview.data && <Skeleton className="h-64 w-full" />}
       {overview.data && (
         <>
+          <SubscriptionPaymentBanner status={overview.data.status} />
           <PlanSummary overview={overview.data} canEdit={canEdit} />
           <Card className="space-y-4 p-5 shadow-none">
             <Credits overview={overview.data} />
@@ -51,6 +53,21 @@ export function BillingScreen() {
       <PaymentHistory />
       {overview.data && canEdit && <CancelPlan overview={overview.data} />}
     </BillingLayout>
+  );
+}
+
+function SubscriptionPaymentBanner({ status }: { status: PlanOverview['status'] }) {
+  const isOwner = useIsBillingOwner();
+  if (status !== 'past_due' && status !== 'read_only') return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-5 shadow-none">
+      <p className="text-sm font-medium">
+        {status === 'read_only'
+          ? 'Your shop is read-only until you pay for your plan.'
+          : 'Your plan payment is due.'}
+      </p>
+      {isOwner && <SubscriptionPayNow />}
+    </Card>
   );
 }
 
