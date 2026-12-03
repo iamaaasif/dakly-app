@@ -22,6 +22,12 @@ describe('order summaries without RLS assistance', () => {
     await fixture.connection.pool.query('delete from orders where store_id=any($1::uuid[])', [
       [fixture.a, fixture.b],
     ]);
+    for (const storeId of [fixture.a, fixture.b]) {
+      await fixture.connection.pool.query('delete from product_variants where store_id=$1', [
+        storeId,
+      ]);
+      await fixture.connection.pool.query('delete from products where store_id=$1', [storeId]);
+    }
     await fixture.close();
   });
 
@@ -92,6 +98,28 @@ describe('order summaries without RLS assistance', () => {
     expect(
       await repository.dailyOrderMetrics(fixture.a, { from: day, through: day, timeZone }),
     ).toMatchObject([{ day, source: 'manual', orders: '1', sales: '12000' }]);
+
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await fixture.connection.pool.query(
+      "insert into products(id,store_id,name) values($1,$2,'জামদানি')",
+      [productId, fixture.b],
+    );
+    await fixture.connection.pool.query(
+      "insert into product_variants(id,store_id,product_id,title) values($1,$2,$3,'নীল')",
+      [variantId, fixture.b, productId],
+    );
+    await fixture.connection.pool.query("update orders set stage='delivered' where id=$1", [
+      foreignOrder,
+    ]);
+    await fixture.connection.pool.query(
+      `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,
+         quantity,unit_price_poisha,is_stock_tracked)
+       values(gen_random_uuid(),$1,$2,$3,'জামদানি','নীল',1,50000,false)`,
+      [fixture.b, foreignOrder, variantId],
+    );
+    expect(await buyerOrders.lastDeliveredProduct(fixture.b, foreignBuyer)).toBe('জামদানি');
+    expect(await buyerOrders.lastDeliveredProduct(fixture.a, foreignBuyer)).toBeUndefined();
   });
   it('keeps buyer activity at both midnights of a retained local day', async () => {
     const localDay = '2026-10-25';
