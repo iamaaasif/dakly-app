@@ -133,11 +133,19 @@ test('creates a product on its page, manages photos, edits it and changes stock'
 
     await changeStockOnPage('2');
     await expect.poll(async () => (await saved()).variants[0]!.onHand).toBe(2);
+    // Reopen from the saved stock so a pending refresh cannot reset the next edit.
+    await page.reload();
 
     await page.getByLabel('Regular price', { exact: true }).fill('2450.50');
     await page.getByLabel('Description', { exact: true }).fill('Cotton fabric with a regular fit.');
     await expect(page.getByLabel('Other names', { exact: true })).toHaveCount(0);
+    const edited = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `/api/products/${productId}` &&
+        response.request().method() === 'PATCH',
+    );
     await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await edited).status()).toBe(200);
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     const changed = await saved();
     expect(changed.status).toBe('hidden');

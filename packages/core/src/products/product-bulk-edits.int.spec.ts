@@ -31,9 +31,15 @@ describe('ProductBulkEditsService', () => {
     transaction,
   );
   const brands = new ProductBrandsService(new ProductBrandsRepository(tenant), transaction);
+  const stock = new ProductStockService(
+    new ProductStockRepository(tenant),
+    transaction,
+    clock,
+    outbox,
+  );
   const service = new ProductBulkEditsService(
     new ProductBulkEditsRepository(tenant),
-    new ProductStockService(new ProductStockRepository(tenant), transaction, clock, outbox),
+    stock,
     transaction,
     outbox,
     clock,
@@ -87,7 +93,7 @@ describe('ProductBulkEditsService', () => {
   }
   async function read(id: string) {
     const { rows } = await f.connection.pool.query(
-      `select p.price_poisha::int as price, (select name from product_categories where id = p.category_id) as category, p.status, p.version, v.cost_poisha::int as cost, v.on_hand
+      `select p.price_poisha::int as price, (select name from product_categories where id = p.category_id) as category, p.status, p.version, v.cost_poisha::int as cost, v.on_hand, v.reserved, v.id as variant_id
        from products p join product_variants v on v.product_id = p.id where p.id = $1`,
       [id],
     );
@@ -114,6 +120,135 @@ describe('ProductBulkEditsService', () => {
       [f.a, 'Restock'],
     );
     expect(rows).toEqual([{ kind: 'adjust', quantity: 5, reason: 'Restock' }]);
+  });
+
+  it('applies reviewed price and stock when their snapshots match', async () => {
+    const id = await product();
+    const { variant_id: variantId } = await read(id);
+    await expect(
+      service.apply(
+        f.a,
+        {
+          rows: [
+            {
+              productId: id,
+              pricePoisha: 125000,
+              stock: 45,
+              expectedVersion: 1,
+              expectedStock: { variantId, onHand: 40, reserved: 0 },
+            },
+          ],
+          stockReason: 'Restock',
+        },
+        actor,
+      ),
+    ).resolves.toMatchObject({ changedProducts: 1, changedValues: 2 });
+    expect(await read(id)).toMatchObject({ price: 125000, on_hand: 45, version: 2 });
+  });
+
+  it('rejects the entire batch after another edit changes a reviewed price', async () => {
+    const first = await product();
+    const stale = await product();
+    await service.apply(f.a, { rows: [{ productId: stale, pricePoisha: 130000 }] }, actor);
+
+    await expect(
+      service.apply(
+        f.a,
+        {
+          rows: [
+            { productId: first, pricePoisha: 125000, expectedVersion: 1 },
+            { productId: stale, pricePoisha: 140000, expectedVersion: 1 },
+          ],
+        },
+        actor,
+      ),
+    ).rejects.toMatchObject({ code: 'PRODUCT_CHANGED', status: 409 });
+    expect(await read(first)).toMatchObject({ price: 120000, version: 1 });
+    expect(await read(stale)).toMatchObject({ price: 130000, version: 2 });
+  });
+
+  it.each([
+    { kind: 'adjust', onHand: 43, reserved: 0 },
+    { kind: 'reserve', onHand: 40, reserved: 3 },
+  ] as const)(
+    'rejects the batch after a stock $kind without a product version bump',
+    async ({ kind, onHand, reserved }) => {
+      const first = await product();
+      const stale = await product();
+      const { variant_id: variantId } = await read(stale);
+      await stock.moveStock(f.a, variantId, {
+        kind,
+        quantity: 3,
+        reference: { actor, reason: 'Concurrent movement' },
+      });
+
+      await expect(
+        service.apply(
+          f.a,
+          {
+            rows: [
+              { productId: first, pricePoisha: 125000, expectedVersion: 1 },
+              {
+                productId: stale,
+                stock: 45,
+                expectedVersion: 1,
+                expectedStock: { variantId, onHand: 40, reserved: 0 },
+              },
+            ],
+            stockReason: 'Restock',
+          },
+          actor,
+        ),
+      ).rejects.toMatchObject({ code: 'PRODUCT_CHANGED', status: 409 });
+      expect(await read(first)).toMatchObject({ price: 120000, version: 1 });
+      expect(await read(stale)).toMatchObject({ on_hand: onHand, reserved, version: 1 });
+    },
+  );
+
+  it('checks stock again after a concurrent movement releases the variant lock', async () => {
+    const id = await product();
+    const { variant_id: variantId } = await read(id);
+    const writer = await f.connection.pool.connect();
+    try {
+      await writer.query('begin');
+      const {
+        rows: [{ pid }],
+      } = await writer.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await writer.query('update product_variants set on_hand = 43 where id = $1', [variantId]);
+      const applied = service
+        .apply(
+          f.a,
+          {
+            rows: [
+              {
+                productId: id,
+                expectedVersion: 1,
+                expectedStock: { variantId, onHand: 40, reserved: 0 },
+                stock: 45,
+              },
+            ],
+            stockReason: 'Recount',
+          },
+          actor,
+        )
+        .catch((error: unknown) => error);
+      await expect
+        .poll(async () => {
+          const { rowCount } = await f.connection.pool.query(
+            'select pid from pg_stat_activity where $1 = any(pg_blocking_pids(pid))',
+            [pid],
+          );
+          return rowCount;
+        })
+        .toBe(1);
+      await writer.query('commit');
+
+      expect(await applied).toMatchObject({ code: 'PRODUCT_CHANGED', status: 409 });
+      expect(await read(id)).toMatchObject({ on_hand: 43, version: 1 });
+    } finally {
+      await writer.query('rollback');
+      writer.release();
+    }
   });
 
   it('undoes the edit, leaves a value changed since, and corrects stock with a new movement', async () => {
@@ -204,7 +339,8 @@ describe('ProductBulkEditsService', () => {
   it('does not touch another store', async () => {
     const id = await product();
     await expect(
-      service.apply(f.b, { rows: [{ productId: id, pricePoisha: 1 }] }, actor),
+      service.apply(f.b, { rows: [{ productId: id, pricePoisha: 1, expectedVersion: 1 }] }, actor),
     ).rejects.toMatchObject({ code: 'PRODUCT_BULK_EDIT_ROW_INVALID' });
+    expect(await read(id)).toMatchObject({ price: 120000, version: 1 });
   });
 });
