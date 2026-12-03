@@ -8,7 +8,6 @@ import type { FileStorageDriver } from '@dakly/providers/file-storage/file-stora
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { Clock } from '../platform/clock';
-import { hashToken } from '../platform/crypto/token-hash';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
@@ -19,7 +18,7 @@ import { StoresService } from '../stores/stores.service';
 import { LaterLeadDispatchService } from './later-lead-dispatch.service';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
-import type { OutgoingChannelMessage } from './outgoing-channel-message';
+import { type OutgoingChannelMessage, outboundIdempotencyKey } from './outgoing-channel-message';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 type ChannelMessage = {
@@ -102,7 +101,7 @@ export class ChannelDispatchService {
       identityId: string;
     },
   ) {
-    const idempotencyKey = `outbound:${hashToken(operationKey).toString('hex')}`;
+    const idempotencyKey = outboundIdempotencyKey(operationKey);
     const connectionId = await this.outbound.messengerSendConnection(storeId, {
       ...route,
       idempotencyKey,

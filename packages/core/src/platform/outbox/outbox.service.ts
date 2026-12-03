@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { contactTagAddedEventSchema } from '@dakly/contracts/events/contacts';
 import { daklyEventSchema, type DaklyEvent } from '@dakly/contracts/events/dakly-event';
 
 import { StoreTransaction } from '../database/store-transaction';
@@ -41,8 +42,16 @@ export class OutboxService {
     const erasedContacts = parsed.flatMap((event) =>
       event.type === 'contact.erased' ? [event.payload.contactId] : [],
     );
-    if (erasedContacts.length)
-      await this.repository.redactPublishedContactTags(storeId, erasedContacts);
+    if (erasedContacts.length) await this.repository.retireContactTags(storeId, erasedContacts);
+  }
+
+  async readContactTagEvent(storeId: string, id: string) {
+    const row = await this.repository.readContactTag(storeId, id);
+    if (!row) return;
+    return {
+      ...contactTagAddedEventSchema.parse({ storeId, type: 'contact.tag_added', ...row }),
+      id,
+    };
   }
 
   // Published events are kept 7 days. The daily maintenance job calls this until a batch is short.
