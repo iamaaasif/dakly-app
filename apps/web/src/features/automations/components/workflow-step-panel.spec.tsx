@@ -91,6 +91,30 @@ describe('WorkflowStepPanel', () => {
     expect(screen.getByRole('alert').textContent).toBe('Wait between 1 minute and 90 days.');
   });
 
+  it('lets the editor choose a wait mode without an earlier send', () => {
+    open({ kind: 'wait', wait: { until: 'duration', minutes: 60 }, next: 'end' });
+    expect(screen.getByRole('combobox', { name: 'Continue after' }).textContent).toBe(
+      'Time passes',
+    );
+  });
+
+  it('shows and updates the saved Messenger closing wait', () => {
+    const onChange = open({
+      kind: 'wait',
+      wait: { until: 'window_closing', minutesBefore: 30 },
+      next: 'end',
+    });
+    expect(screen.getByRole('combobox', { name: 'Continue after' }).textContent).toBe(
+      'Messenger window is about to close',
+    );
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Minutes before' }), {
+      target: { value: '45' },
+    });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ wait: { until: 'window_closing', minutesBefore: 45 } }),
+    );
+  });
+
   it('changes a tag', () => {
     const onChange = open({
       kind: 'action',

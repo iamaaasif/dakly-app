@@ -441,6 +441,43 @@ test('configures a delay to continue after a chat reply', async ({ page, context
   }
 });
 
+test('configures a delay before the Messenger window closes', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Follow up before Messenger closes', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    const mode = page.getByRole('combobox', { name: 'Continue after' });
+    await mode.click();
+    await page.getByRole('option', { name: 'Messenger window is about to close' }).click();
+    const minutes = page.getByRole('spinbutton', { name: 'Minutes before' });
+    await minutes.fill('45');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-messenger-cutoff');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'messenger-cutoff');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    await expect(mode).toHaveText('Messenger window is about to close');
+    await expect(minutes).toHaveValue('45');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows how many entries reached each step', async ({ page, context, baseURL }) => {
   const { headers, storeIds } = await signIn(context, baseURL!);
   const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
