@@ -47,6 +47,8 @@ The target is always named on the command line. The script refuses a URL equal t
 
 ## Deploy workflow
 
+Use the [staging deploy rehearsal](operations/staging-deploy-rehearsal.md) to record deploy and rollback evidence.
+
 `.github/workflows/deploy.yml` builds and pushes the four images on every push to `main`, then deploys that commit to the staging environment over SSH. It does not wait for the CI run on `main`; that is acceptable because a pull request merges only when its checks are green. Production is a manual run of the same workflow: choose `production`, then `deploy` with a commit SHA that staging already runs, or `rollback`. The approval rule lives on the `production` GitHub environment. The workflow does nothing until the environment has these, set by a person:
 
 | Where                | Name                                            | Value                                                                    |
