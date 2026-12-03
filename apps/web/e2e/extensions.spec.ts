@@ -58,9 +58,9 @@ test('turns an extension off and on from its card', async ({ page, context, base
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/extensions');
     const pages = [
-      ['Sales', 'Order'],
-      ['Chats', 'Chat'],
-      ['Social Auto Post', 'Social Studio'],
+      ['Sales', 'Orders'],
+      ['Chats', 'Chats'],
+      ['Social Auto Post', 'Social hub'],
       ['Physical Shop', 'Due book'],
     ] as const;
     // Switching an extension off hides its menu pages, and on brings them back.
