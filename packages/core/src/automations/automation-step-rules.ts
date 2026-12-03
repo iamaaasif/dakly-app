@@ -79,7 +79,7 @@ export type GateResult =
   | 'balance_paused'
   | { outcome: 'late'; balanceResumedAt: Date | null }
   | { outcome: 'destination_changed' }
-  | { outcome: 'template_unavailable'; problem: string }
+  | { outcome: 'message_unavailable'; problem: string }
   | { exitReason: AutomationExitReason; at: Date }
   | { decision: Exclude<SendDecision, { action: 'send' }> }
   | {
@@ -95,9 +95,7 @@ export function holdOwnedClaim(run: ClaimedRun | undefined, claim: RunClaim, now
 }
 
 export type CreditSettlement = { settle: 'charge'; quantity: number } | { settle: 'release' };
-// The run's next state, the step row to add or change, a tag change and the send's credits,
-// written together under the claim (a send renews it first), and the next step's claim when the
-// run goes straight on.
+// The run state, step row, customer changes and send credits commit together under the claim.
 export type StepResult = {
   run: RunChange;
   credits?: CreditSettlement;
@@ -105,6 +103,8 @@ export type StepResult = {
   step?: NewRunStep;
   stepChange?: RunStepChange;
   tagChange?: TagChange;
+  followUpTitle?: string;
+  teamNotice?: string;
   next?: Omit<RunClaim, 'runId'>;
 };
 
@@ -145,7 +145,7 @@ export function firstSendStop(
   if ('outcome' in started) {
     if (started.outcome === 'late')
       return { ...lateSend(step, claim.stepKey, { ...started, wakeAt }, at), claim };
-    if (started.outcome === 'template_unavailable')
+    if (started.outcome === 'message_unavailable')
       return { ...failed(started.problem, at), claim, step: { ...row, outcome: 'failed' } };
     return {
       ...failed("The contact's phone changed during SMS preparation", at),
@@ -163,19 +163,23 @@ export function firstSendStop(
   };
 }
 
-// Tasks for staff, team notices, handing to a person and coupons have no owning service yet, and
-// publish refuses them. The tag change is written with the step, under the claim.
+// Local action writes commit with the step under the claim.
 export function runAction(
   stepKey: string,
   { action, next }: Extract<AutomationStep, { kind: 'action' }>,
   now: Date,
 ): StepResult {
+  const done = {
+    ...goOn(next, now),
+    step: { stepKey, kind: 'action', outcome: 'done' },
+  } satisfies StepResult;
+  if (action.action === 'create_task') return { ...done, followUpTitle: action.title };
+  if (action.action === 'notify_team') return { ...done, teamNotice: action.text };
   if (action.action !== 'add_tag' && action.action !== 'remove_tag')
     return failed('This action is not available yet', now);
   const change = action.action === 'add_tag' ? 'add' : 'remove';
   return {
-    ...goOn(next, now),
-    step: { stepKey, kind: 'action', outcome: 'done' },
+    ...done,
     tagChange: { tag: action.tag, change },
   };
 }
@@ -190,7 +194,13 @@ export type OrderProgress = {
   isAwaitingConfirmation: boolean;
 };
 
-export function hasHappened(exit: ExitCondition, facts: RunFacts, order?: OrderProgress): boolean {
+export function hasHappened(
+  exit: ExitCondition,
+  facts: RunFacts,
+  order: OrderProgress | undefined,
+  placedOrder: boolean,
+): boolean {
+  if (exit.kind === 'placed_order') return placedOrder;
   if (exit.kind === 'order_confirmed') return !!order?.isConfirmed;
   if (exit.kind === 'order_cancelled') return !!order?.isCancelled;
   if (exit.kind === 'got_tag') return facts.tags.includes(exit.tag);

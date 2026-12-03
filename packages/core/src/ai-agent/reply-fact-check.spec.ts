@@ -592,3 +592,32 @@ describe('checkReplyFacts photo claims', () => {
     for (const reply of harmless) expect(check(reply).isSafe, reply).toBe(true);
   });
 });
+
+describe('Nagad payment links', () => {
+  const url = 'https://dkly.link/l/pay/6ca6eaed-cd0b-41a4-9d96-0d8e787e08de';
+  const checkout = [{ paymentUrl: url, amountTaka: 60 }, ...results];
+
+  it('requires the exact verified URL and advance amount', () => {
+    expect(check(`ডেলিভারি অগ্রিম ৳৬০\n${url}`, checkout)).toEqual({ isSafe: true });
+    expect(check(`ডেলিভারি অগ্রিম ৳১২০০\n${url}`, checkout)).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(check('নগদে ৳৬০ দিতে পারবেন।', checkout)).toEqual({ isSafe: false, failure: 'link' });
+    expect(check(`নগদে দিতে পারবেন।\n${url}`, checkout)).toEqual({
+      isSafe: false,
+      failure: 'amount',
+    });
+    expect(
+      check(`অগ্রিম ৳৬০\n${url}\nInternal ID 6ca6eaed-cd0b-41a4-9d96-0d8e787e08de`, checkout),
+    ).toEqual({
+      isSafe: false,
+      failure: 'leak',
+    });
+    expect(check(`অগ্রিম ৳৬০\n${url}`)).toEqual({ isSafe: false, failure: 'link' });
+    expect(check('https://dkly.link/l/pay/invented', checkout)).toEqual({
+      isSafe: false,
+      failure: 'link',
+    });
+  });
+});

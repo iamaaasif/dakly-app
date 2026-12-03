@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { AutomationEventWaitsRepository } from './automation-event-waits.repository';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { AutomationsRepository } from './automations.repository';
 
@@ -16,23 +17,79 @@ describe('automation filters without RLS assistance', () => {
   const f = new OwnerIsolationFixture();
   const repository = new AutomationsRepository(f.tenant);
   const runs = new AutomationRunsRepository(f.tenant, f.connection.db);
+  const replies = new AutomationEventWaitsRepository(f.tenant);
   beforeAll(() => f.setup());
   afterAll(() => f.close());
 
-  async function published(storeId: string, userId: string) {
+  async function published(storeId: string, userId: string, versionGraph = graph) {
     const automation = await repository.insert(storeId, {
       name: 'নতুন গ্রাহককে স্বাগতম',
-      graph,
+      graph: versionGraph,
       triggerType: 'consent_given',
       createdByUserId: userId,
     });
     const version = await repository.insertVersion(storeId, automation.id, {
-      graph,
+      graph: versionGraph,
       publishedByUserId: userId,
       publishedAt: now,
     });
     return { automation, version };
   }
+
+  it('wakes an active reply wait once, for the referenced send and store', async () => {
+    const versionGraph = {
+      ...graph,
+      steps: {
+        ...graph.steps,
+        wait: {
+          kind: 'wait',
+          wait: { until: 'event', event: 'replied', stepKey: 'welcome', timeoutMinutes: 120 },
+          next: 'end',
+        },
+      },
+    } as const;
+    const { automation, version } = await published(f.a, f.userA, versionGraph);
+    const contactId = randomUUID();
+    const runId = randomUUID();
+    await f.connection.pool.query(
+      "insert into contacts(id,store_id,name,source,kind) values($1,$2,'মিতা','manual','customer')",
+      [contactId, f.a],
+    );
+    await f.connection.pool.query("update automations set status='active' where id=$1", [
+      automation.id,
+    ]);
+    await f.connection.pool.query(
+      `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,wake_at)
+       values($1,$2,$3,$4,$5,'reply-test','wait','waiting',now() + interval '1 hour')`,
+      [runId, f.a, automation.id, version.id, contactId],
+    );
+    await f.connection.pool.query(
+      `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,provider_message_id,created_at)
+       values (gen_random_uuid(),$1,$2,$3,'welcome','send','sent','expected-provider-message',now() - interval '2 minutes'),
+              (gen_random_uuid(),$1,$2,$3,'other','send','sent','other-provider-message',now() - interval '1 minute'),
+              (gen_random_uuid(),$1,$2,$3,'wait','wait','scheduled',null,now() - interval '30 seconds')`,
+      [f.a, runId, contactId],
+    );
+
+    expect(await replies.hasScheduledWait(f.b, runId, 'wait')).toBe(false);
+    expect(await replies.hasScheduledWait(f.a, runId, 'wait')).toBe(true);
+    const signal = { kind: 'replied' } as const;
+    expect(await replies.listWaiting(f.a, contactId, new Date(0), signal)).toEqual([]);
+    expect(await replies.listWaiting(f.b, contactId, new Date(), signal)).toEqual([]);
+    const [waiting] = await replies.listWaiting(f.a, contactId, new Date(), signal);
+    expect(waiting).toMatchObject({
+      runId,
+      stepKey: 'wait',
+      providerMessageId: 'expected-provider-message',
+    });
+    if (!waiting) throw new Error('expected a pending reply wait');
+    expect(await replies.wake(f.b, waiting)).toBe(false);
+    expect(await replies.wake(f.a, waiting)).toBe(true);
+    expect(await replies.wake(f.a, waiting)).toBe(false);
+    const run = await f.row('automation_runs', runId);
+    expect(run.current_step_key).toBe('wait');
+    expect(Date.parse(run.wake_at)).toBeLessThan(Date.parse(waiting.wakeAt));
+  });
 
   it('saves into the selected store and reads and changes only its workflows', async () => {
     const a = await published(f.a, f.userA);
@@ -144,12 +201,7 @@ describe('automation filters without RLS assistance', () => {
     expect((await f.row('automation_runs', runId)).status).toBe('running');
 
     await runs.insertStep(f.a, runId, contactId, step);
-    await f.connection.pool.query(
-      'update automation_run_steps set tapped_at=now() where run_id=$1',
-      [runId],
-    );
-    expect(await runs.listTappedStepKeys(f.b, runId)).toEqual([]);
-    expect(await runs.listTappedStepKeys(f.a, runId)).toEqual(['welcome']);
+    expect(await runs.listSentSteps(f.a, runId)).toEqual([]);
     expect(await runs.findRun(f.a, runId)).toMatchObject({
       contactId,
       claimedAt,
@@ -165,6 +217,8 @@ describe('automation filters without RLS assistance', () => {
       sentAt: claimedAt,
     } as const;
     await runs.insertStep(f.a, runId, contactId, sending);
+    expect(await runs.listSentSteps(f.b, runId)).toEqual([]);
+    expect(await runs.listSentSteps(f.a, runId)).toEqual([{ id: stepId, stepKey: 'offer' }]);
     expect(await runs.findSendingStep(f.b, runId, 'offer')).toBeUndefined();
     await expect(runs.findSendingStep(f.a, runId, 'offer', true)).rejects.toThrow(
       'requires an active store transaction',

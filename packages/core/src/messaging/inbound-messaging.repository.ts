@@ -1,6 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 
 import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
@@ -8,6 +21,7 @@ import { contactMemories } from '@dakly/db/schema/contact-memory';
 
 import { newId } from '../platform/database/new-id';
 import { TenantDatabase } from '../platform/database/tenant-database';
+import { outboundIdempotencyKey } from './outgoing-channel-message';
 
 type ConversationInput = Pick<
   typeof conversations.$inferInsert,
@@ -249,7 +263,7 @@ export class InboundMessagingRepository {
     return row;
   }
 
-  async hasInboundReplyAfterOutbound(
+  hasInboundReplyAfterOutbound(
     storeId: string,
     {
       conversationId,
@@ -257,17 +271,66 @@ export class InboundMessagingRepository {
       inboundMessageId,
     }: { conversationId: string; outboundProviderMessageId: string; inboundMessageId?: string },
   ): Promise<boolean> {
+    return this.hasReplyAfterAnchor(
+      storeId,
+      'out',
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.externalId, outboundProviderMessageId),
+      ),
+      inboundMessageId,
+    );
+  }
+
+  hasInboundReplyAfterOperation(storeId: string, contactId: string, operationKey: string) {
+    return this.hasReplyAfterAnchor(
+      storeId,
+      'out',
+      and(
+        eq(messages.idempotencyKey, outboundIdempotencyKey(operationKey)),
+        eq(conversations.contactId, contactId),
+        inArray(messages.status, ['sent', 'delivered', 'read']),
+      ),
+    );
+  }
+
+  async hasInboundReplyAfterTrigger(storeId: string, contactId: string, inboundMessageId: string) {
+    if (!z.uuid().safeParse(inboundMessageId).success) return false;
+    return this.hasReplyAfterAnchor(
+      storeId,
+      'in',
+      and(
+        eq(messages.id, inboundMessageId),
+        eq(conversations.contactId, contactId),
+        eq(messages.authorType, 'customer'),
+        eq(messages.status, 'received'),
+      ),
+    );
+  }
+
+  private async hasReplyAfterAnchor(
+    storeId: string,
+    anchorDirection: 'in' | 'out',
+    anchor: SQL | undefined,
+    inboundMessageId?: string,
+  ): Promise<boolean> {
     const reply = alias(messages, 'reply');
     const [row] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({ id: messages.id })
         .from(messages)
+        .innerJoin(
+          conversations,
+          and(
+            eq(conversations.id, messages.conversationId),
+            eq(conversations.storeId, messages.storeId),
+          ),
+        )
         .where(
           and(
             eq(messages.storeId, storeId),
-            eq(messages.conversationId, conversationId),
-            eq(messages.direction, 'out'),
-            eq(messages.externalId, outboundProviderMessageId),
+            eq(messages.direction, anchorDirection),
+            anchor,
             exists(
               tx
                 .select({ id: reply.id })
@@ -281,6 +344,10 @@ export class InboundMessagingRepository {
                     eq(reply.authorType, 'customer'),
                     eq(reply.status, 'received'),
                     gt(reply.sentAt, messages.sentAt),
+                    // A message already present in the trigger burst is not a new reply.
+                    anchorDirection === 'in'
+                      ? sql`(${reply.createdAt}, ${reply.id}) > (${messages.createdAt}, ${messages.id})`
+                      : undefined,
                   ),
                 ),
             ),

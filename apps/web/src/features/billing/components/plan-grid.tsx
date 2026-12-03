@@ -17,6 +17,7 @@ import { cn } from '@dakly/ui/cn';
 import { useSubscriptionAction } from '../api/subscription-actions';
 import { cycleLabels, useCanChangeBilling } from '../billing-data';
 import { billingPrimaryAction } from './billing-layout';
+import { PlanUpgradeDialog } from './plan-upgrade-dialog';
 import { usageLabels } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -32,12 +33,8 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
   const { planCode: currentCode, billingCycle: currentCycle } = overview;
   const change = useSubscriptionAction({ path: '/billing/plan-change' });
   const canEdit = useCanChangeBilling(overview.status);
-  const currentPlan = plans.find((plan) => plan.code === currentCode);
+  const [upgrade, setUpgrade] = useState<PublicPlan>();
   const [cycle, setCycle] = useState<PricingCycle>(currentCycle);
-  const ordered = [...plans].sort(
-    (a, b) => Number(!a.monthlyPricePoisha) - Number(!b.monthlyPricePoisha),
-  );
-  const canSwitch = canEdit && !change.isPending;
   const submitChange = (planCode: string, billingCycle: PricingCycle) =>
     change.mutate({ planCode, billingCycle });
   return (
@@ -46,7 +43,9 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
         <PriceNote vatRateBasisPoints={overview.vatRateBasisPoints} />
         <CycleSwitch cycle={cycle} onChange={setCycle} />
       </div>
-      <p className="text-sm text-text-muted">Changes take effect at your next renewal.</p>
+      <p className="text-sm text-text-muted">
+        Same-cycle upgrades start after payment. Other changes start at your next renewal.
+      </p>
       <PendingPlan plans={plans} overview={overview} change={change.data}>
         {canEdit && (
           <Button
@@ -65,20 +64,66 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
         </p>
       )}
       {plans.length === 0 && <p className="text-sm text-text-muted">No plans are available.</p>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ordered.map((plan) => (
-          <PlanCard
-            key={plan.code}
-            {...{ plan, cycle }}
-            current={plan.code === currentCode && cycle === currentCycle}
-            samePlan={plan.code === currentCode}
-            currentMonthlyPoisha={currentPlan?.monthlyPricePoisha ?? 0}
-            disabled={!canSwitch}
-            onSwitch={() => submitChange(plan.code, cycle)}
-          />
-        ))}
-      </div>
+      <AvailablePlans
+        plans={plans}
+        overview={overview}
+        cycle={cycle}
+        disabled={!canEdit || change.isPending}
+        onSwitch={(plan, immediate) =>
+          immediate ? setUpgrade(plan) : submitChange(plan.code, cycle)
+        }
+      />
+      {upgrade && (
+        <PlanUpgradeDialog
+          plan={upgrade}
+          overview={overview}
+          onClose={() => setUpgrade(undefined)}
+        />
+      )}
     </section>
+  );
+}
+
+function AvailablePlans({
+  plans,
+  overview,
+  cycle,
+  disabled,
+  onSwitch,
+}: PlanGridProps & {
+  cycle: PricingCycle;
+  disabled: boolean;
+  onSwitch: (plan: PublicPlan, immediate: boolean) => void;
+}) {
+  const { planCode, billingCycle, status, isCancellationScheduled } = overview;
+  const currentMonthlyPoisha =
+    overview.catalogueMonthlyPricePoisha ??
+    plans.find((plan) => plan.code === planCode)?.monthlyPricePoisha;
+  const immediateUpgrade =
+    status === 'active' && !isCancellationScheduled && cycle === billingCycle;
+  const ordered = [...plans].sort(
+    (a, b) => Number(!a.monthlyPricePoisha) - Number(!b.monthlyPricePoisha),
+  );
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {ordered.map((plan) => (
+        <PlanCard
+          key={plan.code}
+          {...{ plan, cycle, disabled }}
+          current={plan.code === planCode && cycle === billingCycle}
+          samePlan={plan.code === planCode}
+          currentMonthlyPoisha={currentMonthlyPoisha ?? 0}
+          onSwitch={() =>
+            onSwitch(
+              plan,
+              immediateUpgrade &&
+                currentMonthlyPoisha !== undefined &&
+                plan.monthlyPricePoisha > currentMonthlyPoisha,
+            )
+          }
+        />
+      ))}
+    </div>
   );
 }
 

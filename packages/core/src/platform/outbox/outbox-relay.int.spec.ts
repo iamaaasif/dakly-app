@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
 import { createDatabase } from '@dakly/db/client';
 
-import { loadEnv } from '../config/env';
+import { loadEnv, resetEnvForTests } from '../config/env';
 import { DatabaseModule } from '../database/database.module';
 import { StoreTransaction } from '../database/store-transaction';
 import { ErrorReportingModule } from '../logging/error-reporting.module';
@@ -25,6 +25,11 @@ import { OutboxRelayService } from './outbox-relay.service';
 import { OutboxModule } from './outbox.module';
 import { OutboxRepository } from './outbox.repository';
 import { OutboxService } from './outbox.service';
+
+class TagAddedProbe implements JobHandler {
+  async handle() {}
+}
+HandlesEvent('contact.tag_added', { queue: QUEUES.transactional })(TagAddedProbe);
 
 type Handled = { subscriber: string; contactId: string };
 const handled: Handled[] = [];
@@ -94,7 +99,13 @@ async function jobsFor(contactId: string) {
       queue.getJobs(['waiting', 'active', 'delayed', 'completed', 'failed', 'prioritized']),
     ),
   );
-  return jobs.flat().filter((job) => contactIdOf(job.data) === contactId);
+  return jobs
+    .flat()
+    .filter(
+      (job) =>
+        (job.name === 'RefreshContactStats' || job.name === 'StartContactWorkflow') &&
+        contactIdOf(job.data) === contactId,
+    );
 }
 
 function handledBy(contactId: string) {
@@ -122,6 +133,8 @@ async function expireClaim(contactId: string) {
 }
 
 beforeAll(async () => {
+  vi.stubEnv('OUTBOX_CONTACT_TAG_REFERENCES', 'true');
+  resetEnvForTests();
   class TestModule {}
   Module({
     imports: [
@@ -140,6 +153,7 @@ beforeAll(async () => {
     providers: [
       RefreshContactStats,
       StartContactWorkflow,
+      TagAddedProbe,
       TransactionalJobDispatcher,
       BulkJobDispatcher,
     ],
@@ -160,6 +174,8 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  resetEnvForTests();
   await application.close();
   await admin.pool.query('delete from outbox_events where store_id = any($1::uuid[])', [storeIds]);
   await admin.pool.end();
@@ -256,6 +272,61 @@ describe('OutboxRelayService', () => {
     await setTimeout(200);
     expect((await jobsFor(contactId)).length).toBe(2);
     expect(handledBy(contactId)).toEqual(['RefreshContactStats', 'StartContactWorkflow']);
+  });
+
+  it('queues an id only when erasure commits after a tag claim and skips a relay retry', async () => {
+    const storeId = randomUUID();
+    storeIds.push(storeId);
+    const contactId = randomUUID();
+    const occurredAt = new Date().toISOString();
+    await storeTransaction.run(storeId, () =>
+      outbox.publish({
+        storeId,
+        type: 'contact.tag_added',
+        occurredAt,
+        payload: { contactId, tag: 'private tag' },
+      }),
+    );
+    const {
+      rows: [{ id }],
+    } = await admin.pool.query<{ id: string }>('select id from outbox_events where store_id = $1', [
+      storeId,
+    ]);
+    const claim = OutboxRepository.prototype.claim;
+    vi.spyOn(OutboxRepository.prototype, 'claim').mockImplementationOnce(async function (
+      this: OutboxRepository,
+      limit,
+    ) {
+      const claimed = await claim.call(this, limit);
+      expect(claimed.find((row) => row.id === id)?.payload).toEqual({
+        contactId,
+        tag: 'private tag',
+      });
+      await storeTransaction.run(storeId, () =>
+        outbox.publish({
+          storeId,
+          type: 'contact.erased',
+          occurredAt,
+          payload: { contactId, conversationIds: [], attachmentKeys: [] },
+        }),
+      );
+      return claimed;
+    });
+    vi.spyOn(OutboxRepository.prototype, 'markPublished').mockRejectedValueOnce(
+      new Error('Connection lost'),
+    );
+
+    await expect(relay.relay()).rejects.toThrow('Connection lost');
+    const job = await queues[0]!.getJob(`${id}-TagAddedProbe`);
+    expect(job?.data).toEqual({ id, storeId, type: 'contact.tag_added' });
+    await expireClaim(contactId);
+    await relay.relay();
+
+    const row = await admin.pool.query(
+      'select attempts, payload from outbox_events where id = $1',
+      [id],
+    );
+    expect(row.rows).toEqual([{ attempts: 1, payload: { contactId } }]);
   });
 
   it('retries a failing subscriber without affecting another subscriber of the event', async () => {

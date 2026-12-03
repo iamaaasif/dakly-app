@@ -172,36 +172,39 @@ describe('AutomationsService publish checks', () => {
     });
   });
 
-  it.each([
-    [
-      'a tap condition',
-      {
-        ...welcome,
-        firstStepKey: 'split',
-        steps: {
-          split: {
+  it.each(['split', 'goal', 'exit'] as const)('publishes a tracked tap %s', async (rule) => {
+    const graph = withWait({
+      kind: 'wait',
+      wait: { until: 'duration', minutes: 120 },
+      next: 'split',
+    });
+    graph.steps.offer = {
+      ...messenger('wait'),
+      message: { text: 'পণ্য দেখুন: https://shop.example.test', buttons: [], trackLinks: true },
+    };
+    graph.steps.split =
+      rule === 'split'
+        ? {
             kind: 'condition',
             paths: [{ condition: { kind: 'tapped', stepKey: 'offer' }, next: 'end' }],
             elseNext: 'end',
-          },
-          offer: messenger('end'),
-          end: { kind: 'exit' },
-        },
+          }
+        : { kind: 'exit' };
+    if (rule === 'goal') graph.goal = { kind: 'tapped_link' };
+    if (rule === 'exit') graph.exitConditions = [{ kind: 'tapped_link' }];
+
+    expect((await serviceFor(graph).publish(STORE_ID, AUTOMATION_ID, owner)).status).toBe('active');
+  });
+
+  it.each([
+    [
+      'a tap filter at entry',
+      {
+        ...welcome,
+        workflowFilters: [{ kind: 'tapped', stepKey: welcome.firstStepKey }],
       },
       'AUTOMATION_TAPS_UNAVAILABLE',
-      'steps.split',
-    ],
-    [
-      'a tap exit',
-      { ...welcome, exitConditions: [{ kind: 'tapped_link' }] },
-      'AUTOMATION_TAPS_UNAVAILABLE',
-      'exitConditions',
-    ],
-    [
-      'a tap goal',
-      { ...welcome, goal: { kind: 'tapped_link' } },
-      'AUTOMATION_TAPS_UNAVAILABLE',
-      'goal',
+      'workflowFilters',
     ],
     [
       'handing to a person',
@@ -222,12 +225,16 @@ describe('AutomationsService publish checks', () => {
     ).rejects.toMatchObject({ code, fields: [expect.objectContaining({ path })] });
   });
 
-  it('publishes a tag action', async () => {
+  it.each([
+    { action: 'add_tag', tag: 'vip' },
+    { action: 'create_task', title: 'ফোন করুন' },
+    { action: 'notify_team', text: 'একজন ক্রেতা অর্ডার করতে চান।' },
+  ] as const)('publishes the $action action', async (action) => {
     const graph: AutomationGraph = {
       ...welcome,
       firstStepKey: 'act',
       steps: {
-        act: { kind: 'action', action: { action: 'add_tag', tag: 'vip' }, next: 'end' },
+        act: { kind: 'action', action, next: 'end' },
         end: { kind: 'exit' },
       },
     };

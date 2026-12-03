@@ -8,6 +8,8 @@ export const customerVoiceTypes = [
   'audio/wav',
   'audio/ogg',
 ] as const;
+export const customerVoiceLanguages = ['bangla', 'english', 'mixed'] as const;
+export type CustomerVoiceLanguage = (typeof customerVoiceLanguages)[number];
 
 export const customerVoiceInputSchema = z.strictObject({
   audio: z
@@ -16,6 +18,7 @@ export const customerVoiceInputSchema = z.strictObject({
     .max(Math.ceil(CUSTOMER_VOICE_MAX_BYTES / 3) * 4),
   contentType: z.enum(customerVoiceTypes),
   attemptId: z.uuid(),
+  language: z.enum(customerVoiceLanguages).optional(),
 });
 
 export type CustomerVoiceInput = z.infer<typeof customerVoiceInputSchema>;

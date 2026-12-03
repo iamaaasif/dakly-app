@@ -30,10 +30,12 @@ import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
+import { StoreTransaction } from '@dakly/core/platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
+import { OutboxService } from '@dakly/core/platform/outbox/outbox.service';
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
@@ -5461,6 +5463,32 @@ fixture('POST /billing/plan-change', async () => {
     await f.admin.pool.query('delete from plans where id=$1', [planId]);
   }
 });
+fixture('GET /billing/subscription-payment/upgrade-quote', async () => {
+  const { a, b } = await pair();
+  const targetId = randomUUID();
+  const url = `/billing/subscription-payment/upgrade-quote?planCode=${targetId}`;
+  await f.admin.pool.query(
+    `insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Isolation upgrade',10000000,100000000,'{}',true)`,
+    [targetId],
+  );
+  await f.admin.pool.query(
+    `update subscriptions set status='active', current_period_start=now()-interval '1 day',
+       current_period_end=now()+interval '1 day' where store_id=$1`,
+    [a.id],
+  );
+  await f.admin.pool.query("update subscriptions set status='past_due' where store_id=$1", [b.id]);
+  try {
+    expect((await success(a, 'GET', url, 200)).json()).toMatchObject({
+      periodEnd: expect.any(String),
+      amountPoisha: expect.any(Number),
+    });
+    await success(b, 'GET', url, 409);
+    expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+    await success(a, 'GET', `${url}&storeId=${b.id}`, 400);
+  } finally {
+    await f.admin.pool.query('delete from plans where id=$1', [targetId]);
+  }
+});
 fixture('POST /billing/subscription-payment', async () => {
   const { a, b } = await pair();
   const url = '/billing/subscription-payment';
@@ -8698,6 +8726,9 @@ describe('every production shop route isolates its data', () => {
       ai,
       undefined as never,
       new UploadSafetyService({ scan: () => Promise.resolve('clean') }),
+      app.get(StoreTransaction, { strict: false }),
+      app.get(OutboxService, { strict: false }),
+      app.get(Clock),
     );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',

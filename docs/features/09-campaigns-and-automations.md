@@ -475,6 +475,8 @@ Checked 13 Nov 2026; sources are in the market study. Confirm the SMS rules with
 
 Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A Messenger closing wait reads the last inbound message when the run reaches the wait. It sets the next step for the chosen number of minutes before Dakly’s 23-hour send limit. With no Messenger route, or after that point has passed, the wait ends immediately. The next send still checks the current window and consent.
 
+In a delay step, choose **Messenger window is about to close** under **Continue after**, then enter the minutes before the send cutoff. Choose **Time passes** to return to a timed delay.
+
 ### Core send step
 
 SMS campaigns and workflows use `MessagingService.send(storeId, { channel, contactId, body, operationKey, destination? })` in `messaging/` (D37 and D40). Messenger and Instagram use `queueChannelMessage` for replies and transactional messages. The Meta driver sends a Messenger message with an image and up to 3 postback buttons: the image goes first as its own message, then the text with the buttons carries the operation key. Button taps come back as `message.postback_received`. [Chats send flow](04-chats-and-ai-agent.md#how-it-works)
@@ -511,6 +513,10 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay. A split can check a tracked link from one send in the current run. A tap goal or exit can match any tracked send in that run. The runner reads the redirect's saved tap for the exact send, shop and buyer as soon as the redirect commits it, and checks again at the send gate.
+
+In a conditional split, open the step and choose **Tapped the link in step** for a previous chat send with link tracking enabled. The canvas shows the selected message and keeps the existing paths. In Workflow settings, set a link tap goal or add a link tap exit rule. These options appear when a chat step can track links.
+
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
 The Automations list shows each visible workflow with its status and the trigger, steps and channels from its published version or draft. All, Active, Disabled and Draft show shop-wide counts, and the URL holds the selected tab. Entered counts runs started in the last 30 days across versions. Revenue uses the shared attribution rollup for the last 30 shop-local dates. Members with `automations.edit` can change status, duplicate a draft from the saved settings or delete a workflow. The sidebar lists Automations under Marketing, after Campaigns, for members with `automations.view`.
@@ -523,7 +529,7 @@ Publish refuses these, with the step in the error's `fields`:
 
 - `AUTOMATION_TRIGGER_UNAVAILABLE`: the catalogue does not mark the trigger ready before Channels, or its source is a planned event that nothing emits. Birthday passes, because birthdays live on contacts.
 - `AUTOMATION_CHANNEL_UNREACHABLE`: a send step lists neither SMS nor Messenger. WhatsApp steps, and WhatsApp's approved template check, are not available.
-- `AUTOMATION_TAPS_UNAVAILABLE`: a `tapped` condition or workflow filter, or a `tapped_link` goal or exit. Taps on workflow messages are not recorded yet.
+- `AUTOMATION_TAPS_UNAVAILABLE`: a `tapped` filter at entry. Use a split after a tracked chat message to check for its tap.
 - `AUTOMATION_ACTION_UNAVAILABLE`: an action other than adding or removing a tag.
 - `AUTOMATION_SPLIT_TOO_SOON`: under 120 minutes of wait on the shortest path from the send step a condition reads. Only a duration and a wait-for-reply-or-tap timeout count; a wait for a time of day, a weekday or the window closing may end a minute later.
 
@@ -553,7 +559,7 @@ In CAMP-5, the `wake-due-runs` job on the `workflow` queue runs every minute in 
 
 - Before every other step the goal (`goal`), the exit conditions (`exit_condition`) and the workflow filters (`workflow_filter`) are checked, in that order.
 - `wait` sets `wake_at` and moves the run to the next step: a duration, or a time of day or weekday in the store's time zone. Quiet hours do not apply to waits. A wait for a reply or tap lasts its timeout, and a wait for the Messenger window ends at once, until CHAT-2 brings replies and windows.
-- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count.
+- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count. The historical read for a replied condition uses the prior send's operation key and checks for a later customer message in that send's conversation. Reply goals and exits on message-triggered runs can use the saved inbound trigger message instead. The customer must have sent it and Dakly must have received it after the trigger message in the same conversation.
 - `random_split` picks its path from a hash of the run id and step key, so a retry takes the same path. The step row's `outcome` is `path_1` to `path_4`.
 - `exit` ends the run as `done`.
 
@@ -582,6 +588,16 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 `{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
 
+### Last product in workflow chat messages (CAMP-14)
+
+Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approved WhatsApp template value. Dakly reads the name saved on the first delivered line of the customer’s most recent delivery. A partial delivery contributes only items the customer received. If the customer has no delivered product name the message can use, the step fails before dispatch.
+
+### Workflow reply and link tap rules (CAMP-14)
+
+An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
+
+A condition split can check **Replied after step** for an earlier chat send. When the split runs, it looks up that run's exact send and checks for a saved customer message sent later in the same conversation. Button-specific splits still need a workflow button event source.
+
 ### Order fields in workflow text (ORD-4)
 
 A workflow that starts from an order can write `{order_number}`, `{order_total}` and `{confirm_link}` in a send step's text. The graph is refused when another trigger uses them. The run keeps the order that started it (`trigger_order_id`). On the first send the runner reads the order, fills the fields, and counts SMS parts on the filled text with a stand-in link of the real length before it reserves credits. The filled text is kept on the send step (`rendered_text`), so a retry sends the same words even if the order is edited meanwhile.
@@ -590,9 +606,11 @@ A workflow that starts from an order can write `{order_number}`, `{order_total}`
 
 ### Tracking links in workflow messages (CAMP-14)
 
+Use `{link}` in a chat message or approved WhatsApp template value to insert the website from the shop's settings. Link tracking sees the filled URL in plain text. If the shop has no valid website set, the step fails with an instruction to add one before sending that message.
+
 Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
 
-The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution and can wake a run waiting for that send's tap. Tap splits, goals and exits read the saved redirect tap from Links.
 
 ### COD order confirmation template (ORD-4)
 
@@ -602,9 +620,13 @@ A tap uses the send step in `workflow:<step row id>:<button key>` to find the ru
 
 Its exits are Order is confirmed and Order is cancelled. The runner checks the order before each step and again at send time. An order saved as confirmed exits before the first message, and an order confirmed or cancelled later gets no reminder. A confirmation message only goes out while the order is in To confirm. An order on hold ends the run with reason `order_not_awaiting_confirmation` before the send. If staff put it back in To confirm before the check, the next message can send.
 
-The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. The remaining templates need these sources.
+The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. **Delivery feedback** starts when staff mark an order delivered. It waits two hours and asks the buyer in Bangla to reply in the same chat. The message uses an open WhatsApp, Messenger or Instagram window and the next send still runs through the usual checks. A cancelled order exits before the message.
 
-- Delivery feedback and cross-sell need the workflow link field from CAMP-14. Their order events already exist.
+**Cross-sell after delivery** waits one day after staff mark an order delivered, then invites the buyer in Bangla to browse the shop website. It needs marketing consent and an open chat. The tracked link uses the website saved in Shop settings. A new order stops this follow-up, and the buyer can enter the workflow at most once every 30 days.
+
+The remaining templates need these sources.
+
+- A link-based review request needs a review destination. The order delivery event already exists.
 - Advance not paid needs a signal that an order's requested advance remains unpaid at its deadline. `payment.failed` reports a failed payment intent. `order_paid` runs on `order.cod_collected`.
 - Win back and reorder reminders need the daily `days_since_last_order` and `reorder_due` schedules. Welcome new lead needs `chat.lead_saved`.
 - Abandoned cart and checkout need store sync (Q13). Browse abandonment needs the tracking script.
@@ -662,6 +684,12 @@ Customer spent and customer orders (CAMP-25) look at the buyer's whole history, 
 | `reply_to_comment`   | 2 to 5 public wordings                                          | Chats extension | Orders       |
 | `send_private_reply` | message, product card on or off                                 | Chats extension | Orders       |
 
+A **Create task** step (CAMP-14) adds an open follow-up to the customer's profile and the Follow-ups queue. Add it from **Flow actions** and edit the title in the step panel. The follow-up starts unassigned with no due date. The task and the completed step are saved together so a retried job creates only one follow-up.
+
+**Notify team** adds an Activity notification for active shop members who can view automations. Add the step from **Flow actions** and enter the message in the step panel. The card opens the workflow canvas. Each member gets one card per run and step, even if the same job is retried.
+
+The Inbox handover for **Hand to a person** uses the triggering customer message or a supplied active chat. Without either, it proceeds only when the contact has exactly one open or needs-you chat. The Inbox checks that Chats is still enabled before handing the chat to staff and adding one internal workflow line. A repeat leaves the existing handover in place. Runner wiring follows in a separate change.
+
 Comment steps (CAMP-21) work only in a `comment_on_post` workflow, at most one of each, and the private reply must come before the public one on every path (Meta allows one private reply per comment, within 7 days). `reply_to_comment` posts one of 2 to 5 owner-written wordings; the run id picks the wording, so a retry repeats it and different people get different ones. The graph schema refuses a wording with a digit, a currency word or symbol, or a link, because a public reply never holds a price, phone number or address; the runner checks again before posting. `send_private_reply` sends the owner's text, and with the product card on it adds the product's name and price from the catalogue, only when the post shows one product that is in stock at one price; otherwise it sends the text alone, never a guessed price. The text itself may not name a price. A reply another reply already won, or one past Meta's window, is recorded as `skipped` and the run goes on; a reply Meta refused or did not confirm ends the run as failed and is never sent again. The run log outcomes are `replied_publicly`, `sent_dm` and `skipped`.
 
 Templates are in [`automations/templates.ts`](../../packages/contracts/src/automations/templates.ts). This catalogue holds the templates that run before Orders; each has a trigger, steps, goal, category and prerequisites. Templates that need Orders, store sync or the tracking script are added with their source ([plan](../plans/campaigns-and-automations.md#waiting-on-other-work)). Categories are the library types: transactional, abandoned, welcome, post-purchase, win back and special occasion; AUTO-R2 ranks transactional, then abandoned, then welcome, then the rest. Re-entry defaults to once every 30 days; welcome runs once ever and back in stock every time.
@@ -670,19 +698,21 @@ Festival greetings are campaigns, not workflows (Asif, 16 Nov): a shop sends the
 
 | Template                        | Trigger                                            | Steps (default)                                                                                      | Goal         | Category         | Needs     |
 | ------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------ | ---------------- | --------- |
-| Welcome new subscribers         | Consent given                                      | Welcome now; wait 2 days; SMS with best sellers                                                      | Placed order | Welcome          |           |
+| Welcome new subscribers         | Consent given                                      | Welcome now; wait 2 days; Messenger link to the shop's website                                       | Placed order | Welcome          |           |
 | Chat follow-up                  | Chat started on Messenger                          | Wait 2 hours; Messenger follow-up inside the window; exit if they reply                              | Placed order | Abandoned        | Channels  |
 | Back in stock                   | Variant restocked, person on waiting list          | Message with the product and order link                                                              | Placed order | Abandoned        | Products  |
 | Birthday                        | Birthday                                           | Greeting at 10:00; wait 7 days                                                                       | Placed order | Special occasion | Birthdays |
 | COD order confirmation          | Order placed, payment status COD pending           | SMS with the confirm link; wait 6 hours; SMS reminder; exit when the order is confirmed or cancelled | None         | Transactional    | Orders    |
 | Order shipped                   | Order moved to With courier                        | SMS that the order is on its way; exit if the order is cancelled                                     | None         | Transactional    | Orders    |
+| Delivery feedback               | Order marked delivered                             | Wait 2 hours and ask for a reply about delivery in an open chat                                      | None         | Post-purchase    | Orders    |
+| Cross-sell after delivery       | Order marked delivered                             | Wait 1 day and invite the buyer to browse the shop website                                           | Placed order | Post-purchase    | Orders    |
 | Thank you after the first order | First order placed                                 | Wait 1 day; thank-you message; exit if the order is cancelled                                        | None         | Post-purchase    | Orders    |
 | Cancellation follow-up          | Order cancelled                                    | Wait 1 day; message asking whether you can help                                                      | Placed order | Post-purchase    | Orders    |
 | Comment to DM: price on request | Comment on a post with a price word                | Private reply with the product card; public reply from 3 wordings with no price                      | Placed order | Welcome          | Channels  |
 | Price question in chat          | Message on Messenger or Instagram asking price     | Tag asked_price; wait 3 hours; follow-up inside the window; exit if they reply                       | Placed order | Abandoned        | Channels  |
 | Order intent follow-up          | Message on Messenger or Instagram wanting to order | Tell the team; wait 1 hour; ask for name, phone and address; exit if they reply                      | Placed order | Abandoned        | Channels  |
 
-"If no order" in a template is its goal: placing an order exits the run before the next step.
+"If no order" in a template is its goal. At each step the runner checks whether this customer placed an order in the shop after entering the run. A qualifying order exits the run before its next step. An order that started the run, an earlier order or a cancelled order does not count. The same check drives a Placed order exit or split.
 
 ### Rules
 

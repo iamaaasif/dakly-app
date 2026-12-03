@@ -3,9 +3,11 @@ import { useState } from 'react';
 import {
   CUSTOMER_VOICE_MAX_BYTES,
   customerVoiceInputSchema,
+  customerVoiceLanguages,
   customerVoiceTypes,
   voiceContactLabels,
   type CustomerVoiceDraft,
+  type CustomerVoiceLanguage,
 } from '@dakly/contracts/customer-voice';
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
@@ -19,7 +21,13 @@ import { useVoiceRecording } from './use-voice-recording';
 
 type SelectedRecording = { blob: Blob; name: string; attemptId: string };
 
-function useVoiceDraft() {
+const voiceLanguageLabels = {
+  bangla: 'Bangla',
+  english: 'English',
+  mixed: 'Mixed',
+} satisfies Record<CustomerVoiceLanguage, string>;
+
+function useVoiceDraft(language: CustomerVoiceLanguage) {
   const [selected, setSelected] = useState<SelectedRecording>();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
@@ -45,6 +53,7 @@ function useVoiceDraft() {
         audio,
         contentType: selected.blob.type.split(';')[0],
         attemptId: selected.attemptId,
+        language,
       });
       if (!body.success) setError('Choose a WebM, M4A, MP3, WAV or OGG recording.');
       else preview.mutate(body.data);
@@ -65,7 +74,8 @@ export function VoiceContactForm({
   onAdded: () => void;
   onCancel: () => void;
 }) {
-  const { selected, choose, read, preview, error, busy } = useVoiceDraft();
+  const [language, setLanguage] = useState<CustomerVoiceLanguage>('mixed');
+  const { selected, choose, read, preview, error, busy } = useVoiceDraft(language);
   const recording = useVoiceRecording((blob) => choose(blob, 'Microphone recording'));
 
   if (preview.data)
@@ -73,6 +83,11 @@ export function VoiceContactForm({
 
   return (
     <div className="space-y-4">
+      <RecordingLanguagePicker
+        language={language}
+        onChange={setLanguage}
+        disabled={busy || recording.active || recording.starting}
+      />
       <RecordingInput
         recording={recording}
         busy={busy}
@@ -97,6 +112,35 @@ export function VoiceContactForm({
   );
 }
 
+function RecordingLanguagePicker({
+  language,
+  onChange,
+  disabled,
+}: {
+  language: CustomerVoiceLanguage;
+  onChange: (language: CustomerVoiceLanguage) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset className="space-y-2" disabled={disabled}>
+      <legend className="text-sm font-medium">Recording language</legend>
+      <div className="flex flex-wrap gap-2">
+        {customerVoiceLanguages.map((choice) => (
+          <Button
+            key={choice}
+            variant={choice === language ? 'primary' : 'secondary'}
+            className="rounded-full"
+            aria-pressed={choice === language}
+            onClick={() => onChange(choice)}
+          >
+            {voiceLanguageLabels[choice]}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function RecordingInput({
   recording,
   busy,
@@ -108,15 +152,20 @@ function RecordingInput({
   selected?: SelectedRecording;
   onSelect: (file: File) => void;
 }) {
+  const minutes = Math.floor(recording.elapsedSeconds / 60);
+  const seconds = String(recording.elapsedSeconds % 60).padStart(2, '0');
   return (
     <div className="space-y-3">
-      <p className="text-sm text-text-muted">
-        Say one contact’s details in Bangla, English or both.
-      </p>
+      <p className="text-sm text-text-muted">Say the contact’s name, number and other details.</p>
       {recording.active ? (
-        <Button type="button" variant="secondary" onClick={recording.stop}>
-          Stop recording
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="secondary" onClick={recording.stop}>
+            Stop recording
+          </Button>
+          <span role="timer" aria-label="Recording time" className="text-sm tabular-nums">
+            {minutes}:{seconds}
+          </span>
+        </div>
       ) : (
         <Button
           type="button"

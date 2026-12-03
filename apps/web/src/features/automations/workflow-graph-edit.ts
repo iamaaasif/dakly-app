@@ -1,4 +1,6 @@
 import {
+  type AutomationChannel,
+  automationChannels,
   type AutomationGraph,
   type AutomationStep,
   MAX_WORKFLOW_STEPS,
@@ -9,12 +11,11 @@ import { TRIGGER_KEY } from './workflow-canvas-layout';
 import { smsAvailable } from '@/lib/messaging-channels';
 
 export type NewStepKind =
-  | 'sms'
-  | 'whatsapp'
-  | 'messenger'
-  | 'instagram'
+  | AutomationChannel
   | 'delay'
   | 'tag'
+  | 'task'
+  | 'notice'
   | 'split'
   | 'public_reply'
   | 'private_reply';
@@ -50,27 +51,40 @@ const DEFAULT_PUBLIC_LINES = [
 ];
 const DEFAULT_PRIVATE_TEXT = 'ধন্যবাদ! আপনার প্রশ্নের উত্তর নিচে দিলাম।';
 
+function isMessageKind(kind: NewStepKind): kind is AutomationChannel {
+  return automationChannels.some((channel) => channel === kind);
+}
+
 // Every new step passes the contract, so a person can save at once and then edit the details in
 // the workflow settings.
 function newStep(kind: NewStepKind, next: string): AutomationStep {
+  if (isMessageKind(kind))
+    return {
+      kind: 'send',
+      category: 'marketing',
+      channels: [kind],
+      message: { text: PLACEHOLDER_MESSAGE, buttons: [] },
+      ifNotReachable: 'skip',
+      reviewBeforeSending: false,
+      next,
+    };
   switch (kind) {
-    case 'sms':
-    case 'whatsapp':
-    case 'messenger':
-    case 'instagram':
-      return {
-        kind: 'send',
-        category: 'marketing',
-        channels: [kind],
-        message: { text: PLACEHOLDER_MESSAGE, buttons: [] },
-        ifNotReachable: 'skip',
-        reviewBeforeSending: false,
-        next,
-      };
     case 'delay':
       return { kind: 'wait', wait: { until: 'duration', minutes: 24 * 60 }, next };
     case 'tag':
       return { kind: 'action', action: { action: 'add_tag', tag: PLACEHOLDER_TAG }, next };
+    case 'task':
+      return {
+        kind: 'action',
+        action: { action: 'create_task', title: 'Follow up with customer' },
+        next,
+      };
+    case 'notice':
+      return {
+        kind: 'action',
+        action: { action: 'notify_team', text: 'Review this workflow.' },
+        next,
+      };
     case 'split':
       return {
         kind: 'condition',

@@ -25,6 +25,8 @@ import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationConfirmationTapService } from './automation-confirmation-tap.service';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
+import { AutomationEventWaitsRepository } from './automation-event-waits.repository';
+import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
 import { AutomationRunsRepository } from './automation-runs.repository';
@@ -33,6 +35,8 @@ import { AutomationSendRetryService } from './automation-send-retry.service';
 import { AutomationSmsDeliveryService } from './automation-sms-delivery.service';
 import { AutomationsModule } from './automations.module';
 import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confirmation-tap.job';
+import { WakeAutomationOnReply } from './jobs/wake-automation-on-reply.job';
+import { WakeAutomationOnTap } from './jobs/wake-automation-on-tap.job';
 
 // Only the worker runs workflows; the API's AutomationsModule edits and publishes them.
 @Module({
@@ -62,6 +66,10 @@ import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confir
     AutomationConfirmationTapService,
     AnswerAutomationConfirmationTap,
     AutomationOrderTextService,
+    AutomationEventWaitsRepository,
+    AutomationEventWakeService,
+    WakeAutomationOnReply,
+    WakeAutomationOnTap,
     AutomationRunsRepository,
     AutomationRunsService,
     AutomationEntryRepository,

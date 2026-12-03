@@ -1,88 +1,35 @@
-import { useState } from 'react';
-
 import { isChannelSendable } from '@dakly/contracts/automations/catalogue';
 import {
   type AutomationChannel,
   automationChannels,
   type AutomationStep,
-  MAX_WAIT_MINUTES,
 } from '@dakly/contracts/automations/graph';
 import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { Input } from '@dakly/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 import { Sheet } from '@dakly/ui/sheet';
 import { Textarea } from '@dakly/ui/textarea';
 
 import { channelLabels } from '../automation-labels';
-import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
+import type { EventWaitSource } from '../workflow-checks';
+import { WorkflowNoticeFields } from './workflow-notice-fields';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
+import { WorkflowSplitFields } from './workflow-split-fields';
+import { WorkflowTaskFields } from './workflow-task-fields';
+import { WaitFields } from './workflow-wait-fields';
 import { WhatsAppTemplateFields } from './workflow-whatsapp-template-fields';
 import { smsAvailable } from '@/lib/messaging-channels';
 
 type Props = {
   step: AutomationStep;
   number: number;
+  eventSources?: EventWaitSource[];
   onChange: (step: AutomationStep) => void;
   onClose: () => void;
 };
 
-function DelayFields({
-  label,
-  minutes,
-  onChange,
-}: {
-  label: string;
-  minutes: number;
-  onChange: (minutes: number) => void;
-}) {
-  const [unit, setUnit] = useState<DelayUnit>(delayUnit(minutes));
-  const [amount, setAmount] = useState(String(minutes / minutesPerUnit[unit]));
-  const total = Number(amount) * minutesPerUnit[unit];
-  const valid = Number.isInteger(total) && total >= 1 && total <= MAX_WAIT_MINUTES;
-  function change(nextAmount: string, nextUnit: DelayUnit) {
-    setAmount(nextAmount);
-    setUnit(nextUnit);
-    const next = Number(nextAmount) * minutesPerUnit[nextUnit];
-    if (Number.isInteger(next) && next >= 1 && next <= MAX_WAIT_MINUTES) onChange(next);
-  }
-  return (
-    <Field label={label} error={valid ? undefined : 'Wait between 1 minute and 90 days.'}>
-      <div className="flex gap-2">
-        <Input
-          type="number"
-          min={1}
-          aria-label="Amount"
-          value={amount}
-          aria-invalid={!valid}
-          onChange={(event) => change(event.target.value, unit)}
-        />
-        <Select
-          value={unit}
-          onValueChange={(next) => {
-            const chosen = delayUnits.find((item) => item === next);
-            if (chosen) change(amount, chosen);
-          }}
-        >
-          <SelectTrigger aria-label="Unit" className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {delayUnits.map((item) => (
-              <SelectItem key={item} value={item}>
-                {item}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </Field>
-  );
-}
-
 type SendStep = Extract<AutomationStep, { kind: 'send' }>;
-type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
 
 function ChannelPicker({ step, onChange }: { step: SendStep; onChange: Props['onChange'] }) {
   // A channel that cannot send yet stays listed only when the step already holds it.
@@ -144,51 +91,6 @@ function ChannelOrder({ step, onChange }: { step: SendStep; onChange: Props['onC
         ))}
       </ol>
     </fieldset>
-  );
-}
-
-function WaitFields({ step, onChange }: { step: WaitStep; onChange: Props['onChange'] }) {
-  const { wait } = step;
-  if (wait.until === 'duration')
-    return (
-      <DelayFields
-        label="Wait for"
-        minutes={wait.minutes}
-        onChange={(minutes) => onChange({ ...step, wait: { until: 'duration', minutes } })}
-      />
-    );
-  if (wait.until === 'event')
-    return (
-      <DelayFields
-        label="Give up after"
-        minutes={wait.timeoutMinutes}
-        onChange={(timeoutMinutes) => onChange({ ...step, wait: { ...wait, timeoutMinutes } })}
-      />
-    );
-  if (wait.until === 'window_closing')
-    return (
-      <Field label="Minutes before the chat window closes">
-        <Input
-          type="number"
-          min={1}
-          max={23 * 60}
-          aria-label="Minutes before"
-          value={Number.isNaN(wait.minutesBefore) ? '' : wait.minutesBefore}
-          onChange={(event) =>
-            onChange({ ...step, wait: { ...wait, minutesBefore: event.target.valueAsNumber } })
-          }
-        />
-      </Field>
-    );
-  return (
-    <Field label="Time of day">
-      <Input
-        type="time"
-        aria-label="Time of day"
-        value={wait.time}
-        onChange={(event) => onChange({ ...step, wait: { ...wait, time: event.target.value } })}
-      />
-    </Field>
   );
 }
 
@@ -285,18 +187,39 @@ function ActionFields({
         onChange={(action) => onChange({ ...step, action })}
       />
     );
+  if (step.action.action === 'create_task')
+    return (
+      <WorkflowTaskFields
+        title={step.action.title}
+        onChange={(title) => onChange({ ...step, action: { action: 'create_task', title } })}
+      />
+    );
+  if (step.action.action === 'notify_team')
+    return (
+      <WorkflowNoticeFields
+        text={step.action.text}
+        onChange={(text) => onChange({ ...step, action: { action: 'notify_team', text } })}
+      />
+    );
   return null;
 }
 
-function stepFields({ step, onChange }: Pick<Props, 'step' | 'onChange'>) {
+function stepFields({
+  step,
+  onChange,
+  eventSources = [],
+}: Pick<Props, 'step' | 'onChange' | 'eventSources'>) {
   if (step.kind === 'send') return <SendFields step={step} onChange={onChange} />;
-  if (step.kind === 'wait') return <WaitFields step={step} onChange={onChange} />;
+  if (step.kind === 'wait')
+    return <WaitFields step={step} eventSources={eventSources} onChange={onChange} />;
+  if (step.kind === 'condition')
+    return <WorkflowSplitFields step={step} eventSources={eventSources} onChange={onChange} />;
   if (step.kind === 'action') return <ActionFields step={step} onChange={onChange} />;
   return null;
 }
 
-export function WorkflowStepPanel({ step, number, onChange, onClose }: Props) {
-  const fields = stepFields({ step, onChange });
+export function WorkflowStepPanel({ step, number, eventSources, onChange, onClose }: Props) {
+  const fields = stepFields({ step, eventSources, onChange });
   return (
     <Sheet
       open

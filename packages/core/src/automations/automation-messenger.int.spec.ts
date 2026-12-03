@@ -49,6 +49,7 @@ Module({
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
+const storefrontUrl = 'https://shop.example.com/collection';
 const otherStoreId = randomUUID();
 const ownerId = randomUUID();
 const HOUR = 60 * 60 * 1000;
@@ -76,7 +77,7 @@ async function connect(id: string, shop = storeId, kind = 'facebook_page') {
   );
 }
 
-// A consented contact who wrote to `pageId` `hoursAgo` hours before the mocked now.
+// A contact who wrote to `pageId` `hoursAgo` hours before the mocked now.
 async function shopper(
   writes: {
     pageId: string;
@@ -85,13 +86,14 @@ async function shopper(
     channel?: 'messenger' | 'instagram';
   }[],
   shop = storeId,
+  hasConsent = true,
 ) {
   const contactId = randomUUID();
   await admin.pool.query(
     "insert into contacts(id,store_id,name,phone,source,kind) values($1,$2,'সুমি আক্তার',$3,'messenger','customer')",
     [contactId, shop, `0171${Math.floor(Math.random() * 1e7)}`.padEnd(11, '0')],
   );
-  for (const channel of ['messenger', 'instagram', 'sms'])
+  for (const channel of hasConsent ? ['messenger', 'instagram', 'sms'] : [])
     await admin.pool.query(
       "insert into consents(id,store_id,contact_id,channel,status,source) values(gen_random_uuid(),$1,$2,$3,'granted','checkout')",
       [shop, contactId, channel],
@@ -246,7 +248,10 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     vi.stubEnv('META_OAUTH_REDIRECT_URI', 'http://localhost:3000/integrations/meta');
     vi.stubEnv('CODE_HASH_KEY', Buffer.alloc(32, 5).toString('base64'));
     resetEnvForTests();
-    await admin.pool.query("insert into stores(id,name) values($1,'রিনার দোকান')", [storeId]);
+    await admin.pool.query("insert into stores(id,name,website_url) values($1,'রিনার দোকান',$2)", [
+      storeId,
+      storefrontUrl,
+    ]);
     await admin.pool.query("insert into users(id,name,email) values($1,'রিনা',$2)", [
       ownerId,
       `${ownerId}@example.test`,
@@ -280,6 +285,8 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
+      await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
+      await admin.pool.query('delete from products where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
       await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
@@ -308,18 +315,18 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     }
   });
 
-  it('redirects the sent link and records its first tap against the exact workflow send', async () => {
-    const contactId = await shopper([{ pageId: pages.newer, psid: 'link', hoursAgo: 2 }]);
+  it.each(['literal', 'field'])('tracks workflow links from %s', async (source) => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: `link-${source}`, hoursAgo: 2 }]);
     const provider = vi
       .spyOn(FakeMetaChannelDriver.prototype, 'send')
-      .mockResolvedValue({ externalMessageId: 'tracked-workflow-send' });
+      .mockResolvedValue({ externalMessageId: `tracked-workflow-send-${source}` });
     const step = sendStep(['messenger']);
     if (step.kind !== 'send') throw new Error('Expected a send step');
-    const target = 'https://shop.example.com/collection';
+    const linkText = source === 'field' ? '{link}' : storefrontUrl;
     const runId = await dueRun(
       {
         ...step,
-        message: { text: `দেখুন: ${target}`, trackLinks: true, buttons: [] },
+        message: { text: `দেখুন: ${linkText}`, trackLinks: true, buttons: [] },
       },
       contactId,
     );
@@ -340,8 +347,8 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       app.get(LinksService).redirectUrl(link!.code),
     );
     const visitor = { ip: '198.51.100.31', userAgent: 'workflow-integration-fixture' };
-    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
-    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(storefrontUrl);
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(storefrontUrl);
     const { rows } = await admin.pool.query(
       `select payload from outbox_events where store_id=$1 and type='message.tapped'
        and payload->>'trackedLinkId'=$2`,
@@ -358,6 +365,45 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       },
     ]);
   });
+
+  it.each([true, false])(
+    'sends the cross-sell link only with marketing consent (%s)',
+    async (consent) => {
+      expect(automationTemplates).toHaveProperty('cross_sell_after_delivery');
+      const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+        externalMessageId: `cross-sell-${consent}`,
+      });
+      const contactId = await shopper(
+        [{ pageId: pages.newer, psid: 'cross-sell', hoursAgo: 2 }],
+        storeId,
+        consent,
+      );
+      const recipe = automationTemplates.cross_sell_after_delivery.graph;
+      const runId = await dueRun(recipe.steps.recommend!, contactId);
+      await runStep(runId);
+      const result = await outcome(runId);
+      if (!consent) {
+        expect(provider).not.toHaveBeenCalled();
+        expect(result.steps).toEqual([expect.objectContaining({ outcome: 'skipped' })]);
+        return;
+      }
+      expect(result.steps).toEqual([
+        expect.objectContaining({ outcome: 'sent', channel: 'messenger' }),
+      ]);
+      const {
+        rows: [link],
+      } = await admin.pool.query<{ code: string; target_url: string }>(
+        `select l.code, l.target_url from tracked_links l
+       join automation_run_steps s on s.store_id=l.store_id and s.id=l.source_id
+       where s.run_id=$1 and l.contact_id=$2 and l.source_type='automation'`,
+        [runId, contactId],
+      );
+      expect(link?.target_url).toBe(storefrontUrl);
+      expect(provider.mock.lastCall?.[1].text).toContain(
+        app.get(LinksService).redirectUrl(link!.code),
+      );
+    },
+  );
 
   it.each([
     {
@@ -543,6 +589,74 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     await runStep(runId);
 
     expect(provider.mock.lastCall?.[1].text).toBe(expected);
+  });
+
+  it('fills the last product from the buyer’s delivered items', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'last-product', hoursAgo: 2 }]);
+    const otherBuyer = await shopper([]);
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await admin.pool.query(
+      "insert into products(id,store_id,name) values($1,$2,'Catalogue name')",
+      [productId, storeId],
+    );
+    await admin.pool.query(
+      "insert into product_variants(id,store_id,product_id,title) values($1,$2,$3,'Blue')",
+      [variantId, storeId, productId],
+    );
+    const sales = [
+      [7001, contactId, 'delivered', null, 'Older purchase'],
+      [7002, contactId, 'partially_delivered', 1, 'নীল জামদানি'],
+      [7003, contactId, 'partially_delivered', 0, 'Undelivered item'],
+      [7004, contactId, 'returned', 1, 'Returned item'],
+      [7005, otherBuyer, 'delivered', 1, 'Another buyer’s item'],
+    ] as const;
+    for (const [number, buyer, stage, delivered, name] of sales) {
+      const orderId = randomUUID();
+      await admin.pool.query(
+        `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,
+           recipient_name,recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
+           delivery_charge_poisha,cod_amount_poisha,delivered_at)
+         values($1,$2,$3,$4,'manual','user',$5,'সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000,
+           $6::timestamptz + $3::integer * interval '1 second')`,
+        [orderId, storeId, number, buyer, stage, new Date(noon.getTime() - 24 * HOUR)],
+      );
+      await admin.pool.query(
+        `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+           delivered_quantity,unit_price_poisha,is_stock_tracked)
+         values(gen_random_uuid(),$1,$2,$3,$4,'Blue',2,$5,60000,false)`,
+        [storeId, orderId, variantId, name, delivered],
+      );
+    }
+
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'last-product-message' });
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, text: '{last_product} কেমন লাগল?' } },
+      contactId,
+    );
+    await runStep(runId);
+    expect(provider.mock.lastCall?.[1].text).toBe('নীল জামদানি কেমন লাগল?');
+  });
+
+  it('skips dispatch when the last product field has no delivered item', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'no-purchase', hoursAgo: 2 }]);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, text: '{last_product} কেমন লাগল?' } },
+      contactId,
+    );
+    await runStep(runId);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(runId)).toMatchObject({
+      run: { status: 'failed' },
+      steps: [{ outcome: 'failed' }],
+    });
   });
 
   it('ends a queued automation without sending when the shop is suspended', async () => {

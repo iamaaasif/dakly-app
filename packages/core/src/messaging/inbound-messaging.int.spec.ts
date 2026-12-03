@@ -240,6 +240,122 @@ it('does not read a sent conversation or its reply from another store', async ()
   expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId)).toBe(true);
 });
 
+it('finds a historical reply only after the exact workflow operation for that contact', async () => {
+  const storeId = await store();
+  const foreignStore = await store();
+  const account = await connection(storeId);
+  const otherPage = await connection(storeId);
+  const service = app.get(MessagingService);
+  expect(await service.receiveInboundMessage(storeId, inbound(account, 'opened'))).toBe('stored');
+  const {
+    rows: [identity],
+  } = await admin.pool.query<{ id: string; contact_id: string }>(
+    'select id, contact_id from contact_identities where store_id = $1 and channel_connection_id = $2',
+    [storeId, account],
+  );
+  const contactId = identity!.contact_id;
+  const runId = randomUUID();
+  const operationKey = `run:${runId}:send`;
+  const queuedOperationKey = `run:${runId}:queued`;
+  const send = {
+    channel: 'messenger',
+    connectionId: account,
+    contactId,
+    identityId: identity!.id,
+    category: 'staff_reply',
+    content: 'দাম ৭০০ টাকা।',
+    operationKey,
+    actor: { kind: 'system' },
+  } as const;
+  const { messageId } = await service.queueChannelMessage(storeId, send);
+  await service.queueChannelMessage(storeId, { ...send, operationKey: queuedOperationKey });
+  await admin.pool.query(
+    "update messages set status = 'sent', external_id = $2, sent_at = $3 where id = $1",
+    [messageId, 'historical-outbound', new Date(sentAt.getTime() + 10_000)],
+  );
+  await admin.pool.query(
+    `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+      values ($1, $2, $3, $4, 'messenger', 'sender-test')`,
+    [randomUUID(), storeId, contactId, otherPage],
+  );
+  const replyAt = new Date(sentAt.getTime() + MINUTE_MS);
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(otherPage, 'other-page'),
+      sentAt: replyAt,
+      receivedAt: replyAt,
+    }),
+  ).toBe('stored');
+  expect(await service.hasInboundReplyAfterOperation(storeId, contactId, operationKey)).toBe(false);
+
+  expect(
+    await service.receiveInboundMessage(storeId, {
+      ...inbound(account, 'same-conversation'),
+      sentAt: replyAt,
+      receivedAt: replyAt,
+    }),
+  ).toBe('stored');
+  expect(await service.hasInboundReplyAfterOperation(storeId, contactId, operationKey)).toBe(true);
+  expect(await service.hasInboundReplyAfterOperation(storeId, contactId, queuedOperationKey)).toBe(
+    false,
+  );
+  expect(await service.hasInboundReplyAfterOperation(storeId, randomUUID(), operationKey)).toBe(
+    false,
+  );
+  expect(await service.hasInboundReplyAfterOperation(foreignStore, contactId, operationKey)).toBe(
+    false,
+  );
+});
+
+it('reads later customer messages only in the exact workflow trigger chat', async () => {
+  const storeId = await store();
+  const foreignStore = await store();
+  const account = await connection(storeId);
+  const otherPage = await connection(storeId);
+  const { id, contact_id: contactId } = await workflowSend(storeId, account, 'staff-send');
+  const service = app.get(MessagingService);
+  const triggerTime = new Date(sentAt.getTime() + 20_000);
+  const later = new Date(sentAt.getTime() + MINUTE_MS);
+  const receive = (page: string, externalId: string, time: Date) =>
+    service.receiveInboundMessage(storeId, {
+      ...inbound(page, externalId),
+      sentAt: time,
+      receivedAt: later,
+    });
+
+  expect(await receive(account, 'earlier-delivered-newer-sent', later)).toBe('stored');
+  expect(await receive(account, 'trigger', triggerTime)).toBe('stored');
+  const { rows } = await admin.pool.query<{ id: string; external_id: string }>(
+    "select id, external_id from messages where conversation_id = $1 and external_id in ('trigger', 'staff-send')",
+    [id],
+  );
+  const triggerId = rows.find((row) => row.external_id === 'trigger')!.id;
+  const outboundId = rows.find((row) => row.external_id === 'staff-send')!.id;
+  await admin.pool.query(
+    `update messages set created_at = (select created_at from messages where id = $2) - interval '1 millisecond'
+     where conversation_id = $1 and external_id = 'earlier-delivered-newer-sent'`,
+    [id, triggerId],
+  );
+  await admin.pool.query(
+    `insert into contact_identities (id, store_id, contact_id, channel_connection_id, channel, external_id)
+      values ($1, $2, $3, $4, 'messenger', 'sender-test')`,
+    [randomUUID(), storeId, contactId, otherPage],
+  );
+  expect(await receive(account, 'delayed-old-message', sentAt)).toBe('stored');
+  expect(await receive(account, 'same-time-message', triggerTime)).toBe('stored');
+  expect(await receive(otherPage, 'other-page-message', later)).toBe('stored');
+  await recordWorkflowSend(storeId, id, 'later-staff-message', later);
+  expect(await service.hasInboundReplyAfterTrigger(storeId, contactId, triggerId)).toBe(false);
+
+  expect(await receive(account, 'same-chat-reply', later)).toBe('stored');
+  expect(await service.hasInboundReplyAfterTrigger(storeId, contactId, triggerId)).toBe(true);
+  expect(await service.hasInboundReplyAfterTrigger(storeId, contactId, outboundId)).toBe(false);
+  expect(await service.hasInboundReplyAfterTrigger(storeId, contactId, 'missing')).toBe(false);
+  expect(await service.hasInboundReplyAfterTrigger(storeId, contactId, randomUUID())).toBe(false);
+  expect(await service.hasInboundReplyAfterTrigger(storeId, randomUUID(), triggerId)).toBe(false);
+  expect(await service.hasInboundReplyAfterTrigger(foreignStore, contactId, triggerId)).toBe(false);
+});
+
 it('stores a duplicate only once and makes one contact and conversation for concurrent arrivals with Chats off', async () => {
   const storeId = await store();
   const otherStore = await store();

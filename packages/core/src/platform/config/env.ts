@@ -12,6 +12,8 @@ const envSchema = z.object({
   REDIS_URL: redisUrlSchema,
   // Test runs set their own, so a local worker never takes their jobs. BullMQ's default otherwise.
   QUEUE_PREFIX: z.string().min(1).default('bull'),
+  // Enable after every worker and the rollback image can consume outbox tag references.
+  OUTBOX_CONTACT_TAG_REFERENCES: z.stringbool().default(false),
   EMAIL_DRIVER: z.enum(['smtp', 'sendgrid']).optional(),
   SIGNUP_CODE_CHANNEL: signUpCodeChannelSchema,
   EMAIL_FROM: z.email().optional(),

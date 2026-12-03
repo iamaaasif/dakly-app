@@ -21,18 +21,20 @@ import { consentConfirmation } from './consent-confirmation';
 import {
   type InboundMessageInput,
   type PostbackInput,
+  type ReceiveOutcome,
   inboundAttachments,
   inboundPreview,
 } from './inbound-attachment-input';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
-import type {
-  OutgoingChannelMessage,
-  OutgoingMessage,
-  PreparedSms,
-  PreparedSmsSender,
-  SentMessage,
+import {
+  type OutgoingChannelMessage,
+  type OutgoingMessage,
+  type PreparedSms,
+  type PreparedSmsSender,
+  type SentMessage,
+  outboundIdempotencyKey,
 } from './outgoing-channel-message';
 
 export type { InboundMessageInput, PostbackInput } from './inbound-attachment-input';
@@ -44,14 +46,6 @@ export type {
 } from './outgoing-channel-message';
 
 type MetaChannel = 'messenger' | 'instagram' | 'whatsapp';
-
-type ReceiveOutcome =
-  | 'stored'
-  | 'duplicate'
-  | 'unknown_account'
-  | 'unknown_contact'
-  | 'stale_delivery'
-  | 'invalid_timestamp';
 
 @Injectable()
 export class MessagingService {
@@ -316,11 +310,16 @@ export class MessagingService {
     outboundProviderMessageId: string,
     inboundMessageId?: string,
   ): Promise<boolean> {
-    return this.inbound.hasInboundReplyAfterOutbound(storeId, {
-      conversationId,
-      outboundProviderMessageId,
-      inboundMessageId,
-    });
+    const target = { conversationId, outboundProviderMessageId, inboundMessageId };
+    return this.inbound.hasInboundReplyAfterOutbound(storeId, target);
+  }
+
+  hasInboundReplyAfterOperation(storeId: string, contactId: string, operationKey: string) {
+    return this.inbound.hasInboundReplyAfterOperation(storeId, contactId, operationKey);
+  }
+
+  hasInboundReplyAfterTrigger(storeId: string, contactId: string, inboundMessageId: string) {
+    return this.inbound.hasInboundReplyAfterTrigger(storeId, contactId, inboundMessageId);
   }
 
   hasStaffReplySince(storeId: string, contactId: string, since: Date) {
@@ -364,7 +363,7 @@ export class MessagingService {
       const conversation = await this.outbound.findConversation(storeId, input);
       if (!conversation || !(await this.identities.findOutboundIdentity(storeId, input)))
         throw messagingError('CONVERSATION_NOT_FOUND');
-      const idempotencyKey = `outbound:${hashToken(input.operationKey).toString('hex')}`;
+      const idempotencyKey = outboundIdempotencyKey(input.operationKey);
       const now = this.clock.now();
       const { message, created } = await this.outbound.queue(
         storeId,

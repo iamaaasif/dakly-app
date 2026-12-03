@@ -111,6 +111,7 @@ export type PlanOverview = {
   status: (typeof subscriptionStatuses)[number];
   billingCycle: (typeof billingCycles)[number];
   pricePoisha: number;
+  catalogueMonthlyPricePoisha?: number;
   vatRateBasisPoints: number;
   nextBillPoisha: number;
   trialEndsAt: string | null;

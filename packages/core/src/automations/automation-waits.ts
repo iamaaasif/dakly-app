@@ -4,25 +4,37 @@ import { weekdays } from '@dakly/contracts/automations/graph';
 import type { MessagingService } from '../messaging/messaging.service';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import type { StoresService } from '../stores/stores.service';
+import type { AutomationEventWakeService } from './automation-event-wake.service';
 import { MESSENGER_WINDOW_MS, type RunFacts, type StepResult } from './automation-step-rules';
 
 type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
+export type EventWaitScheduler = Pick<AutomationEventWakeService, 'scheduleEventWait'>;
 
 export async function scheduleWait(
+  input: {
+    stepKey: string;
+    step: WaitStep;
+    now: Date;
+    facts: Pick<RunFacts, 'storeId' | 'contactId' | 'runId'>;
+  },
   {
+    messaging,
+    stores,
+    eventWaits,
+  }: {
+    messaging: Pick<MessagingService, 'latestChatRoute'>;
+    stores: Pick<StoresService, 'sendingSettings'>;
+    eventWaits: EventWaitScheduler;
+  },
+): Promise<StepResult> {
+  const eventWait = await eventWaits.scheduleEventWait(input);
+  if (eventWait) return eventWait;
+  const {
     stepKey,
     step,
     now,
     facts: { storeId, contactId },
-  }: { stepKey: string; step: WaitStep; now: Date; facts: Pick<RunFacts, 'storeId' | 'contactId'> },
-  {
-    messaging,
-    stores,
-  }: {
-    messaging: Pick<MessagingService, 'latestChatRoute'>;
-    stores: Pick<StoresService, 'sendingSettings'>;
-  },
-): Promise<StepResult> {
+  } = input;
   const { timeZone } = await stores.sendingSettings(storeId);
   const route =
     step.wait.until === 'window_closing'
@@ -39,7 +51,7 @@ export async function scheduleWait(
   };
 }
 
-// A send at the end of a wait checks quiet hours on its own. Event waits use their timeout.
+// A send at the end of a wait checks quiet hours on its own.
 function wakeTime(
   wait: WaitStep['wait'],
   now: Date,

@@ -1,6 +1,8 @@
 import {
+  Bell,
   Camera,
   Clock,
+  ListTodo,
   Lock,
   type LucideIcon,
   MessageCircle,
@@ -27,6 +29,8 @@ export const stepChoices: {
   { kind: 'public_reply', label: 'Reply to comment', icon: Reply, group: 'Comment replies' },
   { kind: 'delay', label: 'Delay', icon: Clock, group: 'Flow actions' },
   { kind: 'tag', label: 'Tag contact', icon: Tag, group: 'Flow actions' },
+  { kind: 'task', label: 'Create task', icon: ListTodo, group: 'Flow actions' },
+  { kind: 'notice', label: 'Notify team', icon: Bell, group: 'Flow actions' },
   { kind: 'split', label: 'Conditional split', icon: Split, group: 'Flow actions' },
 ];
 

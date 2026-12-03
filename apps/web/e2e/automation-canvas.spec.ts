@@ -231,6 +231,77 @@ test('saves plain-text workflow link tracking from the send step', async ({
   }
 });
 
+test('adds and saves a staff follow-up task on the canvas', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Follow up after Eid', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const title = 'ঈদের অর্ডার নিয়ে ফোন করুন';
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Create task', exact: true }).click();
+    const steps = page.getByRole('list', { name: 'Workflow steps' });
+    const task = steps.getByRole('listitem').filter({ hasText: 'Create task' });
+    await task.getByRole('button', { name: /^Edit step / }).click();
+    const field = page.getByRole('textbox', { name: 'Task title' });
+    await field.fill('');
+    await expect(page.getByText('Enter a title of 1 to 200 characters.')).toBeVisible();
+    await field.fill(title);
+    await expect(page.getByText('Enter a title of 1 to 200 characters.')).toHaveCount(0);
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-task');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'workflow-task');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await task.getByRole('button', { name: /^Edit step / }).click();
+    await expect(field).toHaveValue(title);
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('adds and saves an in-app team notice on the canvas', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Tell staff when a customer asks', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const text = 'একজন ক্রেতা অর্ডার করতে চান।';
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Notify team', exact: true }).click();
+    const steps = page.getByRole('list', { name: 'Workflow steps' });
+    const notice = steps.getByRole('listitem').filter({ hasText: 'Notify team' });
+    await notice.getByRole('button', { name: /^Edit step / }).click();
+    const message = page.getByRole('textbox', { name: 'Notification message' });
+    await message.fill('');
+    await expect(page.getByText('Enter a message of 1 to 500 characters.')).toBeVisible();
+    await message.fill(text);
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-notify-team');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'notify-team');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await notice.getByRole('button', { name: /^Edit step / }).click();
+    await expect(message).toHaveValue(text);
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,
@@ -330,6 +401,282 @@ test('adds, deletes and saves steps on the canvas', async ({ page, context, base
     await expect(steps.getByText('Wait for')).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Publish changes' })).toBeDisabled();
     await captureEvidence(page, evidence, 'editor');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('configures a delay to continue after a chat reply', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Wait for a welcome reply', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    const mode = page.getByRole('combobox', { name: 'Continue after' });
+    await mode.click();
+    await page.getByRole('option', { name: 'Reply to step 1' }).click();
+    await expect(page.getByText('Give up after', { exact: true })).toBeVisible();
+    const amount = page.getByRole('spinbutton', { name: 'Amount' });
+    await amount.fill('3');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-reply-wait');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'reply-wait');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    await expect(mode).toHaveText('Reply to step 1');
+    await expect(amount).toHaveValue('3');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('configures a delay to continue after a tracked link tap', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Wait for a collection tap', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 1' }).click();
+    await page
+      .getByRole('textbox', { name: 'Message', exact: true })
+      .fill('নতুন কালেকশন দেখুন: https://shop.example.com/collection');
+    await page.getByRole('checkbox', { name: 'Track links in plain-text messages' }).check();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    const mode = page.getByRole('combobox', { name: 'Continue after' });
+    await mode.click();
+    await page.getByRole('option', { name: 'Tap link in step 1' }).click();
+    await expect(page.getByText('Give up after', { exact: true })).toBeVisible();
+    const amount = page.getByRole('spinbutton', { name: 'Amount' });
+    await amount.fill('2');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-tap-wait');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'tap-wait');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    await expect(mode).toHaveText('Tap link in step 1');
+    await expect(amount).toHaveValue('2');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('saves a split on a reply after the selected chat send', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'consent_given', filters: [{ field: 'channel', channels: ['messenger'] }] },
+    steps: {
+      ...branching.steps,
+      welcome: {
+        kind: 'send',
+        category: 'transactional',
+        channels: ['messenger'],
+        message: { text: 'কীভাবে সাহায্য করতে পারি?', buttons: [] },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'pause',
+      },
+      split: {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'tag' }],
+        elseNext: 'reminder',
+      },
+      tag: { kind: 'action', action: { action: 'add_tag', tag: 'replied' }, next: 'end' },
+      reminder: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Check for a welcome reply', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    const picker = page.getByRole('combobox', { name: 'Condition' });
+    await picker.click();
+    await page.getByRole('option', { name: 'Replied after step 1' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-reply-split');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'reply-split');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: {
+        steps: {
+          split: {
+            paths: [
+              { condition: { kind: 'replied', stepKey: 'welcome', buttonKeys: [] }, next: 'tag' },
+            ],
+            elseNext: 'reminder',
+          },
+        },
+      },
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    await expect(picker).toHaveText('Replied after step 1');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('edits and saves a tap split, goal and exit in the workflow canvas', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'consent_given', filters: [{ field: 'channel', channels: ['messenger'] }] },
+    goal: null,
+    steps: {
+      ...branching.steps,
+      welcome: {
+        kind: 'send',
+        category: 'marketing',
+        channels: ['messenger'],
+        message: {
+          text: 'নতুন কালেকশন দেখুন: https://shop.example.com/collection',
+          buttons: [],
+          trackLinks: true,
+        },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'pause',
+      },
+      split: {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'tag' }],
+        elseNext: 'reminder',
+      },
+      reminder: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Check collection link taps', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    const picker = page.getByRole('combobox', { name: 'Condition' });
+    await picker.click();
+    await page.getByRole('option', { name: 'Tapped the link in step 1' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-tap-rules');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'tap-split');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Workflow options' }).click();
+    await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Workflow settings' });
+    await settings.getByRole('button', { name: 'Set link tap goal' }).click();
+    await settings.getByRole('button', { name: 'Add link tap exit rule' }).click();
+    await screenshotBoth(page, evidence, 'tap-settings');
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: {
+        goal: { kind: 'tapped_link' },
+        exitConditions: [{ kind: 'got_tag', tag: 'vip' }, { kind: 'tapped_link' }],
+        steps: {
+          split: {
+            paths: [{ condition: { kind: 'tapped', stepKey: 'welcome' }, next: 'tag' }],
+            elseNext: 'reminder',
+          },
+        },
+      },
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    await expect(picker).toHaveText('Tapped the link in step 1');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Start workflow', exact: true }).click();
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click();
+    await expect(page).toHaveURL(/\/automations\?tab=active$/);
+    const published = page.getByRole('listitem').filter({ hasText: 'Check collection link taps' });
+    await expect(published.getByText('Active', { exact: true })).toBeVisible();
+  } finally {
+    await db.pool.query('update automations set published_version_id=null where id=$1', [id]);
+    await db.pool.query('delete from automation_versions where automation_id=$1', [id]);
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('configures a delay before the Messenger window closes', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Follow up before Messenger closes', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    const mode = page.getByRole('combobox', { name: 'Continue after' });
+    await mode.click();
+    await page.getByRole('option', { name: 'Messenger window is about to close' }).click();
+    const minutes = page.getByRole('spinbutton', { name: 'Minutes before' });
+    await minutes.fill('45');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-messenger-cutoff');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'messenger-cutoff');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 2' }).click();
+    await expect(mode).toHaveText('Messenger window is about to close');
+    await expect(minutes).toHaveValue('45');
   } finally {
     await db.pool.query('delete from automations where id=$1', [id]);
     await db.pool.end();

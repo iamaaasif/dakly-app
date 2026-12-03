@@ -22,7 +22,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
-import { nextPeriodEnd, priceForCycle } from './subscription-renewal';
+import { isOffered, nextPeriodEnd, offeredPrice, priceForCycle } from './subscription-renewal';
 
 const READ_ONLY_RECHECK_MS = 5 * MINUTE_MS;
 
@@ -120,28 +120,102 @@ export class BillingService {
   ): Promise<PlanChangeResult> {
     return this.transaction.run(storeId, async () => {
       const subscription = await this.currentSubscription(storeId);
-      const plan = await this.repository.findPlan(storeId, input.planCode);
-      if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
-      const cycle = input.billingCycle ?? scheduledCycle(subscription);
-      const pendingBillingCycle = cycle === subscription.billingCycle ? null : cycle;
-      if (isUnchanged(subscription, plan.id, pendingBillingCycle))
-        throw billingError('PLAN_UNCHANGED');
-      const price = offeredPrice(plan, cycle);
-      const pendingPlanId = plan.id === subscription.planId ? null : plan.id;
-      await this.repository.updateSubscription(storeId, {
-        pendingPlanId,
-        pendingBillingCycle,
-        updatedAt: this.clock.now(),
-      });
-      await this.record(storeId, userId, subscription.id, 'subscription.plan_change_scheduled');
-      const hasChange = pendingPlanId !== null || pendingBillingCycle !== null;
-      return {
-        pendingPlanCode: pendingPlanId ? plan.code : null,
-        pendingBillingCycle,
-        effectiveAt: subscription.currentPeriodEnd.toISOString(),
-        nextBillPoisha: addSubscriptionVat(hasChange ? price : subscription.pricePoisha),
-      };
+      const { subscriptionId, change } = await this.applyScheduledPlan(
+        storeId,
+        subscription,
+        input,
+      );
+      await this.record(storeId, userId, subscriptionId, 'subscription.plan_change_scheduled');
+      return change;
     });
+  }
+
+  async shopBillingSubscription(storeId: string) {
+    const row = await this.repository.currentSubscription(storeId);
+    if (!row) return null;
+    return {
+      planCode: row.planCode,
+      planName: row.planName,
+      status: row.status,
+      billingCycle: row.billingCycle,
+      pricePoisha: row.pricePoisha,
+      currentPeriodStart: row.currentPeriodStart.toISOString(),
+      currentPeriodEnd: row.currentPeriodEnd.toISOString(),
+      trialEndsAt: row.trialEndsAt?.toISOString() ?? null,
+      pendingPlanName: row.pendingPlanName,
+      pendingBillingCycle: row.pendingBillingCycle,
+      isCancellationScheduled: row.isCancellationScheduled,
+    };
+  }
+
+  async scheduleStaffPlanChange(
+    storeId: string,
+    planCode: string,
+    beforeChange: (id: string, change: PlanChangeResult) => Promise<void>,
+  ): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const subscription = await this.repository.lockForRenewal(storeId);
+      if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
+      if (subscription.status === 'cancelled' || subscription.isCancellationScheduled)
+        throw billingError('SUBSCRIPTION_PLAN_CHANGE_NOT_ALLOWED');
+      const current = await this.currentSubscription(storeId);
+      if (current.pendingPlanCode === planCode) throw billingError('PLAN_UNCHANGED');
+      await this.applyScheduledPlan(storeId, current, { planCode }, beforeChange);
+    });
+  }
+
+  async extendStaffTrial(
+    storeId: string,
+    trialEndsAt: Date,
+    beforeChange: (id: string, previous: Date, next: Date) => Promise<void>,
+  ): Promise<void> {
+    await this.transaction.run(storeId, async () => {
+      const subscription = await this.repository.lockForRenewal(storeId);
+      if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
+      const now = this.clock.now();
+      if (
+        subscription.status !== 'trialing' ||
+        subscription.isCancellationScheduled ||
+        trialEndsAt <= now ||
+        trialEndsAt <= subscription.currentPeriodEnd
+      )
+        throw billingError('SUBSCRIPTION_TRIAL_EXTENSION_INVALID');
+      await beforeChange(subscription.id, subscription.currentPeriodEnd, trialEndsAt);
+      await this.repository.updateSubscription(storeId, {
+        trialEndsAt,
+        currentPeriodEnd: trialEndsAt,
+        updatedAt: now,
+      });
+    });
+  }
+
+  private async applyScheduledPlan(
+    storeId: string,
+    subscription: Awaited<ReturnType<BillingService['currentSubscription']>>,
+    input: { planCode: string; billingCycle?: (typeof billingCycles)[number] },
+    beforeChange?: (id: string, change: PlanChangeResult) => Promise<void>,
+  ) {
+    const plan = await this.findOfferedPlan(storeId, input.planCode);
+    const cycle = input.billingCycle ?? scheduledCycle(subscription);
+    const pendingBillingCycle = cycle === subscription.billingCycle ? null : cycle;
+    if (isUnchanged(subscription, plan.id, pendingBillingCycle))
+      throw billingError('PLAN_UNCHANGED');
+    const price = offeredPrice(plan, cycle);
+    const pendingPlanId = plan.id === subscription.planId ? null : plan.id;
+    const hasChange = pendingPlanId !== null || pendingBillingCycle !== null;
+    const change: PlanChangeResult = {
+      pendingPlanCode: pendingPlanId ? plan.code : null,
+      pendingBillingCycle,
+      effectiveAt: subscription.currentPeriodEnd.toISOString(),
+      nextBillPoisha: addSubscriptionVat(hasChange ? price : subscription.pricePoisha),
+    };
+    await beforeChange?.(subscription.id, change);
+    await this.repository.updateSubscription(storeId, {
+      pendingPlanId,
+      pendingBillingCycle,
+      updatedAt: this.clock.now(),
+    });
+    return { subscriptionId: subscription.id, change };
   }
 
   setCancellation(storeId: string, userId: string, isScheduled: boolean): Promise<void> {
@@ -196,9 +270,14 @@ export class BillingService {
     });
   }
 
-  async startPlan(storeId: string, code: string, cycle: (typeof billingCycles)[number]) {
+  private async findOfferedPlan(storeId: string, code: string) {
     const plan = await this.repository.findPlan(storeId, code);
     if (!plan || !isOffered(plan)) throw billingError('PLAN_NOT_FOUND');
+    return plan;
+  }
+
+  async startPlan(storeId: string, code: string, cycle: (typeof billingCycles)[number]) {
+    const plan = await this.findOfferedPlan(storeId, code);
     const price = offeredPrice(plan, cycle);
     if (price > 0 && plan.trialDays === 0) throw billingError('PLAN_NEEDS_PAYMENT');
     const now = this.clock.now();
@@ -213,16 +292,6 @@ export class BillingService {
       currentPeriodEnd: trialEndsAt ?? nextPeriodEnd(now, cycle),
     });
   }
-}
-
-// A paid plan with a zero price for a cycle means staff have not set that price yet.
-function offeredPrice(
-  plan: Parameters<typeof priceForCycle>[0],
-  cycle: (typeof billingCycles)[number],
-) {
-  const price = priceForCycle(plan, cycle);
-  if (price === 0 && plan.monthlyPricePoisha > 0) throw billingError('CYCLE_NOT_OFFERED');
-  return price;
 }
 
 function scheduledCycle(subscription: {
@@ -246,10 +315,6 @@ function isUnchanged(
     !subscription.pendingPlanName &&
     pendingBillingCycle === subscription.pendingBillingCycle
   );
-}
-
-function isOffered(plan: { kind: string; isPublic: boolean; retiredAt: Date | null }) {
-  return plan.kind === 'plan' && plan.isPublic && plan.retiredAt === null;
 }
 
 function toAdminPlan(plan: Awaited<ReturnType<BillingRepository['allPlans']>>[number]): AdminPlan {

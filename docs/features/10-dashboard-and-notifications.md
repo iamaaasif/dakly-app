@@ -271,6 +271,8 @@ How it runs (HOME-4 part 1):
 
 Saved new-product drafts can be reopened from the same private conversation by a member who still has Products edit access. Opening the draft fills the New product form without adding a product or using an AI credit.
 
+A saved bulk product proposal shows the price and stock values from the time Dakly prepared it. **View proposed changes** opens the review from the caller’s private history while they still have Products edit access. Choose a reason for stock changes, then select **Apply** to save the batch. Products checks the saved versions and stock counts before it writes. If any product has changed, ask Dakly for a new proposal. Reviewing or applying a saved proposal uses no AI credits. The proposal expires with the conversation after 90 days.
+
 Web (HOME-4 part 2):
 
 1. The dark Ask Dakly AI button in the top bar (icon only on a phone) opens a panel on the right edge, full width on a phone. The panel is open when the `ask` search parameter is `open`, so a link can open it.
@@ -281,7 +283,7 @@ Web (HOME-4 part 2):
 ### Rules
 
 1. A number shown on the dashboard is computed by the same function as on Analytics. Committed source changes reach its summary within five minutes through incremental outbox processing; nightly reconciliation repairs drift. Late returns and corrections restate the original reporting days.
-2. Ask Dakly AI cannot change data.
+2. Ask Dakly AI tools read data and prepare proposals. A member may apply reviewed product values through Products.
 3. Ask Dakly AI never writes SQL; a question no tool covers gets "I can't answer that yet" and the question is logged for a new tool.
 
 ### Permissions

@@ -12,7 +12,6 @@ import type {
   CreateConversationNoteInput,
   TakeOverConversationInput,
   UpdateConversationInput,
-  handoverReasons,
 } from '@dakly/contracts/chats';
 import type { StoreAccess } from '@dakly/contracts/team';
 
@@ -26,30 +25,17 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS, startOfDayIn } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
+import { recordConversationChange } from './conversation-change-audit';
+import { type AiHandoverInput, ConversationHandoverService } from './conversation-handover.service';
 import { conversationResponse, messageResponse, type ConversationRow } from './inbox-responses';
 import { InboxShownProductsRepository } from './inbox-shown-products.repository';
 import { InboxRepository } from './inbox.repository';
 import { messagingError } from './messaging.errors';
 import { StaffReplyRepository } from './staff-reply.repository';
-import { SystemMessagesService } from './system-messages.service';
 import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
+import type { WorkflowChatTarget } from './workflow-chat.repository';
 
 type UserActor = Extract<AuditEntry['actor'], { kind: 'user' }>;
-
-const handoverLabels: Record<(typeof handoverReasons)[number], string> = {
-  asked_for_person: 'Asked for a person',
-  complaint: 'Complaint',
-  refund: 'Refund or exchange',
-  discount: 'Discount request',
-  angry: 'Upset customer',
-  out_of_scope: 'Not in Knowledge',
-  ready_to_buy: 'Ready to buy',
-  ai_unavailable: 'AI could not answer',
-  allowance_used: 'AI replies used up',
-  ai_paused: 'AI paused by Dakly',
-  store_read_only: 'Plan unpaid',
-  other: 'Hand-over rule',
-};
 
 // Counted from when the person replied, so a late job does not push the return back; a longer
 // timer already running stays.
@@ -75,7 +61,7 @@ export class InboxService {
     private readonly shownProducts: InboxShownProductsRepository,
     @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
     @Inject(StaffReplyRepository) private readonly staffReplies: StaffReplyRepository,
-    @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
+    @Inject(ConversationHandoverService) private readonly handovers: ConversationHandoverService,
   ) {}
 
   async list(storeId: string, query: ConversationListQuery, access: StoreAccess, actor: UserActor) {
@@ -310,52 +296,12 @@ export class InboxService {
     );
   }
 
-  // A hand-over nobody claims returns to the AI after returnAfterMinutes; null keeps it with people.
-  async handOver(
-    storeId: string,
-    id: string,
-    {
-      reason,
-      returnAfterMinutes,
-      summary,
-    }: {
-      reason: (typeof handoverReasons)[number];
-      returnAfterMinutes: number | null;
-      summary: string;
-    },
-  ) {
-    return this.transaction.run(storeId, async () => {
-      const before = await this.repository.find(storeId, id, 'no key update');
-      if (before?.responder !== 'ai') return undefined;
-      const now = this.clock.now();
-      const aiResumesAt =
-        returnAfterMinutes === null
-          ? null
-          : new Date(now.getTime() + returnAfterMinutes * MINUTE_MS);
-      const after = await this.repository.update(
-        storeId,
-        id,
-        {
-          status: 'needs_you',
-          responder: 'human',
-          handoverReason: reason,
-          handoverSummary: summary,
-          handedOverAt: now,
-          aiResumesAt,
-        },
-        { now },
-      );
-      if (after) {
-        await this.recordChange(storeId, { kind: 'system' }, before, after);
-        await this.systemMessages.append(storeId, {
-          conversationId: id,
-          contactId: after.contactId,
-          body: `Dakly AI called your team · ${handoverLabels[reason]}`,
-          createdAt: now,
-        });
-      }
-      return after;
-    });
+  handOver(storeId: string, id: string, input: AiHandoverInput) {
+    return this.handovers.handOver(storeId, id, input);
+  }
+
+  handOverFromWorkflow(storeId: string, chat: WorkflowChatTarget) {
+    return this.handovers.handOverFromWorkflow(storeId, chat);
   }
 
   // The classifier's reading of the customer's latest messages. It fills the Order request folder and
@@ -413,35 +359,12 @@ export class InboxService {
     if (!extensions.includes('chats')) throw messagingError('CHATS_DISABLED');
   }
 
-  private async recordChange(
+  private recordChange(
     storeId: string,
     actor: AuditEntry['actor'],
     before: ConversationRow,
     after: ConversationRow,
   ) {
-    await this.audit.record(storeId, {
-      actor,
-      action: 'conversation.updated',
-      entityType: 'conversation',
-      entityId: after.id,
-      after: {
-        changedFields: (
-          [
-            'status',
-            'responder',
-            'assigneeUserId',
-            'aiResumesAt',
-            'handoverReason',
-            'handedOverAt',
-          ] as const
-        ).filter((field) => {
-          const previous = before[field];
-          const current = after[field];
-          return previous instanceof Date && current instanceof Date
-            ? previous.getTime() !== current.getTime()
-            : previous !== current;
-        }),
-      },
-    });
+    return recordConversationChange(this.audit, storeId, actor, { before, after });
   }
 }

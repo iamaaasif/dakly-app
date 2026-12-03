@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { ShopBillingPayments } from '@dakly/contracts/admin-shop-billing';
 import {
   releaseOnePaymentGateways,
   type CreatePaymentIntent,
@@ -86,6 +87,23 @@ export class PaymentsService {
     });
   }
 
+  async billingHistory(
+    storeId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<ShopBillingPayments> {
+    const records = await this.repository.billingHistory(storeId, limit + 1, cursor);
+    const page = records.slice(0, limit);
+    return {
+      rows: page.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+      nextCursor: records.length > limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  hasUnappliedSubscriptionPayment(storeId: string) {
+    return this.repository.hasUnappliedSubscriptionPayment(storeId);
+  }
+
   subscriptionCheckout(storeId: string, now: Date) {
     return this.repository.subscriptionCheckout(storeId, now);
   }
@@ -112,8 +130,18 @@ export class PaymentsService {
           gateway: intent.gateway,
           invoiceId: intent.invoiceId,
           subscriptionTerms: intent.subscriptionTerms,
+          succeededAt: intent.succeededAt,
         }
       : undefined;
+  }
+
+  flagSubscriptionUpgradeForReview(storeId: string, intentId: string) {
+    return this.transaction.run(storeId, async () => {
+      const intent = await this.lockIntent(storeId, intentId);
+      if (intent.status !== 'succeeded' || intent.invoiceId || !intent.subscriptionTerms?.upgrade)
+        return;
+      await this.transition(storeId, intent, { status: 'needs_review' }, { now: this.clock.now() });
+    });
   }
 
   async linkSubscriptionInvoice(storeId: string, intentId: string, invoiceId: string) {

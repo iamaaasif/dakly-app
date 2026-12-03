@@ -15,6 +15,14 @@ const BILLING_ERRORS = {
     message: 'This plan is not offered for that billing cycle yet',
   },
   PLAN_UNCHANGED: { status: 409, message: 'You are already on this plan' },
+  SUBSCRIPTION_UPGRADE_QUOTE_CHANGED: {
+    status: 409,
+    message: 'The upgrade price changed. Take another look at the price before paying.',
+  },
+  SUBSCRIPTION_UPGRADE_NOT_AVAILABLE: {
+    status: 409,
+    message: 'An immediate upgrade is not available for this plan and billing period',
+  },
   SUBSCRIPTION_PAYMENT_NOT_DUE: { status: 409, message: 'There is no plan payment due' },
   SUBSCRIPTION_PAYMENT_PENDING: {
     status: 409,
@@ -23,6 +31,14 @@ const BILLING_ERRORS = {
   SUBSCRIPTION_REMINDER_IN_PROGRESS: {
     status: 409,
     message: 'Plan reminder delivery is in progress',
+  },
+  SUBSCRIPTION_PLAN_CHANGE_NOT_ALLOWED: {
+    status: 409,
+    message: 'A cancelled subscription or one scheduled for cancellation cannot change plans',
+  },
+  SUBSCRIPTION_TRIAL_EXTENSION_INVALID: {
+    status: 409,
+    message: 'Choose a later date for a subscription still on trial',
   },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {

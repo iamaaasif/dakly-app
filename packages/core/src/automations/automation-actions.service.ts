@@ -6,9 +6,11 @@ import type { AutomationStep } from '@dakly/contracts/automations/graph';
 
 import { AuditService } from '../audit/audit.service';
 import { CommentAutomationRepliesService } from '../comments/comment-automation-replies.service';
+import { ContactFollowUpsService } from '../contacts/contact-follow-ups.service';
 import { ContactsService } from '../contacts/contacts.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AppError } from '../platform/errors/app-error';
-import type { ClaimedRun } from './automation-runs.repository';
+import type { ClaimedRun, RunClaim } from './automation-runs.repository';
 import { failed, goOn, runAction, type RunFacts, type StepResult } from './automation-step-rules';
 
 type ActionStep = Extract<AutomationStep, { kind: 'action' }>;
@@ -33,9 +35,13 @@ export class AutomationActionsService {
     private readonly replies: CommentAutomationRepliesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(ContactFollowUpsService)
+    private readonly followUps: Pick<ContactFollowUpsService, 'createFromAutomation'>,
+    @Inject(NotificationsService)
+    private readonly notifications: Pick<NotificationsService, 'notify'>,
   ) {}
 
-  // Tags are written with the step; the comment replies call Meta, so they run here.
+  // Comment replies call Meta outside the transaction that writes the step.
   async run(stepKey: string, step: ActionStep, facts: RunFacts, now: Date) {
     const { action } = step.action;
     return action === 'reply_to_comment' || action === 'send_private_reply'
@@ -43,7 +49,35 @@ export class AutomationActionsService {
       : runAction(stepKey, step, now);
   }
 
-  async applyTagChange(
+  async applyChanges(
+    storeId: string,
+    run: Pick<ClaimedRun, 'automationId' | 'contactId'> & Pick<RunClaim, 'runId'>,
+    { followUpTitle, tagChange, teamNotice, step }: StepResult,
+    actor: AuditEntry['actor'],
+  ): Promise<StepResult['step']> {
+    if (tagChange) await this.applyTagChange(storeId, run, tagChange, actor);
+    if (step && followUpTitle) {
+      const created = await this.followUps.createFromAutomation(
+        storeId,
+        run.contactId,
+        followUpTitle,
+      );
+      if (!created) return { ...step, outcome: 'skipped' };
+    }
+    if (step && teamNotice)
+      await this.notifications.notify(storeId, {
+        recipientPermission: 'automations.view',
+        type: 'automation.team_notice',
+        category: 'activity',
+        dedupeKey: `workflow:${run.runId}:${step.stepKey}:team`,
+        title: 'Workflow notice',
+        body: teamNotice,
+        actionUrl: `/automations/${run.automationId}/canvas`,
+      });
+    return step;
+  }
+
+  private async applyTagChange(
     storeId: string,
     run: Pick<ClaimedRun, 'automationId' | 'contactId'>,
     change: NonNullable<StepResult['tagChange']>,
