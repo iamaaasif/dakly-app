@@ -19,7 +19,13 @@ async function capture(page: Page, name: string) {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);
-    await page.screenshot({ path: `${evidence}/${name}-${width}.png`, fullPage: true });
+    const focusAddress = name === 'order-saved-address' && width === 360;
+    if (focusAddress) {
+      await page
+        .getByRole('combobox', { name: 'Saved address' })
+        .evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    }
+    await page.screenshot({ path: `${evidence}/${name}-${width}.png`, fullPage: !focusAddress });
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }
