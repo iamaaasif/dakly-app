@@ -47,7 +47,7 @@ The target is always named on the command line. The script refuses a URL equal t
 
 ## Deploy workflow
 
-`.github/workflows/deploy.yml` builds and pushes the four images on every push to `main`, then deploys that commit to the staging environment over SSH. It does not wait for the CI run on `main`; that is acceptable because a pull request merges only when its checks are green. Production is a manual run of the same workflow: choose `production`, then `deploy` with a commit SHA that staging already runs, or `rollback`. The approval rule lives on the `production` GitHub environment. The workflow does nothing until the environment has these, set by a person:
+`.github/workflows/deploy.yml` builds, scans and pushes the four images after CI passes on a push to `main`, then deploys that commit to staging over SSH. See the [release gates](operations/release-gates.md) for the required checks. Production is a manual run of the same workflow: choose `production`, then `deploy` with a commit SHA that staging already runs, or `rollback`. The approval rule lives on the `production` GitHub environment. The workflow does nothing until the environment has these, set by a person:
 
 | Where                | Name                                            | Value                                                                    |
 | -------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
