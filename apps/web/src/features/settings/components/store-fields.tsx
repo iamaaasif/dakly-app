@@ -32,6 +32,7 @@ const sections: StoreSection[] = [
       { name: 'name', label: 'Store name' },
       { name: 'legalName', label: 'Legal name' },
       { name: 'businessType', label: 'Business type' },
+      { name: 'websiteUrl', label: 'Website' },
       { name: 'phone', label: 'Business mobile number', type: 'tel' },
       { name: 'email', label: 'Business email', type: 'email' },
     ],
@@ -97,6 +98,8 @@ export function StoreFields({
                   )}
                   error={form.formState.errors[name]}
                   type={type}
+                  inputMode={name === 'websiteUrl' ? 'url' : undefined}
+                  autoComplete={name === 'websiteUrl' ? 'url' : undefined}
                 />
               </div>
             ))}
