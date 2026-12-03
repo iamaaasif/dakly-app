@@ -80,6 +80,10 @@ Only the skeleton: platform pieces, the `contacts` feature, driver interfaces fo
 6. Order is best effort. Rows are claimed in id order (UUID v7, made at publish time), so with one relay run at a time and one worker, events one store publishes one after another, each committed before the next, reach a `bulk` subscriber in that order. Transactions that commit out of order or in the same millisecond, a re-claimed row, overlapping relay runs, several workers, five jobs at once on `transactional` and later retries can all change the order, so a subscriber that needs order checks it itself, for example by `occurredAt`.
 7. Moving to Kafka later only replaces the relay's publish step; modules don't change.
 
+CUS-11 removes the free-text `tag` from already-published `contact.tag_added` rows for the erased contact in the current shop. `OutboxService` runs this when it writes `contact.erased` in the erasure transaction. The row id, event type, contact id, timestamps and attempt count are retained. The database function uses the existing shop scope and skips contacts whose row still exists, including soft-deleted contacts.
+
+Tags still unpublished at erasure can remain after the relay marks them published. The remaining erasure policy covers those rows, parked events, copies already in BullMQ and historical erasures. Subscribers still use tag and postback values, birthday dedupe uses the event day, and the file deletion job needs its object keys on retry. The published postback data also needs a retention decision. Audit reasons and notes can contain customer data. Their treatment needs to preserve required audit records, staff log seals and archived shop audit history.
+
 Pending review: cross-store workers read due work through SECURITY DEFINER functions with a fixed `search_path`, and the outbox is a global table, so a worker never needs to bypass RLS.
 
 ## Queues

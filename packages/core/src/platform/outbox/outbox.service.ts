@@ -38,6 +38,11 @@ export class OutboxService {
         occurredAt: new Date(occurredAt),
       })),
     );
+    const erasedContacts = parsed.flatMap((event) =>
+      event.type === 'contact.erased' ? [event.payload.contactId] : [],
+    );
+    if (erasedContacts.length)
+      await this.repository.redactPublishedContactTags(storeId, erasedContacts);
   }
 
   // Published events are kept 7 days. The daily maintenance job calls this until a batch is short.
