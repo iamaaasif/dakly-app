@@ -35,8 +35,8 @@ export type NotifyInput = {
   actionUrl?: string;
   priority?: number;
 } & (
-  | { recipientPermission: Permission; assigneeUserId?: never }
-  | { recipientPermission?: never; assigneeUserId: string | null }
+  | { recipientPermission: Permission; assigneeUserId?: never; recipientUserId?: string }
+  | { recipientPermission?: never; assigneeUserId: string | null; recipientUserId?: never }
 );
 
 type StatusChange = 'seen' | 'done' | 'snoozed';
@@ -66,7 +66,7 @@ export class NotificationsService {
 
   async notify(
     storeId: string,
-    { recipientPermission, assigneeUserId, ...notification }: NotifyInput,
+    { recipientPermission, assigneeUserId, recipientUserId, ...notification }: NotifyInput,
   ) {
     await this.transaction.run(storeId, async () => {
       const userIds =
@@ -75,8 +75,9 @@ export class NotificationsService {
           : [await this.team.inboxNotificationRecipient(storeId, assigneeUserId)].filter(
               (id) => id != null,
             );
-      if (!userIds.length) return;
-      const created = await this.repository.insertForUsers(storeId, userIds, notification);
+      const recipients = recipientUserId ? userIds.filter((id) => id === recipientUserId) : userIds;
+      if (!recipients.length) return;
+      const created = await this.repository.insertForUsers(storeId, recipients, notification);
       const occurredAt = this.clock.now().toISOString();
       await this.outbox.publishAll(
         created.map(({ id, userId, category }) => ({
