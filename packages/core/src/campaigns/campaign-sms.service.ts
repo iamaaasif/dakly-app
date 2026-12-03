@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { LinksService, type NewTrackedLink } from '../links/links.service';
 import { campaignText } from './campaign-content';
 import type { ClaimableRecipient } from './campaign-sending.repository';
-import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 import type { LockedCampaign } from './campaigns.repository';
 
 const ACTOR = { kind: 'system' } as const;
