@@ -128,6 +128,8 @@ Used for flow A (including auto-renew) and flow B. Steps, per bKash's tokenized 
 
 #### Nagad Online Payment
 
+Billing uses the sandbox or live credentials for the configured mode. Local testing uses `NAGAD_BILLING_MODE=fake` without credentials. See the [Nagad sandbox checklist](../operations/nagad-sandbox-checklist.md).
+
 Used for flow A (one-time payments only at launch) and flow B. Nagad gives its API docs and sandbox only to approved merchants, so the details below come from published SDKs and must be confirmed during onboarding.
 
 1. **Keys.** The merchant generates an RSA key pair in the Nagad merchant panel, keeps the private key, and gets Nagad's public key. Dakly stores both encrypted.
