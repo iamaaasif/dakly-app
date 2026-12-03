@@ -16,7 +16,10 @@ import { LaterLeadsRepository } from './later-leads.repository';
 import type { OutboundMessagingRepository } from './outbound-messaging.repository';
 
 type Message = NonNullable<Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>>>;
-type DispatchGate = Awaited<ReturnType<SendPolicyService['checkForSend']>> & {
+type DispatchGate = Pick<
+  Awaited<ReturnType<SendPolicyService['checkForSend']>>,
+  'decision' | 'at'
+> & {
   humanAgent: boolean;
 };
 
