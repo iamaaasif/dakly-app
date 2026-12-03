@@ -121,12 +121,10 @@ export class AutomationRunsService {
     const change = { attempts: 0, lastError: null, ...result.run };
     const isMoved = await this.transaction.run(storeId, async () => {
       if (!(await this.repository.moveRun(storeId, result.claim ?? claim, change))) return false;
-      if (result.step)
-        await this.repository.insertStep(storeId, claim.runId, run.contactId, result.step);
+      const step = await this.actions.applyCustomerChanges(storeId, run, result, actor);
+      if (step) await this.repository.insertStep(storeId, claim.runId, run.contactId, step);
       if (result.stepChange)
         await this.repository.changeStep(storeId, claim.runId, claim.stepKey, result.stepChange);
-      if (result.tagChange)
-        await this.actions.applyTagChange(storeId, run, result.tagChange, actor);
       if (result.credits) await this.smsDelivery.settleCredits(storeId, claim, result.credits);
       return true;
     });

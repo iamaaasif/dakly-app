@@ -222,12 +222,15 @@ describe('AutomationsService publish checks', () => {
     ).rejects.toMatchObject({ code, fields: [expect.objectContaining({ path })] });
   });
 
-  it('publishes a tag action', async () => {
+  it.each([
+    { action: 'add_tag', tag: 'vip' },
+    { action: 'create_task', title: 'ফোন করুন' },
+  ] as const)('publishes the $action action', async (action) => {
     const graph: AutomationGraph = {
       ...welcome,
       firstStepKey: 'act',
       steps: {
-        act: { kind: 'action', action: { action: 'add_tag', tag: 'vip' }, next: 'end' },
+        act: { kind: 'action', action, next: 'end' },
         end: { kind: 'exit' },
       },
     };

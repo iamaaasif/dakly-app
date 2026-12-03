@@ -720,6 +720,29 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     expect((await run(runId!)).current_step_key).toBe('yes');
   });
 
+  it('creates one open customer follow-up when a workflow task step is retried', async () => {
+    const title = 'ঈদের অর্ডার নিয়ে ফোন করুন';
+    const {
+      runIds: [runId],
+    } = await dueRuns({ kind: 'action', action: { action: 'create_task', title }, next: 'end' });
+    const runner = await worker();
+    await runner.sweep();
+    const job = await queuedStep(runner, runId!);
+
+    await runner.runStep(job);
+    await runner.runStep(job);
+
+    const { rows } = await admin.pool.query(
+      'select title, source, status, due_at, assignee_user_id from tasks where store_id=$1 and contact_id=$2',
+      [storeId, contactId],
+    );
+    expect(rows).toEqual([
+      { title, source: 'automation', status: 'open', due_at: null, assignee_user_id: null },
+    ]);
+    expect(await steps(runId!)).toEqual([{ step_key: 'first', kind: 'action', outcome: 'done' }]);
+    expect((await run(runId!)).current_step_key).toBe('end');
+  });
+
   it('does not count claims whose job never started toward the limit', async () => {
     const {
       runIds: [runId],
