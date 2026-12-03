@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 
 import type {
   AnalyticsAiAgentResponse,
+  AnalyticsAiVersionsResponse,
   AnalyticsAutomationRow,
   AnalyticsCampaignRow,
   AnalyticsChannelsResponse,
@@ -217,6 +218,29 @@ const aiAgentResponse: AnalyticsAiAgentResponse = {
   cost: { currentPoisha: '184250', previousPoisha: '161000' },
 };
 
+const aiVersionsResponse: AnalyticsAiVersionsResponse = {
+  asOf: overview.asOf,
+  timeZone: overview.timeZone,
+  current: overview.current,
+  versions: [
+    {
+      promptVersion: 'chat-reply.v23',
+      model: 'sample-model',
+      chats: 12,
+      replies: 20,
+      ordersWon: 3,
+      handedOver: 2,
+      thumbsDownReplies: 1,
+      ordersWonPercent: 25,
+      handoverPercent: 16.7,
+      thumbsDownPercent: 5,
+      averageReplyMs: 320,
+      averageToolRounds: 1.5,
+      costPerChatPoisha: '245',
+    },
+  ],
+};
+
 const profitResponse: AnalyticsProfitResponse = {
   asOf: overview.asOf,
   timeZone: 'Asia/Dhaka',
@@ -252,6 +276,7 @@ export function show(view: Partial<AnalyticsView> = {}, options: ShowOptions = {
       '/analytics/channels': channelsResponse,
       '/analytics/social-posts': socialResponse,
       '/analytics/ai-agent': aiAgentResponse,
+      '/analytics/ai-agent/versions': aiVersionsResponse,
       '/analytics/profit': profitResponse,
       '/store/attribution': options.attribution ?? {
         windowDays: 7,
