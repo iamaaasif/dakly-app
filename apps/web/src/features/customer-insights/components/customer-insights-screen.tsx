@@ -21,6 +21,7 @@ import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
 import { InsightCampaignAction } from './insight-campaign-action';
 import { InsightFiguresList, insightTitles } from './insight-figures';
 import { InsightKpiCards } from './insight-kpi-cards';
+import { InsightMethodDetails } from './insight-method-details';
 import { formatDateSmart, formatDateTime, formatDayRange } from '@/lib/format-date';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlRouter } from '@/lib/use-url-query';
@@ -149,6 +150,7 @@ function InsightCard({
       )}
       {scheduledFor && <ScheduleCampaign scheduledFor={scheduledFor} />}
       <InsightCampaignAction insight={insight} />
+      <InsightMethodDetails kind={insight.kind} sourceLabel={sourceLabels[source]} />
       {hide.error ? (
         <p role="alert" className="text-sm text-danger">
           {hide.error.message}
