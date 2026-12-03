@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, ne, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 
 import {
   paymentEvents,
@@ -18,6 +18,7 @@ type IntentUpdate = Pick<
   IntentInsert,
   | 'status'
   | 'gatewayPaymentId'
+  | 'redirectUrl'
   | 'gatewayTransactionId'
   | 'reviewReason'
   | 'verifiedAmountPoisha'
@@ -42,6 +43,8 @@ const intentColumns = {
   merchantReference: paymentIntents.merchantReference,
   shortCode: paymentIntents.shortCode,
   gatewayPaymentId: paymentIntents.gatewayPaymentId,
+  redirectUrl: paymentIntents.redirectUrl,
+  subscriptionTerms: paymentIntents.subscriptionTerms,
   status: paymentIntents.status,
   reviewReason: paymentIntents.reviewReason,
   isSandbox: paymentIntents.isSandbox,
@@ -80,6 +83,35 @@ export class PaymentsRepository {
         .where(and(eq(paymentIntents.storeId, storeId), eq(paymentIntents.id, id)));
       return lock ? query.for('no key update') : query;
     });
+    return intent;
+  }
+
+  async subscriptionCheckout(storeId: string, now: Date) {
+    const [intent] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select(intentColumns)
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.storeId, storeId),
+            eq(paymentIntents.flow, 'billing'),
+            eq(paymentIntents.purpose, 'subscription'),
+            isNull(paymentIntents.invoiceId),
+            or(
+              and(
+                eq(paymentIntents.status, 'succeeded'),
+                isNotNull(paymentIntents.subscriptionTerms),
+              ),
+              and(
+                inArray(paymentIntents.status, ['created', 'pending']),
+                gt(paymentIntents.expiresAt, now),
+              ),
+            ),
+          ),
+        )
+        .orderBy(desc(paymentIntents.createdAt))
+        .limit(1),
+    );
     return intent;
   }
 

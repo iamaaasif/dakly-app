@@ -1,4 +1,5 @@
 import type { billingCycles } from '@dakly/contracts/billing';
+import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 import { cyclePricePoisha, monthsPerBillingCycle } from '@dakly/contracts/plan-pricing';
 
 import { DAY_MS } from '../platform/time';
@@ -29,7 +30,7 @@ export function dunningStepAt(pastDueSince: Date, step: number): Date | null {
 }
 
 type Coupon = {
-  kind: 'percent' | 'amount';
+  kind: 'percent' | 'amount' | null;
   discountPercent: number | null;
   discountAmountPoisha: number | null;
 };
@@ -41,7 +42,7 @@ export function renewalAmountPoisha(
   couponEndsAt: Date | null,
   periodEnd: Date,
 ): number {
-  if (!coupon || (couponEndsAt && couponEndsAt <= periodEnd)) return pricePoisha;
+  if (!coupon?.kind || (couponEndsAt && couponEndsAt <= periodEnd)) return pricePoisha;
   const discount =
     coupon.kind === 'percent'
       ? Math.floor((pricePoisha * (coupon.discountPercent ?? 0)) / 100)
@@ -99,4 +100,16 @@ function priceFor(subscription: Terms, isPriceChangeApplied: boolean): number {
   return isPriceChangeApplied
     ? (subscription.pendingPricePoisha ?? subscription.pricePoisha)
     : subscription.pricePoisha;
+}
+
+export function matchesSubscriptionTerms(
+  quoted: SubscriptionPaymentTerms,
+  periodEnd: Date,
+  terms: { planId: string; billingCycle: Cycle },
+) {
+  return (
+    quoted.periodEnd === periodEnd.toISOString() &&
+    quoted.planId === terms.planId &&
+    quoted.billingCycle === terms.billingCycle
+  );
 }
