@@ -65,7 +65,11 @@ test('adds, snoozes and completes a customer follow-up', async ({ page, context,
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width);
-      await followUps.screenshot({ path: `${evidence}/profile-follow-ups-${width}.png` });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: `${evidence}/profile-follow-ups-${width}.png`,
+        fullPage: true,
+      });
     }
 
     await task.getByRole('button', { name: 'Mark done' }).click();
