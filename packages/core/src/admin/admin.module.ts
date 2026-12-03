@@ -18,6 +18,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
+import { loadEnv } from '../platform/config/env';
 import { CryptoModule } from '../platform/crypto/crypto.module';
 import { TotpCredentials } from '../platform/crypto/totp-credentials';
 import { ProviderHealthModule } from '../provider-health/provider-health.module';
@@ -31,6 +32,9 @@ import { WalletsModule } from '../wallets/wallets.module';
 import { AbuseReportsController } from './abuse-reports.controller';
 import { AbuseReportsRepository } from './abuse-reports.repository';
 import { AbuseReportsService } from './abuse-reports.service';
+import { AdminHomeController } from './admin-home.controller';
+import { AdminHomeRepository } from './admin-home.repository';
+import { AdminHomeService, AI_DAILY_PLATFORM_BUDGET } from './admin-home.service';
 import { AdminPricingController } from './admin-pricing.controller';
 import { AdminPricingService } from './admin-pricing.service';
 import { AiRateController } from './ai-rate.controller';
@@ -121,6 +125,7 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   controllers: [
     AbuseReportsController,
+    AdminHomeController,
     AiRateController,
     StaffRecoveryController,
     OwnerRecoveryHistoryController,
@@ -146,6 +151,12 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   providers: [
     AbuseReportsRepository,
+    AdminHomeRepository,
+    AdminHomeService,
+    {
+      provide: AI_DAILY_PLATFORM_BUDGET,
+      useFactory: () => loadEnv().AI_DAILY_PLATFORM_BUDGET_MICRO_USD ?? null,
+    },
     AbuseReportsService,
     AdminPricingService,
     StaffRecoveryService,
