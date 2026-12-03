@@ -147,13 +147,7 @@ function InsightsResults({
       </p>
       {data.kpis ? <InsightKpiCards kpis={data.kpis} orders={data.ordersInPeriod} /> : null}
       <Tabs value={view} onValueChange={onViewChange} activationMode="manual">
-        <TabsList aria-label="Insight groups">
-          {insightViews.map((value) => (
-            <TabsTrigger key={value} value={value} className="px-1.5 text-sm sm:px-3 sm:text-base">
-              {viewLabels[value]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <InsightGroupList />
         <TabsContent value={view}>
           {visible.length ? (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -178,6 +172,18 @@ function InsightsResults({
         </TabsContent>
       </Tabs>
     </>
+  );
+}
+
+function InsightGroupList() {
+  return (
+    <TabsList aria-label="Insight groups">
+      {insightViews.map((value) => (
+        <TabsTrigger key={value} value={value} className="px-1.5 text-sm sm:px-3 sm:text-base">
+          {viewLabels[value]}
+        </TabsTrigger>
+      ))}
+    </TabsList>
   );
 }
 
