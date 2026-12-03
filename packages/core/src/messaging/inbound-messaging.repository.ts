@@ -253,6 +253,7 @@ export class InboundMessagingRepository {
     storeId: string,
     conversationId: string,
     outboundProviderMessageId: string,
+    inboundMessageId?: string,
   ): Promise<boolean> {
     const reply = alias(messages, 'reply');
     const [row] = await this.database.forStore(storeId, (tx) =>
@@ -273,6 +274,7 @@ export class InboundMessagingRepository {
                   and(
                     eq(reply.storeId, messages.storeId),
                     eq(reply.conversationId, messages.conversationId),
+                    inboundMessageId === undefined ? undefined : eq(reply.id, inboundMessageId),
                     eq(reply.direction, 'in'),
                     eq(reply.authorType, 'customer'),
                     eq(reply.status, 'received'),

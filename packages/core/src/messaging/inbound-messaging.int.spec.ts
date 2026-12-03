@@ -162,6 +162,19 @@ it('finds a customer reply strictly after the exact workflow send', async () => 
   expect(await hasReply(newerOutboundId)).toBe(false);
   expect(await hasReply('missing-provider-id')).toBe(false);
   expect(await hasReply('older-delayed-reply')).toBe(false);
+
+  const { rows: replies } = await admin.pool.query<{ id: string }>(
+    `select id from messages where store_id = $1 and conversation_id = $2
+      and external_id in ('older-delayed-reply', 'later-reply') order by sent_at`,
+    [storeId, id],
+  );
+  expect(replies).toHaveLength(2);
+  expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId, replies[0]!.id)).toBe(
+    false,
+  );
+  expect(await service.hasInboundReplyAfterOutbound(storeId, id, outboundId, replies[1]!.id)).toBe(
+    true,
+  );
 });
 
 it('keeps a workflow reply in the sent conversation when the buyer also writes to another Page', async () => {

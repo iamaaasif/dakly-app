@@ -314,11 +314,13 @@ export class MessagingService {
     storeId: string,
     conversationId: string,
     outboundProviderMessageId: string,
+    inboundMessageId?: string,
   ): Promise<boolean> {
     return this.inbound.hasInboundReplyAfterOutbound(
       storeId,
       conversationId,
       outboundProviderMessageId,
+      inboundMessageId,
     );
   }
 
