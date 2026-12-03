@@ -68,6 +68,9 @@ describe('contact erasure (Postgres)', () => {
   afterAll(async () => {
     await app.pool.end();
     await owner.query('delete from orders where store_id = $1', [fixture.a]);
+    await owner.query('delete from messages where store_id = $1', [fixture.a]);
+    await owner.query('delete from conversations where store_id = $1', [fixture.a]);
+    await owner.query('delete from sms_messages where store_id in ($1,$2)', [fixture.a, fixture.b]);
     await fixture.close();
   });
 
@@ -109,6 +112,74 @@ describe('contact erasure (Postgres)', () => {
       conversationIds: [],
       attachmentKeys: [],
     });
+  });
+
+  it('clears legacy message text and phone while keeping delivery and credit history', async () => {
+    const erasedId = randomUUID();
+    await owner.query(
+      "insert into contacts (id,store_id,name,source,kind) values ($1,$2,'মিতা','manual','customer')",
+      [erasedId, fixture.a],
+    );
+    const directId = randomUUID();
+    const subjectId = randomUUID();
+    const otherContactMessageId = randomUUID();
+    const otherStoreMessageId = randomUUID();
+    const phone = '01710000004';
+    const body = 'মিতা, আপনার রসিদ';
+    await owner.query(
+      `insert into sms_messages (id,store_id,contact_id,phone,purpose,subject_type,subject_id,
+        body,parts,credits_used,status,idempotency_key) values
+          ($1,$5,$7,$9,'manual','order',$11,$10,2,2,'delivered',$1::uuid::text),
+          ($2,$5,null,$9,'manual','contact',$7,$10,1,0,'queued',$2::uuid::text),
+          ($3,$5,$8,$9,'manual','contact',$8,$10,1,1,'sent',$3::uuid::text),
+          ($4,$6,null,$9,'manual','contact',$7,$10,1,1,'sent',$4::uuid::text)`,
+      [
+        directId,
+        subjectId,
+        otherContactMessageId,
+        otherStoreMessageId,
+        fixture.a,
+        fixture.b,
+        erasedId,
+        otherId,
+        phone,
+        body,
+        orderId,
+      ],
+    );
+
+    expect((await repository.erase(fixture.a, erasedId)).found).toBe(true);
+
+    const { rows } = await owner.query(
+      `select id,contact_id,subject_type,subject_id,phone,body,parts,credits_used,status
+        from sms_messages where id = any($1::uuid[])`,
+      [[directId, subjectId, otherContactMessageId, otherStoreMessageId]],
+    );
+    const messages = new Map(rows.map(({ id, ...message }) => [id, message]));
+    const redacted = { contact_id: null, phone: '', body: '' };
+    expect(messages.get(directId)).toEqual({
+      ...redacted,
+      subject_type: 'order',
+      subject_id: orderId,
+      parts: 2,
+      credits_used: 2,
+      status: 'delivered',
+    });
+    expect(messages.get(subjectId)).toEqual({
+      ...redacted,
+      subject_type: null,
+      subject_id: null,
+      parts: 1,
+      credits_used: 0,
+      status: 'queued',
+    });
+    expect(messages.get(otherContactMessageId)).toMatchObject({
+      contact_id: otherId,
+      subject_id: otherId,
+      phone,
+      body,
+    });
+    expect(messages.get(otherStoreMessageId)).toMatchObject({ subject_id: erasedId, phone, body });
   });
 
   it('lists customers deleted more than 30 days ago as due', async () => {
