@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Queue, QueueEvents, Worker } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AutomationGraph } from '@dakly/contracts/automations/graph';
@@ -17,7 +18,13 @@ import { ContactsService } from '../contacts/contacts.service';
 import { ConversationIntentService } from '../messaging/conversation-intent.service';
 import { OrdersModule } from '../orders/orders.module';
 import { Clock } from '../platform/clock';
+import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
+import { StoreTransaction } from '../platform/database/store-transaction';
+import { OutboxModule } from '../platform/outbox/outbox.module';
+import { OutboxService } from '../platform/outbox/outbox.service';
+import { QUEUES } from '../platform/queue/queues';
+import { toRedisConnection } from '../platform/queue/redis-connection';
 import { DAY_MS } from '../platform/time';
 import { SegmentsModule } from '../segments/segments.module';
 import { SendingModule } from '../sending/sending.module';
@@ -94,7 +101,14 @@ describe('AutomationEntryService (Postgres)', () => {
     );
     class TestModule {}
     Module({
-      imports: [DatabaseModule, ContactsModule, OrdersModule, SegmentsModule, SendingModule],
+      imports: [
+        DatabaseModule,
+        ContactsModule,
+        OrdersModule,
+        OutboxModule,
+        SegmentsModule,
+        SendingModule,
+      ],
       providers: [
         AutomationEntryService,
         AutomationEntryRepository,
@@ -201,12 +215,95 @@ describe('AutomationEntryService (Postgres)', () => {
     );
     expect(rows).toHaveLength(1);
     const [event] = rows;
-    await new StartAutomationOnTagAdded(entries).handle({
-      ...event,
-      occurredAt: event.occurredAt.toISOString(),
-    });
+    const job = new StartAutomationOnTagAdded(entries, app.get(OutboxService));
+    const reference = { id: event.id, storeId, type: event.type };
+    await job.handle({ ...reference, storeId: otherStoreId });
+    expect(
+      await app.get(OutboxService).readContactTagEvent(otherStoreId, event.id),
+    ).toBeUndefined();
+    expect(await runs(id)).toEqual([]);
+
+    await admin.pool.query('update contacts set deleted_at = now() where id = $1', [contactId]);
+    try {
+      await job.handle(reference);
+      expect(await runs(id)).toEqual([]);
+    } finally {
+      await admin.pool.query('update contacts set deleted_at = null where id = $1', [contactId]);
+    }
+
+    await job.handle(reference);
+    await job.handle({ ...event, occurredAt: event.occurredAt.toISOString() });
     expect(await runs(id)).toHaveLength(1);
     expect(await runs(other)).toEqual([]);
+  });
+
+  it('completes a persisted legacy tag retry without starting a workflow after erasure', async () => {
+    const tag = 'replayed tag';
+    const automationId = await workflow(
+      { rule: 'every_time' },
+      { key: 'tag_added', filters: [{ field: 'tag', tag }] },
+    );
+    const erasedContactId = randomUUID();
+    const outbox = app.get(OutboxService);
+    const tx = app.get(StoreTransaction);
+    const occurredAt = now.toISOString();
+    const event = { storeId, type: 'contact.tag_added', occurredAt } as const;
+    await tx.run(storeId, () =>
+      outbox.publish({ ...event, payload: { contactId: erasedContactId, tag } }),
+    );
+    const {
+      rows: [{ id }],
+    } = await admin.pool.query<{ id: string }>(
+      `select id from outbox_events where store_id=$1 and type='contact.tag_added'
+       and payload->>'contactId'=$2`,
+      [storeId, erasedContactId],
+    );
+    const handler = new StartAutomationOnTagAdded(entries, outbox);
+    const { REDIS_URL, QUEUE_PREFIX } = loadEnv();
+    const queueOptions = {
+      connection: toRedisConnection(REDIS_URL),
+      prefix: `${QUEUE_PREFIX}-${randomUUID()}`,
+    };
+    const queue = new Queue(QUEUES.transactional, queueOptions);
+    const events = new QueueEvents(QUEUES.transactional, queueOptions);
+    const worker = new Worker(
+      QUEUES.transactional,
+      (job) => handler.handle(job.data),
+      queueOptions,
+    );
+    const read = vi
+      .spyOn(outbox, 'readContactTagEvent')
+      .mockRejectedValueOnce(new Error('Database offline'));
+    try {
+      await events.waitUntilReady();
+      const delayed = new Promise<void>((resolve) => events.once('delayed', () => resolve()));
+      // A legacy job's copy deliberately names a live contact and matches the workflow filter.
+      const job = await queue.add(
+        'StartAutomationOnTagAdded',
+        { id, ...event, payload: { contactId, tag } },
+        { jobId: `${id}-StartAutomationOnTagAdded`, attempts: 2, backoff: 60_000 },
+      );
+      await delayed;
+      expect(read).toHaveBeenCalledWith(storeId, id);
+      await tx.run(storeId, () =>
+        outbox.publish({
+          storeId,
+          type: 'contact.erased',
+          occurredAt,
+          payload: { contactId: erasedContactId, conversationIds: [], attachmentKeys: [] },
+        }),
+      );
+      await job.promote();
+      await job.waitUntilFinished(events, 5_000);
+      expect((await queue.getJob(job.id!))?.attemptsMade).toBe(2);
+      expect(await runs(automationId)).toEqual([]);
+    } finally {
+      read.mockRestore();
+      await worker.close();
+      await events.close();
+      await queue.obliterate();
+      await queue.close();
+    }
   });
 
   it('refuses to start a workflow belonging to another store', async () => {

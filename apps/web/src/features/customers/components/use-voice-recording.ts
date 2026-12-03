@@ -8,6 +8,7 @@ export function useVoiceRecording(onCapture: (blob: Blob) => void) {
   const live = useRef<Recording | null>(null);
   const mounted = useRef(false);
   const [active, setActive] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -31,14 +32,19 @@ export function useVoiceRecording(onCapture: (blob: Blob) => void) {
         stopTracks(stream);
         return;
       }
-      const capture = startRecording(stream, (blob) => {
-        live.current = null;
-        if (!mounted.current) return;
-        setActive(false);
-        if (blob.size) onCapture(blob);
-        else setError('No audio was captured. Try again or choose a recording.');
-      });
+      const capture = startRecording(
+        stream,
+        (blob) => {
+          live.current = null;
+          if (!mounted.current) return;
+          setActive(false);
+          if (blob.size) onCapture(blob);
+          else setError('No audio was captured. Try again or choose a recording.');
+        },
+        setElapsedSeconds,
+      );
       live.current = capture;
+      setElapsedSeconds(0);
       setActive(true);
     } catch {
       if (mounted.current)
@@ -53,10 +59,14 @@ export function useVoiceRecording(onCapture: (blob: Blob) => void) {
     if (recorder?.state === 'recording') recorder.stop();
   }
 
-  return { active, starting, error, start, stop };
+  return { active, elapsedSeconds, starting, error, start, stop };
 }
 
-function startRecording(stream: MediaStream, onCapture: (blob: Blob) => void): Recording {
+function startRecording(
+  stream: MediaStream,
+  onCapture: (blob: Blob) => void,
+  onElapsed: (seconds: number) => void,
+): Recording {
   let recorder: MediaRecorder;
   try {
     recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
@@ -66,11 +76,16 @@ function startRecording(stream: MediaStream, onCapture: (blob: Blob) => void): R
     throw error;
   }
   const chunks: Blob[] = [];
+  const startedAt = performance.now();
+  const ticker = window.setInterval(() => {
+    onElapsed(Math.floor((performance.now() - startedAt) / 1000));
+  }, 1000);
   const timer = window.setTimeout(() => {
     if (recorder.state === 'recording') recorder.stop();
   }, recordingMs);
 
   function release() {
+    window.clearInterval(ticker);
     window.clearTimeout(timer);
     stopTracks(stream);
   }

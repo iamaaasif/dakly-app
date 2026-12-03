@@ -145,7 +145,7 @@ function StepPanelHost({
       step={step}
       number={layout.stepNumber(stepKey)}
       eventSources={
-        step.kind === 'wait'
+        step.kind === 'wait' || step.kind === 'condition'
           ? eventWaitSources(editor.graph, stepKey, layout.stepNumber)
           : undefined
       }

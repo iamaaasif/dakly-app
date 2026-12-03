@@ -96,6 +96,7 @@ import { ErrorReportingModule } from '@dakly/core/platform/logging/error-reporti
 import { LoggingModule } from '@dakly/core/platform/logging/logging.module';
 import { RelayOutboxJob } from '@dakly/core/platform/outbox/jobs/relay-outbox.job';
 import { OutboxRelayModule } from '@dakly/core/platform/outbox/outbox-relay.module';
+import { OutboxModule } from '@dakly/core/platform/outbox/outbox.module';
 import {
   AiReplyJobDispatcher,
   BulkJobDispatcher,
@@ -203,6 +204,7 @@ import { JobSchedulers } from './job-schedulers';
     DatabaseModule,
     SecurityNoticesModule,
     OutboxRelayModule,
+    OutboxModule,
     NotificationsModule,
     ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,

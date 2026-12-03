@@ -382,42 +382,18 @@ const RUNNABLE_ACTIONS: readonly ActionKind[] = [
   'send_private_reply',
 ];
 
-// What the runner cannot do yet: taps on workflow messages are not recorded and only some actions
-// have an owning service.
-function checkRunnable({ goal, exitConditions, workflowFilters, steps }: AutomationGraph) {
-  checkTapGoalsAndExits(goal, exitConditions);
+function checkRunnable({ workflowFilters, steps }: AutomationGraph) {
+  // A workflow-wide filter runs before the first message, when no send in this run can be tapped.
   if (workflowFilters.some((filter) => filter.kind === 'tapped'))
     throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
-      { path: 'workflowFilters', message: 'A tap filter is not available yet' },
+      { path: 'workflowFilters', message: 'Use a split after the message to check for a tap' },
     ]);
   for (const [key, step] of Object.entries(steps)) {
-    const path = `steps.${key}`;
-    if (
-      step.kind === 'condition' &&
-      step.paths.some(({ condition }) => condition.kind === 'tapped')
-    )
-      throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
-        { path, message: 'A tap condition is not available yet' },
-      ]);
     if (step.kind === 'action' && !RUNNABLE_ACTIONS.includes(step.action.action))
       throw automationError('AUTOMATION_ACTION_UNAVAILABLE', [
-        { path, message: `${step.action.action} is not available yet` },
+        { path: `steps.${key}`, message: `${step.action.action} is not available yet` },
       ]);
   }
-}
-
-function checkTapGoalsAndExits(
-  goal: AutomationGraph['goal'],
-  exitConditions: AutomationGraph['exitConditions'],
-) {
-  if (goal?.kind === 'tapped_link')
-    throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
-      { path: 'goal', message: 'A tap goal is not available yet' },
-    ]);
-  if (exitConditions.some((exit) => exit.kind === 'tapped_link'))
-    throw automationError('AUTOMATION_TAPS_UNAVAILABLE', [
-      { path: 'exitConditions', message: 'A tap exit is not available yet' },
-    ]);
 }
 
 function splitSendKeys(step: AutomationStep): string[] {

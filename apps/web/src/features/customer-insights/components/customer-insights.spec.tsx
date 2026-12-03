@@ -67,7 +67,7 @@ function serve(body: CustomerInsightsResponse, hideFails = false) {
 
 function show(
   source: 'all' | 'store' = 'all',
-  canEditAutomations = false,
+  access: { canEditAutomations?: boolean; canViewProducts?: boolean; canEditSocial?: boolean } = {},
   view: 'top' | 'loyalty' = 'top',
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -94,7 +94,7 @@ function show(
       canViewSocial: false,
       canEditSocial: false,
       canViewAutomations: false,
-      canEditAutomations,
+      canEditAutomations: false,
       canViewCustomers: true,
       canCreateCustomer: true,
       canExportCustomers: true,
@@ -108,6 +108,7 @@ function show(
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
+      ...access,
     },
     contextTag: 'verified',
     hasMemberships: true,
@@ -121,11 +122,43 @@ function show(
 }
 
 describe('CustomerInsightsScreen', () => {
+  it.each([
+    { canEditSocial: true, canViewProducts: true, showAction: true },
+    { canEditSocial: false, canViewProducts: true, showAction: false },
+    { canEditSocial: true, canViewProducts: false, showAction: false },
+  ])('offers a product post only with both permissions ($showAction)', async (permissions) => {
+    serve({
+      ...ready,
+      insights: [
+        {
+          id: '3a1c9b52-4c7e-4b8e-9a51-0e6f3f0b2c15',
+          kind: 'first_product_regulars',
+          figures: {
+            kind: 'first_product_regulars',
+            categories: [
+              { categoryName: 'Sarees', customers: 20, boughtAgain: 12, percentBoughtAgain: 60 },
+            ],
+          },
+          factText: null,
+          tipText: null,
+          builtAt: '2026-11-29T01:00:00Z',
+        },
+      ],
+    });
+    const { showAction, ...access } = permissions;
+    show('all', access);
+    await screen.findByRole('heading', { name: 'First product that creates regulars' });
+    const link = screen.queryByRole('link', { name: 'Draft a product post' });
+    expect(link?.getAttribute('href')).toBe(
+      showAction ? '/social/posts/new?source=first-product-insight' : undefined,
+    );
+  });
+
   it.each([true, false])(
     'shows the first-order workflow action for workflow editors (%s)',
     async (canEdit) => {
       serve(ready);
-      show('all', canEdit);
+      show('all', { canEditAutomations: canEdit });
       await screen.findByRole('heading', { name: 'Loyalty steps' });
       const link = screen.queryByRole('link', { name: 'Set up first-order follow-up' });
       expect(link?.getAttribute('href')).toBe(
@@ -202,7 +235,7 @@ describe('CustomerInsightsScreen', () => {
         },
       ],
     });
-    show('store', false, 'loyalty');
+    show('store', {}, 'loyalty');
     expect(await screen.findByRole('heading', { name: 'Loyalty steps' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Places' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Loyalty' }).getAttribute('aria-selected')).toBe('true');

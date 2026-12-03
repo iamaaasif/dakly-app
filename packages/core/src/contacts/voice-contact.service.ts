@@ -12,11 +12,10 @@ import { AiService } from '../ai/ai.service';
 import { UsageService } from '../usage/usage.service';
 import { contactError } from './contacts.errors';
 import { readVoiceContact } from './prompts/read-voice-contact.v1';
+import { voiceContactTranscriptionHints } from './prompts/voice-contact-transcription.v1';
 import { groundedVoiceFields, voiceContactEvidenceSchema } from './voice-contact-evidence';
 
 const maxTranscriptLength = 4000;
-const contactHints =
-  'Bangla, Banglish and English customer names, mobile and WhatsApp numbers, addresses and short notes.';
 
 @Injectable()
 export class VoiceContactService {
@@ -38,7 +37,7 @@ export class VoiceContactService {
     await this.requireAllowance(storeId, usageReference);
     const reading = await this.ai.transcribe(storeId, {
       audio: { contentType: input.contentType, bytes },
-      hint: contactHints,
+      hint: voiceContactTranscriptionHints[input.language ?? 'mixed'],
       usageReference,
     });
     if (reading.kind === 'failure') {

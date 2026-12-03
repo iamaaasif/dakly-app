@@ -15,6 +15,7 @@ import type {
   PreparedSms,
 } from '../messaging/messaging.service';
 import type { NotificationsService, NotifyInput } from '../notifications/notifications.service';
+import type { BuyerOrdersService } from '../orders/buyer-orders.service';
 import type { OrderConfirmationService } from '../orders/order-confirmation.service';
 import type { OrderReportingService } from '../orders/order-reporting.service';
 import type { Clock } from '../platform/clock';
@@ -101,8 +102,6 @@ class FakeRunsRepository {
     return true;
   }
 
-  tappedStepKeys: string[] = [];
-
   beforeDispatchLock: () => void = () => undefined;
 
   async moveRunIfLive(
@@ -127,8 +126,8 @@ class FakeRunsRepository {
     this.steps.push(step);
   }
 
-  async listTappedStepKeys() {
-    return this.tappedStepKeys;
+  async listSentSteps() {
+    return [];
   }
 
   async findSendingStep(_storeId: string, _runId: string, stepKey: string) {
@@ -172,6 +171,7 @@ describe('AutomationRunsService', () => {
   let repository: FakeRunsRepository;
   let tags: string[];
   let segmentMembers: string[];
+  let placedOrder: boolean;
   let clockNow: Date;
   let databaseNow: Date | undefined;
   let decision: SendDecision;
@@ -181,6 +181,7 @@ describe('AutomationRunsService', () => {
   let duringPhoneRead: () => void;
   let finalQuietUntil: Date | undefined;
   let contactPhone: string;
+  let websiteUrl: string | null;
   let sent: OutgoingMessage[];
   let chatRoutes: Record<'messenger' | 'instagram', { lastInboundAt: Date } | undefined>;
   let savedLinks: NewTrackedLink[];
@@ -234,6 +235,8 @@ describe('AutomationRunsService', () => {
   }
 
   beforeEach(() => {
+    websiteUrl = null;
+    placedOrder = false;
     reportJob.mockClear();
     vi.spyOn(env, 'loadEnv').mockReturnValue({
       CODE_HASH_KEY: Buffer.alloc(32, 5).toString('base64'),
@@ -355,6 +358,7 @@ describe('AutomationRunsService', () => {
     const stores = {
       sendingSettings: async () => ({ timeZone: 'Asia/Dhaka' }),
       isSuspended: async () => false,
+      settings: async () => ({ websiteUrl }),
     };
     // Like the SMS driver: the same operation key sends nothing new.
     const messaging = {
@@ -447,6 +451,10 @@ describe('AutomationRunsService', () => {
         },
       } as NotificationsService,
     );
+    const buyerOrders = {
+      hasPlacedOrder: async () => placedOrder,
+      lastDeliveredProduct: async () => undefined,
+    } as BuyerOrdersService;
     const conditions = new AutomationConditionsService(
       segments as unknown as SegmentsService,
       sendPolicy as unknown as SendPolicyService,
@@ -454,6 +462,8 @@ describe('AutomationRunsService', () => {
       contacts as unknown as ContactsService,
       orders,
       repository as unknown as AutomationRunsRepository,
+      buyerOrders,
+      links as unknown as LinksService,
     );
     service = new AutomationRunsService(
       repository as unknown as AutomationRunsRepository,
@@ -487,6 +497,8 @@ describe('AutomationRunsService', () => {
         { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
         contacts as unknown as ContactsService,
         links as unknown as LinksService,
+        stores as unknown as StoresService,
+        buyerOrders,
       ),
       conditions,
       automations as unknown as AutomationsService,
@@ -663,8 +675,8 @@ describe('AutomationRunsService', () => {
       expect(await start(reachable)).toMatchObject({ stepKey: 'yes' });
     });
 
-    it('never holds a reply or an order, which cannot happen yet', async () => {
-      const notYet: AutomationStep = {
+    it('chooses the order path only when the customer placed an order', async () => {
+      const condition: AutomationStep = {
         kind: 'condition',
         paths: [
           { condition: { kind: 'replied', stepKey: 'first', buttonKeys: [] }, next: 'yes' },
@@ -672,7 +684,9 @@ describe('AutomationRunsService', () => {
         ],
         elseNext: 'end',
       };
-      expect(await start(notYet)).toMatchObject({ stepKey: 'end' });
+      expect(await start(condition)).toMatchObject({ stepKey: 'end' });
+      placedOrder = true;
+      expect(await start(condition)).toMatchObject({ stepKey: 'no' });
     });
 
     it('exits on the goal before an exit condition, then on a failing workflow filter', async () => {
@@ -915,6 +929,39 @@ describe('AutomationRunsService', () => {
       expect(chatSent).toEqual([expect.objectContaining({ content: text })]);
       expect(savedLinks).toEqual([]);
     });
+
+    it('fills the storefront field before tracking the shop’s link', async () => {
+      websiteUrl = 'https://shop.example.com/collections/new';
+      chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+      await start({
+        ...send,
+        channels: ['messenger'],
+        message: { ...send.message, text: 'নতুন কালেকশন দেখুন: {link}', trackLinks: true },
+      });
+
+      expect(chatSent).toEqual([
+        expect.objectContaining({ content: `নতুন কালেকশন দেখুন: ${redirectUrl}` }),
+      ]);
+      expect(savedLinks).toEqual([expect.objectContaining({ targetUrl: websiteUrl })]);
+    });
+
+    it.each([null, 'javascript:alert(1)'])(
+      'stops a message that needs an unavailable storefront (%s)',
+      async (unavailable) => {
+        websiteUrl = unavailable;
+        chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+        await start({
+          ...send,
+          channels: ['messenger'],
+          message: { ...send.message, text: 'নতুন কালেকশন দেখুন: {link}', trackLinks: true },
+        });
+
+        expect(chatSent).toEqual([]);
+        expect(savedLinks).toEqual([]);
+        expect(repository.run.status).toBe('failed');
+        expect(repository.steps).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+      },
+    );
 
     it('skips an Instagram-only step as no_address when the contact never wrote there', async () => {
       chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
