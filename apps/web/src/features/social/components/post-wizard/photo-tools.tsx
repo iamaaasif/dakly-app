@@ -18,7 +18,7 @@ import { useUploadPostPhoto } from '../../api/upload-post-photo';
 
 type PhotoToolsProps = {
   photoId: string;
-  productId?: string;
+  productId: string | null;
   onUse: (photo: PostPhotoResponse) => void;
 };
 
@@ -83,7 +83,7 @@ function PhotoOptions({
   productId,
 }: {
   form: UseFormReturn<PhotoToolsInput>;
-  productId?: string;
+  productId: string | null;
 }) {
   return (
     <div className="space-y-3">
