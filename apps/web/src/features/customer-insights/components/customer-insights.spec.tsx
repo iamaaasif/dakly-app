@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -208,5 +208,25 @@ describe('CustomerInsightsScreen', () => {
     expect(screen.getByRole('tab', { name: 'Loyalty' }).getAttribute('aria-selected')).toBe('true');
     await userEvent.click(screen.getByRole('tab', { name: 'Facebook' }));
     expect(urlPush).toHaveBeenLastCalledWith('?source=facebook&view=loyalty', { scroll: false });
+  });
+  it('explains the selected insight without requesting new data', async () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    const paths = serve(ready);
+    show('store');
+    const button = await screen.findByRole('button', { name: 'See details for Loyalty steps' });
+    const before = [...paths];
+    await userEvent.click(button);
+    const details = screen.getByRole('dialog', { name: 'How Dakly knows' });
+    expect(within(details).getByText('Loyalty steps', { exact: true })).toBeTruthy();
+    expect(within(details).getByText(/bought during the selected period/)).toBeTruthy();
+    expect(within(details).getByText('Store', { exact: true })).toBeTruthy();
+    expect(paths).toEqual(before);
+    await userEvent.click(within(details).getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog', { name: 'How Dakly knows' })).toBeNull();
   });
 });
