@@ -25,7 +25,7 @@ import {
 } from './notifications.repository';
 import { PushSubscriptionsService } from './push-subscriptions.service';
 
-export type NotifyInput = {
+type NotificationContent = {
   type: string;
   category: NotificationCategory;
   dedupeKey: string;
@@ -33,10 +33,13 @@ export type NotifyInput = {
   body?: string;
   actionUrl?: string;
   priority?: number;
-} & (
-  | { recipientPermission: Permission; assigneeUserId?: never; recipientUserId?: string }
-  | { recipientPermission?: never; assigneeUserId: string | null; recipientUserId?: never }
-);
+};
+
+export type NotifyInput = NotificationContent &
+  (
+    | { recipientPermission: Permission; assigneeUserId?: never; recipientUserId?: string }
+    | { recipientPermission?: never; assigneeUserId: string | null; recipientUserId?: never }
+  );
 
 type StatusChange = 'seen' | 'done' | 'snoozed';
 
@@ -76,18 +79,30 @@ export class NotificationsService {
               (id) => id != null,
             );
       const recipients = recipientUserId ? userIds.filter((id) => id === recipientUserId) : userIds;
-      if (!recipients.length) return;
-      const created = await this.repository.insertForUsers(storeId, recipients, notification);
-      const occurredAt = this.clock.now().toISOString();
-      await this.outbox.publishAll(
-        created.map(({ id, userId, category }) => ({
-          type: 'notification.created' as const,
-          storeId,
-          occurredAt,
-          payload: { notificationId: id, userId, category },
-        })),
-      );
+      if (recipients.length) await this.publish(storeId, recipients, notification);
     });
+  }
+
+  notifyOwner(storeId: string, notification: NotificationContent): Promise<boolean> {
+    return this.transaction.run(storeId, async () => {
+      const userId = await this.team.enabledOwnerId(storeId);
+      if (!userId) return false;
+      await this.publish(storeId, [userId], notification);
+      return true;
+    });
+  }
+
+  private async publish(storeId: string, userIds: string[], notification: NotificationContent) {
+    const created = await this.repository.insertForUsers(storeId, userIds, notification);
+    const occurredAt = this.clock.now().toISOString();
+    await this.outbox.publishAll(
+      created.map(({ id, userId, category }) => ({
+        type: 'notification.created' as const,
+        storeId,
+        occurredAt,
+        payload: { notificationId: id, userId, category },
+      })),
+    );
   }
 
   async list(

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 
 import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
+import { contactMemories } from '@dakly/db/schema/contact-memory';
 
 import { newId } from '../platform/database/new-id';
 import { TenantDatabase } from '../platform/database/tenant-database';
@@ -167,6 +168,17 @@ export class InboundMessagingRepository {
     const sentAt = at.toISOString();
     const canReopen =
       reopenVersion === undefined ? undefined : sql`${conversations.version} = ${reopenVersion}`;
+    // A provider can deliver an older message after memory has processed the conversation.
+    const invalidatesMemory = sql`
+      coalesce(${conversations.lastInboundAt}, ${conversations.memoryBuiltThroughMessageAt})
+        > ${sentAt}::timestamptz
+      and not exists (
+        select 1 from ${contactMemories}
+        where ${contactMemories.storeId} = ${storeId}
+          and ${contactMemories.contactId} = ${conversations.contactId}
+          and ${contactMemories.clearedAt} >= ${sentAt}::timestamptz
+      )
+    `;
     await this.database.forStore(storeId, (tx) =>
       tx
         .update(conversations)
@@ -180,6 +192,7 @@ export class InboundMessagingRepository {
           windowExpiresAt: sql`greatest(${conversations.windowExpiresAt}, ${expiry.toISOString()}::timestamptz)`,
           lastMessagePreview: sql`case when ${conversations.lastMessageAt} > ${sentAt}::timestamptz then ${conversations.lastMessagePreview} else ${preview} end`,
           unreadCount: sql`${conversations.unreadCount} + 1`,
+          memoryVersion: sql`case when ${invalidatesMemory} then ${conversations.memoryVersion} + 1 else ${conversations.memoryVersion} end`,
           // A draft written before this message no longer answers the customer.
           suggestedReply: null,
           ...(referral && newerReferral(referral, sentAt)),
