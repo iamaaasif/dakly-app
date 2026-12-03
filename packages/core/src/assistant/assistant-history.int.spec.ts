@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { AskDaklyAnswer, AskDaklyRequest } from '@dakly/contracts/assistant';
+import type { ProductResponse } from '@dakly/contracts/products';
 import type { AccessLevel, PermissionArea, StoreAccess } from '@dakly/contracts/team';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
@@ -26,6 +27,8 @@ describe('private Ask Dakly history', () => {
     refund: false,
   };
   const restricted = { ...reader, areas: {} };
+  const productId = randomUUID();
+  const variantId = randomUUID();
   const calls = {
     ask: async (
       _storeId: string,
@@ -38,6 +41,24 @@ describe('private Ask Dakly history', () => {
           kind: 'product_draft',
           text: 'জামদানি যোগ করার খসড়া তৈরি আছে।',
           draft: { name: 'জামদানি', pricePoisha: 120000, options: [] },
+          creditsLeft: 3,
+        };
+      if (request.question === 'Jamdani dam koman, stock set korun')
+        return {
+          kind: 'product_change',
+          text: 'পরিবর্তন দেখে নিন।',
+          change: {
+            products: [
+              {
+                id: productId,
+                name: 'জামদানি',
+                version: 4,
+                pricePoisha: 120000,
+                variants: [{ id: variantId, onHand: 12, reserved: 3 }],
+              } as ProductResponse,
+            ],
+            rows: [{ productId, pricePoisha: 110000, stock: 10 }],
+          },
           creditsLeft: 3,
         };
       return request.question === 'Ar ki janen?'
@@ -171,5 +192,44 @@ describe('private Ask Dakly history', () => {
     expect(
       (await service.messages(fixture.a, readOnly, threadId, { limit: 20 })).items.at(-1),
     ).not.toHaveProperty('productDraft');
+  });
+
+  it('shows a saved product proposal only to the same member with current edit access', async () => {
+    const member = {
+      userId: fixture.userA,
+      access: { ...reader, areas: { products: 'edit' as const } },
+    };
+    const { threadId } = await service.ask(fixture.a, member, {
+      question: 'Jamdani dam koman, stock set korun',
+      history: [],
+    });
+    const callsBeforeRead = recorded.length;
+    const saved = await service.messages(fixture.a, member, threadId, { limit: 20 });
+    expect(saved.items.at(-1)).toMatchObject({
+      sources: ['Your products'],
+      productReview: [
+        {
+          productId,
+          name: 'জামদানি',
+          version: 4,
+          price: { before: 120000, after: 110000 },
+          stock: { variantId, before: 12, reserved: 3, after: 10 },
+        },
+      ],
+    });
+    const sameShopOtherUser = { ...member, userId: fixture.userB };
+    await expect(
+      service.messages(fixture.a, sameShopOtherUser, threadId, { limit: 20 }),
+    ).rejects.toMatchObject({ code: 'ASK_THREAD_NOT_FOUND' });
+    await expect(
+      service.messages(fixture.b, member, threadId, { limit: 20 }),
+    ).rejects.toMatchObject({
+      code: 'ASK_THREAD_NOT_FOUND',
+    });
+    const readOnly = { ...member, access: { ...reader, areas: { products: 'view' as const } } };
+    const withheld = await service.messages(fixture.a, readOnly, threadId, { limit: 20 });
+    expect(withheld.items.at(-1)).toMatchObject({ restricted: true, sources: [] });
+    expect(withheld.items.at(-1)).not.toHaveProperty('productReview');
+    expect(recorded).toHaveLength(callsBeforeRead);
   });
 });
