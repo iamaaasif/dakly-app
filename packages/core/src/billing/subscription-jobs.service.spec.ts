@@ -9,7 +9,7 @@ import { SubscriptionJobsService } from './subscription-jobs.service';
 const now = new Date('2026-12-03T04:00:00Z');
 
 describe('SubscriptionJobsService', () => {
-  it('sweeps through the next day and queues independent store jobs with stable ids', async () => {
+  it('sweeps through the next three days and queues independent store jobs with stable ids', async () => {
     const repository = { dueRenewals: vi.fn(async () => ['shop']) };
     const queue = { addBulk: vi.fn(async () => []) };
     const service = new SubscriptionJobsService(
@@ -19,7 +19,7 @@ describe('SubscriptionJobsService', () => {
     );
     await service.scheduleRenewals();
     expect(repository.dueRenewals).toHaveBeenCalledExactlyOnceWith(
-      new Date(now.getTime() + DAY_MS),
+      new Date(now.getTime() + 3 * DAY_MS),
       null,
       100,
     );

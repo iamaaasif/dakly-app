@@ -8,7 +8,10 @@ import { DAY_MS, JOB_POLL_INTERVAL_MS } from '../platform/time';
 import { BillingRepository } from './billing.repository';
 import { REMIND_SUBSCRIPTION_BEFORE_DUE } from './jobs/remind-subscription-before-due.job';
 import { RENEW_SUBSCRIPTION } from './jobs/renew-subscription.job';
-import { SUBSCRIPTION_REMINDER_RETRY_MS } from './subscription-reminders.service';
+import {
+  SUBSCRIPTION_REMINDER_LEAD_MS,
+  SUBSCRIPTION_REMINDER_RETRY_MS,
+} from './subscription-reminders.service';
 
 const PAGE_SIZE = 100;
 
@@ -23,7 +26,7 @@ export class SubscriptionJobsService {
   async scheduleRenewals() {
     const now = this.clock.now();
     const day = Math.floor(now.getTime() / DAY_MS);
-    const reminderHorizon = new Date(now.getTime() + DAY_MS);
+    const reminderHorizon = new Date(now.getTime() + SUBSCRIPTION_REMINDER_LEAD_MS);
     let after: string | null = null;
     for (;;) {
       const storeIds = await this.repository.dueRenewals(reminderHorizon, after, PAGE_SIZE);

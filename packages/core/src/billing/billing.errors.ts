@@ -15,6 +15,10 @@ const BILLING_ERRORS = {
     status: 409,
     message: 'A plan payment is already in progress. Check again in a few minutes.',
   },
+  SUBSCRIPTION_REMINDER_IN_PROGRESS: {
+    status: 409,
+    message: 'Plan reminder delivery is in progress',
+  },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {
     status: 402,

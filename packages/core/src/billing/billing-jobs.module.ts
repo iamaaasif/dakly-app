@@ -12,6 +12,7 @@ import { ClockModule } from '../platform/clock.module';
 import { loadEnv } from '../platform/config/env';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
+import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { BillingModule } from './billing.module';
 import { ApplySubscriptionPayment } from './jobs/apply-subscription-payment.job';
@@ -39,6 +40,7 @@ import { SubscriptionRenewalService } from './subscription-renewal.service';
     OutboxModule,
     PaymentsModule,
     StaffAlertsModule,
+    StoresModule,
     TeamModule,
     UsersModule,
   ],

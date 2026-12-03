@@ -5,12 +5,14 @@ import type { EmailService } from '../email/email.service';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { ValkeyClient } from '../platform/cache/valkey-client';
 import type { Clock } from '../platform/clock';
+import type { StoreTransaction } from '../platform/database/store-transaction';
+import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
 import type { BillingRepository } from './billing.repository';
 import { SubscriptionRemindersService } from './subscription-reminders.service';
 
 const dueAt = new Date('2026-12-04T04:00:00Z');
-const beforeDue = new Date('2026-12-03T04:00:00Z');
+const beforeDue = new Date('2026-12-01T04:00:00Z');
 const occurrence = new Date('2026-12-05T04:00:00Z');
 
 function setup(status = 'past_due', emailVerified = true, now = beforeDue) {
@@ -43,6 +45,7 @@ function setup(status = 'past_due', emailVerified = true, now = beforeDue) {
   const claims = new Map<string, string>();
   const valkey = {
     connection: {
+      get: vi.fn(async (key: string) => claims.get(key) ?? null),
       set: vi.fn(async (key: string, token: string) => {
         if (claims.has(key)) return null;
         claims.set(key, token);
@@ -58,6 +61,19 @@ function setup(status = 'past_due', emailVerified = true, now = beforeDue) {
       ),
     },
   };
+  let transactionOpen = false;
+  const transaction = {
+    async run(_storeId: string, work: () => Promise<unknown>) {
+      transactionOpen = true;
+      try {
+        return await work();
+      } finally {
+        transactionOpen = false;
+      }
+    },
+    isOpen: () => transactionOpen,
+  };
+  const stores = { contactDetails: async () => ({ name: 'River Shop' }) };
   const service = new SubscriptionRemindersService(
     repository as unknown as BillingRepository,
     team as unknown as TeamService,
@@ -66,15 +82,17 @@ function setup(status = 'past_due', emailVerified = true, now = beforeDue) {
     notices as unknown as NotificationsService,
     valkey as unknown as ValkeyClient,
     { now: () => now } as Clock,
+    transaction as StoreTransaction,
+    stores as unknown as StoresService,
     'https://shop.example.test',
   );
-  return { service, subscription, users, email, notices };
+  return { service, subscription, users, email, notices, claims, transaction };
 }
 
 describe('SubscriptionRemindersService', () => {
   it('emails the verified owner once per past-due step, including overlapping deliveries', async () => {
     const { service, users, email } = setup();
-    await Promise.all([
+    await Promise.allSettled([
       service.sendDunning('shop', 'subscription', occurrence, 1),
       service.sendDunning('shop', 'subscription', occurrence, 1),
     ]);
@@ -109,6 +127,20 @@ describe('SubscriptionRemindersService', () => {
     expect(email.send).toHaveBeenCalledTimes(2);
   });
 
+  it('retries a stalled delivery if the previous worker still has a live claim', async () => {
+    const { service, email, claims } = setup();
+    const key = `billing-reminder-email:shop:subscription:subscription:${dueAt.toISOString()}:1`;
+    claims.set(key, 'previous worker');
+    await expect(service.sendDunning('shop', 'subscription', occurrence, 1)).rejects.toMatchObject({
+      code: 'SUBSCRIPTION_REMINDER_IN_PROGRESS',
+    });
+    expect(email.send).not.toHaveBeenCalled();
+
+    claims.delete(key);
+    await service.sendDunning('shop', 'subscription', occurrence, 1);
+    expect(email.send).toHaveBeenCalledOnce();
+  });
+
   it('skips an unverified address and a notice for a paid billing period', async () => {
     const unverified = setup('past_due', false);
     await unverified.service.sendDunning('shop', 'subscription', occurrence, 1);
@@ -120,8 +152,15 @@ describe('SubscriptionRemindersService', () => {
     expect(paid.email.send).not.toHaveBeenCalled();
   });
 
-  it('reminds an owner before a paid period ends with the Dhaka due date and a billing link', async () => {
-    const { service, email, notices } = setup('active');
+  it('reminds an owner three days before a paid period ends with the Dhaka due date and a billing link', async () => {
+    const { service, email, notices, transaction } = setup('active');
+    notices.notifyOwner.mockImplementationOnce(async () => {
+      expect(transaction.isOpen()).toBe(true);
+      return true;
+    });
+    email.send.mockImplementationOnce(async () => {
+      expect(transaction.isOpen()).toBe(false);
+    });
     await service.remindBeforeDue('shop');
     expect(notices.notifyOwner).toHaveBeenCalledExactlyOnceWith('shop', {
       type: 'subscription.payment_upcoming',
@@ -134,7 +173,9 @@ describe('SubscriptionRemindersService', () => {
     expect(email.send).toHaveBeenCalledExactlyOnceWith({
       to: 'owner@example.test',
       subject: 'Your Dakly plan payment is due soon',
-      text: expect.stringContaining('https://shop.example.test/billing'),
+      text: expect.stringContaining(
+        'Switch to River Shop in Dakly and open Billing: https://shop.example.test/billing',
+      ),
     });
     await service.remindBeforeDue('shop');
     expect(email.send).toHaveBeenCalledTimes(1);
@@ -149,12 +190,13 @@ describe('SubscriptionRemindersService', () => {
 
   it.each([
     ['already due', dueAt, false, 100_00],
-    ['more than one day away', beforeDue, false, 100_00],
+    ['more than three days away', beforeDue, false, 100_00],
     ['cancelled at period end', beforeDue, true, 100_00],
     ['a free renewal', beforeDue, false, 0],
   ])('skips the upcoming reminder when %s', async (scenario, now, cancelled, price) => {
     const { service, subscription, notices, email } = setup('active', true, now);
-    if (scenario === 'more than one day away') subscription.currentPeriodEnd = occurrence;
+    if (scenario === 'more than three days away')
+      subscription.currentPeriodEnd = new Date(dueAt.getTime() + 1);
     subscription.isCancellationScheduled = cancelled;
     subscription.pricePoisha = price;
     await service.remindBeforeDue('shop');

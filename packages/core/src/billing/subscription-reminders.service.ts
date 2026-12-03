@@ -7,12 +7,16 @@ import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
+import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
+import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
+import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
 import { nextPeriodTerms } from './subscription-renewal';
 
 export const SUBSCRIPTION_REMINDER_ORIGIN = Symbol('SUBSCRIPTION_REMINDER_ORIGIN');
+export const SUBSCRIPTION_REMINDER_LEAD_MS = 3 * DAY_MS;
 export const SUBSCRIPTION_REMINDER_RETRY_MS = 2 * MINUTE_MS;
 
 const DELIVERY_LEASE_MS = MINUTE_MS;
@@ -41,6 +45,8 @@ export class SubscriptionRemindersService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(StoresService) private readonly stores: StoresService,
     @Inject(SUBSCRIPTION_REMINDER_ORIGIN) private readonly webOrigin: string,
   ) {}
 
@@ -70,31 +76,35 @@ export class SubscriptionRemindersService {
   }
 
   async remindBeforeDue(storeId: string) {
-    const now = this.clock.now();
-    const subscription = await this.repository.lockForRenewal(storeId);
-    if (
-      !subscription ||
-      (subscription.status !== 'active' && subscription.status !== 'trialing') ||
-      subscription.isCancellationScheduled ||
-      subscription.currentPeriodEnd <= now ||
-      subscription.currentPeriodEnd.getTime() - now.getTime() > DAY_MS ||
-      nextPeriodTerms(subscription).amountPoisha === 0
-    )
-      return;
+    const reminder = await this.transaction.run(storeId, async () => {
+      const now = this.clock.now();
+      const subscription = await this.repository.lockForRenewal(storeId);
+      if (
+        !subscription ||
+        (subscription.status !== 'active' && subscription.status !== 'trialing') ||
+        subscription.isCancellationScheduled ||
+        subscription.currentPeriodEnd <= now ||
+        subscription.currentPeriodEnd.getTime() - now.getTime() > SUBSCRIPTION_REMINDER_LEAD_MS ||
+        nextPeriodTerms(subscription).amountPoisha === 0
+      )
+        return;
 
-    const dedupeKey = reminderKey(subscription, 'upcoming');
-    const title = 'Your Dakly plan payment is due soon';
-    const dueDate = dueDateFormat.format(subscription.currentPeriodEnd);
-    const body = `Your next billing period starts on ${dueDate}. Open Billing when your payment is due to pay with Nagad.`;
-    await this.notifications.notifyOwner(storeId, {
-      type: 'subscription.payment_upcoming',
-      category: 'billing',
-      dedupeKey,
-      title,
-      body,
-      actionUrl: BILLING_PATH,
+      const dedupeKey = reminderKey(subscription, 'upcoming');
+      const title = 'Your Dakly plan payment is due soon';
+      const dueDate = dueDateFormat.format(subscription.currentPeriodEnd);
+      const body = `Your next billing period starts on ${dueDate}. Open Billing when your payment is due to pay with Nagad.`;
+      await this.notifications.notifyOwner(storeId, {
+        type: 'subscription.payment_upcoming',
+        category: 'billing',
+        dedupeKey,
+        title,
+        body,
+        actionUrl: BILLING_PATH,
+      });
+      return { dedupeKey, title, body };
     });
-    await this.sendToOwner(storeId, dedupeKey, title, body);
+    if (reminder)
+      await this.sendToOwner(storeId, reminder.dedupeKey, reminder.title, reminder.body);
   }
 
   private async sendToOwner(storeId: string, dedupeKey: string, subject: string, body: string) {
@@ -103,15 +113,20 @@ export class SubscriptionRemindersService {
     const profile = await this.users.profile(owner);
     if (!profile.isEmailVerified || !profile.email) return;
 
+    const { name } = await this.stores.contactDetails(storeId);
     const key = `billing-reminder-email:${storeId}:${dedupeKey}`;
     const token = randomUUID();
     const cache = this.valkey.connection;
-    if (!(await cache.set(key, token, 'PX', DELIVERY_LEASE_MS, 'NX'))) return;
+    if (!(await cache.set(key, token, 'PX', DELIVERY_LEASE_MS, 'NX'))) {
+      if ((await cache.get(key)) === 'sent') return;
+      // A stalled job may restart while its original worker still has a claim.
+      throw billingError('SUBSCRIPTION_REMINDER_IN_PROGRESS');
+    }
     try {
       await this.email.send({
         to: profile.email,
         subject,
-        text: `${body}\n\nBilling: ${new URL(BILLING_PATH, this.webOrigin).href}`,
+        text: `${name}\n\n${body}\n\nSwitch to ${name} in Dakly and open Billing: ${new URL(BILLING_PATH, this.webOrigin).href}`,
       });
     } catch (error) {
       await cache.eval(FINISH_DELIVERY, 1, key, token, 0);
