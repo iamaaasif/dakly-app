@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm, type UseFormReturn } from 'react-hook-form';
 
 import {
   changeStoreSettingsSchema,
@@ -12,23 +12,27 @@ import {
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { QueryError } from '@dakly/ui/query-error';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useChangeSettings } from '../api/change-settings';
 import { useStoreSettings } from '../api/store-settings';
 import { FormField } from '@/components/form-field';
+import { districts } from '@/lib/districts';
 import { formError } from '@/lib/form-error';
 
 const fields = [
   { name: 'legalName', label: 'Billed to' },
+  { name: 'email', label: 'Send invoices to' },
   { name: 'address', label: 'Billing address' },
+  { name: 'district', label: 'District' },
   { name: 'vatBin', label: 'BIN (optional)' },
 ] as const;
 
 const emptyAsNull = (value: string | null) => value?.trim() || null;
 
-function values({ legalName, address, vatBin }: StoreSettingsResponse) {
-  return { legalName, address, vatBin };
+function values({ legalName, email, address, district, vatBin }: StoreSettingsResponse) {
+  return { legalName, email, address, district, vatBin };
 }
 
 export function BillingInformation({ editable }: { editable: boolean }) {
@@ -86,18 +90,7 @@ function BillingInformationForm({
         }
       })}
     >
-      <fieldset disabled={!editable || change.isPending} className="grid gap-4 sm:grid-cols-2">
-        {fields.map(({ name, label }) => (
-          <div key={name} className={name === 'address' ? 'sm:col-span-2' : undefined}>
-            <FormField
-              label={label}
-              inputMode={name === 'vatBin' ? 'numeric' : undefined}
-              field={form.register(name, { setValueAs: emptyAsNull })}
-              error={form.formState.errors[name]}
-            />
-          </div>
-        ))}
-      </fieldset>
+      <BillingFields form={form} disabled={!editable || change.isPending} />
       {form.formState.errors.root?.message && (
         <p role="alert" className="text-danger">
           {form.formState.errors.root.message}
@@ -110,5 +103,85 @@ function BillingInformationForm({
         </Button>
       )}
     </form>
+  );
+}
+
+function BillingFields({
+  form,
+  disabled,
+}: {
+  form: UseFormReturn<ChangeStoreSettingsInput>;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
+      {fields.map(({ name, label }) =>
+        name === 'district' ? (
+          <DistrictField key={name} form={form} disabled={disabled} />
+        ) : (
+          <div key={name} className={name === 'address' ? 'sm:col-span-2' : undefined}>
+            <FormField
+              label={label}
+              type={name === 'email' ? 'email' : undefined}
+              inputMode={name === 'vatBin' ? 'numeric' : undefined}
+              field={form.register(name, { setValueAs: emptyAsNull })}
+              error={form.formState.errors[name]}
+            />
+          </div>
+        ),
+      )}
+    </fieldset>
+  );
+}
+
+function DistrictField({
+  form,
+  disabled,
+}: {
+  form: UseFormReturn<ChangeStoreSettingsInput>;
+  disabled: boolean;
+}) {
+  return (
+    <Controller
+      control={form.control}
+      name="district"
+      render={({ field, fieldState }) => (
+        <div className="space-y-2">
+          <label htmlFor="billing-district" className="block font-semibold">
+            District
+          </label>
+          <Select
+            disabled={disabled}
+            value={field.value ?? ''}
+            onValueChange={(district) => field.onChange(district === '__clear' ? null : district)}
+          >
+            <SelectTrigger
+              id="billing-district"
+              ref={field.ref}
+              onBlur={field.onBlur}
+              aria-invalid={Boolean(fieldState.error)}
+            >
+              <SelectValue placeholder="Choose district" />
+            </SelectTrigger>
+            <SelectContent position="popper" className="max-h-64">
+              <SelectItem value="__clear">No district</SelectItem>
+              {field.value && !districts.some((district) => district === field.value) && (
+                <SelectItem value={field.value}>{field.value}</SelectItem>
+              )}
+              {districts.map((district) => (
+                <SelectItem key={district} value={district}>
+                  {district}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {fieldState.error && (
+            <p role="alert" className="text-danger">
+              {fieldState.error.message}
+            </p>
+          )}
+        </div>
+      )}
+    />
   );
 }

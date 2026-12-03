@@ -319,12 +319,18 @@ describe('settling a verified AI credit payment', () => {
   it('snapshots the billing name, address and BIN when issuing a receipt', async () => {
     const billTo = {
       name: 'Dhaka Threads Limited',
+      email: 'accounts@dhakathreads.example.test',
       address: 'Dhanmondi, Dhaka',
       vatBin: '1234567890123',
     };
     await admin.db
       .update(stores)
-      .set({ legalName: billTo.name, address: billTo.address, vatBin: billTo.vatBin })
+      .set({
+        legalName: billTo.name,
+        email: billTo.email,
+        address: billTo.address,
+        vatBin: billTo.vatBin,
+      })
       .where(eq(stores.id, storeA));
     try {
       const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
@@ -340,7 +346,7 @@ describe('settling a verified AI credit payment', () => {
     } finally {
       await admin.db
         .update(stores)
-        .set({ legalName: null, address: null, vatBin: null })
+        .set({ legalName: null, email: null, address: null, vatBin: null })
         .where(eq(stores.id, storeA));
     }
   });

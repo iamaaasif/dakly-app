@@ -253,7 +253,9 @@ test('saves billing information for future invoices and displays Nagad', async (
   ]);
   const { contextTag } = await (await context.request.get('/api/me/context')).json();
   const headers = { Origin: baseURL!, 'X-Session-Context': contextTag };
-  const { legalName, address, vatBin } = await (await context.request.get('/api/store')).json();
+  const { legalName, email, address, district, vatBin } = await (
+    await context.request.get('/api/store')
+  ).json();
   const evidence = process.env.PAY9_BILLING_INFO_EVIDENCE;
   if (evidence) await mkdir(evidence, { recursive: true });
   await page.route('**/api/billing/overview', (route) =>
@@ -268,19 +270,26 @@ test('saves billing information for future invoices and displays Nagad', async (
     await expect(page.getByText('Nagad', { exact: true })).toBeVisible();
     await expect(page.getByText('Bangla QR', { exact: true })).toHaveCount(0);
     await page.getByLabel('Billed to').fill('Dhaka Threads Limited');
+    await page.getByLabel('Send invoices to').fill('accounts@dhakathreads.example.test');
     await page.getByLabel('Billing address').fill('Dhanmondi, Dhaka');
+    await page.getByRole('combobox', { name: 'District' }).click();
+    await page.getByRole('option', { name: 'Dhaka', exact: true }).click();
     await page.getByLabel('BIN (optional)').fill('1234567890123');
     await page.getByRole('button', { name: 'Save billing information' }).click();
     await expect(page.getByText('Billing information saved.')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Billed to')).toHaveValue('Dhaka Threads Limited');
+    await expect(page.getByLabel('Send invoices to')).toHaveValue(
+      'accounts@dhakathreads.example.test',
+    );
+    await expect(page.getByRole('combobox', { name: 'District' })).toHaveText('Dhaka');
     await expect(page.getByLabel('Billing address')).toHaveValue('Dhanmondi, Dhaka');
     await expect(page.getByLabel('BIN (optional)')).toHaveValue('1234567890123');
     await captureWidths(page, 'billing-information', evidence);
   } finally {
     const restore = await context.request.patch('/api/store', {
       headers,
-      data: { legalName, address, vatBin },
+      data: { legalName, email, address, district, vatBin },
     });
     expect(restore.ok()).toBe(true);
   }
