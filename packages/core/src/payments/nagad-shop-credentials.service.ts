@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { ConnectNagadShop, NagadShopCredential } from '@dakly/contracts/payments';
+import type {
+  ConnectNagadShop,
+  NagadShopAccounts,
+  NagadShopCredential,
+} from '@dakly/contracts/payments';
 import { areNagadKeysValid } from '@dakly/providers/payment/nagad/nagad-payment-driver';
 
 import { AuditService } from '../audit/audit.service';
@@ -11,6 +15,8 @@ import { PAYMENT_ERRORS } from './payments.errors';
 import { PaymentsRepository } from './payments.repository';
 import { PaymentsService } from './payments.service';
 
+export const NAGAD_SHOP_WEB_ORIGIN = Symbol('NAGAD_SHOP_WEB_ORIGIN');
+
 @Injectable()
 export class NagadShopCredentialsService {
   constructor(
@@ -19,10 +25,14 @@ export class NagadShopCredentialsService {
     @Inject(EnvelopeEncryption) private readonly encryption: EnvelopeEncryption,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(NAGAD_SHOP_WEB_ORIGIN) private readonly webOrigin: string,
   ) {}
 
-  async list(storeId: string): Promise<{ accounts: NagadShopCredential[] }> {
-    return { accounts: await this.repository.nagadCredentials(storeId) };
+  async list(storeId: string): Promise<NagadShopAccounts> {
+    return {
+      accounts: await this.repository.nagadCredentials(storeId),
+      callbackUrl: new URL('/api/webhooks/payments/nagad', this.webOrigin).href,
+    };
   }
 
   async connect(
