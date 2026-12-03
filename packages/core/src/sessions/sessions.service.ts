@@ -8,6 +8,7 @@ import type { PermissionArea, StoreAccess } from '@dakly/contracts/team';
 
 import { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
 import { UsersService } from '../auth/users.service';
+import { BillingService } from '../billing/billing.service';
 import { Clock } from '../platform/clock';
 import { hashToken } from '../platform/crypto/token-hash';
 import { AccountTransaction } from '../platform/database/account-transaction';
@@ -31,6 +32,7 @@ export class SessionsService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(UsersService) private readonly users: UsersService,
+    @Inject(BillingService) private readonly billing: BillingService,
   ) {}
 
   async context(
@@ -43,22 +45,29 @@ export class SessionsService {
       this.users.profile(userId),
       this.team.storeContext(userId, storeId),
     ]);
-    // Turned-off extensions hide their pages from the menu; the data stays.
-    const extensions =
-      metadata.storeId && access ? await this.team.storeExtensions(metadata.storeId) : [];
     const selected =
       metadata.storeId && metadata.name ? { storeId: metadata.storeId, name: metadata.name } : null;
+    const currentStore = selected && access ? await this.describeShop(selected, access) : null;
     return {
       user: { id: profile.id, name: profile.name },
       hasMemberships: metadata.hasMemberships,
-      currentStore:
-        selected && access
-          ? {
-              ...selected,
-              ...this.storeFlags(access, extensions),
-            }
-          : null,
+      currentStore,
       contextTag: sessionContextTag(sessionId, storeId, access),
+    };
+  }
+
+  private async describeShop(shop: { storeId: string; name: string }, access: StoreAccess) {
+    const [extensions, subscription] = await Promise.all([
+      this.team.storeExtensions(shop.storeId),
+      this.billing.currentSubscription(shop.storeId).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 'SUBSCRIPTION_NOT_FOUND') return undefined;
+        throw error;
+      }),
+    ]);
+    return {
+      ...shop,
+      ...(subscription ? { planName: subscription.planName } : {}),
+      ...this.storeFlags(access, extensions),
     };
   }
 

@@ -303,6 +303,27 @@ describe('Session boundary over Fastify and Postgres', () => {
     }
   });
 
+  it('returns the selected shop plan even for staff without billing access', async () => {
+    await admin.pool.query(
+      `insert into subscriptions (id, store_id, plan_id, status, current_period_price_poisha,
+         current_period_start, current_period_end)
+       select gen_random_uuid(), $1, id, 'active', 0, now(), now() + interval '30 days'
+       from plans where code = 'growth'`,
+      [storeId],
+    );
+    try {
+      const context = await app.inject({ url: '/me/context', headers: { cookie: cookie() } });
+      expect(context.statusCode).toBe(200);
+      expect(context.json().currentStore).toMatchObject({
+        storeId,
+        planName: 'Growth',
+        canViewBilling: false,
+      });
+    } finally {
+      await admin.pool.query('delete from subscriptions where store_id = $1', [storeId]);
+    }
+  });
+
   it('returns verified shell context and rejects stale store preconditions before writes', async () => {
     const context = await app.inject({ url: '/me/context', headers: { cookie: cookie() } });
     expect(context.statusCode).toBe(200);

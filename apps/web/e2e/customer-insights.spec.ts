@@ -18,7 +18,7 @@ test('shows the insight cards and hides one marked not useful', async ({
     token: string;
     storeIds: [string, string];
   };
-  const evidence = resolve(process.cwd(), '../../docs/design/evidence/cus-13-insights');
+  const evidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-insights');
   await mkdir(evidence, { recursive: true });
   await context.addCookies([
     { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
@@ -39,6 +39,7 @@ test('shows the insight cards and hides one marked not useful', async ({
     periodStart: '2026-08-31',
     periodEnd: '2026-11-28',
     ordersInPeriod: 240,
+    kpis: { repeatPurchasePercent: 40, usualGapDays: 21, averageSpendPoisha: 85000 },
     ready: true,
     insights: [
       {
@@ -82,11 +83,15 @@ test('shows the insight cards and hides one marked not useful', async ({
   await page.getByRole('link', { name: 'Customer insights', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Customer insights' })).toBeVisible();
   await expect(page.getByText('240 orders, 31 Aug to 28 Nov 2026.')).toBeVisible();
+  await expect(page.getByText('Buy again', { exact: true })).toBeVisible();
+  await expect(page.getByText('21 days', { exact: true })).toBeVisible();
+  await expect(page.getByText('120 orders · 35% repeat', { exact: true })).toBeVisible();
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { abuseReportReviewRoles } from '@dakly/contracts/admin';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 
 export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
@@ -16,6 +17,11 @@ export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
       {['support', 'super_admin'].includes(role) ? (
         <Link href="/data-requests" className="text-action underline">
           Data requests
+        </Link>
+      ) : null}
+      {abuseReportReviewRoles.includes(role) ? (
+        <Link href="/abuse-reports" className="text-action underline">
+          Abuse reports
         </Link>
       ) : null}
       <Link href="/support" className="text-action underline">

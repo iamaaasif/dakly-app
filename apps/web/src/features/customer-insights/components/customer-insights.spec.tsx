@@ -30,6 +30,7 @@ const ready: CustomerInsightsResponse = {
   periodStart: '2026-08-31',
   periodEnd: '2026-11-28',
   ordersInPeriod: 240,
+  kpis: { repeatPurchasePercent: 40, usualGapDays: 21, averageSpendPoisha: 85000 },
   ready: true,
   insights: [
     {
@@ -138,6 +139,15 @@ describe('CustomerInsightsScreen', () => {
     show();
     expect(await screen.findByText('Insights appear after 100 orders')).toBeTruthy();
     expect(screen.getByText('12 orders in the last 90 days so far.')).toBeTruthy();
+  });
+
+  it('shows the source KPIs and the exact numbers next to each chart bar', async () => {
+    serve(ready);
+    show();
+    expect(await screen.findByText('40.00%', { exact: true })).toBeTruthy();
+    expect(screen.getByText('21 days', { exact: true })).toBeTruthy();
+    expect(screen.getByText('৳850', { exact: true })).toBeTruthy();
+    expect(screen.getByText('Reached 2nd order')).toBeTruthy();
   });
 
   it('shows the fact and tip and hides a card marked not useful', async () => {
