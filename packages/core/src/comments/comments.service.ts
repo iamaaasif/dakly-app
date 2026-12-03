@@ -269,6 +269,10 @@ export class CommentsService {
     );
     if (!(await this.repository.claimPublicReply(storeId, id, this.clock.now(), by.scope)))
       throw commentError('COMMENT_ALREADY_REPLIED');
+    if (await this.stores.isSuspended(storeId)) {
+      await this.repository.releasePublicReply(storeId, id, this.clock.now());
+      throw commentError('COMMENT_STORE_SUSPENDED');
+    }
     let externalReplyId: string;
     try {
       ({ externalReplyId } = await this.connections.replyToMetaComment(prepared, {
@@ -309,6 +313,10 @@ export class CommentsService {
       channel,
     );
     await this.claimPrivateReply(storeId, row, by.scope);
+    if (await this.stores.isSuspended(storeId)) {
+      await this.repository.releasePrivateReply(storeId, id, this.clock.now());
+      throw commentError('COMMENT_STORE_SUSPENDED');
+    }
     try {
       await this.connections.sendMetaPrivateReply(prepared, {
         channel,

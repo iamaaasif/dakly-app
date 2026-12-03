@@ -349,7 +349,10 @@ describe('AutomationRunsService', () => {
         at: clockNow,
       }),
     };
-    const stores = { sendingSettings: async () => ({ timeZone: 'Asia/Dhaka' }) };
+    const stores = {
+      sendingSettings: async () => ({ timeZone: 'Asia/Dhaka' }),
+      isSuspended: async () => false,
+    };
     // Like the SMS driver: the same operation key sends nothing new.
     const messaging = {
       latestChatRoute: async (

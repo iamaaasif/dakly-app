@@ -7,9 +7,13 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
+import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import { createDatabase } from '@dakly/db/client';
 
+import { AiModule } from '../ai/ai.module';
+import { AiService } from '../ai/ai.service';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StaffTransaction } from '../platform/database/staff-transaction';
@@ -17,17 +21,18 @@ import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { createHttpServer } from '../platform/http/http-server';
 import { registerSessionCookies } from '../platform/http/session-cookie';
 import { AdminModule } from './admin.module';
+import { StaffAuditService } from './staff-audit.service';
 import { StaffSessionsService } from './staff-sessions.service';
 
 class TestModule {}
-Module({ imports: [DatabaseModule, AuthModule, AdminModule] })(TestModule);
+Module({ imports: [DatabaseModule, AuthModule, AdminModule, AiModule] })(TestModule);
 const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeIds: string[] = [],
   staffIds: string[] = [];
 let app: NestFastifyApplication;
 let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
 
-async function fixture(role: 'support' | 'super_admin' | 'finance' = 'support') {
+async function fixture(role: StaffIdentity['role'] = 'support') {
   const storeId = randomUUID(),
     staffId = randomUUID(),
     email = `${staffId}@example.test`;
@@ -266,5 +271,111 @@ describe('Staff reopening of a closing store', () => {
   it('turns away finance staff', async () => {
     const f = await fixture('finance');
     expect((await reopen(f)).statusCode).toBe(403);
+  });
+});
+
+describe('Staff suspension of a store', () => {
+  const change = (
+    f: Fixture,
+    action: 'suspend' | 'unsuspend',
+    payload: object = {
+      reason,
+      confirmed: true,
+    },
+  ) => call(f, `/admin/stores/${f.storeId}/${action}`, payload);
+
+  it('suspends and unsuspends a store as trust and safety staff, with an audit for each change', async () => {
+    const f = await fixture('trust_safety');
+    const other = await fixture();
+    const suspended = await change(f, 'suspend');
+    expect(suspended.statusCode).toBe(201);
+    expect(suspended.json()).toEqual({ status: 'suspended', suspendedReason: reason });
+    expect(await storeStatus(f.storeId)).toBe('suspended');
+    expect(await storeStatus(other.storeId)).toBe('active');
+    expect(await auditActions(f.storeId)).toEqual(['store.suspended']);
+
+    const unsuspended = await change(f, 'unsuspend');
+    expect(unsuspended.statusCode).toBe(201);
+    expect(unsuspended.json()).toEqual({ status: 'active', suspendedReason: null });
+    expect(await storeStatus(f.storeId)).toBe('active');
+    expect(await auditActions(f.storeId)).toEqual(['store.suspended', 'store.unsuspended']);
+  });
+
+  it('requires a reason and confirmation and rejects an attempted store override', async () => {
+    const f = await fixture('super_admin');
+    const other = await fixture();
+    for (const payload of [
+      { reason: 'short', confirmed: true },
+      { reason, confirmed: false },
+      { reason, confirmed: true, storeId: other.storeId },
+    ]) {
+      expect((await change(f, 'suspend', payload)).statusCode).toBe(400);
+    }
+    expect(await storeStatus(f.storeId)).toBe('active');
+    expect(await storeStatus(other.storeId)).toBe('active');
+    expect(await auditActions(f.storeId)).toEqual([]);
+  });
+
+  it.each(['support', 'finance', 'ops', 'analyst'] as const)(
+    'turns away %s staff',
+    async (role) => {
+      const f = await fixture(role);
+      expect((await change(f, 'suspend')).statusCode).toBe(403);
+      expect((await change(f, 'unsuspend')).statusCode).toBe(403);
+      expect(await auditActions(f.storeId)).toEqual([]);
+    },
+  );
+
+  it('blocks text, embedding, audio and image AI for a suspended shop', async () => {
+    const f = await fixture('trust_safety');
+    expect((await change(f, 'suspend')).statusCode).toBe(201);
+    const ai = app.get(AiService);
+    expect(
+      await ai.run(f.storeId, {
+        tier: 'fast',
+        purpose: 'ask',
+        usageReference: 'test',
+        prompt: { version: 'test', instructions: 'Summarize' },
+        input: 'Shop',
+        output: z.string(),
+      }),
+    ).toEqual({ kind: 'failure', code: 'AI_PAUSED' });
+    await expect(ai.embed(f.storeId, ['Shop'])).rejects.toMatchObject({ code: 'AI_PAUSED' });
+    expect(
+      await ai.transcribe(f.storeId, {
+        audio: { bytes: new Uint8Array(), contentType: 'audio/ogg' },
+        hint: '',
+        usageReference: 'test',
+      }),
+    ).toEqual({ kind: 'failure', code: 'AI_PAUSED' });
+    expect(await ai.generateImage(f.storeId, { prompt: 'Shop', promptVersion: 'test' })).toEqual({
+      kind: 'failure',
+      code: 'AI_PAUSED',
+    });
+  });
+
+  it('leaves the shop active when the staff audit cannot be written', async () => {
+    const f = await fixture('trust_safety');
+    const audit = vi.spyOn(app.get(StaffAuditService), 'recordForStore');
+    audit.mockRejectedValueOnce(new Error('Audit storage unavailable'));
+    try {
+      expect((await change(f, 'suspend')).statusCode).toBe(500);
+      expect(await storeStatus(f.storeId)).toBe('active');
+      expect(await auditActions(f.storeId)).toEqual([]);
+    } finally {
+      audit.mockRestore();
+    }
+  });
+
+  it('leaves closing stores and their audit history alone', async () => {
+    const f = await fixture('super_admin');
+    await database.pool.query(
+      "update stores set status='closing', delete_after = now() + interval '10 days' where id=$1",
+      [f.storeId],
+    );
+    expect((await change(f, 'suspend')).statusCode).toBe(409);
+    expect((await change(f, 'unsuspend')).statusCode).toBe(409);
+    expect(await storeStatus(f.storeId)).toBe('closing');
+    expect(await auditActions(f.storeId)).toEqual([]);
   });
 });

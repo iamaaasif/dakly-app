@@ -93,3 +93,13 @@ export const reopenStoreSchema = z.strictObject({
   confirmed: z.literal(true, { error: 'Confirm the effect before saving' }),
 });
 export type ReopenStoreInput = z.infer<typeof reopenStoreSchema>;
+
+export const changeStoreSuspensionSchema = z.strictObject({
+  reason: supportReasonSchema,
+  confirmed: z.literal(true, { error: 'Confirm the effect before saving' }),
+});
+export type ChangeStoreSuspensionInput = z.infer<typeof changeStoreSuspensionSchema>;
+export type StoreSuspensionResponse = {
+  status: 'active' | 'suspended';
+  suspendedReason: string | null;
+};

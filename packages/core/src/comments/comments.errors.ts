@@ -2,6 +2,7 @@ import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const COMMENT_ERRORS = {
   CHATS_DISABLED: { status: 403, message: 'Enable Chats to open comments' },
+  COMMENT_STORE_SUSPENDED: { status: 409, message: 'This shop is suspended' },
   COMMENT_NOT_FOUND: { status: 404, message: 'Comment not found' },
   COMMENT_ALREADY_REPLIED: { status: 409, message: 'You already replied to this comment' },
   COMMENT_PRIVATE_REPLY_USED: {

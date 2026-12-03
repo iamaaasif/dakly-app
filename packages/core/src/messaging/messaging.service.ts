@@ -15,6 +15,7 @@ import { OutboxService } from '../platform/outbox/outbox.service';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SmsService } from '../sms/sms.service';
 import { SmsSendersService } from '../sms-senders/sms-senders.service';
+import { StoresService } from '../stores/stores.service';
 import { ChannelDispatchService, type CampaignMessageContent } from './channel-dispatch.service';
 import { consentConfirmation } from './consent-confirmation';
 import {
@@ -94,6 +95,7 @@ export class MessagingService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(OutboundMessagingRepository) private readonly outbound: OutboundMessagingRepository,
     @Inject(ChannelDispatchService) private readonly dispatch: ChannelDispatchService,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   receiveInboundMessage(storeId: string, input: InboundMessageInput): Promise<ReceiveOutcome> {
@@ -287,6 +289,7 @@ export class MessagingService {
     if (message.destination !== undefined && to !== message.destination)
       throw messagingError('MESSAGING_DESTINATION_CHANGED');
     if (!to) throw messagingError('MESSAGING_CONTACT_HAS_NO_PHONE');
+    if (await this.stores.isSuspended(storeId)) throw messagingError('MESSAGING_STORE_SUSPENDED');
     const parts = countSmsParts(message.body);
     const { providerMessageId } = await this.smsService.send({
       to,
@@ -351,16 +354,23 @@ export class MessagingService {
       category?: OutgoingChannelMessage['category'];
       imageUrl?: string;
       buttons?: { title: string; payload: string }[];
+      retryOnSuspension?: boolean;
     },
   ) {
-    const { imageUrl, buttons, category = 'marketing', ...message } = input;
+    const {
+      imageUrl,
+      buttons,
+      category = 'marketing',
+      retryOnSuspension = false,
+      ...message
+    } = input;
     const { messageId } = await this.queueMessage(
       storeId,
       { ...message, category, actor: { kind: 'system' } },
       false,
     );
     const content: CampaignMessageContent = { imageUrl, buttons };
-    return this.dispatch.sendCampaignMessage(storeId, messageId, content);
+    return this.dispatch.sendCampaignMessage(storeId, messageId, content, retryOnSuspension);
   }
 
   private queueMessage(storeId: string, input: OutgoingChannelMessage, requestSend: boolean) {

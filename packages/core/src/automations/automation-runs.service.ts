@@ -34,6 +34,7 @@ import {
   type Delivery,
   endWithUnknownOutcome,
   exited,
+  failed,
   firstSendStop,
   type GateResult,
   goOn,
@@ -141,7 +142,9 @@ export class AutomationRunsService {
       step.kind === 'send'
         ? await this.repository.findSendingStep(storeId, claim.runId, claim.stepKey)
         : undefined;
-    const held = holdOrEnd(run, now);
+    const held = (await this.stores.isSuspended(storeId))
+      ? failed('This shop is suspended', now)
+      : holdOrEnd(run, now);
     if (held) return started ? endWithUnknownOutcome(held) : held;
     const facts: RunFacts = {
       ...run,

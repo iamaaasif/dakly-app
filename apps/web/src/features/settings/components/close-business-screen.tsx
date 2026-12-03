@@ -26,14 +26,19 @@ export function CloseBusinessScreen() {
     content = <QueryError message={closure.error.message} onRetry={() => void closure.refetch()} />;
   else if (closure.data?.status === 'closing')
     content = <ClosingNotice deleteAfter={closure.data.deleteAfter} />;
+  else if (closure.data?.status === 'suspended') content = <ExportSection suspended />;
   else if (closure.data && settings.data) content = <CloseForm storeName={settings.data.name} />;
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Close business</h1>
-        <p className="mt-1 text-sm text-text-muted">
-          Stop your plan and delete this store&apos;s data after 30 days.
-        </p>
+        <h1 className="text-xl font-bold md:text-2xl">
+          {closure.data?.status === 'suspended' ? 'Export shop data' : 'Close business'}
+        </h1>
+        {closure.data?.status !== 'suspended' ? (
+          <p className="mt-1 text-sm text-text-muted">
+            Stop your plan and delete this store&apos;s data after 30 days.
+          </p>
+        ) : null}
       </div>
       <Link href="/settings" className="inline-flex min-h-10 items-center text-action underline">
         Back to settings
@@ -56,14 +61,16 @@ function ClosingNotice({ deleteAfter }: { deleteAfter: string }) {
   );
 }
 
-function ExportSection() {
+function ExportSection({ suspended = false }: { suspended?: boolean }) {
   const download = useExportBeforeClosing();
   return (
     <section className="space-y-3" aria-label="Download your data">
-      <h2 className="font-semibold">Download your data first</h2>
+      <h2 className="font-semibold">
+        {suspended ? 'Download your data' : 'Download your data first'}
+      </h2>
       <p className="text-sm text-text-muted">
-        Keep a copy of your customers and your orders with their sales lines. After 30 days they
-        cannot be recovered.
+        Keep a copy of your customers and your orders with their sales lines.
+        {suspended ? null : ' After 30 days they cannot be recovered.'}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button

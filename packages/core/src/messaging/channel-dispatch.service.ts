@@ -139,6 +139,7 @@ export class ChannelDispatchService {
         await this.recordChannelOutcome(storeId, message, errorCode);
         return { isWebsite: true };
       };
+      if (await this.stores.isSuspended(storeId)) return refuse('store_inactive');
       if (!identityId || !category || body === null) return refuse('send_intent_missing');
       const refusal = await this.visitorRefusal(storeId, category);
       if (refusal) return refuse(refusal);
@@ -213,18 +214,27 @@ export class ChannelDispatchService {
     storeId: string,
     messageId: string,
     content: CampaignMessageContent,
+    retryOnSuspension: boolean,
   ): Promise<CampaignSendResult> {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     const pending = await this.prepareCampaignDispatch(storeId, messageId);
     // Nothing was prepared: the message was already attempted, so its outcome is not known here.
-    return pending ? this.submit(storeId, pending, content) : { status: 'unconfirmed' };
+    return pending
+      ? this.submit(storeId, pending, content, retryOnSuspension)
+      : { status: 'unconfirmed' };
   }
 
   private async submit(
     storeId: string,
     pending: PendingDispatch,
     content: CampaignMessageContent,
+    retryOnSuspension = false,
   ): Promise<CampaignSendResult> {
+    if (await this.stores.isSuspended(storeId)) {
+      if (!retryOnSuspension) return this.failed(storeId, pending, 'store_inactive');
+      await this.outbound.releaseAttempt(storeId, pending.id);
+      return { status: 'failed', errorCode: 'store_inactive' };
+    }
     let sent;
     try {
       sent = await this.connections.sendMetaMessage(pending.credential, {
@@ -299,6 +309,8 @@ export class ChannelDispatchService {
       if (!row || row.channel === 'website') return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
+      if (await this.stores.isSuspended(storeId))
+        return this.recordChannelOutcome(storeId, message, 'store_inactive');
       if (!identityId || !category || body === null)
         return this.recordChannelOutcome(storeId, message, 'send_intent_missing');
       if (category === 'marketing')
