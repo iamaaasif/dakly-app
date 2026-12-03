@@ -608,9 +608,11 @@ A tap uses the send step in `workflow:<step row id>:<button key>` to find the ru
 
 Its exits are Order is confirmed and Order is cancelled. The runner checks the order before each step and again at send time. An order saved as confirmed exits before the first message, and an order confirmed or cancelled later gets no reminder. A confirmation message only goes out while the order is in To confirm. An order on hold ends the run with reason `order_not_awaiting_confirmation` before the send. If staff put it back in To confirm before the check, the next message can send.
 
-The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. The remaining templates need these sources.
+The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. **Delivery feedback** starts when staff mark an order delivered. It waits two hours and asks the buyer in Bangla to reply in the same chat. The message uses an open WhatsApp, Messenger or Instagram window and the next send still runs through the usual checks. A cancelled order exits before the message.
 
-- Delivery feedback and cross-sell need the workflow link field from CAMP-14. Their order events already exist.
+The remaining templates need these sources.
+
+- A link-based review request needs a review destination. Cross-sell needs the storefront link from CAMP-14. Both can use the existing delivery event.
 - Advance not paid needs a signal that an order's requested advance remains unpaid at its deadline. `payment.failed` reports a failed payment intent. `order_paid` runs on `order.cod_collected`.
 - Win back and reorder reminders need the daily `days_since_last_order` and `reorder_due` schedules. Welcome new lead needs `chat.lead_saved`.
 - Abandoned cart and checkout need store sync (Q13). Browse abandonment needs the tracking script.
@@ -686,6 +688,7 @@ Festival greetings are campaigns, not workflows (Asif, 16 Nov): a shop sends the
 | Birthday                        | Birthday                                           | Greeting at 10:00; wait 7 days                                                                       | Placed order | Special occasion | Birthdays |
 | COD order confirmation          | Order placed, payment status COD pending           | SMS with the confirm link; wait 6 hours; SMS reminder; exit when the order is confirmed or cancelled | None         | Transactional    | Orders    |
 | Order shipped                   | Order moved to With courier                        | SMS that the order is on its way; exit if the order is cancelled                                     | None         | Transactional    | Orders    |
+| Delivery feedback               | Order marked delivered                             | Wait 2 hours and ask for a reply about delivery in an open chat                                      | None         | Post-purchase    | Orders    |
 | Thank you after the first order | First order placed                                 | Wait 1 day; thank-you message; exit if the order is cancelled                                        | None         | Post-purchase    | Orders    |
 | Cancellation follow-up          | Order cancelled                                    | Wait 1 day; message asking whether you can help                                                      | Placed order | Post-purchase    | Orders    |
 | Comment to DM: price on request | Comment on a post with a price word                | Private reply with the product card; public reply from 3 wordings with no price                      | Placed order | Welcome          | Channels  |

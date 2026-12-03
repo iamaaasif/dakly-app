@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { TriggerKey } from '@dakly/contracts/automations/catalogue';
 import type { AutomationGraph } from '@dakly/contracts/automations/graph';
+import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
 
 import { CommentPostProductsService } from '../comments/comment-post-products.service';
@@ -31,10 +32,10 @@ const eventAt = new Date('2026-11-20T10:00:00.000Z');
 
 type TriggerFilters = AutomationGraph['trigger']['filters'];
 
-async function workflow(key: TriggerKey, filters: TriggerFilters = []) {
+async function workflow(key: TriggerKey, filters: TriggerFilters = [], recipe?: AutomationGraph) {
   const id = randomUUID();
   const version = randomUUID();
-  const graph: AutomationGraph = {
+  const graph: AutomationGraph = recipe ?? {
     trigger: { key, filters },
     reEntry: { rule: 'every_time' },
     workflowFilters: [],
@@ -260,5 +261,31 @@ describe('order triggers (Postgres)', () => {
     expect(await runs(shipped)).toBe(0);
     await moved(orderId, 'with_courier');
     expect(await runs(shipped)).toBe(1);
+  });
+
+  it('starts the delivery feedback template once when the order is delivered', async () => {
+    expect(automationTemplates).toHaveProperty('delivery_feedback');
+    const recipe = automationTemplates.delivery_feedback.graph;
+    const feedback = await workflow(recipe.trigger.key, [], recipe);
+    const orderId = await order(8);
+    await moved(orderId, 'with_courier');
+    expect(await runs(feedback)).toBe(0);
+
+    await admin.pool.query("update orders set stage='delivered' where id=$1", [orderId]);
+    const delivered = {
+      id: randomUUID(),
+      type: 'order.stage_changed',
+      occurredAt: eventAt.toISOString(),
+      payload: { orderId, from: 'with_courier', to: 'delivered' },
+    } as const;
+    await entries.startMatchingOrder(storeId, delivered);
+    await entries.startMatchingOrder(storeId, delivered);
+    const { rows } = await admin.pool.query(
+      'select contact_id, trigger_order_id, current_step_key from automation_runs where automation_id=$1',
+      [feedback],
+    );
+    expect(rows).toEqual([
+      { contact_id: contactId, trigger_order_id: orderId, current_step_key: 'wait' },
+    ]);
   });
 });
