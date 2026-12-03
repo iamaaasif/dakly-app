@@ -8,6 +8,7 @@ import {
   HttpCode,
   Inject,
   Post,
+  Patch,
   Req,
   Res,
 } from '@nestjs/common';
@@ -19,6 +20,8 @@ import {
   sessionListSchema,
   type SessionListQuery,
   sessionIdSchema,
+  changeAccountProfileSchema,
+  type ChangeAccountProfileInput,
   activeStoreSchema,
   type ActiveStoreInput,
   type SessionContext,
@@ -85,6 +88,14 @@ export class SessionsController {
   @Get('me')
   me(@CurrentUser() userId: string) {
     return this.users.profile(userId);
+  }
+
+  @Patch('me')
+  changeProfile(
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(changeAccountProfileSchema)) input: ChangeAccountProfileInput,
+  ) {
+    return this.users.changeName(userId, input.name);
   }
 
   @Get('me/context')
