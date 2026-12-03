@@ -13,6 +13,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 
 import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
@@ -270,8 +271,9 @@ export class InboundMessagingRepository {
       inboundMessageId,
     }: { conversationId: string; outboundProviderMessageId: string; inboundMessageId?: string },
   ): Promise<boolean> {
-    return this.hasReplyAfterSend(
+    return this.hasReplyAfterAnchor(
       storeId,
+      'out',
       and(
         eq(messages.conversationId, conversationId),
         eq(messages.externalId, outboundProviderMessageId),
@@ -281,8 +283,9 @@ export class InboundMessagingRepository {
   }
 
   hasInboundReplyAfterOperation(storeId: string, contactId: string, operationKey: string) {
-    return this.hasReplyAfterSend(
+    return this.hasReplyAfterAnchor(
       storeId,
+      'out',
       and(
         eq(messages.idempotencyKey, outboundIdempotencyKey(operationKey)),
         eq(conversations.contactId, contactId),
@@ -291,9 +294,24 @@ export class InboundMessagingRepository {
     );
   }
 
-  private async hasReplyAfterSend(
+  async hasInboundReplyAfterTrigger(storeId: string, contactId: string, inboundMessageId: string) {
+    if (!z.uuid().safeParse(inboundMessageId).success) return false;
+    return this.hasReplyAfterAnchor(
+      storeId,
+      'in',
+      and(
+        eq(messages.id, inboundMessageId),
+        eq(conversations.contactId, contactId),
+        eq(messages.authorType, 'customer'),
+        eq(messages.status, 'received'),
+      ),
+    );
+  }
+
+  private async hasReplyAfterAnchor(
     storeId: string,
-    outbound: SQL | undefined,
+    anchorDirection: 'in' | 'out',
+    anchor: SQL | undefined,
     inboundMessageId?: string,
   ): Promise<boolean> {
     const reply = alias(messages, 'reply');
@@ -311,8 +329,8 @@ export class InboundMessagingRepository {
         .where(
           and(
             eq(messages.storeId, storeId),
-            eq(messages.direction, 'out'),
-            outbound,
+            eq(messages.direction, anchorDirection),
+            anchor,
             exists(
               tx
                 .select({ id: reply.id })
@@ -326,6 +344,10 @@ export class InboundMessagingRepository {
                     eq(reply.authorType, 'customer'),
                     eq(reply.status, 'received'),
                     gt(reply.sentAt, messages.sentAt),
+                    // A message already present in the trigger burst is not a new reply.
+                    anchorDirection === 'in'
+                      ? sql`(${reply.createdAt}, ${reply.id}) > (${messages.createdAt}, ${messages.id})`
+                      : undefined,
                   ),
                 ),
             ),
