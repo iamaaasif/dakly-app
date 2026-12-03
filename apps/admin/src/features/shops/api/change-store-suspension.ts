@@ -6,8 +6,8 @@ import type {
 } from '@dakly/contracts/admin-shops';
 import { ApiError } from '@dakly/ui/api-client';
 
-import { shopsKeys } from './shops-keys';
 import { adminApi } from '@/lib/api-client';
+import { shopsKeys } from '@/lib/shops-keys';
 
 export function useChangeStoreSuspension(storeId: string) {
   const client = useQueryClient();
