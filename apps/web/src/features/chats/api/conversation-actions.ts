@@ -6,6 +6,7 @@ import type {
   MarkNotCustomerInput,
   UpdateConversationInput,
 } from '@dakly/contracts/chats';
+import type { SetContactBlockedInput } from '@dakly/contracts/contacts';
 
 import { useStoreRequest } from '@/lib/store-request';
 
@@ -37,6 +38,15 @@ export function useMarkNotCustomer(id: string) {
     });
     await client.invalidateQueries({ queryKey: ['customers', contextTag] });
     return updated;
+  });
+}
+
+export function useSetChatContactBlocked(contactId: string) {
+  const { contextTag } = useStoreRequest();
+  const client = useQueryClient();
+  return useChatAction<SetContactBlockedInput>(async (request, body) => {
+    await request<void>(`/contacts/${contactId}/blocked`, { method: 'PATCH', body });
+    await client.invalidateQueries({ queryKey: ['customers', contextTag] });
   });
 }
 
