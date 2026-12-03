@@ -682,7 +682,7 @@ Festival greetings are campaigns, not workflows (Asif, 16 Nov): a shop sends the
 
 | Template                        | Trigger                                            | Steps (default)                                                                                      | Goal         | Category         | Needs     |
 | ------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------ | ---------------- | --------- |
-| Welcome new subscribers         | Consent given                                      | Welcome now; wait 2 days; SMS with best sellers                                                      | Placed order | Welcome          |           |
+| Welcome new subscribers         | Consent given                                      | Welcome now; wait 2 days; Messenger link to the shop's website                                       | Placed order | Welcome          |           |
 | Chat follow-up                  | Chat started on Messenger                          | Wait 2 hours; Messenger follow-up inside the window; exit if they reply                              | Placed order | Abandoned        | Channels  |
 | Back in stock                   | Variant restocked, person on waiting list          | Message with the product and order link                                                              | Placed order | Abandoned        | Products  |
 | Birthday                        | Birthday                                           | Greeting at 10:00; wait 7 days                                                                       | Placed order | Special occasion | Birthdays |
