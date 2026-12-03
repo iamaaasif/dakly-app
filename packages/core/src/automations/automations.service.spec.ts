@@ -225,6 +225,7 @@ describe('AutomationsService publish checks', () => {
   it.each([
     { action: 'add_tag', tag: 'vip' },
     { action: 'create_task', title: 'ফোন করুন' },
+    { action: 'notify_team', text: 'একজন ক্রেতা অর্ডার করতে চান।' },
   ] as const)('publishes the $action action', async (action) => {
     const graph: AutomationGraph = {
       ...welcome,
