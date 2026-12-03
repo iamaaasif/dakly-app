@@ -1,19 +1,38 @@
 'use client';
+import type { ReactNode } from 'react';
+
 import type { ReconciliationLine } from '@dakly/contracts/admin-reconciliation';
 import { formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Card } from '@dakly/ui/card';
 
 import { LineForm } from './line-form';
+import { ManualMatch } from './manual-match';
 
-const gatewayNames = { bkash: 'bKash', nagad: 'Nagad', city_bank: 'City Bank' } as const;
+export const gatewayNames = { bkash: 'bKash', nagad: 'Nagad', city_bank: 'City Bank' } as const;
 
-export function LineCard({ line, canEdit }: { line: ReconciliationLine; canEdit: boolean }) {
+const lineLabels = {
+  unmatched: 'Unmatched',
+  escalated: 'Escalated',
+  matched: 'Matched',
+  gateway_error: 'Gateway error',
+  refunded: 'Refunded',
+} satisfies Record<ReconciliationLine['status'], string>;
+
+export function LineCard({
+  line,
+  canEdit,
+  children,
+}: {
+  line: ReconciliationLine;
+  canEdit?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">{gatewayNames[line.gateway]}</h2>
-        <Badge>{line.status === 'escalated' ? 'Escalated' : 'Unmatched'}</Badge>
+        <h3 className="font-semibold">{gatewayNames[line.gateway]}</h3>
+        <Badge>{lineLabels[line.status]}</Badge>
       </div>
       <dl className="grid grid-cols-2 gap-1">
         <dt className="text-muted">Transaction</dt>
@@ -26,7 +45,13 @@ export function LineCard({ line, canEdit }: { line: ReconciliationLine; canEdit:
         <dd>{line.settlementDate}</dd>
       </dl>
       {line.note ? <p className="text-muted">Note: {line.note}</p> : null}
-      {canEdit ? <LineForm lineId={line.id} /> : null}
+      {canEdit ? (
+        <>
+          <ManualMatch lineId={line.id} />
+          <LineForm lineId={line.id} />
+        </>
+      ) : null}
+      {children}
     </Card>
   );
 }

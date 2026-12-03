@@ -1,6 +1,6 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Controller, useForm, type UseFormReturn } from 'react-hook-form';
 
 import type { RefundablePayment, RefundResponse } from '@dakly/contracts/admin-refunds';
@@ -9,7 +9,7 @@ import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { Input } from '@dakly/ui/input';
 
-import { useIssueRefund } from '../api/refunds';
+import { useIssueRefund, type RefundTarget } from '../api/refunds';
 import {
   manualRefundFormSchema,
   refundFormSchema,
@@ -58,9 +58,11 @@ function RefundResult({ result }: { result: RefundResponse }) {
   );
 }
 
-export function RefundForm({ storeId, payment }: { storeId: string; payment: RefundablePayment }) {
+type RefundFormProps = { target: RefundTarget; payment: RefundablePayment };
+
+export function RefundForm({ target, payment }: RefundFormProps) {
   const isManual = payment.gateway === 'nagad';
-  const issue = useIssueRefund(storeId, isManual);
+  const issue = useIssueRefund(target, payment.id, isManual);
   // One key per attempt: a double click or a retry returns the first refund, never a second one.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<RefundFormValues>({
@@ -70,7 +72,6 @@ export function RefundForm({ storeId, payment }: { storeId: string; payment: Ref
   const submit = form.handleSubmit((values) =>
     issue.mutate(
       {
-        paymentIntentId: payment.id,
         amountPoisha: takaTextToPoisha(values.amount),
         reason: values.reason,
         idempotencyKey,
@@ -85,7 +86,7 @@ export function RefundForm({ storeId, payment }: { storeId: string; payment: Ref
       },
     ),
   );
-  const id = `refund-${payment.id}`;
+  const id = useId();
   return (
     <form className="space-y-3" onSubmit={submit}>
       <label htmlFor={`${id}-amount`}>

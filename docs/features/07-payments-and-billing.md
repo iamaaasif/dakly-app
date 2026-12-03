@@ -183,7 +183,7 @@ Used for flow A (cards) and flow B (cards). City Bank's e-commerce acquiring run
 #### Reconciliation
 
 - A job runs at 1, 5, 15 and 60 minutes after an intent goes `pending`, and then every 6 hours for 3 days, calling the gateway's query or status API. This catches customers who paid but closed the page before the callback.
-- Every night, Dakly imports or fetches each gateway's settlement report for Dakly's own merchant accounts (flow A) and matches by trxID and amount. Unmatched lines go to the admin panel's Reconciliation queue (tab 11).
+- The nightly job matches settlement lines loaded for Dakly's own merchant accounts (flow A) by gateway, trxID and verified gross amount. Unmatched lines go to the admin Reconciliation queue. The report loader is a separate input to this job and needs a production gateway report source.
 - For flow B, Dakly does not reconcile settlements (that money is the shop's), but it shows the shop a CSV export they can match against their own gateway statement.
 
 ### Business rules
@@ -421,7 +421,10 @@ also creates an in-app notice.
 Nightly reconciliation matches loaded settlement lines for Dakly billing by
 gateway, transaction id and verified gross amount. A match updates the line and
 the intent together. Unmatched lines remain available for staff review. Shop and
-sandbox payments are excluded from this settlement match.
+sandbox payments are excluded. A staff match uses a verified live payment on the
+same gateway for the same gross amount. The queue also shows payments still
+waiting for settlement 72 hours after success and opens the standard staff
+refund flow from a matched settlement line.
 
 ### bKash driver (PAY-3)
 

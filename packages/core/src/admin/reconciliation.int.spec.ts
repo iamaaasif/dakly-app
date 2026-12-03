@@ -5,17 +5,29 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { Queue } from 'bullmq';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 
 import { AuthModule } from '../auth/auth.module';
+import { ReconcilePaymentSettlementsJob } from '../payments/jobs/reconcile-payment-settlements.job';
+import { SweepPaymentSettlementsJob } from '../payments/jobs/sweep-payment-settlements.job';
+import { PaymentCallbacksRepository } from '../payments/payment-callbacks.repository';
+import {
+  PaymentJobsService,
+  RECONCILE_PAYMENT_SETTLEMENTS,
+} from '../payments/payment-jobs.service';
+import { PaymentSettlementsRepository } from '../payments/payment-settlements.repository';
+import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StaffTransaction } from '../platform/database/staff-transaction';
+import { TenantDatabase } from '../platform/database/tenant-database';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { createHttpServer } from '../platform/http/http-server';
 import { registerSessionCookies } from '../platform/http/session-cookie';
+import { StoresService } from '../stores/stores.service';
 import { AdminModule } from './admin.module';
 import { StaffSessionsService } from './staff-sessions.service';
 
@@ -57,6 +69,7 @@ async function staff(role: 'finance' | 'ops' | 'super_admin' | 'analyst' = 'fina
 type Headers = Awaited<ReturnType<typeof staff>>;
 
 const lineIds: string[] = [];
+const storeIds: string[] = [];
 const close = {
   action: 'gateway_error',
   reason: 'Gateway reported a duplicate line',
@@ -73,12 +86,57 @@ function request(headers: Headers, method: 'GET' | 'POST', url: string, payload?
   });
 }
 
-async function line(status = 'unmatched') {
+async function line(status = 'unmatched', gateway = 'bkash', transactionId?: string) {
   const id = randomUUID();
   lineIds.push(id);
   await database.pool.query(
-    "insert into gateway_settlement_lines(id,gateway,settlement_date,gateway_transaction_id,amount_poisha,status) values($1::uuid,'bkash','2026-11-20',$1::text,149000,$2)",
-    [id, status],
+    "insert into gateway_settlement_lines(id,gateway,settlement_date,gateway_transaction_id,amount_poisha,status) values($1::uuid,$3,'2026-11-20',$4,149000,$2)",
+    [id, status, gateway, transactionId ?? id],
+  );
+  return id;
+}
+
+async function payment({
+  days = 4,
+  settled = false,
+  sandbox = false,
+  gateway = 'bkash',
+  amount = 149000,
+  shop = false,
+} = {}) {
+  const storeId = randomUUID(),
+    id = randomUUID();
+  storeIds.push(storeId);
+  await database.pool.query('insert into stores(id,name) values ($1,$2)', [storeId, 'রিনার দোকান']);
+  await database.pool.query(
+    `insert into payment_intents (id, store_id, flow, purpose, gateway, amount_poisha, merchant_reference,
+       status, verified_amount_poisha, gateway_payment_id, gateway_transaction_id, expires_at, succeeded_at,
+       settled_at, is_sandbox)
+     values ($1,$2,$11,$12,$3,$4,$5,'succeeded',$4,$6,$7,now(),
+       now() - $8 * interval '1 day',case when $9 then now() end,$10)`,
+    [
+      id,
+      storeId,
+      shop ? 'manual' : gateway,
+      amount,
+      `ref-${id}`,
+      `pay-${id}`,
+      `trx-${id}`,
+      days,
+      settled,
+      sandbox,
+      shop ? 'shop' : 'billing',
+      shop ? 'order_full' : 'subscription',
+    ],
+  );
+  return { id, storeId, transactionId: `trx-${id}` };
+}
+
+async function matchedLine(intentId: string, gateway: string) {
+  const id = await line('matched', gateway);
+  await database.pool.query(
+    'update gateway_settlement_lines set payment_intent_id=$1 where id=$2',
+    [intentId, id],
   );
   return id;
 }
@@ -124,6 +182,9 @@ afterAll(async () => {
   await database.pool.query('delete from staff_sessions where staff_user_id=any($1::uuid[])', [
     staffIds,
   ]);
+  for (const table of ['refunds', 'payment_events', 'payment_intents', 'audit_log'])
+    await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
+  await database.pool.query('delete from stores where id=any($1::uuid[])', [storeIds]);
   await database.pool.query('delete from staff_users where id=any($1::uuid[])', [staffIds]);
   await database.pool.end();
   await app?.close();
@@ -190,5 +251,185 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
     expect((await request(analyst, 'GET', '/admin/reconciliation')).statusCode).toBe(200);
     expect((await request(analyst, 'POST', url, close)).statusCode).toBe(403);
     expect((await statusOf(id)).status).toBe('unmatched');
+  });
+
+  it('lists verified live billing payments overdue for settlement across shops', async () => {
+    const headers = await staff('analyst');
+    const old = await payment();
+    const alsoOld = await payment({ days: 3 });
+    const recent = await payment({ days: 2 });
+    const settled = await payment({ settled: true });
+    const sandbox = await payment({ sandbox: true });
+    const shop = await payment({ shop: true });
+    const response = await request(headers, 'GET', '/admin/reconciliation/unconfirmed');
+    expect(response.statusCode, response.body).toBe(200);
+    const ids = response.json().payments.map((row: { id: string }) => row.id);
+    expect(ids).toEqual(expect.arrayContaining([old.id, alsoOld.id]));
+    for (const row of [recent, settled, sandbox, shop]) expect(ids).not.toContain(row.id);
+  });
+
+  it('manually matches a verified payment once under contention and records the reason', async () => {
+    const finance = await staff();
+    const analyst = await staff('analyst');
+    const intent = await payment();
+    const ids = [await line(), await line('escalated')];
+    const input = {
+      paymentIntentId: intent.id,
+      reason: 'Verified the report reference by hand',
+      confirmed: true,
+    };
+    const match = (id: string, headers = finance) =>
+      request(headers, 'POST', `/admin/reconciliation/lines/${id}/match`, input);
+
+    expect((await match(ids[0]!, analyst)).statusCode).toBe(403);
+    const responses = await Promise.all(ids.map((id) => match(id)));
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    const matched = await database.pool.query(
+      "select id from gateway_settlement_lines where payment_intent_id=$1 and status='matched'",
+      [intent.id],
+    );
+    expect(matched.rowCount).toBe(1);
+    const audit = await database.pool.query(
+      "select target_id, reason from staff_audit_log where target_id=any($1::uuid[]) and action='settlement_line.matched'",
+      [ids],
+    );
+    expect(audit.rows).toEqual([{ target_id: matched.rows[0].id, reason: input.reason }]);
+    const stale = await request(finance, 'GET', '/admin/reconciliation/unconfirmed');
+    expect(stale.json().payments.map((row: { id: string }) => row.id)).not.toContain(intent.id);
+  });
+
+  it('leaves both sides unchanged when the line is closed or the verified gross differs', async () => {
+    const headers = await staff();
+    const matching = await payment();
+    const mismatched = await payment({ amount: 148999 });
+    const closed = await line('gateway_error');
+    const open = await line();
+    for (const [id, intent] of [
+      [closed, matching],
+      [open, mismatched],
+    ] as const) {
+      const response = await request(headers, 'POST', `/admin/reconciliation/lines/${id}/match`, {
+        paymentIntentId: intent.id,
+        reason: close.reason,
+        confirmed: true,
+      });
+      expect(response.statusCode, response.body).toBe(409);
+    }
+    expect((await statusOf(open)).status).toBe('unmatched');
+    const unchanged = await database.pool.query(
+      'select id from payment_intents where id=any($1::uuid[]) and settled_at is null',
+      [[matching.id, mismatched.id]],
+    );
+    expect(unchanged.rowCount).toBe(2);
+    const audit = await database.pool.query(
+      'select 1 from staff_audit_log where target_id=any($1::uuid[])',
+      [[open, closed]],
+    );
+    expect(audit.rowCount).toBe(0);
+  });
+
+  it('binds a recorded Nagad refund to its matched line and retries once', async () => {
+    const headers = await staff();
+    const analyst = await staff('analyst');
+    const intent = await payment({ gateway: 'nagad', settled: true });
+    const other = await payment({ gateway: 'nagad', settled: true });
+    const id = await matchedLine(intent.id, 'nagad');
+    const unmatched = await line('unmatched', 'nagad');
+    const url = `/admin/reconciliation/lines/${id}/refund`;
+    const input = {
+      amountPoisha: 2000,
+      gatewayReference: 'NAGAD-REF',
+      idempotencyKey: randomUUID(),
+      reason: 'Refunded the duplicate in Nagad',
+      confirmed: true,
+    };
+    expect((await request(analyst, 'GET', url)).statusCode).toBe(403);
+    const details = await request(headers, 'GET', url);
+    expect(details.json().payments.map((row: { id: string }) => row.id)).toEqual([intent.id]);
+    expect(
+      (await request(headers, 'POST', `${url}/record`, { ...input, paymentIntentId: other.id }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          headers,
+          'POST',
+          `/admin/reconciliation/lines/${unmatched}/refund/record`,
+          input,
+        )
+      ).statusCode,
+    ).toBe(409);
+    const result = await request(headers, 'POST', `${url}/record`, input);
+    expect(result.statusCode, result.body).toBe(201);
+    expect(result.json()).toMatchObject({ status: 'recorded_manually', amountPoisha: 2000 });
+    const retry = await request(headers, 'POST', `${url}/record`, input);
+    expect(retry.json()).toEqual(result.json());
+    const refunds = await database.pool.query(
+      'select payment_intent_id from refunds where idempotency_key=$1',
+      [input.idempotencyKey],
+    );
+    expect(refunds.rows).toEqual([{ payment_intent_id: intent.id }]);
+  });
+
+  it('feeds loaded settlement lines through the nightly sweep and leaves mismatches in the staff queue', async () => {
+    const headers = await staff();
+    const exact = await payment();
+    const amountDiffers = await payment({ amount: 148_999 });
+    const manual = await payment();
+    const sandbox = await payment({ sandbox: true });
+    const exactLine = await line('unmatched', 'bkash', exact.transactionId);
+    const leftover = await line('unmatched', 'bkash', amountDiffers.transactionId);
+    const sandboxLine = await line('unmatched', 'bkash', sandbox.transactionId);
+    const automaticLine = await line('unmatched', 'bkash', manual.transactionId);
+    const staffLine = await line('escalated');
+    const enqueued: Parameters<Queue['addBulk']>[0] = [];
+    const queue = {
+      addBulk: (jobs: typeof enqueued) => {
+        enqueued.push(...jobs);
+      },
+    } as unknown as Queue;
+    const jobs = new PaymentJobsService(
+      app.get(PaymentCallbacksRepository),
+      new PaymentSettlementsRepository(app.get(TenantDatabase)),
+      app.get(StoresService),
+      app.get(Clock),
+      queue,
+    );
+    await new SweepPaymentSettlementsJob(jobs).handle();
+    const worker = new ReconcilePaymentSettlementsJob(jobs);
+    const feedFor = (storeId: string) => {
+      const job = enqueued.find(
+        ({ name, data }) => name === RECONCILE_PAYMENT_SETTLEMENTS && data.storeId === storeId,
+      );
+      expect(job).toBeDefined();
+      return job?.data;
+    };
+    const runFeed = (storeId: string) => worker.handle(feedFor(storeId));
+    await runFeed(exact.storeId);
+    await runFeed(exact.storeId);
+    await runFeed(amountDiffers.storeId);
+    await runFeed(sandbox.storeId);
+    await Promise.all([
+      runFeed(manual.storeId),
+      request(headers, 'POST', `/admin/reconciliation/lines/${staffLine}/match`, {
+        paymentIntentId: manual.id,
+        reason: close.reason,
+        confirmed: true,
+      }),
+    ]);
+    expect(await statusOf(exactLine)).toMatchObject({ status: 'matched' });
+    const claimed = await database.pool.query(
+      "select id from gateway_settlement_lines where status='matched' and payment_intent_id=$1",
+      [manual.id],
+    );
+    expect(claimed.rowCount).toBe(1);
+    expect([staffLine, automaticLine]).toContain(claimed.rows[0].id);
+    const open = await request(headers, 'GET', '/admin/reconciliation');
+    const ids = open.json().lines.map((row: { id: string }) => row.id);
+    expect(ids).toEqual(expect.arrayContaining([leftover, sandboxLine]));
+    expect(ids).not.toContain(exactLine);
+    const matched = await request(headers, 'GET', '/admin/reconciliation/matched');
+    expect(matched.json().lines.map((row: { id: string }) => row.id)).toContain(exactLine);
   });
 });

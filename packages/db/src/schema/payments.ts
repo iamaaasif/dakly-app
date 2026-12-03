@@ -149,6 +149,9 @@ export const paymentIntents = pgTable(
     index('payment_intents_check_due_idx')
       .on(table.nextCheckAt)
       .where(sql`${table.nextCheckAt} is not null`),
+    index('payment_intents_unconfirmed_settlement_idx').on(table.id)
+      .where(sql`${table.flow} = 'billing' and not ${table.isSandbox}
+        and ${table.settledAt} is null and ${table.succeededAt} is not null and ${table.verifiedAmountPoisha} > 0`),
     index('payment_intents_order_id_idx').on(table.orderId),
     index('payment_intents_invoice_id_idx').on(table.invoiceId),
     index('payment_intents_credential_id_idx').on(table.credentialId),
