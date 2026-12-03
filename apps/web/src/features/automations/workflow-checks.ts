@@ -1,4 +1,4 @@
-import { isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
+import { isChannelSendable, isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
 import { type AutomationGraph, nextStepKeys } from '@dakly/contracts/automations/graph';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
@@ -42,6 +42,26 @@ function shortestWait(graph: AutomationGraph, from: string, to: string) {
     return known.get(key)!;
   }
   return walk(from);
+}
+
+export type ReplyWaitSource = { key: string; number: number };
+
+export function replyWaitSources(
+  graph: AutomationGraph,
+  waitKey: string,
+  stepNumber: StepNumber,
+): ReplyWaitSource[] {
+  return Object.entries(graph.steps)
+    .flatMap(([key, step]) => {
+      const number = stepNumber(key);
+      const sendsInChat =
+        step.kind === 'send' &&
+        step.channels.some((channel) => channel !== 'sms' && isChannelSendable(channel));
+      return sendsInChat && number > 0 && Number.isFinite(shortestWait(graph, key, waitKey))
+        ? [{ key, number }]
+        : [];
+    })
+    .sort((left, right) => left.number - right.number);
 }
 
 function parentOf(graph: AutomationGraph, key: string) {

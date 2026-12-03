@@ -5,7 +5,7 @@ import { type AutomationGraph, automationGraphSchema } from '@dakly/contracts/au
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
-import { checkWorkflow } from './workflow-checks';
+import { checkWorkflow, replyWaitSources } from './workflow-checks';
 import { appendStep, insertStep } from './workflow-graph-edit';
 
 const template: AutomationGraph = automationTemplates.welcome_new_subscriber.graph;
@@ -27,6 +27,24 @@ function reread(): AutomationGraph {
     },
   };
 }
+
+it('offers only earlier chat sends as sources for a reply wait', () => {
+  const send = template.steps[template.firstStepKey];
+  if (send?.kind !== 'send') throw new Error('expected the template to start with a send');
+  const graph: AutomationGraph = {
+    ...template,
+    firstStepKey: 'chat',
+    steps: {
+      chat: { ...send, channels: ['messenger'], next: 'sms' },
+      sms: { ...send, channels: ['sms'], next: 'delay' },
+      delay: { kind: 'wait', wait: { until: 'duration', minutes: 90 }, next: 'later' },
+      later: { ...send, channels: ['instagram'], next: 'end' },
+      end: { kind: 'exit' },
+    },
+  };
+  const stepNumber = (key: string) => Object.keys(graph.steps).indexOf(key) + 1;
+  expect(replyWaitSources(graph, 'delay', stepNumber)).toEqual([{ key: 'chat', number: 1 }]);
+});
 
 describe('checkWorkflow', () => {
   it.each(
