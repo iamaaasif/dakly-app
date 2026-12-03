@@ -638,17 +638,20 @@ async function paymentCredential(shop: Shop) {
 fixture('GET /payment-gateways/nagad', async () => {
   const { a, b } = await pair();
   const url = '/payment-gateways/nagad';
+  const callbackUrl = new URL('/api/webhooks/payments/nagad', loadEnv().WEB_ORIGINS[0]).href;
   const id = await paymentCredential(a);
   expect((await success(a, 'GET', url, 200)).json()).toEqual({
     accounts: [{ id, mode: 'live', status: 'connected' }],
+    callbackUrl,
   });
-  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [], callbackUrl });
   expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
 });
 
 fixture('POST /payment-gateways/nagad', async () => {
   const { a, b } = await pair();
   const url = '/payment-gateways/nagad';
+  const callbackUrl = new URL('/api/webhooks/payments/nagad', loadEnv().WEB_ORIGINS[0]).href;
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
@@ -669,7 +672,7 @@ fixture('POST /payment-gateways/nagad', async () => {
   expect(connected).toEqual({ id: expect.any(String), mode: 'sandbox', status: 'connected' });
   const repeated = await success(a, 'POST', url, 409, input);
   expect(repeated.json().error.code).toBe('PAYMENT_NAGAD_ALREADY_CONNECTED');
-  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [], callbackUrl });
   const { rows } = await f.admin.pool.query(
     'select store_id, ciphertext, key_version from payment_gateway_credentials where id=$1',
     [connected.id],
