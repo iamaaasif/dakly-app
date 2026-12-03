@@ -10,11 +10,11 @@ import { usesOrderFields } from '@dakly/contracts/automations/text';
 
 import { removeStep } from './workflow-graph-edit';
 
-// A trigger that needs a filter the panel cannot fill in yet (a tag, a segment) is left out, so a
-// new workflow never lands on a trigger that fails the contract.
+// The tag form supplies its required filter before applying the trigger change.
 export const pickableTriggers = triggerKeys.filter(
   (key) =>
-    isTriggerAvailable(key) && !Object.values(automationTriggers[key].filters).includes('required'),
+    isTriggerAvailable(key) &&
+    (key === 'tag_added' || !Object.values(automationTriggers[key].filters).includes('required')),
 );
 
 export type TriggerChange = {

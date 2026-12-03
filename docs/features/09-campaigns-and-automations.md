@@ -515,6 +515,8 @@ Publish is blocked when a path has no end or loops, a send step has no reachable
 
 The Automations list shows each visible workflow with its status and the trigger, steps and channels from its published version or draft. All, Active, Disabled and Draft show shop-wide counts, and the URL holds the selected tab. Entered counts runs started in the last 30 days across versions. Revenue uses the shared attribution rollup for the last 30 shop-local dates. Members with `automations.edit` can change status, duplicate a draft from the saved settings or delete a workflow. The sidebar lists Automations under Marketing, after Campaigns, for members with `automations.view`.
 
+The canvas trigger picker (CAMP-24) includes Tag added. Enter the exact tag before changing to that trigger. If the change removes order message steps or comment replies, the form lists those steps before applying the change. The Trigger panel also lets you update the tag on a draft that already uses Tag added.
+
 Drafts: `GET /automations` lists a store's workflows that are not archived, oldest first, 50 to a page; `GET /automations/:automationId` returns one with its draft graph; `POST /automations` and `PATCH /automations/:automationId` save the name and draft graph; `POST /automations/:automationId/archive` archives it. Reads need `automations.view` and writes `automations.edit`. Saving a draft refuses a path with no end or a loop (the graph schema). `automations.trigger_type`, the trigger the runner matches, is set from the first draft on create; editing the draft never changes it. The draft can be edited in any status but archived. An archived workflow is gone from the list and every route answers 404. A store has at most 100 workflows that are not archived. While "Only owners and admins can approve sends" is on, Publish and Enable need an Owner or Admin (`AUTOMATION_APPROVAL_DENIED` otherwise); pause, archive and Stop the old version need only `automations.edit`.
 
 Publish refuses these, with the step in the error's `fields`:
@@ -589,7 +591,13 @@ A tap uses the send step in `workflow:<step row id>:<button key>` to find the ru
 
 Its exits are Order is confirmed and Order is cancelled. The runner checks the order before each step and again at send time. An order saved as confirmed exits before the first message, and an order confirmed or cancelled later gets no reminder. A confirmation message only goes out while the order is in To confirm. An order on hold ends the run with reason `order_not_awaiting_confirmation` before the send. If staff put it back in To confirm before the check, the next message can send.
 
-The other order templates wait on their sources: delivery feedback and cross-sell need the link field (CAMP-14); advance not paid needs payment events (PAY); order link not finished, win back, reorder reminder and welcome new lead need their triggers (`order_link.abandoned`, the daily order schedules, `chat.lead_saved`). Abandoned cart and checkout wait for store sync (Q13).
+The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. The remaining templates need these sources.
+
+- Delivery feedback and cross-sell need the workflow link field from CAMP-14. Their order events already exist.
+- Advance not paid needs a signal that an order's requested advance remains unpaid at its deadline. `payment.failed` reports a failed payment intent. `order_paid` runs on `order.cod_collected`.
+- Win back and reorder reminders need the daily `days_since_last_order` and `reorder_due` schedules. Welcome new lead needs `chat.lead_saved`.
+- Abandoned cart and checkout need store sync (Q13). Browse abandonment needs the tracking script.
+- Order link not finished needs `order_link.abandoned` and the public order link (ORD-6). The public order link is outside release 1.
 
 A workflow tag action records an audit entry when it adds or removes a tag. The entry holds the contact and workflow IDs. A new tag also emits `contact.tag_added` so another workflow can start from it. A replay of the same step leaves one audit entry.
 

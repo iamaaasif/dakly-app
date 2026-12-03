@@ -205,3 +205,5 @@ export const closeStoreSchema = z.strictObject({ storeName: z.string().trim().mi
 export type CloseStoreInput = z.infer<typeof closeStoreSchema>;
 export type StoreClosureResponse =
   { status: 'active'; deleteAfter: null } | { status: 'closing'; deleteAfter: string };
+export type StoreAvailabilityResponse =
+  StoreClosureResponse | { status: 'suspended'; deleteAfter: null; suspendedReason: string | null };
