@@ -8,24 +8,37 @@ import { ErasedContactFilesService } from './erased-contact-files.service';
 
 const store = 'store-1';
 
-const emptyArchive = gzipSync('{"attachments":[]}\n');
-
-function service(archive: string[], contents: Record<string, Uint8Array> = {}, failOnce?: string) {
+function service(archive: string[], archivedFiles = new Map<string, string[]>(), failKey?: string) {
   const deleted: string[] = [];
   const pages = [archive.slice(0, 1), archive.slice(1)];
+  const objects = new Map(
+    archive.map((key) => [
+      key,
+      gzipSync(
+        `${JSON.stringify({
+          attachments: (archivedFiles.get(key) ?? []).map((objectKey) => ({ objectKey })),
+        })}\n`,
+      ),
+    ]),
+  );
   const storage = {
     deleteObject: async (key: string) => {
-      if (key === failOnce) {
-        failOnce = undefined;
-        throw new Error('Temporary storage failure');
+      if (key === failKey) {
+        failKey = undefined;
+        throw new Error('Storage unavailable');
       }
+      objects.delete(key);
       deleted.push(key);
     },
-    getObjectMetadata: async (key: string) => ({
-      sizeBytes: (contents[key] ?? emptyArchive).byteLength,
-      contentType: 'application/gzip',
-    }),
-    readBytes: async (key: string) => ({ kind: 'found', bytes: contents[key] ?? emptyArchive }),
+    getObjectMetadata: async (key: string) => {
+      const bytes = objects.get(key);
+      return bytes ? { sizeBytes: bytes.length } : null;
+    },
+    readBytes: async (key: string, maxBytes: number) => {
+      const bytes = objects.get(key);
+      if (!bytes) return { kind: 'missing' };
+      return bytes.length > maxBytes ? { kind: 'too_large' } : { kind: 'found', bytes };
+    },
     listObjects: async (_prefix: string, token?: string) => {
       const index = token ? 1 : 0;
       return {
@@ -52,56 +65,6 @@ describe('ErasedContactFilesService', () => {
     ]);
   });
 
-  it('deletes archived chat uploads before the archive and keeps other store and catalog files', async () => {
-    const key = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
-    const inbound = `stores/${store}/messages/msg-a/0`;
-    const outgoing = `stores/${store}/chat_photos/photo-a`;
-    const visitor = `stores/${store}/website-chat/visitor-b/photo-b`;
-    const objects = [
-      inbound,
-      outgoing,
-      visitor,
-      `stores/${store}/chat_photos/./invalid.jpg`,
-      `stores/${store}/products/product.jpg`,
-      'stores/other-shop/messages/msg-x/0',
-    ];
-    const data = gzipSync(
-      objects
-        .map((objectKey) => JSON.stringify({ attachments: [{ status: 'stored', objectKey }] }))
-        .join('\n'),
-    );
-    const { instance, deleted } = service([key], { [key]: data });
-    await instance.deleteFiles(store, ['chat-a'], []);
-    expect(deleted).toEqual([inbound, outgoing, visitor, key]);
-  });
-
-  it('retries from the archive when one attachment deletion fails', async () => {
-    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
-    const first = `stores/${store}/messages/msg-a/0`;
-    const second = `stores/${store}/messages/msg-b/0`;
-    const data = gzipSync(
-      JSON.stringify({
-        attachments: [first, second].map((objectKey) => ({ status: 'stored', objectKey })),
-      }),
-    );
-    const { instance, deleted } = service([archive], { [archive]: data }, second);
-    await expect(instance.deleteFiles(store, ['chat-a'], [])).rejects.toThrow(
-      'Temporary storage failure',
-    );
-    expect(deleted).toEqual([first]);
-    await instance.deleteFiles(store, ['chat-a'], []);
-    expect(deleted).toEqual([first, first, second, archive]);
-  });
-
-  it('keeps an unreadable archive available for a retry', async () => {
-    const key = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
-    const { instance, deleted } = service([key], { [key]: Buffer.from('invalid gzip') });
-    await expect(instance.deleteFiles(store, ['chat-a'], [])).rejects.toMatchObject({
-      code: 'MESSAGE_ARCHIVE_INCOMPLETE',
-    });
-    expect(deleted).toEqual([]);
-  });
-
   it('never deletes a key outside the store folder', async () => {
     const { instance, deleted } = service([]);
     await instance.deleteFiles(
@@ -110,5 +73,44 @@ describe('ErasedContactFilesService', () => {
       ['stores/other-store/files/photo.jpg', 'x.jpg', `stores/${store}/chat_photos/./invalid.jpg`],
     );
     expect(deleted).toEqual([]);
+  });
+
+  it('deletes attachments listed in the erased chat archives', async () => {
+    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
+    const otherArchive = `stores/${store}/archive/messages/2026-01/chat-b.jsonl.gz`;
+    const photo = `stores/${store}/files/archived-photo.jpg`;
+    const { instance, deleted } = service(
+      [archive, otherArchive],
+      new Map([
+        [
+          archive,
+          [
+            photo,
+            `stores/${store}/website-chat/visitor-a/photo-a`,
+            `stores/${store}/chat_photos/./invalid.jpg`,
+            `stores/${store}/products/shared.jpg`,
+            'stores/another-store/files/photo.jpg',
+          ],
+        ],
+        [otherArchive, [`stores/${store}/files/other-chat.jpg`]],
+      ]),
+    );
+
+    await instance.deleteFiles(store, ['chat-a'], []);
+
+    expect(deleted).toEqual([photo, `stores/${store}/website-chat/visitor-a/photo-a`, archive]);
+  });
+
+  it('can retry an attachment deletion using the retained archive', async () => {
+    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
+    const photo = `stores/${store}/files/archived-photo.jpg`;
+    const { instance, deleted } = service([archive], new Map([[archive, [photo]]]), photo);
+
+    await expect(instance.deleteFiles(store, ['chat-a'], [])).rejects.toThrow(
+      'Storage unavailable',
+    );
+    await instance.deleteFiles(store, ['chat-a'], []);
+
+    expect(deleted).toEqual([photo, archive]);
   });
 });

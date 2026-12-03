@@ -4,6 +4,7 @@ import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automatio
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
+import type { AuditService } from '../audit/audit.service';
 import type { CommentAutomationRepliesService } from '../comments/comment-automation-replies.service';
 import type { ConsentService } from '../consents/consent.service';
 import type { ContactsService } from '../contacts/contacts.service';
@@ -474,7 +475,11 @@ describe('AutomationRunsService', () => {
       ),
       conditions,
       automations as unknown as AutomationsService,
-      new AutomationActionsService({} as CommentAutomationRepliesService),
+      new AutomationActionsService(
+        {} as CommentAutomationRepliesService,
+        contacts as unknown as ContactsService,
+        { record: async () => undefined } as AuditService,
+      ),
     );
   });
 
