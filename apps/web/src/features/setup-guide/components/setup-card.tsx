@@ -77,11 +77,13 @@ function SetupSteps({
             index={index}
             isNext={id === recommended}
             open={id === activeStep}
-            onToggle={(open) =>
-              setOpenStep((current) =>
-                open ? id : (current ?? recommended) === id ? null : current,
-              )
-            }
+            onToggle={(open) => {
+              if (open) {
+                setOpenStep(id);
+                return;
+              }
+              setOpenStep((current) => ((current ?? recommended) === id ? null : current));
+            }}
             canEdit={editable[id]}
           />
         ))}
