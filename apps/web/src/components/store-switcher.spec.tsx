@@ -66,6 +66,18 @@ function renderPicker(value = session, onSwitch = async (_id: string) => {}) {
   );
 }
 describe('StoreSwitcher', () => {
+  it('shows the plan from the verified session as the shop subtitle', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderPicker({ ...session, currentStore: { ...selected, planName: 'Growth' } });
+    expect(screen.getByText('Growth plan')).toBeTruthy();
+    expect(
+      screen.getByRole('combobox', { name: 'Current shop', description: 'Growth plan' }),
+    ).toBeTruthy();
+  });
+
   it('preserves an off-page selection and loads additional options only on request', async () => {
     const requests: string[] = [];
     vi.stubGlobal(
