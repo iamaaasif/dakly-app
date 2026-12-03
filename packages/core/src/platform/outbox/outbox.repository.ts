@@ -37,6 +37,14 @@ export class OutboxRepository {
     );
   }
 
+  async redactPublishedContactTags(storeId: string, contactIds: string[]): Promise<void> {
+    await this.tenant.inTransaction(storeId, (tx) =>
+      tx.execute(
+        sql`select public.redact_published_contact_tags(${sql.param(contactIds)}::uuid[])`,
+      ),
+    );
+  }
+
   // One autocommit statement, so the claim's row locks end before the relay talks to Valkey.
   async claim(limit: number) {
     return (
