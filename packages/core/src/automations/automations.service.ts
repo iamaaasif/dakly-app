@@ -232,7 +232,6 @@ export class AutomationsService {
     });
   }
 
-  // A template is checked again at every send, because Meta can pause one after this check.
   private async checkHandover(storeId: string, graph: AutomationGraph) {
     const handover = Object.entries(graph.steps).find(
       ([, step]) => step.kind === 'action' && step.action.action === 'hand_to_person',
@@ -243,6 +242,7 @@ export class AutomationsService {
     ]);
   }
 
+  // A template is checked again at every send, because Meta can pause one after this check.
   private async checkTemplates(storeId: string, graph: AutomationGraph) {
     for (const [key, step] of Object.entries(graph.steps)) {
       const wanted = step.kind === 'send' ? step.message.whatsappTemplate : undefined;
