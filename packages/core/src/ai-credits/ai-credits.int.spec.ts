@@ -316,6 +316,41 @@ describe('settling a verified AI credit payment', () => {
     });
   });
 
+  it('snapshots the billing name, address and BIN when issuing a receipt', async () => {
+    const billTo = {
+      name: 'Dhaka Threads Limited',
+      email: 'accounts@dhakathreads.example.test',
+      address: 'Dhanmondi, Dhaka',
+      vatBin: '1234567890123',
+    };
+    await admin.db
+      .update(stores)
+      .set({
+        legalName: billTo.name,
+        email: billTo.email,
+        address: billTo.address,
+        vatBin: billTo.vatBin,
+      })
+      .where(eq(stores.id, storeA));
+    try {
+      const { purchase, intentId } = await paidPurchase(storeA, { packId: pack.id });
+      await confirmPayment(intentId);
+      await credits.settle(storeA, intentId);
+      const paid = await credits.purchase(storeA, purchase.id);
+      await admin.db.update(stores).set({ legalName: 'New name' }).where(eq(stores.id, storeA));
+      const [invoice] = await admin.db
+        .select({ billTo: invoices.billTo })
+        .from(invoices)
+        .where(eq(invoices.id, paid.invoiceId!));
+      expect(invoice?.billTo).toMatchObject(billTo);
+    } finally {
+      await admin.db
+        .update(stores)
+        .set({ legalName: null, email: null, address: null, vatBin: null })
+        .where(eq(stores.id, storeA));
+    }
+  });
+
   it('does nothing when the same payment is settled again or at the same time', async () => {
     const before = await credits.balance(storeA);
     const { purchase, intentId } = await paidPurchase(storeA, { amountPoisha: 60_000 });

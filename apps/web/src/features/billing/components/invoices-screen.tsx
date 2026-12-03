@@ -2,6 +2,7 @@
 
 import { CalendarDays, Download } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import type { InvoiceSummary, PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
@@ -22,7 +23,7 @@ import { formatLongDate } from '@/lib/format-date';
 
 const statusLabels = { paid: 'Paid', open: 'Open', void: 'Void' } as const;
 
-export function InvoicesScreen() {
+export function InvoicesScreen({ billingInformation }: { billingInformation: ReactNode }) {
   const overview = usePlanOverview();
   const invoices = useInvoices();
   const rows = invoices.data?.pages.flatMap((page) => page.invoices);
@@ -34,6 +35,7 @@ export function InvoicesScreen() {
       />
       {overview.data ? <NextPayment overview={overview.data} /> : null}
       <PaymentMethods />
+      {billingInformation}
       <Card className="space-y-4">
         <h2 className="text-lg font-semibold">Invoices</h2>
         {invoices.isError && (
