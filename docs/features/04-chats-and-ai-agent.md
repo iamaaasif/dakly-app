@@ -437,6 +437,8 @@ the tools after checking their arguments. The timeout and caller cancellation
 both end the request.
 
 Local development can select `LLM_DRIVER=fake` and supply scripted responses.
+The [inbox launch smoke](../operations/inbox-launch-smoke.md) checks intake, catalogue-grounded AI replies, dispatch and replay with fake providers.
+
 Production rejects the fake driver. Selecting `LLM_DRIVER=openai` requires
 `OPENAI_API_KEY`. Tests use saved Responses API fixtures and make no network calls.
 
