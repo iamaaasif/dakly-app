@@ -511,7 +511,7 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
-In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** and set **Give up after** to keep a timeout. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
 
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
@@ -584,9 +584,9 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 `{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
 
-### Waiting for a workflow reply (CAMP-14)
+### Waiting for a workflow reply or link tap (CAMP-14)
 
-A reply wait names an earlier send step and a timeout. A customer reply received during the wait moves the run on when the reply follows that send in the same conversation. The next sweep takes the run forward. If no reply matches before the timeout, the run continues when the timeout expires.
+An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
 
 ### Order fields in workflow text (ORD-4)
 
@@ -600,7 +600,7 @@ Use `{link}` in a chat message or approved WhatsApp template value to insert the
 
 Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
 
-The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution and can wake a run waiting for that send's tap. Using taps in a split, goal or exit still needs runner support.
 
 ### COD order confirmation template (ORD-4)
 
