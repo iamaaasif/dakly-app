@@ -7521,6 +7521,53 @@ fixture('POST /content-pieces/weekly-plan', async () => {
   }
 });
 
+async function storedWeeklyPlan(shop: Shop, approved: boolean) {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into content_weekly_plans(id,store_id,created_by_user_id,ai_run_id,items,approved_at)
+     values($1,$2,$3,$4,$5::jsonb,$6)`,
+    [
+      id,
+      shop.id,
+      shop.owner.id,
+      randomUUID(),
+      JSON.stringify([
+        {
+          day: '2026-12-03',
+          kind: 'facebook_post',
+          idea: 'New arrival',
+          title: 'Winter scarves',
+          productId: null,
+          productName: null,
+        },
+      ]),
+      approved ? new Date() : null,
+    ],
+  );
+  return id;
+}
+
+fixture('GET /content-pieces/weekly-plan/shared', async () => {
+  const { a, b } = await pair();
+  const id = await storedWeeklyPlan(a, true);
+  await storedWeeklyPlan(a, false);
+  const url = '/content-pieces/weekly-plan/shared';
+  expect((await success(a, 'GET', url, 200)).json()).toMatchObject({ plan: { id } });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ plan: null });
+  expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+});
+
+fixture('POST /content-pieces/weekly-plan/:planId/approve', async () => {
+  const { a, b } = await pair();
+  const id = await storedWeeklyPlan(a, false);
+  const url = (value: string) => `/content-pieces/weekly-plan/${value}/approve`;
+  await hidden(b, 'POST', url, id);
+  expect((await f.request(a.member, 'POST', url(id))).statusCode).toBe(403);
+  const approved = (await success(a, 'POST', url(id), 200)).json();
+  expect(approved).toMatchObject({ id, approvedAt: expect.any(String) });
+  expect((await success(a, 'POST', url(id), 200)).json()).toEqual(approved);
+});
+
 fixture('POST /post-pictures', async () => {
   const { a, b } = await pair();
   const url = '/post-pictures';

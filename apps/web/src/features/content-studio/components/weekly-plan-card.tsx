@@ -1,9 +1,9 @@
 import { CalendarRange, RefreshCw, Sparkles } from 'lucide-react';
 
-import type { WeeklyPlanItem } from '@dakly/contracts/content-writing';
+import type { WeeklyPlan, WeeklyPlanItem } from '@dakly/contracts/content-writing';
 import { Button } from '@dakly/ui/button';
 
-import { usePlanWeek } from '../api/plan-week';
+import { useApprovePlan, usePlanWeek, useSharedPlan } from '../api/plan-week';
 import { kindLabel } from '../content-studio-labels';
 import type { GenerateForm } from './generate-form-types';
 import { formatWeekdayDate } from '@/lib/format-date';
@@ -18,6 +18,10 @@ function writeIdea(form: GenerateForm, { kind, idea, title, productId }: WeeklyP
 
 export function WeeklyPlanCard({ form }: { form: GenerateForm }) {
   const plan = usePlanWeek();
+  const shared = useSharedPlan();
+  const approval = useApprovePlan();
+  const draft = plan.data;
+  const showApproval = draft && draft.id !== approval.data?.id && draft.id !== shared.data?.id;
   return (
     <section
       aria-labelledby="weekly-plan-heading"
@@ -47,14 +51,73 @@ export function WeeklyPlanCard({ form }: { form: GenerateForm }) {
           {plan.error.message}
         </p>
       )}
-      {plan.data && (
-        <ul aria-label="Planned posts" className="divide-y divide-border">
-          {plan.data.items.map((item, index) => (
-            <PlanRow key={`${plan.data.aiRunId}-${index}`} item={item} form={form} />
-          ))}
-        </ul>
-      )}
+      {showApproval && <PlanApproval plan={draft} form={form} approval={approval} />}
+      <SharedIdeas shared={shared} form={form} />
     </section>
+  );
+}
+
+function SharedIdeas({
+  shared,
+  form,
+}: {
+  shared: ReturnType<typeof useSharedPlan>;
+  form: GenerateForm;
+}) {
+  if (shared.data) {
+    return (
+      <div className="space-y-3 border-t border-border pt-4">
+        <h3 className="font-semibold">Shared ideas</h3>
+        <PlanList label="Shared ideas" plan={shared.data} form={form} />
+      </div>
+    );
+  }
+  if (!shared.isError) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
+      <p>Could not load shared ideas.</p>
+      <Button variant="secondary" onClick={() => void shared.refetch()}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+function PlanApproval({
+  plan,
+  form,
+  approval,
+}: {
+  plan: WeeklyPlan;
+  form: GenerateForm;
+  approval: ReturnType<typeof useApprovePlan>;
+}) {
+  return (
+    <div className="space-y-3">
+      <PlanList label="Planned posts" plan={plan} form={form} />
+      <Button
+        variant="secondary"
+        loading={approval.isPending}
+        onClick={() => approval.mutate(plan.id)}
+      >
+        Approve all
+      </Button>
+      {approval.error && (
+        <p role="alert" className="text-sm text-danger">
+          {approval.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PlanList({ label, plan, form }: { label: string; plan: WeeklyPlan; form: GenerateForm }) {
+  return (
+    <ul aria-label={label} className="divide-y divide-border">
+      {plan.items.map((item, index) => (
+        <PlanRow key={`${plan.id}-${index}`} item={item} form={form} />
+      ))}
+    </ul>
   );
 }
 
