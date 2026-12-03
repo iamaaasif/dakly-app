@@ -159,6 +159,16 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/abuse-reports.int.spec.ts',
+    boundary:
+      'staff-only queue and audited decisions restricted to reports for the shop named in the path',
+    routes: [
+      'GET /admin/abuse-reports',
+      'POST /admin/stores/:storeId/abuse-reports',
+      'POST /admin/stores/:storeId/abuse-reports/:reportId/resolve',
+    ],
+  },
+  {
     evidence: 'admin/kill-switches.int.spec.ts',
     boundary:
       'audited staff kill switches: global control rows, or the store named in the path with a conflict check',

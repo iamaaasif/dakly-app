@@ -13,6 +13,7 @@ import { ProductsService } from '../products/products.service';
 import { TeamService } from '../team/team.service';
 import { UsageService } from '../usage/usage.service';
 import { contentWriteError, writingFailure } from './content.errors';
+import { ContentRepository } from './content.repository';
 import { ContentService } from './content.service';
 import { weeklyPlanV1 } from './prompts/weekly-plan.v1';
 
@@ -20,6 +21,12 @@ const planDays = 7;
 const productsShown = 10;
 const timeZone = 'Asia/Dhaka';
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone });
+
+type SavedPlan = NonNullable<Awaited<ReturnType<ContentRepository['saveWeeklyPlan']>>>;
+
+function planResponse(plan: SavedPlan): WeeklyPlan {
+  return { ...plan, approvedAt: plan.approvedAt?.toISOString() ?? null };
+}
 
 @Injectable()
 export class ContentWeeklyPlanService {
@@ -30,9 +37,21 @@ export class ContentWeeklyPlanService {
     @Inject(ProductsService) private readonly products: ProductsService,
     @Inject(TeamService) private readonly team: TeamService,
     @Inject(UsageService) private readonly usage: UsageService,
+    @Inject(ContentRepository) private readonly repository: ContentRepository,
   ) {}
 
-  async plan(storeId: string, access: StoreAccess): Promise<WeeklyPlan> {
+  async latestShared(storeId: string): Promise<WeeklyPlan | null> {
+    const plan = await this.repository.latestSharedPlan(storeId);
+    return plan ? planResponse(plan) : null;
+  }
+
+  async approve(storeId: string, userId: string, planId: string): Promise<WeeklyPlan> {
+    const plan = await this.repository.approveWeeklyPlan(storeId, userId, planId, this.clock.now());
+    if (!plan) throw contentWriteError('CONTENT_PLAN_NOT_FOUND');
+    return planResponse(plan);
+  }
+
+  async plan(storeId: string, userId: string, access: StoreAccess): Promise<WeeklyPlan> {
     if (!(await this.usage.hasAllowance(storeId, 'ai_content', 1)))
       throw contentWriteError('CONTENT_CREDITS_UNAVAILABLE');
     const start = startOfDayIn(timeZone, this.clock.now());
@@ -69,12 +88,14 @@ export class ContentWeeklyPlanService {
     });
     if (result.kind !== 'output')
       throw writingFailure(result.kind === 'tool_calls' ? 'AI_OUTPUT_MISMATCH' : result.code);
-    return {
+    const saved = await this.repository.saveWeeklyPlan(storeId, userId, {
       aiRunId: result.aiRunId,
       items: result.output.items.map((item) => ({
         ...item,
         productName: item.productId ? (names.get(item.productId) ?? null) : null,
       })),
-    };
+    });
+    if (!saved) throw contentWriteError('CONTENT_UNAVAILABLE');
+    return planResponse(saved);
   }
 }
