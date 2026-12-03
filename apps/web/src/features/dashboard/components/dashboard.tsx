@@ -82,7 +82,7 @@ function DashboardGreeting({ data, name }: { data?: DashboardResponse; name?: st
           <time dateTime={data.asOf} className="block text-sm font-semibold text-text-muted">
             {formatCalendarDate(data.asOf, data.timeZone)}
           </time>
-          <h2 className="text-xl leading-tight font-bold tracking-tight sm:text-title">
+          <h2 className="text-xl leading-tight font-bold tracking-tight wrap-anywhere sm:text-title">
             {name ? `${greeting(data)}, ${name}` : greeting(data)}
           </h2>
         </>

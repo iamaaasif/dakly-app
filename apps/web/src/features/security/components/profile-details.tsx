@@ -13,7 +13,7 @@ export function ProfileDetails({ profile }: { profile: AccountProfile }) {
     <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
       <div className="rounded-lg border border-border p-3">
         <dt className="text-xs font-medium tracking-wider text-text-muted uppercase">Name</dt>
-        <dd className="mt-1 font-medium text-text">{profile.name}</dd>
+        <dd className="mt-1 font-medium wrap-anywhere text-text">{profile.name}</dd>
       </div>
       <div className="rounded-lg border border-border p-3">
         <dt className="flex items-center justify-between text-xs font-medium tracking-wider text-text-muted uppercase">
