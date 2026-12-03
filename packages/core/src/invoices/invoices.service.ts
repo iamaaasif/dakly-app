@@ -46,10 +46,10 @@ export class InvoicesService {
       vatPoisha: number;
       paymentGateway: (typeof paymentGateways)[number];
     },
-  ): Promise<void> {
+  ): Promise<string> {
     const planName = await this.repository.planName(storeId, input.planId);
     const period = `${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)}`;
-    await this.issuePaid(storeId, {
+    return this.issuePaid(storeId, {
       name: `${planName} plan, ${input.billingCycle} (${period})`,
       subtotalPoisha: input.subtotalPoisha,
       vatPoisha: input.vatPoisha,

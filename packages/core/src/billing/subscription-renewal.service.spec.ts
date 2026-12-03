@@ -35,11 +35,16 @@ const base: Row = {
   lastPaymentIntentId: null,
 };
 
-function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number; gateway: 'bkash' }) {
+function setup(
+  row: Partial<Row>,
+  now: Date,
+  payment?: { amountPoisha: number; invoiceId?: string },
+) {
   const updates: SubscriptionUpdate[] = [];
   const events: DaklyEvent[] = [];
   const alerts: { id: string; text: string }[] = [];
   const invoices: object[] = [];
+  const linked: { intentId: string; invoiceId: string }[] = [];
   const service = new SubscriptionRenewalService(
     {
       lockForRenewal: async () => ({ ...base, ...row }),
@@ -47,7 +52,12 @@ function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number; g
         updates.push(values);
       },
     } as unknown as BillingRepository,
-    { succeededSubscriptionPayment: async () => payment } as unknown as PaymentsService,
+    {
+      succeededSubscriptionPayment: async () => payment && { gateway: 'nagad', ...payment },
+      linkSubscriptionInvoice: async (_storeId: string, intentId: string, invoiceId: string) => {
+        linked.push({ intentId, invoiceId });
+      },
+    } as unknown as PaymentsService,
     { run: (_storeId: string, work: () => Promise<unknown>) => work() } as StoreTransaction,
     { now: () => now } as Clock,
     {
@@ -64,10 +74,11 @@ function setup(row: Partial<Row>, now: Date, payment?: { amountPoisha: number; g
     {
       issuePaidSubscriptionInvoice: async (_storeId: string, input: object) => {
         invoices.push(input);
+        return 'issued-invoice';
       },
     } as unknown as InvoicesService,
   );
-  return { service, updates, events, alerts, invoices };
+  return { service, updates, events, alerts, invoices, linked };
 }
 
 describe('SubscriptionRenewalService.renew', () => {
@@ -157,7 +168,7 @@ describe('SubscriptionRenewalService.renew', () => {
 describe('SubscriptionRenewalService.applyPayment', () => {
   it('starts the next period and ends read-only mode', async () => {
     const now = new Date(due.getTime() + 9 * day);
-    const { service, updates, events, invoices } = setup(
+    const { service, updates, events, invoices, linked } = setup(
       { status: 'read_only', pastDueSince: due },
       now,
       {
@@ -177,6 +188,7 @@ describe('SubscriptionRenewalService.applyPayment', () => {
     expect(invoices).toEqual([
       expect.objectContaining({ subtotalPoisha: 349000, vatPoisha: 52350, planId: 'growth' }),
     ]);
+    expect(linked).toEqual([{ intentId: 'intent-id', invoiceId: 'issued-invoice' }]);
   });
 
   it('keeps the period start on the due date when the plan is paid early', async () => {
@@ -193,6 +205,16 @@ describe('SubscriptionRenewalService.applyPayment', () => {
     });
     await service.applyPayment('store-id', 'intent-id');
     expect(updates).toEqual([]);
+  });
+
+  it('does not renew again when an older payment already has an invoice', async () => {
+    const { service, updates, invoices } = setup({ lastPaymentIntentId: 'newer-intent' }, due, {
+      amountPoisha: 401350,
+      invoiceId: 'older-invoice',
+    });
+    await service.applyPayment('store-id', 'older-intent');
+    expect(updates).toEqual([]);
+    expect(invoices).toEqual([]);
   });
 
   it('ignores a payment that is not a plan payment', async () => {
