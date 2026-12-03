@@ -18,9 +18,11 @@ import { Skeleton } from '@dakly/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
+import { InsightCampaignAction } from './insight-campaign-action';
 import { InsightFiguresList, insightTitles } from './insight-figures';
 import { InsightKpiCards } from './insight-kpi-cards';
 import { formatDateSmart, formatDayRange } from '@/lib/format-date';
+import { useSessionContext } from '@/lib/session-context';
 import { useUrlRouter } from '@/lib/use-url-query';
 
 type Source = (typeof customerInsightSources)[number];
@@ -107,6 +109,7 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
 
 function InsightCard({ insight, source }: { insight: CustomerInsightResponse; source: Source }) {
   const hide = useHideInsight(source);
+  const { data: session } = useSessionContext();
   return (
     <Card className="space-y-3 p-4 sm:p-5">
       <h2 className="text-md font-semibold">{insightTitles[insight.kind]}</h2>
@@ -123,6 +126,15 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      {insight.kind === 'loyalty_steps' && session?.currentStore?.canEditAutomations && (
+        <Link
+          href="/automations/new?template=first_order_follow_up"
+          className="inline-block text-sm font-medium text-action hover:underline"
+        >
+          Set up first-order follow-up
+        </Link>
+      )}
+      <InsightCampaignAction insight={insight} />
       {hide.error ? (
         <p role="alert" className="text-sm text-danger">
           {hide.error.message}

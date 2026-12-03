@@ -138,7 +138,7 @@ export class CustomerInsightsService {
     await this.repository.saveSentences(storeId, insightId, { fact, tip }, result.aiRunId);
   }
 
-  private async window(storeId: string, source: InsightSource): Promise<InsightWindow> {
+  async window(storeId: string, source: InsightSource): Promise<InsightWindow> {
     const timeZone = await this.stores.timeZone(storeId);
     const now = this.clock.now();
     const periodEnd = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);

@@ -86,12 +86,9 @@ function CustomerHeaderLinks() {
       >
         Follow-ups
       </Link>
-      <UrlLink
-        href="/customers/insights"
-        className="text-sm font-medium text-action hover:underline"
-      >
+      <Link href="/customers/insights" className="text-sm font-medium text-action hover:underline">
         Customer insights
-      </UrlLink>
+      </Link>
     </div>
   );
 }
