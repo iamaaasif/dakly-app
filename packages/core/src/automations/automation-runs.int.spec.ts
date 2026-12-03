@@ -34,6 +34,7 @@ import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
 import { AutomationRunsModule } from './automation-runs.module';
 import { AutomationRunsRepository } from './automation-runs.repository';
+import { operationKey } from './automation-step-rules';
 import { AutomationsModule } from './automations.module';
 import { AutomationsRepository } from './automations.repository';
 import { ContinueAutomationRunJob } from './jobs/continue-automation-run.job';
@@ -667,6 +668,66 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       expect(await run(otherRunId!)).toMatchObject({ current_step_key: 'no', exit_reason: null });
     },
   );
+
+  it('branches on a customer reply after the exact earlier send in its conversation', async () => {
+    const graph = graphWith({
+      kind: 'condition',
+      paths: [
+        {
+          condition: { kind: 'replied', stepKey: 'welcome', buttonKeys: ['confirm'] },
+          next: 'button',
+        },
+        { condition: { kind: 'replied', stepKey: 'welcome', buttonKeys: [] }, next: 'yes' },
+      ],
+      elseNext: 'no',
+    });
+    graph.firstStepKey = 'welcome';
+    graph.steps.welcome = {
+      kind: 'send',
+      category: 'transactional',
+      channels: ['messenger'],
+      message: { text: 'কীভাবে সাহায্য করতে পারি?', buttons: [{ key: 'confirm', label: 'হ্যাঁ' }] },
+      ifNotReachable: 'skip',
+      reviewBeforeSending: false,
+      next: 'wait',
+    };
+    graph.steps.wait = { kind: 'wait', wait: { until: 'duration', minutes: 120 }, next: 'first' };
+    graph.steps.button = end;
+
+    const automationId = await workflow();
+    const versionId = await publish(automationId, 1, graph);
+    const [repliedRunId, otherRunId] = await startRuns(automationId, versionId, { count: 2 });
+    const replied = await messengerConversation();
+    const other = await messengerConversation();
+    const sentAt = new Date(Date.now() - MINUTE);
+    for (const [runId, { conversationId }] of [
+      [repliedRunId!, replied],
+      [otherRunId!, other],
+    ] as const) {
+      const providerId = randomUUID();
+      const operation = operationKey({ runId, stepKey: 'welcome' });
+      const messageKey = 'outbound:' + createHash('sha256').update(operation).digest('hex');
+      await admin.pool.query(
+        `insert into messages(id,store_id,conversation_id,direction,author_type,kind,status,external_id,idempotency_key,sent_at)
+         values(gen_random_uuid(),$1,$2,'out','system','text','sent',$3,$4,$5)`,
+        [storeId, conversationId, providerId, messageKey, sentAt],
+      );
+      await admin.pool.query(
+        `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,channel,provider_message_id,sent_at)
+         values(gen_random_uuid(),$1,$2,$3,'welcome','send','sent','messenger',$4,$5)`,
+        [storeId, runId, contactId, providerId, sentAt],
+      );
+    }
+    await messengerReply(other, new Date(sentAt.getTime() - 1));
+    await messengerReply(replied, new Date());
+
+    const runner = await worker();
+    await runner.sweep();
+    await runner.runStep(await queuedStep(runner, repliedRunId!));
+    await runner.runStep(await queuedStep(runner, otherRunId!));
+    expect(await run(repliedRunId!)).toMatchObject({ current_step_key: 'yes' });
+    expect(await run(otherRunId!)).toMatchObject({ current_step_key: 'no' });
+  });
 
   it('picks the same random path when the step runs again', async () => {
     const split: AutomationStep = {
