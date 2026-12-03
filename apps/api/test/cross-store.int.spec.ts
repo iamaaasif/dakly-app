@@ -21,6 +21,9 @@ import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
+import { CUSTOMER_PAYMENT_BOT_CHECK } from '@dakly/core/payments/customer-nagad-checkout.service';
+import { PAYMENT_DRIVERS } from '@dakly/core/payments/payment-drivers';
+import { PaymentsService } from '@dakly/core/payments/payments.service';
 import { RateLimiter } from '@dakly/core/platform/cache/rate-limiter';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
 import { Clock } from '@dakly/core/platform/clock';
@@ -36,6 +39,8 @@ import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
 import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
+import type { BotCheckDriver } from '@dakly/providers/bot-check/bot-check-driver';
+import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -764,7 +769,7 @@ fixture('GET /l/pay/:code/quote', async () => {
   const link = created.json();
   const code = new URL(link.url).pathname.split('/').at(-1)!;
   const quoteUrl = (value: string) => `/l/pay/${value}/quote`;
-  expect(new URL(link.url).pathname).toMatch(/\/p\/[a-f0-9-]{36}$/);
+  expect(new URL(link.url).pathname).toMatch(/\/pay\/[a-f0-9-]{36}$/);
 
   const anonymous = await app.inject({ url: quoteUrl(code) });
   expect(anonymous.statusCode, anonymous.body).toBe(200);
@@ -835,6 +840,111 @@ fixture('GET /l/pay/:code/quote', async () => {
   expect(voided.statusCode, voided.body).toBe(404);
   expect(voided.json()).toEqual(absent.json());
 });
+
+async function customerNagadLink(shop: Shop, mode: 'live' | 'sandbox' = 'live') {
+  const orderId = await order(shop);
+  const credentialId = await paymentCredential(shop);
+  const sealed = app
+    .get(EnvelopeEncryption)
+    .encrypt(
+      { owner: 'store', storeId: shop.id, purpose: 'payment-gateway-credentials' },
+      Buffer.from('fake Nagad merchant credentials'),
+    );
+  await f.admin.pool.query(
+    'update payment_gateway_credentials set ciphertext=$1, key_version=$2, mode=$3 where id=$4 and store_id=$5',
+    [sealed.ciphertext, sealed.keyVersion, mode, credentialId, shop.id],
+  );
+  const created = (
+    await success(shop, 'POST', `/orders/${orderId}/payment-links`, 201, {
+      gateway: 'nagad',
+      credentialId,
+      kind: 'advance',
+      amountPoisha: 3000,
+    })
+  ).json();
+  return { id: created.id, code: new URL(created.url).pathname.split('/').at(-1)! };
+}
+
+for (const path of ['p', 'pay']) {
+  fixture(`GET /l/${path}/:code`, async () => {
+    const shop = await f.shop();
+    const link = await customerNagadLink(shop);
+    const open = await app.inject({ url: `/l/${path}/${link.code}?status=Success` });
+    expect(open.statusCode, open.body).toBe(200);
+    expect(open.headers['cache-control']).toBe('no-store');
+    expect(open.headers['referrer-policy']).toBe('no-referrer');
+    expect(open.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(open.body).toContain('নগদে পেমেন্ট করুন');
+    expect(open.body).toContain('৳30');
+    expect(open.body).not.toContain('পেমেন্ট সম্পন্ন হয়েছে');
+    expect(open.body).not.toContain(link.id);
+    const closed = await app.inject({ url: `/l/${path}/${randomUUID()}` });
+    expect(closed.statusCode, closed.body).toBe(404);
+    expect(closed.body).toContain('এই পেমেন্ট লিংক এখন ব্যবহার করা যাচ্ছে না');
+  });
+
+  fixture(`POST /l/${path}/:code`, async () => {
+    const shop = await f.shop();
+    const sandbox = path === 'p';
+    const link = await customerNagadLink(shop, sandbox ? 'sandbox' : 'live');
+    const url = `/l/${path}/${link.code}`;
+    const nagad = app
+      .get<PaymentDriver[]>(PAYMENT_DRIVERS)
+      .find(({ gateway }) => gateway === 'nagad')!;
+    const bot = app.get<BotCheckDriver>(CUSTOMER_PAYMENT_BOT_CHECK);
+    const check = vi.spyOn(bot, 'verify').mockImplementation(async (token) => token === 'checked');
+    const redirectUrl = 'https://nagad.example.test/checkout';
+    const start = vi.spyOn(nagad, 'createPayment').mockResolvedValue({
+      redirectUrl,
+      gatewayPaymentId: `fake-${link.code}`,
+    });
+    const headers = { origin: new URL(loadEnv().SHORT_LINK_BASE_URL).origin };
+    const post = (payload: object) => app.inject({ method: 'POST', url, headers, payload });
+    try {
+      const invalid = await post({ botCheckToken: 'wrong' });
+      expect(invalid.statusCode, invalid.body).toBe(403);
+      expect((await post({ botCheckToken: 'checked', amountPoisha: 1 })).statusCode).toBe(400);
+      expect(start).not.toHaveBeenCalled();
+      const first = await post({ botCheckToken: 'checked' });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toEqual({ redirectUrl });
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({ amountPoisha: 3000 }),
+        expect.objectContaining({ flow: 'shop' }),
+      );
+      const returned = await app.inject({ url: `${url}?return=1&status=Success` });
+      expect(returned.statusCode, returned.body).toBe(200);
+      expect(returned.body).toContain('পেমেন্ট যাচাই করা হচ্ছে');
+      expect(returned.body).not.toContain('পেমেন্ট সম্পন্ন হয়েছে');
+      const resumed = await post({ botCheckToken: 'checked' });
+      expect(resumed.statusCode, resumed.body).toBe(200);
+      expect(resumed.json()).toEqual({ redirectUrl });
+      expect(start).toHaveBeenCalledTimes(1);
+      const [input] = start.mock.calls[0]!;
+      await app.get(PaymentsService).applyStatus(
+        shop.id,
+        link.id,
+        {
+          status: 'paid',
+          amountPoisha: 3000,
+          currency: 'BDT',
+          merchantReference: input.orderReference,
+          transactionId: `verification-${link.code}`,
+        },
+        new Date(),
+      );
+      const verified = await app.inject({ url: `${url}?return=1` });
+      expect(verified.statusCode, verified.body).toBe(200);
+      expect(verified.body).toContain(
+        sandbox ? 'পরীক্ষামূলক পেমেন্ট সম্পন্ন হয়েছে' : 'দোকান আপনার পেমেন্ট পেয়েছে।',
+      );
+      if (sandbox) expect(verified.body).not.toContain('দোকান আপনার পেমেন্ট পেয়েছে।');
+    } finally {
+      start.mockRestore();
+      check.mockRestore();
+    }
+  });
+}
 
 fixture('GET /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();
