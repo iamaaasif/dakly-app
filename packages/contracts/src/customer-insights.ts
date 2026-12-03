@@ -93,3 +93,5 @@ export const customerInsightsResponseSchema = z.strictObject({
   insights: z.array(customerInsightSchema),
 });
 export type CustomerInsightsResponse = z.infer<typeof customerInsightsResponseSchema>;
+
+export type InsightCampaignAudience = { segmentId: string };

@@ -901,6 +901,52 @@ fixture('GET /contacts/:contactId', async () => {
   expect((await success(a, 'GET', `/contacts/${id}`, 200)).json().id).toBe(id);
   await hidden(b, 'GET', (value) => `/contacts/${value}`, id);
 });
+fixture('PATCH /contacts/:contactId/blocked', async () => {
+  const { a, b } = await pair();
+  const foreign = await contact(a);
+  const own = await contact(b);
+  const removed = await contact(b);
+  const url = (id: string) => `/contacts/${id}/blocked`;
+  const blocking = { isBlocked: true };
+  await success(b, 'DELETE', `/contacts/${removed}`, 204);
+  expect((await f.request(b.member, 'PATCH', url(own), blocking)).statusCode).toBe(403);
+  await hidden(b, 'PATCH', url, foreign, () => blocking);
+  await success(b, 'PATCH', url(own), 400, { ...blocking, storeId: a.id });
+  await success(b, 'PATCH', url(own), 400, { isBlocked: 'true' });
+  await success(b, 'PATCH', url(removed), 404, blocking);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  await Promise.all([
+    success(b, 'PATCH', url(own), 204, blocking),
+    success(b, 'PATCH', url(own), 204, blocking),
+  ]);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(true);
+  expect((await success(a, 'GET', `/contacts/${foreign}`, 200)).json().isBlocked).toBe(false);
+  await success(b, 'PATCH', url(own), 204, { isBlocked: false });
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  const audit = await f.admin.pool.query(
+    `select action, actor_user_id, "before", "after" from audit_log
+     where store_id=$1 and entity_id=$2 and action in ('contacts.blocked', 'contacts.unblocked')
+     order by action`,
+    [b.id, own],
+  );
+  expect(audit.rows).toEqual([
+    {
+      action: 'contacts.blocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'unblocked' },
+      after: { state: 'blocked' },
+    },
+    {
+      action: 'contacts.unblocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'blocked' },
+      after: { state: 'unblocked' },
+    },
+  ]);
+});
+
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
@@ -3186,6 +3232,52 @@ fixture('GET /customer-insights', async () => {
   }
   await success(a, 'GET', '/customer-insights?source=bogus', 400);
 });
+fixture('POST /customer-insights/:insightId/campaign-audience', async () => {
+  const { a, b } = await pair();
+  const buyer = await contact(a);
+  const unrelated = await contact(a);
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     select gen_random_uuid(),$1,number,$2,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000
+     from generate_series(1,100) number`,
+    [a.id, buyer, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     values(gen_random_uuid(),$1,101,$2,'manual','user','করিম',$3,'চট্টগ্রাম','Chattogram',9000,9000)`,
+    [a.id, unrelated, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+      values($1,$2,'places','store',current_date-89,current_date,$3,now())`,
+    [
+      insightId,
+      a.id,
+      {
+        kind: 'places',
+        districts: [{ district: 'Dhaka', orders: 100, customers: 1, percentRepeat: 100 }],
+      },
+    ],
+  );
+  const url = (id: string) => `/customer-insights/${id}/campaign-audience`;
+  expect((await f.request(a.member, 'POST', url(insightId))).statusCode).toBe(403);
+  await hidden(b, 'POST', url, insightId);
+  const { segmentId } = (await success(a, 'POST', url(insightId), 201)).json();
+  expect(await f.row('segments', segmentId)).toMatchObject({
+    store_id: a.id,
+    one_off: true,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'contact', operator: 'is_any_of', values: [buyer] }],
+    },
+  });
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  await hidden(a, 'POST', url, insightId);
+});
+
 fixture('POST /customer-insights/:insightId/hide', async () => {
   const { a, b } = await pair();
   const insightId = randomUUID();

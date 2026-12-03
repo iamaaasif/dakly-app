@@ -54,6 +54,18 @@ const CONTACT_ERRORS = {
     status: 503,
     message: 'Voice reading is unavailable. Try again shortly',
   },
+  INSIGHT_CAMPAIGN_FORBIDDEN: {
+    status: 403,
+    message: 'You need customer access and permission to edit segments',
+  },
+  INSIGHT_CAMPAIGN_UNAVAILABLE: {
+    status: 409,
+    message: 'A campaign audience is unavailable for this insight',
+  },
+  INSIGHT_CAMPAIGN_TOO_LARGE: {
+    status: 409,
+    message: 'This insight has more customers than a picked campaign audience can hold',
+  },
   CUSTOMER_INSIGHT_NOT_FOUND: { status: 404, message: 'Insight not found' },
 } as const satisfies ErrorCatalog;
 
