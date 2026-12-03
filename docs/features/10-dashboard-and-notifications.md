@@ -283,7 +283,7 @@ Web (HOME-4 part 2):
 ### Rules
 
 1. A number shown on the dashboard is computed by the same function as on Analytics. Committed source changes reach its summary within five minutes through incremental outbox processing; nightly reconciliation repairs drift. Late returns and corrections restate the original reporting days.
-2. Ask Dakly AI cannot change data.
+2. Ask Dakly AI tools read data and prepare proposals. A member may apply reviewed product values through Products.
 3. Ask Dakly AI never writes SQL; a question no tool covers gets "I can't answer that yet" and the question is logged for a new tool.
 
 ### Permissions
