@@ -154,7 +154,7 @@ export class AutomationRunsService {
       storeId,
       runId: claim.runId,
       tags: await this.contacts.findTags(storeId, run.contactId),
-      tappedStepKeys: await this.repository.listTappedStepKeys(storeId, claim.runId),
+      tappedStepKeys: await this.conditions.tappedLinkStepKeys({ ...run, storeId }, step),
       orderId: run.triggerOrderId,
       commentId: run.triggerCommentId,
     };

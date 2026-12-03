@@ -464,7 +464,6 @@ describe('AutomationsService (Postgres)', () => {
       await seedRun(storeA, automation.id, publishedVersionId!),
       await seedRun(storeA, automation.id, publishedVersionId!),
       await seedRun(storeA, other.id, otherVersion),
-      await seedRun(storeA, automation.id, publishedVersionId!),
     ];
     const step = (runId: string, key: string, kind: string, extra = '') =>
       admin.pool.query(
@@ -479,21 +478,15 @@ describe('AutomationsService (Postgres)', () => {
     await step(runs[1]!, 'welcome', 'send', 'untapped');
     await step(runs[0]!, 'wait', 'wait');
     await step(runs[2]!, 'welcome', 'send', 'tapped');
-    await step(runs[3]!, 'welcome', 'send', 'untapped');
-    await admin.pool.query(
-      `update automation_run_steps set link_tapped_at=now()
-       where store_id=$1 and run_id in ($2,$3) and step_key='welcome'`,
-      [storeA, runs[0], runs[3]],
-    );
 
     expect(await service.stepStats(storeA, automation.id)).toEqual({
       steps: {
         welcome: {
-          reached: 3,
-          sent: 3,
-          delivered: 3,
+          reached: 2,
+          sent: 2,
+          delivered: 2,
           read: 0,
-          tapped: 2,
+          tapped: 1,
           orders: 0,
           revenuePoisha: 0,
         },

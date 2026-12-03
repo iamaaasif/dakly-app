@@ -1212,13 +1212,6 @@
       "when": 1796308467726,
       "tag": "0172_cus11_outbox_tag_redaction",
       "breakpoints": true
-    },
-    {
-      "idx": 173,
-      "version": "7",
-      "when": 1796313133636,
-      "tag": "0173_workflow_link_taps",
-      "breakpoints": true
     }
   ]
 }

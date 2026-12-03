@@ -67,10 +67,8 @@ export class AutomationEventWakeService {
 
   async wakeOnTap(
     storeId: string,
-    tap: { contactId: string; sendStepId: string; tappedAt: Date },
+    { contactId, sendStepId, tappedAt }: { contactId: string; sendStepId: string; tappedAt: Date },
   ): Promise<void> {
-    await this.waits.recordLinkTap(storeId, tap);
-    const { contactId, sendStepId, tappedAt } = tap;
     const [wait] = await this.waits.listWaiting(storeId, contactId, tappedAt, {
       kind: 'tapped',
       sendStepId,

@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
-import type { AutomationGraph } from '@dakly/contracts/automations/graph';
+import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
 import { usesConfirmLink } from '@dakly/contracts/automations/text';
 
 import { ContactsService } from '../contacts/contacts.service';
+import { LinksService } from '../links/links.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { OrderReportingService } from '../orders/order-reporting.service';
@@ -35,6 +36,7 @@ export class AutomationConditionsService {
     @Inject(OrderReportingService) private readonly orders: OrderReportingService,
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
     @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
+    @Inject(LinksService) private readonly links: LinksService,
   ) {}
 
   // Checked before every step (feature 09): the goal, the exit conditions, then the workflow
@@ -73,12 +75,41 @@ export class AutomationConditionsService {
     });
   }
 
+  async tappedLinkStepKeys(
+    {
+      storeId,
+      contactId,
+      runId,
+      graph,
+    }: Pick<RunFacts, 'storeId' | 'contactId' | 'runId' | 'graph'>,
+    step: AutomationStep,
+  ): Promise<string[]> {
+    if (
+      graph.goal?.kind !== 'tapped_link' &&
+      !graph.exitConditions.some(({ kind }) => kind === 'tapped_link') &&
+      !(
+        step.kind === 'condition' && step.paths.some(({ condition }) => condition.kind === 'tapped')
+      )
+    )
+      return [];
+    const sends = await this.repository.listSentSteps(storeId, runId);
+    // The redirect commits the tap before the subscriber runs, so decisions read Links directly.
+    const tapped = new Set(
+      await this.links.tappedWorkflowSends(
+        storeId,
+        contactId,
+        sends.map(({ id }) => id),
+      ),
+    );
+    return sends.filter(({ id }) => tapped.has(id)).map(({ stepKey }) => stepKey);
+  }
+
   // Read again inside the send gate. A confirmation message goes out only while the order
   // still waits in To confirm, so on hold, confirmed or cancelled ends the run before the send.
   async refreshExitReason(facts: RunFacts, step: SendStep, at: Date) {
-    const { storeId, contactId, runId, orderId } = facts;
+    const { storeId, contactId, orderId } = facts;
     const tags = await this.contacts.findTags(storeId, contactId);
-    const tappedStepKeys = await this.repository.listTappedStepKeys(storeId, runId);
+    const tappedStepKeys = await this.tappedLinkStepKeys(facts, step);
     const exit = await this.exitReason(facts.graph, { ...facts, tags, tappedStepKeys }, at);
     if (exit) return exit;
     if (await this.staffReplied(facts)) return 'staff_replied';

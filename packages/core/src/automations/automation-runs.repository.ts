@@ -242,20 +242,20 @@ export class AutomationRunsRepository {
     );
   }
 
-  async listTappedStepKeys(storeId: string, runId: string): Promise<string[]> {
-    const rows = await this.database.forStore(storeId, (tx) =>
+  listSentSteps(storeId: string, runId: string) {
+    return this.database.forStore(storeId, (tx) =>
       tx
-        .select({ stepKey: automationRunSteps.stepKey })
+        .select({ id: automationRunSteps.id, stepKey: automationRunSteps.stepKey })
         .from(automationRunSteps)
         .where(
           and(
             eq(automationRunSteps.storeId, storeId),
             eq(automationRunSteps.runId, runId),
-            isNotNull(automationRunSteps.linkTappedAt),
+            eq(automationRunSteps.kind, 'send'),
+            isNotNull(automationRunSteps.sentAt),
           ),
         ),
     );
-    return rows.map((row) => row.stepKey);
   }
 
   async findSendingStep(

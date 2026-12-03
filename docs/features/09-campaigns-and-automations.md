@@ -513,7 +513,7 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
-In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay. A split can check a tracked link from one send in the current run. A tap goal or exit can match any tracked send in that run. The redirect's first-tap event records the tap on the exact send for that shop and buyer. The runner checks it before the next step and again before dispatch. Step reports count a send once when it has a tracked tap or a COD button response.
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay. A split can check a tracked link from one send in the current run. A tap goal or exit can match any tracked send in that run. For these rules the runner reads the redirect's saved tap for the exact send, shop and buyer. The reading already works when the tap event is waiting for its job. The runner checks again at the send gate.
 
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
@@ -602,7 +602,7 @@ Use `{link}` in a chat message or approved WhatsApp template value to insert the
 
 Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
 
-The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution and can wake a run waiting for that send's tap. Using taps in a split, goal or exit still needs runner support.
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution and can wake a run waiting for that send's tap. Tap splits, goals and exits read the saved redirect tap from Links.
 
 ### COD order confirmation template (ORD-4)
 

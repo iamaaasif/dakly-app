@@ -77,6 +77,10 @@ export class LinksService {
     return orders.length ? this.repository.attributionTaps(storeId, orders) : [];
   }
 
+  async tappedWorkflowSends(storeId: string, contactId: string, sendIds: string[]) {
+    return sendIds.length ? this.repository.tappedWorkflowSends(storeId, contactId, sendIds) : [];
+  }
+
   // A sender that kept the code builds the same address again.
   optOutUrl(code: string, base = this.shortLinkBase()): string {
     return linkUrl('sms_opt_out', code, base);

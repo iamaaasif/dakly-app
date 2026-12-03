@@ -41,9 +41,7 @@ export class AutomationStepStatsRepository {
         sent: count(automationRunSteps.sentAt),
         delivered: count(automationRunSteps.deliveredAt),
         read: count(automationRunSteps.readAt),
-        tapped: count(
-          sql`coalesce(${automationRunSteps.linkTappedAt}, ${automationRunSteps.tappedAt})`,
-        ),
+        tapped: count(automationRunSteps.tappedAt),
       })
       .from(automationRunSteps)
       .innerJoin(
@@ -79,7 +77,7 @@ export class AutomationStepStatsRepository {
       select p.step_key as "stepKey", substring(p.outcome from 6)::int as path,
         count(distinct p.run_id)::int as people,
         count(t.sent_at)::int as sent, count(t.delivered_at)::int as delivered,
-        count(t.read_at)::int as read, count(coalesce(t.link_tapped_at, t.tapped_at))::int as tapped,
+        count(t.read_at)::int as read, count(t.tapped_at)::int as tapped,
         coalesce(sum(m.orders), 0)::int as orders,
         coalesce(sum(m.revenue), 0)::text as "revenuePoisha"
       from automation_run_steps p

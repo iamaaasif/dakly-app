@@ -25,19 +25,6 @@ export class AutomationEventWaitsRepository {
     return rows.length > 0;
   }
 
-  async recordLinkTap(
-    storeId: string,
-    { contactId, sendStepId, tappedAt }: { contactId: string; sendStepId: string; tappedAt: Date },
-  ): Promise<void> {
-    await this.database.forStore(storeId, (tx) =>
-      tx.execute(sql`
-        update automation_run_steps set link_tapped_at = ${tappedAt.toISOString()}::timestamptz
-        where store_id = ${storeId} and id = ${sendStepId} and contact_id = ${contactId}
-          and kind = 'send' and sent_at <= ${tappedAt.toISOString()}::timestamptz
-          and (link_tapped_at is null or link_tapped_at > ${tappedAt.toISOString()}::timestamptz)`),
-    );
-  }
-
   async listWaiting(
     storeId: string,
     contactId: string,

@@ -656,7 +656,8 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       );
 
       const runner = await worker();
-      await runner.receiveTap(await runner.tapTrackedLink(tappedSendId));
+      // The redirect has committed before the tap subscriber gets its job.
+      await runner.tapTrackedLink(tappedSendId);
       await runner.sweep();
       await runner.runStep(await queuedStep(runner, tappedRunId!));
       await runner.runStep(await queuedStep(runner, otherRunId!));
