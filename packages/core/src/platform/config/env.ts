@@ -59,6 +59,7 @@ const envSchema = z.object({
   MAILPIT_SMTP_HOST: z.string().min(1).default('127.0.0.1'),
   MAILPIT_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
   MAILPIT_API_URL: z.url().default('http://127.0.0.1:8025'),
+  CLAMD_SOCKET_PATH: z.string().startsWith('/').optional(),
   R2_ENDPOINT: z.url().optional(),
   R2_BUCKET: z.string().min(1).optional(),
   R2_ACCESS_KEY_ID: z.string().min(1).optional(),
