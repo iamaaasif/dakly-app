@@ -2,9 +2,10 @@
 import { AddContactsChooser } from './add-contacts-chooser';
 import { ContactForm } from './contact-form';
 import { ImportCustomersDialog } from './import-customers-dialog';
+import { PosImportDialog } from './pos-import-dialog';
 import { SessionDialog as Dialog } from '@/components/session-dialog';
 
-export type AddingContacts = 'choose' | 'manual' | 'import' | null;
+export type AddingContacts = 'choose' | 'manual' | 'import' | 'pos-import' | null;
 
 type AddContactsDialogsProps = {
   adding: AddingContacts;
@@ -31,6 +32,14 @@ export function AddContactsDialogs({ adding, onAdding, onAdded }: AddContactsDia
         </Dialog>
       ) : null}
       {adding === 'import' ? <ImportCustomersDialog onClose={() => onAdding(null)} /> : null}
+      {adding === 'pos-import' ? (
+        <PosImportDialog
+          onClose={() => {
+            onAdding(null);
+            onAdded();
+          }}
+        />
+      ) : null}
     </>
   );
 }

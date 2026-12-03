@@ -1177,6 +1177,13 @@
       "when": 1796273226978,
       "tag": "0167_subscription_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1796281171126,
+      "tag": "0169_pos_order_recipients",
+      "breakpoints": true
     }
   ]
 }

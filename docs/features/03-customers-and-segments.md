@@ -743,6 +743,7 @@ Segments
 9. Indexes, measured with 50,000 contacts in one store of a 500,000-row table: every count starts from an index on `store_id` (`contacts_store_id_kind_idx` for kind, otherwise a bitmap scan on a `store_id` index) and filters tag, district and source on those rows; consent reads `consents_contact_channel_idx`. Each condition and an AND/OR mix counted in under 40 ms.
 
 Import: CSV of customers (and POS sales, D6) with a preview, column mapping and a result report. Rows with bad phones are reported, not dropped silently.
+POS sales import is available from Contacts for people who can edit Customers and Orders. Map the sale reference, date, and total in taka, with phone and customer name optional. Dates accept YYYY-MM-DD in Dhaka time or a timestamp with its time zone. The preview shows new sales, exact phone matches to existing contacts, previously imported sales, conflicts, and invalid rows. A receipt with a changed date, total, or phone is reported and the saved sale is kept. POS sales count as paid and delivered without changing stock or sending messages. The result shows totals and links to a CSV report. POS files use the same 10 MB and 50,000-row limits as other CSV imports.
 The import report's duplicate counts are not limited for members without "See full phone numbers" and are tracked as a follow-up.
 
 ### Rules
