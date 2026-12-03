@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import type {
   AnalyticsAiAgentResponse,
+  AnalyticsAiVersionsResponse,
   AnalyticsAutomationsResponse,
   AnalyticsCampaignsResponse,
   AnalyticsChannelsResponse,
@@ -41,7 +42,14 @@ export function useAnalyticsOverview(period: AnalyticsView['period']) {
 }
 
 function useAnalyticsTab<Response>(
-  tab: 'campaigns' | 'automations' | 'channels' | 'social-posts' | 'ai-agent' | 'profit',
+  tab:
+    | 'campaigns'
+    | 'automations'
+    | 'channels'
+    | 'social-posts'
+    | 'ai-agent'
+    | 'ai-agent/versions'
+    | 'profit',
   period: AnalyticsView['period'],
 ) {
   const { contextTag, request } = useStoreRequest();
@@ -68,6 +76,9 @@ export const useAnalyticsSocialPosts = (period: AnalyticsView['period']) =>
 
 export const useAnalyticsAiAgent = (period: AnalyticsView['period']) =>
   useAnalyticsTab<AnalyticsAiAgentResponse>('ai-agent', period);
+
+export const useAnalyticsAiVersions = (period: AnalyticsView['period']) =>
+  useAnalyticsTab<AnalyticsAiVersionsResponse>('ai-agent/versions', period);
 
 export const useAnalyticsProfit = (period: AnalyticsView['period']) =>
   useAnalyticsTab<AnalyticsProfitResponse>('profit', period);

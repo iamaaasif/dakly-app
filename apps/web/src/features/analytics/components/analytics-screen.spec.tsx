@@ -159,6 +159,27 @@ describe('Analytics screen', () => {
     expect(within(reasons).getByText('Refund or exchange')).toBeTruthy();
   });
 
+  it('shows prompt-version performance for the selected reporting period', async () => {
+    const requests: { url: string; method: string; body: string | null }[] = [];
+    show({ tab: 'ai-agent', period: 90 }, { requests });
+    const report = await screen.findByRole('region', { name: 'Outcomes by prompt version' });
+    await within(report).findByRole('heading', { name: 'chat-reply.v23' });
+    for (const value of [
+      'sample-model',
+      '3 (25%)',
+      '2 (16.7%)',
+      '1 (5%)',
+      '320 ms',
+      '1.5',
+      '৳2.45',
+    ]) {
+      expect(within(report).getByText(value)).toBeTruthy();
+    }
+    expect(requests.some(({ url }) => url.endsWith('/analytics/ai-agent/versions?period=90'))).toBe(
+      true,
+    );
+  });
+
   it('shows profit, how it adds up and how many orders had no cost price', async () => {
     show({ tab: 'profit' });
     expect((await screen.findAllByText('৳1,84,385')).length).toBe(2);
