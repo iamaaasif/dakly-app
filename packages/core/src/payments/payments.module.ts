@@ -14,7 +14,10 @@ import { toRedisConnection } from '../platform/queue/redis-connection';
 import { BillingPaymentStartService } from './billing-payment-start.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
 import { NagadShopCredentialsController } from './nagad-shop-credentials.controller';
-import { NagadShopCredentialsService } from './nagad-shop-credentials.service';
+import {
+  NAGAD_SHOP_WEB_ORIGIN,
+  NagadShopCredentialsService,
+} from './nagad-shop-credentials.service';
 import { OrderPaymentLinksController } from './order-payment-links.controller';
 import { OrderPaymentLinksService } from './order-payment-links.service';
 import { PaymentCallbackVerificationService } from './payment-callback-verification.service';
@@ -55,6 +58,7 @@ import { RefundsService } from './refunds.service';
     PaymentCallbacksService,
     OrderPaymentLinksService,
     NagadShopCredentialsService,
+    { provide: NAGAD_SHOP_WEB_ORIGIN, useFactory: () => loadEnv().WEB_ORIGINS[0] },
     BillingPaymentStartService,
     PaymentsRepository,
     PaymentsService,
