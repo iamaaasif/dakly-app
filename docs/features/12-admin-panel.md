@@ -183,6 +183,7 @@ The queue lists verified live Dakly billing payments with no settlement confirma
 #### Staff and audit
 
 - Staff list, roles, last sign-in, 2FA method, active sessions. Invite, change role, disable. Disabling ends all sessions at once.
+- Super admins can open Staff accounts from the staff home. The roster shows each staff member’s role, enrollment status, last sign-in in Dhaka time, configured two-step methods and currently usable session count.
 - **Audit log:** every admin action with who, when, IP, shop, action, before and after values, and reason. Searchable and exportable by super admins. Append-only; nobody can edit or delete it.
 
 #### Data requests

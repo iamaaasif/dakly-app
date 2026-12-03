@@ -48,9 +48,14 @@ export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
         </Link>
       ) : null}
       {role === 'super_admin' ? (
-        <Link href="/audit" className="text-action underline">
-          Staff audit history
-        </Link>
+        <>
+          <Link href="/staff" className="text-action underline">
+            Staff accounts
+          </Link>
+          <Link href="/audit" className="text-action underline">
+            Staff audit history
+          </Link>
+        </>
       ) : null}
     </nav>
   );
