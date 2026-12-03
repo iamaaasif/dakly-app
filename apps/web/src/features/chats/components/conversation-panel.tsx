@@ -17,7 +17,7 @@ import {
 } from '../api/conversation-thread';
 import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { contactDisplayName } from '../contact-name';
-import { useComposerDrafts } from '../hooks/use-composer-drafts';
+import { conversationReplyMaxLength, useComposerDrafts } from '../hooks/use-composer-drafts';
 import { replyWindow } from '../reply-window';
 import { ChatComposer } from './chat-composer';
 import { ConversationActions } from './conversation-actions';
@@ -27,6 +27,7 @@ import { ResponderBanner } from './responder-banner';
 import { ChannelLogo } from '@/components/channel-logo';
 import { initialsOf } from '@/lib/initials';
 import { useSessionContext } from '@/lib/session-context';
+import { changeUrl } from '@/lib/use-url-query';
 
 const channelNames: Record<ConversationResponse['channel'], string> = {
   messenger: 'Messenger',
@@ -39,12 +40,24 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
   const conversation = useConversation(id);
   const messages = useConversationMessages(id);
   const markRead = useMarkConversationRead();
+  const composer = useComposerDrafts(id, conversation.data);
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditChats);
   const unread = conversation.data?.unreadCount ?? 0;
   const { mutate: read } = markRead;
   useEffect(() => {
     if (unread > 0) read(id);
   }, [id, unread, read]);
+
+  function draftMissingDetails(text: string) {
+    const previous = composer.replyText.trimEnd();
+    const alreadyIncluded = previous === text || previous.endsWith('\n\n' + text);
+    const draft = previous && !alreadyIncluded ? previous + '\n\n' + text : previous || text;
+    if (draft.length > conversationReplyMaxLength) return false;
+    composer.changeDraft('reply', () => draft);
+    composer.setMode('reply');
+    if (query.panel) changeUrl(chatsHref({ ...query, panel: undefined }), 'replace');
+    return true;
+  }
 
   return (
     <>
@@ -61,19 +74,37 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
           messages={messages}
           panel={query.panel}
           canEdit={canEdit}
+          composer={composer}
         />
       </section>
-      {conversation.data ? <CustomerPanel conversation={conversation.data} query={query} /> : null}
+      {conversation.data ? (
+        <CustomerPanel
+          conversation={conversation.data}
+          query={query}
+          onAskMissing={
+            canEdit && composer.replyOpen && !composer.sendReply.isPending
+              ? draftMissingDetails
+              : undefined
+          }
+        />
+      ) : null}
     </>
   );
 }
+
+type Composer = ReturnType<typeof useComposerDrafts>;
 
 function ConversationContent({
   conversation,
   messages,
   panel,
   canEdit,
-}: MessageListProps & { conversation: ReturnType<typeof useConversation>; canEdit: boolean }) {
+  composer,
+}: MessageListProps & {
+  conversation: ReturnType<typeof useConversation>;
+  canEdit: boolean;
+  composer: Composer;
+}) {
   if (conversation.error)
     return (
       <div className="p-3">
@@ -91,6 +122,7 @@ function ConversationContent({
       messages={messages}
       panel={panel}
       canEdit={canEdit}
+      composer={composer}
     />
   );
 }
@@ -100,8 +132,12 @@ function ConversationThread({
   messages,
   panel,
   canEdit,
-}: MessageListProps & { conversation: ConversationResponse; canEdit: boolean }) {
-  const composer = useComposerDrafts(conversation);
+  composer,
+}: MessageListProps & {
+  conversation: ConversationResponse;
+  canEdit: boolean;
+  composer: Composer;
+}) {
   return (
     <>
       <ResponderBanner conversation={conversation} canEdit={canEdit} />

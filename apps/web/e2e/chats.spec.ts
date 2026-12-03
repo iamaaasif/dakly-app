@@ -309,14 +309,37 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
 
     const conversationPanel = page.getByRole('region', { name: 'Conversation' });
     const customer = page.getByRole('complementary', { name: 'Customer' });
+    const askDetails = customer.getByRole('button', { name: 'Ask customer for missing details' });
+    const evidence = resolve('e2e-artifacts/chat-14');
+    await mkdir(evidence, { recursive: true });
+    const requestedDetails = 'অর্ডারটি নিতে দয়া করে ডেলিভারির ঠিকানা, জেলা জানাবেন।';
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await customer.getByLabel('Phone', { exact: true }).fill('01712345678');
+    await page.getByRole('tab', { name: 'Reply', exact: true }).click();
+    await replyBox.fill('Existing reply');
+    await askDetails.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(evidence, 'missing-details-1440.png') });
+    await askDetails.click();
+    await expect(replyBox).toHaveValue(`Existing reply\n\n${requestedDetails}`);
+    await expect(
+      conversationPanel
+        .getByRole('region', { name: 'Message history' })
+        .getByText(requestedDetails, { exact: true }),
+    ).toHaveCount(0);
+    await replyBox.clear();
+
     await page.setViewportSize({ width: 360, height: 800 });
     await expect(conversationPanel).toBeVisible();
     await expect(page.getByRole('region', { name: 'Chat list' })).toBeHidden();
     await conversationPanel.getByRole('link', { name: 'Customer' }).click();
     await expect(customer.getByRole('form', { name: 'Make an order' })).toBeVisible();
     await expect(conversationPanel).toBeHidden();
-    await customer.getByRole('link', { name: 'Back to chat' }).click();
+    await askDetails.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(evidence, 'missing-details-360.png') });
+    await askDetails.click();
     await expect(conversationPanel).toBeVisible();
+    await expect(replyBox).toHaveValue(requestedDetails);
+    await page.screenshot({ path: resolve(evidence, 'draft-360.png') });
 
     await database.pool.query(
       `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body, status,
