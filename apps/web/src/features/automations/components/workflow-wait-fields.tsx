@@ -9,6 +9,10 @@ import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workfl
 import { Field } from './workflow-panel-field';
 
 type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
+type ConfigurableWait = Extract<
+  WaitStep['wait'],
+  { until: 'duration' | 'event' | 'window_closing' }
+>;
 
 function DelayFields({
   label,
@@ -66,6 +70,11 @@ function DelayFields({
 const DEFAULT_CUTOFF_MINUTES = 30;
 const MAX_CUTOFF_MINUTES = 23 * 60;
 
+function waitMinutes(wait: ConfigurableWait) {
+  if (wait.until === 'duration') return wait.minutes;
+  return wait.until === 'event' ? wait.timeoutMinutes : DEFAULT_CUTOFF_MINUTES;
+}
+
 function CutoffMinutes({
   minutes,
   onChange,
@@ -98,14 +107,12 @@ function WaitModeFields({
   sources,
   onChange,
 }: {
-  wait: Extract<WaitStep['wait'], { until: 'duration' | 'event' | 'window_closing' }>;
+  wait: ConfigurableWait;
   sources: EventWaitSource[];
   onChange: (wait: WaitStep['wait']) => void;
 }) {
   const duration = wait.until === 'duration';
-  let minutes = DEFAULT_CUTOFF_MINUTES;
-  if (duration) minutes = wait.minutes;
-  if (wait.until === 'event') minutes = wait.timeoutMinutes;
+  const minutes = waitMinutes(wait);
   const choice = wait.until === 'event' ? `${wait.event}:${wait.stepKey}` : wait.until;
   function changeSource(value: string) {
     if (value === 'duration') return onChange({ until: 'duration', minutes });
