@@ -1,4 +1,7 @@
+const shopLists = ['admin-shops'] as const;
+
 export const shopsKeys = {
-  list: (query: string) => ['admin-shops', query] as const,
+  lists: shopLists,
+  list: (query: string) => [...shopLists, query] as const,
   detail: (storeId: string) => ['admin-shop', storeId] as const,
 };

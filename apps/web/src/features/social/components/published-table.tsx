@@ -28,6 +28,7 @@ const headClass =
 
 // Meta does not send share counts yet, so that column stays empty until it does.
 function metric(entry: CalendarEntry, column: PublishedColumn): number | null {
+  if (column === 'orders') return entry.post.attributedOrders ?? null;
   const totals = publishedTotals(entry.post);
   if (column === 'reach' || column === 'reactions' || column === 'comments') return totals[column];
   return column === 'linkClicks' ? totals.linkTaps : null;

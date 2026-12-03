@@ -66,6 +66,8 @@ From Page insights (when followers are online, last 30 days) and the store's ord
 
 A post's orders = orders from customers who tapped a Dakly-tracked link in it, or started a chat from a comment on it (private reply) and ordered within the attribution window.
 
+Q17 sets the window to seven days and credits the last eligible touch. My posts shows one count per published post across all accounts, excluding cancelled orders. It shows the count as unavailable until a matching credit is recorded. The shared attribution engine still needs to record post link taps and private replies as eligible touches.
+
 ### Business rules
 
 | ID      | Rule                                                                                                                                        |
@@ -189,6 +191,8 @@ Each connection can save weekly posting slots. An account without saved slots
 uses 12:30 and 20:30 daily. A queue slot must be at least 15 minutes away, and
 one account can use a slot once. Scheduling records `post.scheduled` for each
 target. Moving a scheduled post records `post.scheduled` again for the new time; the earlier publish job finds no target at its time and does nothing.
+
+When a shop chooses a time in the post wizard (DSN-20), the screen shows the next three open times for each selected account. `GET /posts/queue-slots` returns these times using the shop's time zone, weekly slots, the 15-minute minimum and existing reservations. An account with all weekly slots turned off has no suggestions.
 
 With Meta publishing configured, the worker queues a publish job for each target. Instagram waits for its media
 container to finish. A successful target stays published when another target

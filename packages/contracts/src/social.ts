@@ -160,6 +160,8 @@ export type PostListQuery = z.infer<typeof postListQuerySchema>;
 export type PostResponse = Omit<CreatePostInput, 'targets'> & {
   id: string;
   photos: { id: string; url: string }[];
+  // Populated by the post list. Null when attribution is unavailable for the post.
+  attributedOrders?: number | null;
   createdByUserId: string | null;
   approvedByUserId: string | null;
   approvedAt: string | null;
@@ -203,7 +205,10 @@ export const savePostingSlotsSchema = postingSlotsQuerySchema.extend({ slots: po
 
 export type PostingSlotsQuery = z.infer<typeof postingSlotsQuerySchema>;
 export type SavePostingSlotsInput = z.infer<typeof savePostingSlotsSchema>;
-export type PostingSlotsResponse = SavePostingSlotsInput & { timeZone: string };
+export type PostingSlotsResponse = SavePostingSlotsInput & {
+  timeZone: string;
+  nextOpenTimes: string[];
+};
 
 export const scheduledPostTargetSchema = z.strictObject({
   storeId: z.uuid(),
