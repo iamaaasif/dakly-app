@@ -10,7 +10,7 @@ Use a disposable local database and queue with fake integrations for launch chec
 
 Run `pnpm test:e2e accessibility.spec.ts` through the local browser harness. It uses [Playwright with axe](https://playwright.dev/docs/accessibility-testing).
 
-The local sign-in scan passed at both widths. Both authenticated screens reported a serious `label-content-name-mismatch` on the same shared header control. Fix the header name and rerun both widths before merging the browser gate.
+The local sign-in scan passed at both widths. Both authenticated screens reported a serious `label-content-name-mismatch` on the Account menu. Include its visible initials in its accessible name, then rerun both widths before merging the browser gate. The connected inbox still needs a scan.
 
 ## Provider sandboxes
 
