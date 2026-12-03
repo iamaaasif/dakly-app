@@ -10,7 +10,7 @@ Use a disposable local database and queue with fake integrations for launch chec
 
 Run `pnpm test:e2e accessibility.spec.ts` through the local browser harness. It uses [Playwright with axe](https://playwright.dev/docs/accessibility-testing).
 
-The local sign-in scan passed at both widths. Both authenticated screens reported a serious `label-content-name-mismatch` on the Account menu. Include its visible initials in its accessible name, then rerun both widths before merging the browser gate. The connected inbox still needs a scan.
+Local axe passed sign-in, the inbox connection state and AI Agent settings at 360 and 1440 px. The Account menu includes the visible Bangla initials in its accessible name and opens with Enter at both widths. Scan the connected inbox with a staging fixture shop.
 
 ## Provider sandboxes
 

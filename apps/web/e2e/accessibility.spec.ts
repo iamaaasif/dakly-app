@@ -16,6 +16,15 @@ async function scan(page: Page) {
   }));
 }
 
+async function verifyAccountMenu(page: Page) {
+  const accountMenu = page.getByRole('button', { name: 'Account menu' });
+  await expect(accountMenu).toHaveText('রি');
+  await expect(accountMenu).toHaveAccessibleName('রি Account menu');
+  await accountMenu.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Profile', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
 test.use({ deviceScaleFactor: 1 });
 
 for (const viewport of viewports) {
@@ -68,6 +77,7 @@ for (const viewport of viewports) {
         contentType: 'application/json',
       });
       expect(violations).toEqual([[], []]);
+      await verifyAccountMenu(page);
     });
   });
 }
