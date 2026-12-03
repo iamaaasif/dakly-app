@@ -70,8 +70,13 @@ export class PaymentCallbackVerificationService {
     input: { rawBody: Buffer; headers: Parameters<PaymentDriver['verifyCallback']>[1] },
   ) {
     if (!intent.credentialId) return;
-    const record = await this.repository.credential(storeId, intent.credentialId, driver.gateway);
+    const record = await this.repository.credentialForVerification(
+      storeId,
+      intent.credentialId,
+      driver.gateway,
+    );
     if (!record || (record.mode === 'sandbox') !== intent.isSandbox) return;
+    if (record.status === 'disconnected' && !intent.gatewayPaymentId) return;
     const credentials = this.encryption.decrypt(
       { owner: 'store', storeId, purpose: 'payment-gateway-credentials' },
       record,

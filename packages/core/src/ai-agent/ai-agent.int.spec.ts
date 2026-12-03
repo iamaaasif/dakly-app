@@ -845,6 +845,101 @@ it('answers price and delivery from tool results, saves the run and sources, and
   });
 });
 
+it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ annotate }) => {
+  const env = loadEnv();
+  expect(env.LLM_DRIVER === 'openai' && Boolean(env.OPENAI_API_KEY)).toBe(false);
+  const sampleSize = 20;
+  const active = await sellingShop(sampleSize);
+  const priceReply = 'Panjabir dam ৳1,200.';
+  const question = 'Panjabir price koto?';
+  const priceResponses = [
+    classified,
+    toolCalls(['search_products', { query: 'পাঞ্জাবি' }]),
+    replyText(priceReply),
+  ];
+  const connections = app.get(ChannelConnectionsService);
+  vi.spyOn(connections, 'prepareMetaSend').mockResolvedValue({
+    storeId: active.storeId,
+    connectionId: active.connectionId,
+    channel: 'messenger',
+    ciphertext: Buffer.alloc(0),
+    keyVersion: 1,
+    externalAccountId: active.connectionId,
+  });
+  const sentMeta = vi.spyOn(connections, 'sendMetaMessage').mockImplementation(async () => ({
+    externalMessageId: randomUUID(),
+  }));
+  const messaging = app.get(MessagingService);
+  const inbox = app.get(InboxService);
+  const dispatch = app.get(ChannelDispatchService);
+  const intakeMs: number[] = [];
+  const replyMs: number[] = [];
+  const conversations = new Set<string>();
+
+  for (let index = 0; index < sampleSize; index += 1) {
+    const event = {
+      kind: 'facebook_page' as const,
+      externalAccountId: active.connectionId,
+      externalMessageId: randomUUID(),
+      externalSenderId: `launch-fixture-${index}`,
+      content: question,
+      attachments: [],
+      sentAt: new Date(),
+      receivedAt: new Date(),
+    };
+    const startedAt = performance.now();
+    expect(await messaging.receiveInboundMessage(active.storeId, event)).toBe('stored');
+    const { rows: messages } = await admin.pool.query<{ id: string; conversation_id: string }>(
+      'select id, conversation_id from messages where store_id = $1 and external_id = $2',
+      [active.storeId, event.externalMessageId],
+    );
+    expect(messages).toHaveLength(1);
+    const inbound = messages[0]!;
+    conversations.add(inbound.conversation_id);
+    const beforeReply = await inbox.messages(active.storeId, inbound.conversation_id, {
+      limit: 10,
+    });
+    intakeMs.push(performance.now() - startedAt);
+    expect(beforeReply.items).toMatchObject([{ id: inbound.id, body: question }]);
+
+    const model = new FakeLlmDriver([...priceResponses, ...priceResponses]);
+    vi.spyOn(FakeLlmDriver.prototype, 'respond').mockImplementation((request) =>
+      fakeRespond.call(model, request),
+    );
+    await agent.reply(active.storeId, inbound.conversation_id, inbound.id);
+    const withReply = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
+    const reply = withReply.items.find(({ authorType }) => authorType === 'ai');
+    expect(reply?.body).toBe(priceReply);
+    await dispatch.sendQueuedMessage(active.storeId, reply!.id);
+    const dispatchedAt = performance.now();
+    expect(sentMeta).toHaveBeenCalledTimes(index + 1);
+    const delivered = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
+    expect(delivered.items.find(({ id }) => id === reply!.id)?.status).toBe('sent');
+    replyMs.push(dispatchedAt - startedAt);
+
+    expect(await messaging.receiveInboundMessage(active.storeId, event)).toBe('duplicate');
+    await agent.reply(active.storeId, inbound.conversation_id, inbound.id);
+    await dispatch.sendQueuedMessage(active.storeId, reply!.id);
+    expect(sentMeta).toHaveBeenCalledTimes(index + 1);
+    const replayed = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
+    expect(replayed.items).toHaveLength(2);
+    expect(replayed.items.find(({ id }) => id === reply!.id)?.status).toBe('sent');
+  }
+
+  expect(conversations.size).toBe(sampleSize);
+  expect(sentMeta).toHaveBeenCalledTimes(sampleSize);
+  const p95 = (timings: number[]) =>
+    Math.round(timings.sort((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1]!);
+  await annotate(
+    JSON.stringify({
+      conversations: sampleSize,
+      inboxP95Ms: p95(intakeMs),
+      replyP95Ms: p95(replyMs),
+    }),
+    'launch-inbox',
+  );
+}, 60_000);
+
 it('writes a reply again after a failed fact check and sends the fixed one', async () => {
   const active = await sellingShop();
   const message = await receive(active, 'price koto?');

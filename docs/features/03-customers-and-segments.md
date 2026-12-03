@@ -677,6 +677,8 @@ Bugs in the mock: a segment "View" says "Showing 2 of 186" but "Page 1 of 208", 
 
 **Why it's needed.** The customer profile lets the owner set a follow-up (Call, WhatsApp or SMS; tomorrow, in 3 days, in 1 week), but nothing shows those follow-ups afterwards. The customer list has checkboxes on every row but no actions for the selected customers.
 
+Staff add dated follow-ups in the customer's Activity tab. Anyone who can view the customer can read the tasks. Staff who can edit Customers can create and reassign them. An assignee with view access can complete or snooze their own tasks. The profile shows completed tasks alongside open ones. Snooze moves an open task one day past its current due time or the present, whichever is later. No design exists for the profile controls.
+
 The reminder worker checks due tasks every five minutes, catching up on the last seven days. An open task on a live customer creates one Smart notifications Activity card per assignee and due time. The assignee needs current Customers view access in an active shop. The card opens the customer's Activity. Unassigned tasks stay on the customer for manual follow-up.
 
 **Follow-ups, design:**
@@ -745,6 +747,7 @@ Segments
 9. Indexes, measured with 50,000 contacts in one store of a 500,000-row table: every count starts from an index on `store_id` (`contacts_store_id_kind_idx` for kind, otherwise a bitmap scan on a `store_id` index) and filters tag, district and source on those rows; consent reads `consents_contact_channel_idx`. Each condition and an AND/OR mix counted in under 40 ms.
 
 Import: CSV of customers (and POS sales, D6) with a preview, column mapping and a result report. Rows with bad phones are reported, not dropped silently.
+POS sales import is available from Contacts for people who can edit Customers and Orders. Map the sale reference, date, and total in taka, with phone and customer name optional. Dates accept YYYY-MM-DD in Dhaka time or a timestamp with its time zone. The preview shows new sales, exact phone matches to existing contacts, previously imported sales, conflicts, and invalid rows. A receipt with a changed date, total, or phone is reported and the saved sale is kept. POS sales count as paid and delivered without changing stock or sending messages. The result shows totals and links to a CSV report. POS files use the same 10 MB and 50,000-row limits as other CSV imports.
 The import report's duplicate counts are not limited for members without "See full phone numbers" and are tracked as a follow-up.
 
 ### Rules
