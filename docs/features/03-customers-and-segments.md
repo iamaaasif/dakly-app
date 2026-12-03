@@ -679,6 +679,8 @@ Bugs in the mock: a segment "View" says "Showing 2 of 186" but "Page 1 of 208", 
 
 **Why it's needed.** The customer profile lets the owner set a follow-up (Call, WhatsApp or SMS; tomorrow, in 3 days, in 1 week), but nothing shows those follow-ups afterwards. The customer list has checkboxes on every row but no actions for the selected customers.
 
+Staff add dated follow-ups in the customer's Activity tab. Anyone who can view the customer can read the tasks. Staff who can edit Customers can create and reassign them. An assignee with view access can complete or snooze their own tasks. The profile shows completed tasks alongside open ones. Snooze moves an open task one day past its current due time or the present, whichever is later. No design exists for the profile controls.
+
 The reminder worker checks due tasks every five minutes, catching up on the last seven days. An open task on a live customer creates one Smart notifications Activity card per assignee and due time. The assignee needs current Customers view access in an active shop. The card opens the customer's Activity. Unassigned tasks stay on the customer for manual follow-up.
 
 **Follow-ups, design:**

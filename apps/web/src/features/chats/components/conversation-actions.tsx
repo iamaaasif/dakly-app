@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 import { useUpdateConversation } from '../api/conversation-actions';
 import { useConversationAssignees } from '../api/conversations';
+import { ConversationMoreMenu } from './conversation-more-menu';
 import { LabelMenu } from './label-menu';
 import { useSessionContext } from '@/lib/session-context';
 
@@ -20,6 +21,7 @@ export function ConversationActions({ conversation }: { conversation: Conversati
     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
       <AssigneePicker conversation={conversation} />
       <LabelMenu conversation={conversation} />
+      <ConversationMoreMenu conversation={conversation} />
       {status === 'later' || done ? (
         <Button
           variant="secondary"
