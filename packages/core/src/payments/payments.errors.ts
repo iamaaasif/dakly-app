@@ -19,6 +19,7 @@ export const PAYMENT_ERRORS = {
     status: 409,
     message: 'This payment method is coming soon. Use Nagad.',
   },
+  PAYMENT_NAGAD_ACCOUNT_NOT_FOUND: { status: 404, message: 'Nagad account not found' },
   PAYMENT_NAGAD_KEYS_INVALID: { status: 400, message: 'Enter valid Nagad RSA keys' },
   PAYMENT_NAGAD_ALREADY_CONNECTED: {
     status: 409,
