@@ -37,8 +37,8 @@ type NotificationContent = {
 
 export type NotifyInput = NotificationContent &
   (
-    | { recipientPermission: Permission; assigneeUserId?: never }
-    | { recipientPermission?: never; assigneeUserId: string | null }
+    | { recipientPermission: Permission; assigneeUserId?: never; recipientUserId?: string }
+    | { recipientPermission?: never; assigneeUserId: string | null; recipientUserId?: never }
   );
 
 type StatusChange = 'seen' | 'done' | 'snoozed';
@@ -69,7 +69,7 @@ export class NotificationsService {
 
   async notify(
     storeId: string,
-    { recipientPermission, assigneeUserId, ...notification }: NotifyInput,
+    { recipientPermission, assigneeUserId, recipientUserId, ...notification }: NotifyInput,
   ) {
     await this.transaction.run(storeId, async () => {
       const userIds =
@@ -78,7 +78,8 @@ export class NotificationsService {
           : [await this.team.inboxNotificationRecipient(storeId, assigneeUserId)].filter(
               (id) => id != null,
             );
-      if (userIds.length) await this.publish(storeId, userIds, notification);
+      const recipients = recipientUserId ? userIds.filter((id) => id === recipientUserId) : userIds;
+      if (recipients.length) await this.publish(storeId, recipients, notification);
     });
   }
 
