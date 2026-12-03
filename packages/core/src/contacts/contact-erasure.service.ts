@@ -4,6 +4,7 @@ import type { AuditEntry } from '@dakly/contracts/audit';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
@@ -24,6 +25,8 @@ export class ContactErasureService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(TeamService) private readonly team: TeamService,
+    @Inject(NotificationsService)
+    private readonly notifications: Pick<NotificationsService, 'eraseCustomerNotices'>,
   ) {}
 
   // Erasing is permanent, so only the owner may do it, and it works on a deleted contact too.
@@ -54,11 +57,13 @@ export class ContactErasureService {
 
   private eraseOne(storeId: string, contactId: string, actor: Actor): Promise<boolean> {
     return this.transaction.run(storeId, async () => {
-      const { found, conversationIds, attachmentKeys } = await this.erasure.erase(
-        storeId,
-        contactId,
-      );
+      const { found, conversationIds, attachmentKeys, incomingMessageIds } =
+        await this.erasure.erase(storeId, contactId);
       if (!found) return false;
+      await this.notifications.eraseCustomerNotices(storeId, {
+        profileUrl: `/customers/${contactId}?tab=activity`,
+        incomingMessageIds,
+      });
       const occurredAt = this.clock.now().toISOString();
       // The audit entry names the contact by id only, so the record holds nothing to erase.
       await this.audit.record(storeId, {
