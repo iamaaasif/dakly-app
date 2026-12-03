@@ -84,7 +84,15 @@ export class PaymentsService {
       intent.purpose === 'subscription' &&
       intent.status === 'succeeded' &&
       !intent.isSandbox;
-    return isPaid ? { amountPoisha: intent.amountPoisha, gateway: intent.gateway } : undefined;
+    return isPaid
+      ? { amountPoisha: intent.amountPoisha, gateway: intent.gateway, invoiceId: intent.invoiceId }
+      : undefined;
+  }
+
+  async linkSubscriptionInvoice(storeId: string, intentId: string, invoiceId: string) {
+    const linked = await this.repository.linkSubscriptionInvoice(storeId, intentId, invoiceId);
+    if (!linked)
+      throw new AppError('PAYMENT_INTENT_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_INTENT_NOT_FOUND);
   }
 
   // The same rule for an AI top-up: only the amount Dakly verified counts, never a request.

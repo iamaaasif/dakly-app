@@ -449,6 +449,8 @@ Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POS
 
 `SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
 
+A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
+
 - A due free plan, or one a coupon makes free, rolls into the next period by itself. A paid plan with no payment becomes `past_due` with `past_due_since` set to the due date. A cancellation scheduled for period end sets `cancelled`.
 - Dunning steps count from the due date: retries on day 1, 3 and 5, then `read_only` on day 8. Each step publishes `subscription.past_due` with the attempt number, and day 8 publishes `subscription.read_only`. Reminders and the guard read these.
 - A succeeded billing payment with purpose `subscription` starts the next period at once (from the due date when paid early, otherwise from now), clears past-due and read-only state, and publishes `subscription.renewed`. The payment id is kept in `last_payment_intent_id`, so the same payment applies once. A payment below the next period's price is not applied: staff get an alert with the store, payment and amounts to settle it by hand, and the job ends without retrying.

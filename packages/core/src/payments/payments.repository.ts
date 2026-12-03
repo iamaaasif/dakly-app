@@ -31,6 +31,7 @@ const intentColumns = {
   id: paymentIntents.id,
   flow: paymentIntents.flow,
   purpose: paymentIntents.purpose,
+  invoiceId: paymentIntents.invoiceId,
   orderId: paymentIntents.orderId,
   verifiedAmountPoisha: paymentIntents.verifiedAmountPoisha,
   refundedPoisha: paymentIntents.refundedPoisha,
@@ -134,6 +135,26 @@ export class PaymentsRepository {
         ),
     );
     return credential;
+  }
+
+  async linkSubscriptionInvoice(storeId: string, intentId: string, invoiceId: string) {
+    const linked = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(paymentIntents)
+        .set({ invoiceId })
+        .where(
+          and(
+            eq(paymentIntents.storeId, storeId),
+            eq(paymentIntents.id, intentId),
+            eq(paymentIntents.flow, 'billing'),
+            eq(paymentIntents.purpose, 'subscription'),
+            eq(paymentIntents.status, 'succeeded'),
+            isNull(paymentIntents.invoiceId),
+          ),
+        )
+        .returning({ id: paymentIntents.id }),
+    );
+    return linked.length === 1;
   }
 
   async update(

@@ -74,28 +74,32 @@ export class SubscriptionRenewalService {
   // A payment below the price cannot start a period, but the shop has paid: staff are told so
   // they can settle it by hand, and the job ends instead of retrying.
   async applyPayment(storeId: string, intentId: string) {
+    const payment = await this.payments.succeededSubscriptionPayment(storeId, intentId);
+    if (!payment || payment.invoiceId) return;
     const shortfall = await this.transaction.run(storeId, async () => {
-      const payment = await this.payments.succeededSubscriptionPayment(storeId, intentId);
-      if (!payment) return;
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription || subscription.lastPaymentIntentId === intentId) return;
       if (subscription.status === 'cancelled') return;
+      // Recheck after the subscription lock in case another worker already applied it.
+      const verified = await this.payments.succeededSubscriptionPayment(storeId, intentId);
+      if (!verified || verified.invoiceId) return;
       const terms = this.terms(subscription);
       const dueAmountPoisha = addSubscriptionVat(terms.amountPoisha);
-      if (payment.amountPoisha < dueAmountPoisha)
-        return { paidPoisha: payment.amountPoisha, duePoisha: dueAmountPoisha };
+      if (verified.amountPoisha < dueAmountPoisha)
+        return { paidPoisha: verified.amountPoisha, duePoisha: dueAmountPoisha };
       const now = this.clock.now();
       const start = subscription.currentPeriodEnd > now ? subscription.currentPeriodEnd : now;
       await this.startNextPeriod({ storeId, subscription, start, now, intentId });
-      await this.invoices.issuePaidSubscriptionInvoice(storeId, {
+      const invoiceId = await this.invoices.issuePaidSubscriptionInvoice(storeId, {
         planId: terms.planId,
         billingCycle: terms.billingCycle,
         periodStart: start,
         periodEnd: nextPeriodEnd(start, terms.billingCycle),
         subtotalPoisha: terms.amountPoisha,
         vatPoisha: dueAmountPoisha - terms.amountPoisha,
-        paymentGateway: payment.gateway,
+        paymentGateway: verified.gateway,
       });
+      await this.payments.linkSubscriptionInvoice(storeId, intentId, invoiceId);
     });
     if (shortfall) await this.reportUnderpayment(storeId, intentId, shortfall);
   }
