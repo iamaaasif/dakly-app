@@ -5,6 +5,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { TotpConfirmInput, TotpSetupInput } from '@dakly/contracts/totp';
 
 import { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
+import { RateLimiter } from '../platform/cache/rate-limiter';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { EnvelopeEncryption, type EncryptedSecret } from '../platform/crypto/envelope-encryption';
@@ -39,6 +40,7 @@ export class TotpService {
     @Inject(TotpCredentials) private readonly credentials: TotpCredentials,
     @Inject(PasswordCredentials) private readonly passwords: PasswordCredentials,
     @Inject(SignInCodes) private readonly codes: SignInCodes,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(SignInFailures) private readonly failures: SignInFailures,
     @Inject(AccountTransaction) private readonly transaction: AccountTransaction,
     @Inject(AccountSecurityEventsService) private readonly events: AccountSecurityEventsService,
@@ -191,6 +193,18 @@ export class TotpService {
     } finally {
       plaintext.fill(0);
     }
+  }
+
+  async verifyActionCode(ownerId: string, code: string, ip: string) {
+    if (!/^\d{6}$/u.test(code)) throw authError('AUTH_TOTP_INVALID');
+    const address = await this.limiter.consume(authKey('action-totp-ip', ip), 20, 300);
+    if (!address.allowed) throw authError('AUTH_RATE_LIMITED');
+    const owner = await this.limiter.consume(authKey('action-totp-owner', ownerId), 5, 300);
+    if (!owner.allowed) throw authError('AUTH_RATE_LIMITED');
+    const accepted = await this.transaction.run(ownerId, async () =>
+      this.verify(await this.current(ownerId), code),
+    );
+    if (!accepted) throw authError('AUTH_TOTP_INVALID');
   }
 
   async disable(userId: string, code: string, ip: string) {

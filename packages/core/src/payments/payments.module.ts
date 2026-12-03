@@ -5,6 +5,7 @@ import { FakeBotCheckDriver } from '@dakly/providers/bot-check/fake-bot-check-dr
 import { TurnstileDriver } from '@dakly/providers/bot-check/turnstile-driver';
 
 import { AuditModule } from '../audit/audit.module';
+import { AuthModule } from '../auth/auth.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrdersModule } from '../orders/orders.module';
@@ -15,6 +16,7 @@ import { CryptoModule } from '../platform/crypto/crypto.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
+import { TeamModule } from '../team/team.module';
 import { BillingPaymentStartService } from './billing-payment-start.service';
 import { CustomerNagadCheckoutController } from './customer-nagad-checkout.controller';
 import {
@@ -41,12 +43,15 @@ import { PaymentsRepository } from './payments.repository';
 import { PaymentsService } from './payments.service';
 import { RefundsRepository } from './refunds.repository';
 import { RefundsService } from './refunds.service';
+import { ShopRefundsController } from './shop-refunds.controller';
 import { ShopRefundsRepository } from './shop-refunds.repository';
 import { ShopRefundsService } from './shop-refunds.service';
 
 @Module({
   imports: [
     AuditModule,
+    AuthModule,
+    TeamModule,
     CacheModule,
     CryptoModule,
     ClockModule,
@@ -67,6 +72,7 @@ import { ShopRefundsService } from './shop-refunds.service';
     CustomerPaymentQuotesController,
     CustomerNagadCheckoutController,
     OrderPaymentLinksController,
+    ShopRefundsController,
     NagadShopCredentialsController,
   ],
   providers: [
