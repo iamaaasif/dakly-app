@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { createHash, createHmac, createSecretKey, randomUUID, timingSafeEqual } from 'node:crypto';
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Queue } from 'bullmq';
@@ -21,7 +21,7 @@ import { outboxEvents, webhookEvents } from '@dakly/db/schema/platform';
 import { stores } from '@dakly/db/schema/stores';
 import type { PaymentDriver, PaymentStatus } from '@dakly/providers/payment/payment-driver';
 
-import { InvoicesRepository } from '../invoices/invoices.repository';
+import { InvoicesModule } from '../invoices/invoices.module';
 import { InvoicesService } from '../invoices/invoices.service';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { RateLimiter } from '../platform/cache/rate-limiter';
@@ -109,8 +109,16 @@ const verifier = new PaymentCallbackVerificationService(
 const gateway = new PaymentGatewayService(payments, repository, clock, encryption, [driver]);
 const verify = new VerifyPaymentJob(gateway);
 const externalIds = new Set<string>();
+class PaymentTestDatabaseModule {}
+Global()(PaymentTestDatabaseModule);
+Module({
+  providers: [{ provide: TenantDatabase, useValue: database }],
+  exports: [TenantDatabase],
+})(PaymentTestDatabaseModule);
+
 class PaymentTestModule {}
 Module({
+  imports: [PaymentTestDatabaseModule, InvoicesModule],
   controllers: [PaymentCallbacksController],
   providers: [{ provide: PaymentCallbacksService, useValue: callbacks }],
 })(PaymentTestModule);
@@ -622,7 +630,7 @@ describe('Payment intents (Postgres)', () => {
       paymentMethod: 'nagad',
     });
     await payments.linkSubscriptionInvoice(storeA, payment.id, invoiceId);
-    const billingInvoices = new InvoicesService(new InvoicesRepository(database), clock);
+    const billingInvoices = http.get(InvoicesService);
     const service = new RefundsService(
       new RefundsRepository(database, app.db),
       clock,
