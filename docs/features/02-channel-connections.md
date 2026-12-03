@@ -251,6 +251,8 @@ The shop can also set a different first message for some pages. `settings.widget
 
 History and the socket carry the shop's photo (`imageUrl`, a link good for one hour) and product card (`card`: title, price line, photo link and buttons) as well as text, so a visitor sees what Messenger shows. Button payloads never reach the page. The widget draws a card as a strip of cards, writes everything with `textContent`, opens link buttons only for `http` and `https` addresses, and sends a tapped button's label as the visitor's own message, which the AI answers like any text.
 
+The widget browser test (WSC-5) opens a page with its own greeting while the shop is offline, sends a photo and submits the callback form in the same chat.
+
 #### Pass a known visitor's details (WSC-13)
 
 A shop whose site has logged-in customers can tell the widget who they are, so staff and the AI do not ask. Put this on the page, before or after the widget script, once the details are known:
