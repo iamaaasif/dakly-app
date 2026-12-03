@@ -114,7 +114,13 @@ test('records manual dispatch, a partly delivered parcel and the COD actually co
     const allDelivered = partial.getByText('Use Mark delivered if all units arrived.');
     await expect(allDelivered).toBeVisible();
     await expect(medium).toHaveAttribute('aria-invalid', 'true');
+    // The form focuses the first invalid field after showing its errors.
+    await expect(medium).toBeFocused();
+    await large.click();
+    await expect(large).toBeFocused();
     await large.fill('0');
+    await expect(large).toHaveValue('0');
+    await expect(medium).toHaveValue('1');
     await expect(allDelivered).toHaveCount(0);
     await partial.getByLabel('Delivery note').fill('One item was sent back');
     await capture(page, 'partial');
