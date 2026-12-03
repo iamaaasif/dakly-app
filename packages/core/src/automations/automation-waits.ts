@@ -4,11 +4,11 @@ import { weekdays } from '@dakly/contracts/automations/graph';
 import type { MessagingService } from '../messaging/messaging.service';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
 import type { StoresService } from '../stores/stores.service';
-import type { AutomationReplyWakeService } from './automation-reply-wake.service';
+import type { AutomationEventWakeService } from './automation-event-wake.service';
 import { MESSENGER_WINDOW_MS, type RunFacts, type StepResult } from './automation-step-rules';
 
 type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
-export type ReplyWaitScheduler = Pick<AutomationReplyWakeService, 'scheduleReplyWait'>;
+export type EventWaitScheduler = Pick<AutomationEventWakeService, 'scheduleEventWait'>;
 
 export async function scheduleWait(
   input: {
@@ -20,15 +20,15 @@ export async function scheduleWait(
   {
     messaging,
     stores,
-    replies,
+    eventWaits,
   }: {
     messaging: Pick<MessagingService, 'latestChatRoute'>;
     stores: Pick<StoresService, 'sendingSettings'>;
-    replies: ReplyWaitScheduler;
+    eventWaits: EventWaitScheduler;
   },
 ): Promise<StepResult> {
-  const replyWait = await replies.scheduleReplyWait(input);
-  if (replyWait) return replyWait;
+  const eventWait = await eventWaits.scheduleEventWait(input);
+  if (eventWait) return eventWait;
   const {
     stepKey,
     step,

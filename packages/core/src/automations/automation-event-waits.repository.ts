@@ -3,15 +3,16 @@ import { sql } from 'drizzle-orm';
 
 import { TenantDatabase } from '../platform/database/tenant-database';
 
-type WaitingReply = {
+type WaitingEvent = {
   runId: string;
   stepKey: string;
   wakeAt: string;
-  providerMessageId: string;
+  providerMessageId: string | null;
 };
+type WaitSignal = { kind: 'replied' } | { kind: 'tapped'; sendStepId: string };
 
 @Injectable()
-export class AutomationReplyWaitsRepository {
+export class AutomationEventWaitsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
   async hasScheduledWait(storeId: string, runId: string, stepKey: string): Promise<boolean> {
@@ -24,9 +25,18 @@ export class AutomationReplyWaitsRepository {
     return rows.length > 0;
   }
 
-  async listWaiting(storeId: string, contactId: string, receivedAt: Date): Promise<WaitingReply[]> {
+  async listWaiting(
+    storeId: string,
+    contactId: string,
+    receivedAt: Date,
+    signal: WaitSignal,
+  ): Promise<WaitingEvent[]> {
+    const sendMatch =
+      signal.kind === 'tapped'
+        ? sql`sent.id = ${signal.sendStepId}`
+        : sql`sent.provider_message_id is not null`;
     const { rows } = await this.database.forStore(storeId, (tx) =>
-      tx.execute<WaitingReply>(sql`
+      tx.execute<WaitingEvent>(sql`
         select r.id as "runId", r.current_step_key as "stepKey", r.wake_at::text as "wakeAt",
           sent.provider_message_id as "providerMessageId"
         from automation_runs r
@@ -41,13 +51,13 @@ export class AutomationReplyWaitsRepository {
           and r.status = 'waiting' and r.wake_at > clock_timestamp()
           and waiting.kind = 'wait' and waiting.outcome = 'scheduled'
           and waiting.created_at < ${receivedAt.toISOString()}::timestamptz
-          and v.graph->'steps'->r.current_step_key->'wait'->>'event' = 'replied'
-          and sent.kind = 'send' and sent.outcome = 'sent' and sent.provider_message_id is not null`),
+          and v.graph->'steps'->r.current_step_key->'wait'->>'event' = ${signal.kind}
+          and sent.kind = 'send' and sent.outcome = 'sent' and ${sendMatch}`),
     );
     return rows;
   }
 
-  async wake(storeId: string, { runId, stepKey, wakeAt }: WaitingReply): Promise<boolean> {
+  async wake(storeId: string, { runId, stepKey, wakeAt }: WaitingEvent): Promise<boolean> {
     const { rows } = await this.database.forStore(storeId, (tx) =>
       tx.execute(sql`
         update automation_runs r set wake_at = clock_timestamp(), updated_at = clock_timestamp()
