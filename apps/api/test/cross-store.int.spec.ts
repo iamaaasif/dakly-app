@@ -7652,6 +7652,52 @@ fixture('POST /products/:productId/write-description', async () => {
   }
 });
 
+async function savedAssistantThread(shop: Shop) {
+  const threadId = randomUUID();
+  await f.admin.pool.query(
+    `insert into assistant_messages(id,store_id,user_id,thread_id,role,content,data_used) values
+       (gen_random_uuid(),$1,$2,$3,'user','How many orders?','{"unanswered":true}'),
+       (gen_random_uuid(),$1,$2,$3,'assistant','I cannot answer that yet.','{"sources":[]}')`,
+    [shop.id, shop.owner.id, threadId],
+  );
+  return threadId;
+}
+
+fixture('GET /assistant/threads', async () => {
+  const { a, b } = await pair();
+  const id = await savedAssistantThread(a);
+  const url = '/assistant/threads';
+  expect((await success(a, 'GET', url, 200)).json().items).toContainEqual(
+    expect.objectContaining({ id }),
+  );
+  expect((await success(b, 'GET', url, 200)).json().items).toEqual([]);
+  const member = await f.request(a.member, 'GET', url);
+  expect(member.statusCode).toBe(200);
+  expect(member.json().items).toEqual([]);
+});
+
+fixture('GET /assistant/threads/:threadId', async () => {
+  const { a, b } = await pair();
+  const id = await savedAssistantThread(a);
+  const url = (value: string) => `/assistant/threads/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json().items).toHaveLength(2);
+  await hidden(b, 'GET', url, id);
+  expect((await f.request(a.member, 'GET', url(id))).statusCode).toBe(404);
+});
+
+fixture('GET /assistant/unanswered', async () => {
+  const { a, b } = await pair();
+  await savedAssistantThread(a);
+  const url = '/assistant/unanswered';
+  expect((await success(a, 'GET', url, 200)).json().items).toContainEqual(
+    expect.objectContaining({ text: 'How many orders?' }),
+  );
+  expect((await success(b, 'GET', url, 200)).json().items).toEqual([]);
+  const member = await f.request(a.member, 'GET', url);
+  expect(member.statusCode).toBe(200);
+  expect(member.json().items).toEqual([]);
+});
+
 fixture('POST /assistant/messages', async () => {
   const { a, b } = await pair();
   await f.admin.pool.query('update plans set limits=limits || $2::jsonb where id=$1', [

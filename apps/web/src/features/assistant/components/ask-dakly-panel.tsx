@@ -1,5 +1,6 @@
 'use client';
 import { Send, Sparkles, X } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
@@ -10,7 +11,8 @@ import {
   type AssistantProductDraft,
 } from '@dakly/contracts/assistant';
 import { ApiError } from '@dakly/ui/api-client';
-import { Button } from '@dakly/ui/button';
+import { Button, buttonVariants } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
 
 import { useAskDakly } from '../api/ask-dakly';
@@ -30,7 +32,11 @@ export type Turn =
 type AskDaklyPanelProps = {
   turns: Turn[];
   onTurns: (turns: Turn[]) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  threadId?: string;
+  onThreadId?: (id: string, creditsLeft?: number) => void;
+  fullView?: boolean;
+  initialCredits?: number;
 };
 
 const pageNames: Record<string, string> = {
@@ -47,11 +53,16 @@ const pageNames: Record<string, string> = {
 };
 const MAX_HISTORY = 6;
 
-export function AskDaklyPanel({ turns, onTurns, onClose }: AskDaklyPanelProps) {
-  const titleId = useId();
-  const pageName = pageNames[usePathname().split('/')[1] ?? ''];
+function useAskConversation({
+  turns,
+  onTurns,
+  onClose,
+  threadId,
+  onThreadId,
+  initialCredits,
+}: AskDaklyPanelProps) {
   const [question, setQuestion] = useState('');
-  const [creditsLeft, setCreditsLeft] = useState<number>();
+  const [creditsLeft, setCreditsLeft] = useState(initialCredits);
   const ask = useAskDakly();
   const router = useRouter();
 
@@ -62,13 +73,16 @@ export function AskDaklyPanel({ turns, onTurns, onClose }: AskDaklyPanelProps) {
       handOffProductChange(proposal.change);
       router.push('/products');
     }
-    onClose();
+    onClose?.();
   }
 
   function send(text: string) {
     const parsed = askDaklyRequestSchema.safeParse({
       question: text,
-      history: turns.slice(-MAX_HISTORY).map(({ role, text: said }) => ({ role, text: said })),
+      threadId,
+      history: threadId
+        ? []
+        : turns.slice(-MAX_HISTORY).map(({ role, text: said }) => ({ role, text: said })),
     });
     if (!parsed.success || ask.isPending) return;
     const asked: Turn[] = [...turns, { role: 'user', text: parsed.data.question }];
@@ -80,20 +94,44 @@ export function AskDaklyPanel({ turns, onTurns, onClose }: AskDaklyPanelProps) {
         const proposal = proposalOf(answer);
         const sources = answer.kind === 'answer' ? answer.sources : [];
         onTurns([...asked, { role: 'assistant', text: answer.text, sources, proposal }]);
+        if (answer.threadId)
+          onThreadId?.(answer.threadId, 'creditsLeft' in answer ? answer.creditsLeft : undefined);
         if (proposal) openProposal(proposal);
       },
       // The typed question comes back, so a retry is one tap.
-      onError: () => setQuestion(parsed.data.question),
+      onError: () => {
+        onTurns(turns);
+        setQuestion(parsed.data.question);
+      },
     });
   }
 
+  return { question, setQuestion, creditsLeft, ask, send, openProposal };
+}
+
+export function AskDaklyPanel(props: AskDaklyPanelProps) {
+  const { turns, onClose, fullView, threadId } = props;
+  const titleId = useId();
+  const pageName = pageNames[usePathname().split('/')[1] ?? ''];
+  const { question, setQuestion, creditsLeft, ask, send, openProposal } = useAskConversation(props);
   return (
     <aside
       aria-labelledby={titleId}
-      onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-100 flex-col border-l border-border bg-surface text-text shadow-overlay"
+      onKeyDown={(event) => !fullView && event.key === 'Escape' && onClose?.()}
+      className={cn(
+        'flex min-w-0 flex-col bg-surface text-text',
+        fullView
+          ? 'h-[min(75dvh,48rem)] rounded-lg border border-border'
+          : 'fixed inset-y-0 right-0 z-50 h-dvh w-full max-w-100 border-l border-border shadow-overlay',
+      )}
     >
-      <PanelHeader titleId={titleId} pageName={pageName} onClose={onClose} />
+      <PanelHeader
+        titleId={titleId}
+        pageName={pageName}
+        onClose={onClose}
+        fullView={fullView}
+        threadId={threadId}
+      />
       <Conversation turns={turns} ask={ask} onPick={send} onOpen={openProposal} />
       <Composer
         question={question}
@@ -110,10 +148,14 @@ function PanelHeader({
   titleId,
   pageName,
   onClose,
+  fullView,
+  threadId,
 }: {
   titleId: string;
   pageName?: string;
-  onClose: () => void;
+  onClose?: () => void;
+  fullView?: boolean;
+  threadId?: string;
 }) {
   return (
     <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
@@ -131,9 +173,19 @@ function PanelHeader({
           {pageName ? `Knows you’re on ${pageName}` : 'Answers from your shop’s reports'}
         </p>
       </div>
-      <Button variant="secondary" className="px-2" aria-label="Close" onClick={onClose}>
-        <X aria-hidden="true" size={16} strokeWidth={1.75} />
-      </Button>
+      {!fullView && (
+        <>
+          <Link
+            href={threadId ? `/ask-dakly?thread=${encodeURIComponent(threadId)}` : '/ask-dakly'}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Full view
+          </Link>
+          <Button variant="secondary" className="px-2" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" size={16} strokeWidth={1.75} />
+          </Button>
+        </>
+      )}
     </header>
   );
 }
