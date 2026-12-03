@@ -876,6 +876,20 @@ describe('AutomationRunsService', () => {
       );
     });
 
+    it('keeps the original link if rewriting would exceed the Messenger text limit', async () => {
+      chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+      const target = 'https://a.co';
+      const text = `${'a'.repeat(639 - target.length)} ${target}`;
+      await start({
+        ...send,
+        channels: ['messenger'],
+        message: { ...send.message, text, trackLinks: true },
+      });
+
+      expect(chatSent).toEqual([expect.objectContaining({ content: text })]);
+      expect(savedLinks).toEqual([]);
+    });
+
     it('skips an Instagram-only step as no_address when the contact never wrote there', async () => {
       chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
       unreachableChannels = ['instagram'];
