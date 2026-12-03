@@ -1,11 +1,12 @@
-import { BookOpen, ChevronRight, FileUp, Mic, PencilLine } from 'lucide-react';
+import { BookOpen, ChevronRight, FileUp, Mic, PencilLine, ReceiptText } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { SessionDialog as Dialog } from '@/components/session-dialog';
+import { useSessionContext } from '@/lib/session-context';
 
 type AddContactsChooserProps = {
-  onChoose: (way: 'manual' | 'import') => void;
+  onChoose: (way: 'manual' | 'import' | 'pos-import' | 'voice') => void;
   onClose: () => void;
 };
 
@@ -13,6 +14,7 @@ const rowClass =
   'flex min-h-10 w-full items-center gap-3 rounded-xl border border-border bg-surface p-4 text-left transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 export function AddContactsChooser({ onChoose, onClose }: AddContactsChooserProps) {
+  const { data } = useSessionContext();
   return (
     <Dialog open title="Add contacts" onClose={onClose}>
       <p className="-mt-3 mb-4 text-sm text-text-muted">
@@ -26,15 +28,13 @@ export function AddContactsChooser({ onChoose, onClose }: AddContactsChooserProp
           hint="Type one contact's details"
           onClick={() => onChoose('manual')}
         />
-        <div aria-disabled="true" className={`${rowClass} cursor-not-allowed opacity-70`}>
-          <Icon tint="bg-primary-soft text-action">
-            <Mic aria-hidden="true" size={20} strokeWidth={1.75} />
-          </Icon>
-          <Copy title="Add by voice" hint="Say the details in Bangla, English or both" />
-          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-text-muted">
-            Coming soon
-          </span>
-        </div>
+        <Way
+          icon={<Mic aria-hidden="true" size={20} strokeWidth={1.75} />}
+          tint="bg-primary-soft text-action"
+          title="Add by voice"
+          hint="Say the details in Bangla, English or both"
+          onClick={() => onChoose('voice')}
+        />
         <Way
           icon={<FileUp aria-hidden="true" size={20} strokeWidth={1.75} />}
           tint="bg-info-soft text-info"
@@ -42,6 +42,15 @@ export function AddContactsChooser({ onChoose, onClose }: AddContactsChooserProp
           hint="Upload a contact list. We find duplicates for you."
           onClick={() => onChoose('import')}
         />
+        {data?.currentStore?.canEditOrders && (
+          <Way
+            icon={<ReceiptText aria-hidden="true" size={20} strokeWidth={1.75} />}
+            tint="bg-info-soft text-info"
+            title="Import POS sales CSV"
+            hint="Match counter sales to customers by phone."
+            onClick={() => onChoose('pos-import')}
+          />
+        )}
         <Link href="/customers/khata-scan" className={rowClass}>
           <Icon tint="bg-surface-muted text-text">
             <BookOpen aria-hidden="true" size={20} strokeWidth={1.75} />
