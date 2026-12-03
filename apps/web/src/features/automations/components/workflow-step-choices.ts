@@ -1,4 +1,5 @@
 import {
+  Bell,
   Camera,
   Clock,
   ListTodo,
@@ -29,6 +30,7 @@ export const stepChoices: {
   { kind: 'delay', label: 'Delay', icon: Clock, group: 'Flow actions' },
   { kind: 'tag', label: 'Tag contact', icon: Tag, group: 'Flow actions' },
   { kind: 'task', label: 'Create task', icon: ListTodo, group: 'Flow actions' },
+  { kind: 'notice', label: 'Notify team', icon: Bell, group: 'Flow actions' },
   { kind: 'split', label: 'Conditional split', icon: Split, group: 'Flow actions' },
 ];
 

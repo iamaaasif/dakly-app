@@ -267,6 +267,41 @@ test('adds and saves a staff follow-up task on the canvas', async ({ page, conte
   }
 });
 
+test('adds and saves an in-app team notice on the canvas', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Tell staff when a customer asks', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const text = 'একজন ক্রেতা অর্ডার করতে চান।';
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Notify team', exact: true }).click();
+    const steps = page.getByRole('list', { name: 'Workflow steps' });
+    const notice = steps.getByRole('listitem').filter({ hasText: 'Notify team' });
+    await notice.getByRole('button', { name: /^Edit step / }).click();
+    const message = page.getByRole('textbox', { name: 'Notification message' });
+    await message.fill('');
+    await expect(page.getByText('Enter a message of 1 to 500 characters.')).toBeVisible();
+    await message.fill(text);
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-notify-team');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'notify-team');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await notice.getByRole('button', { name: /^Edit step / }).click();
+    await expect(message).toHaveValue(text);
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,

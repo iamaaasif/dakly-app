@@ -17,6 +17,7 @@ import { Textarea } from '@dakly/ui/textarea';
 import { channelLabels } from '../automation-labels';
 import type { ReplyWaitSource } from '../workflow-checks';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
+import { WorkflowNoticeFields } from './workflow-notice-fields';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
 import { WorkflowTaskFields } from './workflow-task-fields';
@@ -352,6 +353,13 @@ function ActionFields({
       <WorkflowTaskFields
         title={step.action.title}
         onChange={(title) => onChange({ ...step, action: { action: 'create_task', title } })}
+      />
+    );
+  if (step.action.action === 'notify_team')
+    return (
+      <WorkflowNoticeFields
+        text={step.action.text}
+        onChange={(text) => onChange({ ...step, action: { action: 'notify_team', text } })}
       />
     );
   return null;
