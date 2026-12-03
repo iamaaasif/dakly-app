@@ -285,6 +285,8 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
+      await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
+      await admin.pool.query('delete from products where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
       await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
@@ -587,6 +589,74 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     await runStep(runId);
 
     expect(provider.mock.lastCall?.[1].text).toBe(expected);
+  });
+
+  it('fills the last product from the buyer’s delivered items', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'last-product', hoursAgo: 2 }]);
+    const otherBuyer = await shopper([]);
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await admin.pool.query(
+      "insert into products(id,store_id,name) values($1,$2,'Catalogue name')",
+      [productId, storeId],
+    );
+    await admin.pool.query(
+      "insert into product_variants(id,store_id,product_id,title) values($1,$2,$3,'Blue')",
+      [variantId, storeId, productId],
+    );
+    const sales = [
+      [7001, contactId, 'delivered', null, 'Older purchase'],
+      [7002, contactId, 'partially_delivered', 1, 'নীল জামদানি'],
+      [7003, contactId, 'partially_delivered', 0, 'Undelivered item'],
+      [7004, contactId, 'returned', 1, 'Returned item'],
+      [7005, otherBuyer, 'delivered', 1, 'Another buyer’s item'],
+    ] as const;
+    for (const [number, buyer, stage, delivered, name] of sales) {
+      const orderId = randomUUID();
+      await admin.pool.query(
+        `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,
+           recipient_name,recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
+           delivery_charge_poisha,cod_amount_poisha,delivered_at)
+         values($1,$2,$3,$4,'manual','user',$5,'সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000,
+           $6::timestamptz + $3::integer * interval '1 second')`,
+        [orderId, storeId, number, buyer, stage, new Date(noon.getTime() - 24 * HOUR)],
+      );
+      await admin.pool.query(
+        `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+           delivered_quantity,unit_price_poisha,is_stock_tracked)
+         values(gen_random_uuid(),$1,$2,$3,$4,'Blue',2,$5,60000,false)`,
+        [storeId, orderId, variantId, name, delivered],
+      );
+    }
+
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'last-product-message' });
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, text: '{last_product} কেমন লাগল?' } },
+      contactId,
+    );
+    await runStep(runId);
+    expect(provider.mock.lastCall?.[1].text).toBe('নীল জামদানি কেমন লাগল?');
+  });
+
+  it('skips dispatch when the last product field has no delivered item', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'no-purchase', hoursAgo: 2 }]);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, text: '{last_product} কেমন লাগল?' } },
+      contactId,
+    );
+    await runStep(runId);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(runId)).toMatchObject({
+      run: { status: 'failed' },
+      steps: [{ outcome: 'failed' }],
+    });
   });
 
   it('ends a queued automation without sending when the shop is suspended', async () => {

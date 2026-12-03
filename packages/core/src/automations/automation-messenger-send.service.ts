@@ -7,6 +7,7 @@ import { websiteUrlSchema } from '@dakly/contracts/stores';
 import { ContactsService } from '../contacts/contacts.service';
 import { LinksService } from '../links/links.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
@@ -29,6 +30,7 @@ type Route = NonNullable<Awaited<ReturnType<MessagingService['latestChatRoute']>
 const CHAT_CHANNELS: readonly ChatChannel[] = ['whatsapp', 'messenger', 'instagram'];
 const FIRST_NAME = '{first_name}';
 const STOREFRONT_LINK = '{link}';
+const LAST_PRODUCT = '{last_product}';
 const CHANNEL_NAMES = {
   whatsapp: 'WhatsApp',
   messenger: 'Messenger',
@@ -50,6 +52,7 @@ export class AutomationMessengerSendService {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(StoresService) private readonly stores: StoresService,
+    @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
   ) {}
 
   // Prefer a live chat so a closed window can fall through to another available chat.
@@ -270,21 +273,38 @@ export class AutomationMessengerSendService {
       if (!website.success) return { problem: 'Add a website in Shop settings to use this link' };
       storefront = website.data;
     }
+    const lastProduct = await this.lastProductForText(storeId, contactId, texts);
+    if (lastProduct === undefined)
+      return { problem: 'No delivered product to use in this message' };
     const recipient = texts.some((text) => text.includes(FIRST_NAME))
       ? await this.contacts.findRecipient(storeId, contactId)
       : undefined;
     const name = recipient?.name?.trim().split(/\s+/u)[0];
     // A profile name can be an address or an account identifier. Use a greeting for those.
     const firstName = name && /^\p{L}[\p{L}\p{M}.'’-]*$/u.test(name) ? name : fallback;
+    const replacements = new Map([
+      [FIRST_NAME, firstName],
+      [STOREFRONT_LINK, storefront],
+      [LAST_PRODUCT, lastProduct],
+    ]);
     return {
       render: async (text: string) => {
         const prepared = await this.orderText.prepare(storeId, orderId, text);
         const body = prepared ? await prepared.render() : text;
-        return body.replace(/\{(?:first_name|link)\}/g, (field) =>
-          field === FIRST_NAME ? firstName : storefront,
+        return body.replace(
+          /\{(?:first_name|link|last_product)\}/g,
+          (field) => replacements.get(field) ?? field,
         );
       },
     };
+  }
+
+  private async lastProductForText(storeId: string, contactId: string, texts: string[]) {
+    if (!texts.some((text) => text.includes(LAST_PRODUCT))) return '';
+    const name = (await this.buyerOrders.lastDeliveredProduct(storeId, contactId))
+      ?.replace(/\s+/gu, ' ')
+      .trim();
+    return name && messageUrls(name).length === 0 ? name : undefined;
   }
 
   async deliver(
