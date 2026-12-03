@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
-import { AutomationReplyWaitsRepository } from './automation-reply-waits.repository';
+import { AutomationEventWaitsRepository } from './automation-event-waits.repository';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { AutomationsRepository } from './automations.repository';
 
@@ -17,7 +17,7 @@ describe('automation filters without RLS assistance', () => {
   const f = new OwnerIsolationFixture();
   const repository = new AutomationsRepository(f.tenant);
   const runs = new AutomationRunsRepository(f.tenant, f.connection.db);
-  const replies = new AutomationReplyWaitsRepository(f.tenant);
+  const replies = new AutomationEventWaitsRepository(f.tenant);
   beforeAll(() => f.setup());
   afterAll(() => f.close());
 
@@ -73,9 +73,10 @@ describe('automation filters without RLS assistance', () => {
 
     expect(await replies.hasScheduledWait(f.b, runId, 'wait')).toBe(false);
     expect(await replies.hasScheduledWait(f.a, runId, 'wait')).toBe(true);
-    expect(await replies.listWaiting(f.a, contactId, new Date(0))).toEqual([]);
-    expect(await replies.listWaiting(f.b, contactId, new Date())).toEqual([]);
-    const [waiting] = await replies.listWaiting(f.a, contactId, new Date());
+    const signal = { kind: 'replied' } as const;
+    expect(await replies.listWaiting(f.a, contactId, new Date(0), signal)).toEqual([]);
+    expect(await replies.listWaiting(f.b, contactId, new Date(), signal)).toEqual([]);
+    const [waiting] = await replies.listWaiting(f.a, contactId, new Date(), signal);
     expect(waiting).toMatchObject({
       runId,
       stepKey: 'wait',

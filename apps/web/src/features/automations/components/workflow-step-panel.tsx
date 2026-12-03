@@ -11,7 +11,7 @@ import { Sheet } from '@dakly/ui/sheet';
 import { Textarea } from '@dakly/ui/textarea';
 
 import { channelLabels } from '../automation-labels';
-import type { ReplyWaitSource } from '../workflow-checks';
+import type { EventWaitSource } from '../workflow-checks';
 import { WorkflowNoticeFields } from './workflow-notice-fields';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
@@ -23,7 +23,7 @@ import { smsAvailable } from '@/lib/messaging-channels';
 type Props = {
   step: AutomationStep;
   number: number;
-  replySources?: ReplyWaitSource[];
+  eventSources?: EventWaitSource[];
   onChange: (step: AutomationStep) => void;
   onClose: () => void;
 };
@@ -206,17 +206,17 @@ function ActionFields({
 function stepFields({
   step,
   onChange,
-  replySources = [],
-}: Pick<Props, 'step' | 'onChange' | 'replySources'>) {
+  eventSources = [],
+}: Pick<Props, 'step' | 'onChange' | 'eventSources'>) {
   if (step.kind === 'send') return <SendFields step={step} onChange={onChange} />;
   if (step.kind === 'wait')
-    return <WaitFields step={step} replySources={replySources} onChange={onChange} />;
+    return <WaitFields step={step} eventSources={eventSources} onChange={onChange} />;
   if (step.kind === 'action') return <ActionFields step={step} onChange={onChange} />;
   return null;
 }
 
-export function WorkflowStepPanel({ step, number, replySources, onChange, onClose }: Props) {
-  const fields = stepFields({ step, replySources, onChange });
+export function WorkflowStepPanel({ step, number, eventSources, onChange, onClose }: Props) {
+  const fields = stepFields({ step, eventSources, onChange });
   return (
     <Sheet
       open

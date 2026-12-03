@@ -15,7 +15,7 @@ import { statusLabels } from '../automation-labels';
 import { useCanvasParam } from '../use-canvas-param';
 import { useWorkflowEditor } from '../use-workflow-editor';
 import { type CanvasLayout, layoutWorkflow, TRIGGER_KEY } from '../workflow-canvas-layout';
-import { checkWorkflow, replyWaitSources, type WorkflowCheck } from '../workflow-checks';
+import { checkWorkflow, eventWaitSources, type WorkflowCheck } from '../workflow-checks';
 import type { CanvasEditing } from './workflow-canvas-nodes';
 import { WorkflowCanvasViewport } from './workflow-canvas-viewport';
 import { WorkflowChecksPanel } from './workflow-checks-panel';
@@ -144,9 +144,9 @@ function StepPanelHost({
       key={stepKey}
       step={step}
       number={layout.stepNumber(stepKey)}
-      replySources={
+      eventSources={
         step.kind === 'wait'
-          ? replyWaitSources(editor.graph, stepKey, layout.stepNumber)
+          ? eventWaitSources(editor.graph, stepKey, layout.stepNumber)
           : undefined
       }
       onChange={(next) => editor.update(stepKey, next)}

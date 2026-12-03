@@ -4,7 +4,7 @@ import { type AutomationStep, MAX_WAIT_MINUTES } from '@dakly/contracts/automati
 import { Input } from '@dakly/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 
-import type { ReplyWaitSource } from '../workflow-checks';
+import type { EventWaitSource } from '../workflow-checks';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
 import { Field } from './workflow-panel-field';
 
@@ -99,21 +99,26 @@ function WaitModeFields({
   onChange,
 }: {
   wait: Extract<WaitStep['wait'], { until: 'duration' | 'event' | 'window_closing' }>;
-  sources: ReplyWaitSource[];
+  sources: EventWaitSource[];
   onChange: (wait: WaitStep['wait']) => void;
 }) {
   const duration = wait.until === 'duration';
   let minutes = DEFAULT_CUTOFF_MINUTES;
   if (duration) minutes = wait.minutes;
   if (wait.until === 'event') minutes = wait.timeoutMinutes;
-  const choice = wait.until === 'event' ? `reply:${wait.stepKey}` : wait.until;
+  const choice = wait.until === 'event' ? `${wait.event}:${wait.stepKey}` : wait.until;
   function changeSource(value: string) {
     if (value === 'duration') return onChange({ until: 'duration', minutes });
     if (value === 'window_closing')
       return onChange({ until: 'window_closing', minutesBefore: DEFAULT_CUTOFF_MINUTES });
-    const source = sources.find(({ key }) => `reply:${key}` === value);
+    const source = sources.find(({ event, key }) => `${event}:${key}` === value);
     if (source)
-      onChange({ until: 'event', event: 'replied', stepKey: source.key, timeoutMinutes: minutes });
+      onChange({
+        until: 'event',
+        event: source.event,
+        stepKey: source.key,
+        timeoutMinutes: minutes,
+      });
   }
   return (
     <>
@@ -125,9 +130,9 @@ function WaitModeFields({
           <SelectContent>
             <SelectItem value="duration">Time passes</SelectItem>
             <SelectItem value="window_closing">Messenger window is about to close</SelectItem>
-            {sources.map(({ key, number }) => (
-              <SelectItem key={key} value={`reply:${key}`}>
-                Reply to step {number}
+            {sources.map(({ event, key, number }) => (
+              <SelectItem key={`${event}:${key}`} value={`${event}:${key}`}>
+                {event === 'replied' ? 'Reply to step' : 'Tap link in step'} {number}
               </SelectItem>
             ))}
           </SelectContent>
@@ -153,32 +158,20 @@ function WaitModeFields({
 
 export function WaitFields({
   step,
-  replySources,
+  eventSources,
   onChange,
 }: {
   step: WaitStep;
-  replySources: ReplyWaitSource[];
+  eventSources: EventWaitSource[];
   onChange: (step: WaitStep) => void;
 }) {
   const { wait } = step;
-  if (
-    wait.until === 'duration' ||
-    wait.until === 'window_closing' ||
-    (wait.until === 'event' && wait.event === 'replied')
-  )
+  if (wait.until === 'duration' || wait.until === 'window_closing' || wait.until === 'event')
     return (
       <WaitModeFields
         wait={wait}
-        sources={replySources}
+        sources={eventSources}
         onChange={(wait) => onChange({ ...step, wait })}
-      />
-    );
-  if (wait.until === 'event')
-    return (
-      <DelayFields
-        label="Give up after"
-        minutes={wait.timeoutMinutes}
-        onChange={(timeoutMinutes) => onChange({ ...step, wait: { ...wait, timeoutMinutes } })}
       />
     );
   return (
