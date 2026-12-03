@@ -37,11 +37,12 @@ export function CampaignRowActions({
   campaign: CampaignResponse;
   canEdit: boolean;
 }) {
+  const canEditDraft = campaign.status === 'draft' && (campaign.channel !== 'sms' || smsAvailable);
   return (
     <div className="flex items-center justify-end gap-1">
       <Link
         href={`/campaigns/${campaign.id}`}
-        aria-label={`${campaign.status === 'draft' ? 'Edit' : 'Open'} ${campaign.name}`}
+        aria-label={`${canEditDraft ? 'Edit' : 'Open'} ${campaign.name}`}
         className="grid size-8 place-items-center rounded-md text-text-secondary hover:bg-neutral-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <Pencil aria-hidden="true" size={16} strokeWidth={1.75} />

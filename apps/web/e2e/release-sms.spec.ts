@@ -126,9 +126,51 @@ test('shows SMS as unavailable across the shop', async ({ page, context, baseURL
   await page.goto('/team');
   await page.getByRole('button', { name: 'Invite member', exact: true }).click();
   const invite = page.getByRole('dialog');
-  await expect(invite.getByRole('option', { name: /Mobile number.*Coming soon/ })).toBeDisabled();
+  await expect(invite.getByRole('option', { name: /Mobile number.*Coming soon/ })).toHaveJSProperty(
+    'disabled',
+    true,
+  );
+  await expect(invite.getByLabel('Invite by')).toHaveValue('email');
   await expect(invite.getByLabel('Email', { exact: true })).toBeVisible();
   await capture(page, 'team-invitation');
+});
+
+test('opens historical SMS drafts without editing or duplicating them', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const {
+    token,
+    storeIds: [storeId],
+  } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string; storeIds: string[] };
+  await context.addCookies([
+    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const id = randomUUID();
+  const name = 'Archived SMS draft';
+  try {
+    await db.pool.query(
+      "insert into campaigns (id, store_id, name, channel, content, status) values ($1,$2,$3,'sms',$4,'draft')",
+      [id, storeId, name, { text: 'Come back this week.' }],
+    );
+    await page.goto('/campaigns');
+    await page.getByRole('button', { name: `Actions for ${name}` }).click();
+    await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeDisabled();
+    await capture(page, 'campaign-list');
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('link', { name: `Open ${name}` })
+      .first()
+      .click();
+    await expect(page.getByText('SMS campaigns are coming soon.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+    await capture(page, 'campaign-draft');
+  } finally {
+    await db.pool.query('delete from campaigns where id=$1 and store_id=$2', [id, storeId]);
+    await db.pool.end();
+  }
 });
 
 test('keeps SMS steps out of workflow editing and sign-up on email', async ({
