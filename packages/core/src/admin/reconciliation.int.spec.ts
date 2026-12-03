@@ -268,6 +268,7 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
     const shop = await payment({ shop: true });
     const response = await request(headers, 'GET', '/admin/reconciliation/unconfirmed');
     expect(response.statusCode, response.body).toBe(200);
+    expect((await request(headers, 'GET', '/admin/reconciliation/matched')).statusCode).toBe(403);
     const ids = response.json().payments.map((row: { id: string }) => row.id);
     expect(ids).toEqual(expect.arrayContaining([old.id, alsoOld.id]));
     for (const row of [recent, settled, sandbox, shop]) expect(ids).not.toContain(row.id);
@@ -412,6 +413,7 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
       confirmed: true,
     };
     expect((await request(analyst, 'GET', url)).statusCode).toBe(403);
+    expect((await request(analyst, 'POST', `${url}/record`, input)).statusCode).toBe(403);
     const details = await request(headers, 'GET', url);
     expect(details.json().payments.map((row: { id: string }) => row.id)).toEqual([intent.id]);
     expect(
@@ -442,6 +444,7 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
 
   it('sends one gateway refund and records the originating settlement line', async () => {
     const headers = await staff();
+    const analyst = await staff('analyst');
     const intent = await payment({ settled: true });
     const id = await matchedLine(intent.id, 'bkash');
     const url = `/admin/reconciliation/lines/${id}/refund`;
@@ -463,6 +466,7 @@ describe('Staff reconciliation queue over Fastify and Postgres', () => {
         confirmed: true,
         reason: close.reason,
       };
+      expect((await request(analyst, 'POST', url, input)).statusCode).toBe(403);
       const result = await request(headers, 'POST', url, input);
       expect(result.statusCode, result.body).toBe(201);
       expect(result.json()).toMatchObject({ status: 'succeeded', gatewayRefundId: 'BKASH-REF' });
