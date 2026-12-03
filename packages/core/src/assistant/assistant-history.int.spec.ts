@@ -8,8 +8,8 @@ import type { AccessLevel, PermissionArea, StoreAccess } from '@dakly/contracts/
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
 import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
-import { AssistantHistoryRepository } from './assistant-history.repository';
 import { AssistantHistoryRetentionService } from './assistant-history-retention.service';
+import { AssistantHistoryRepository } from './assistant-history.repository';
 import { AssistantHistoryService } from './assistant-history.service';
 import type { AssistantService } from './assistant.service';
 import { PurgeAssistantHistoryJob } from './jobs/purge-assistant-history.job';
