@@ -129,12 +129,12 @@ Per-store fairness for AI replies uses a Valkey semaphore (concurrency 3 per sto
 5. The reply goes to the `outbound` queue, which sends it through the provider adapter with an idempotency key, then records the status callbacks (sent, delivered, read).
 6. If anything fails (model timeout, provider error) the chat is handed to the team with a reason; nothing is lost.
 
-### 2. Outbound sending (all channels)
+### 2. Outbound dispatch for Meta channels
 
-1. Every send, from any feature, becomes one `outbound` job with: store, contact, channel, message type (transactional or marketing), template or text, and a Dakly message id.
-2. Just before sending, the worker re-checks: consent (for marketing), quiet hours, frequency cap and smart sending, the 24-hour window for Messenger and Instagram, the WhatsApp template's approval, and the store's balance (SMS credits or WhatsApp ৳ balance).
-3. Cost is reserved from the balance before the call and settled after the provider's answer.
-4. The provider adapter applies that provider's rate limit, retries temporary errors with backoff and fails over to the backup SMS gateway.
+1. A Meta send becomes an `outbound` job with: store, contact, channel, message type (transactional or marketing), template or text, and a Dakly message id.
+2. Before dispatch the worker checks the recipient, marketing consent for the selected channel, the category's send limits, and the reply window or approved WhatsApp template.
+3. Release 1 uses Messenger, Instagram and WhatsApp for chat. Feature services handle their own transactional email. SMS is coming soon under D51, including fallback sends and SMS packs. Meta handles WhatsApp charges under D44.
+4. The provider adapter applies the channel's rate limit and handles retryable failures. Dispatch records the eventual delivery result.
 
 ### 3. Campaign
 
