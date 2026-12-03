@@ -44,6 +44,8 @@ left alone and counted as unchanged. Each change emits `contact.tag_added`. The 
 to `POST /contacts/export-selected` and returns the same file as the list export, with the same
 download permission, phone masking and audit entry.
 
+The Contacts list supports Add tag, Add to segment and Send campaign when a selected contact has never placed an order (DSN-25).
+
 Picked customers (CUS-19): the customers ticked on the list are held as one `contact` condition
 ("customer is any of", at most 500 ids), so campaigns, consent and frequency checks read them like
 any segment. `POST /segments/hand-picked` takes up to 100 ids and an optional name; ids from another
@@ -162,9 +164,9 @@ The web app has two customer screens.
   (`type`, `source`, `minSpendPoisha`, `maxSpendPoisha`, `lastPurchase`, `sort`, `search`,
   `cursor`, `columns`); sort defaults to last purchase. A name search under 3 letters shows the
   API's message on the search field. Rows link to the profile, carry a checkbox (the footer
-  counts the rows picked) and become cards on a phone. Customer, Type, Orders, Spent and Last
-  purchase always show; the Columns menu turns Phone, WhatsApp, Email, Location, Source, Tags and
-  Consent on or off, all but Consent on by default, as in the design. The choice is the `columns`
+  counts the rows picked) and become cards on a phone. Customer and Type always show. The Columns menu turns
+  Phone, WhatsApp, Email, Location, Orders, Spent, Last purchase, Source, Tags and Consent on or off
+  in the table and phone cards. All but Consent show by default, as in the design. The choice is the `columns`
   value in the address (a comma list; absent means the defaults, empty means none). WhatsApp shows
   the WhatsApp number, or the phone when none is set. Location is the district, or for a customer
   with none saved the area and district of their latest order sent to themselves. Type is one
