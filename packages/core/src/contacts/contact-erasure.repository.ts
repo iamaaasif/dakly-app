@@ -43,6 +43,11 @@ function dependentStatements(storeId: string, contactId: string, chatList: SQL) 
           and (kept_contact_id = ${contactId} or merged_contact_id = ${contactId})`,
     sql`delete from tasks where store_id = ${storeId} and (contact_id = ${contactId} or conversation_id in ${chatList})`,
     sql`delete from social_comments where store_id = ${storeId} and (contact_id = ${contactId} or conversation_id in ${chatList})`,
+    sql`
+        delete from social_comments c using contact_identities i
+        where c.store_id = ${storeId} and i.store_id = c.store_id and i.contact_id = ${contactId}
+          and c.contact_id is null and i.channel in ('messenger', 'instagram')
+          and c.channel_connection_id = i.channel_connection_id and c.author_external_id = i.external_id`,
     sql`delete from messages where store_id = ${storeId} and conversation_id in ${chatList}`,
     sql`delete from conversations where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`delete from contacts where store_id = ${storeId} and id = ${contactId}`,
