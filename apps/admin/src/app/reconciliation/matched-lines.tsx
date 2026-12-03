@@ -13,10 +13,10 @@ import { RefundPaymentCard } from '@/features/refunds/components/refunds-panel';
 function LineRefund({ lineId }: { lineId: string }) {
   const payment = useSettlementRefundPayment(lineId);
   const details = payment.data?.payments[0];
+  if (details) return <RefundPaymentCard target={{ lineId }} payment={details} />;
   if (payment.error) return <p role="alert">{payment.error.message}</p>;
   if (payment.isPending) return <Skeleton className="h-20 w-full" />;
-  if (!details) return <p>This payment is unavailable for refund.</p>;
-  return <RefundPaymentCard target={{ lineId }} payment={details} />;
+  return <p>This payment is unavailable for refund.</p>;
 }
 
 function RefundDisclosure({ lineId }: { lineId: string }) {
