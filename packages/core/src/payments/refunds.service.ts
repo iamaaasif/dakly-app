@@ -9,12 +9,14 @@ import type {
 } from '@dakly/contracts/admin-refunds';
 import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
 
+import { InvoicesService } from '../invoices/invoices.service';
 import { Clock } from '../platform/clock';
 import { hasDatabaseTransactionScope } from '../platform/database/scoped-transactions';
+import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { PAYMENT_DRIVERS } from './payment-drivers';
 import { PAYMENT_ERRORS } from './payments.errors';
-import { RefundsRepository, type Refund } from './refunds.repository';
+import { RefundsRepository, type Refund, type RefundOutcome } from './refunds.repository';
 
 // The driver gives up after 10 seconds; the rest is margin for a slow retry or a stuck worker.
 const STALLED_QUEUE_PAGE = 200;
@@ -28,6 +30,8 @@ export class RefundsService {
     @Inject(RefundsRepository) private readonly repository: RefundsRepository,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(PAYMENT_DRIVERS) private readonly drivers: readonly PaymentDriver[],
+    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(InvoicesService) private readonly invoices: InvoicesService,
   ) {}
 
   async billingPayments(storeId: string): Promise<Omit<RefundablePayment, 'aiTopUp'>[]> {
@@ -58,7 +62,14 @@ export class RefundsService {
       staffUserId: string;
     },
   ) {
-    return this.repository.recordManually(storeId, { ...input, now: this.clock.now() });
+    return this.transaction.run(storeId, async () => {
+      const refund = await this.repository.recordManually(storeId, {
+        ...input,
+        now: this.clock.now(),
+      });
+      await this.issueSubscriptionCreditNote(storeId, refund);
+      return refund;
+    });
   }
 
   async pending(storeId: string): Promise<PendingRefund[]> {
@@ -108,7 +119,7 @@ export class RefundsService {
       input.outcome === 'refunded'
         ? ({ kind: 'recorded_manually', gatewayRefundId: input.gatewayReference } as const)
         : ({ kind: 'failed' } as const);
-    const settled = await this.repository.settle(storeId, refund.id, outcome, this.clock.now());
+    const settled = await this.settleRefund(storeId, refund.id, outcome);
     // The gateway call finished and settled it first, so this answer did not change anything.
     if (settled.status !== outcome.kind)
       throw new AppError('REFUND_NOT_PENDING', PAYMENT_ERRORS.REFUND_NOT_PENDING);
@@ -156,12 +167,10 @@ export class RefundsService {
       return toResponse(refund);
     }
     if (result.status === 'succeeded') {
-      const settled = await this.repository.settle(
-        storeId,
-        refund.id,
-        { kind: 'succeeded', gatewayRefundId: result.gatewayRefundId },
-        this.clock.now(),
-      );
+      const settled = await this.settleRefund(storeId, refund.id, {
+        kind: 'succeeded',
+        gatewayRefundId: result.gatewayRefundId,
+      });
       return toResponse(settled);
     }
     return this.fail(
@@ -169,6 +178,29 @@ export class RefundsService {
       refund,
       result.status === 'unsupported' ? 'REFUND_GATEWAY_UNSUPPORTED' : 'REFUND_REJECTED',
     );
+  }
+
+  private settleRefund(storeId: string, refundId: string, outcome: RefundOutcome) {
+    return this.transaction.run(storeId, async () => {
+      const refund = await this.repository.settle(storeId, refundId, outcome, this.clock.now());
+      if (refund.status === 'succeeded' || refund.status === 'recorded_manually')
+        await this.issueSubscriptionCreditNote(storeId, refund);
+      return refund;
+    });
+  }
+
+  private async issueSubscriptionCreditNote(storeId: string, refund: Refund) {
+    const payment = await this.repository.subscriptionRefundInvoice(
+      storeId,
+      refund.paymentIntentId,
+    );
+    if (!payment?.invoiceId) return;
+    await this.invoices.issueSubscriptionRefundNote(storeId, {
+      refundId: refund.id,
+      invoiceId: payment.invoiceId,
+      amountPoisha: refund.amountPoisha,
+      refundedPoisha: payment.refundedPoisha,
+    });
   }
 
   private async fail(
