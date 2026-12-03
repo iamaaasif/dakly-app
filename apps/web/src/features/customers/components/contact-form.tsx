@@ -13,12 +13,16 @@ import {
   toInput,
 } from './contact-form-values';
 
-type ContactFormProps = { onAdded: () => void; onCancel: () => void };
+type ContactFormProps = {
+  onAdded: () => void;
+  onCancel: () => void;
+  initialValues?: ContactFormValues;
+};
 
-export function ContactForm({ onAdded, onCancel }: ContactFormProps) {
+export function ContactForm({ onAdded, onCancel, initialValues }: ContactFormProps) {
   const form = useForm<ContactFormValues>({
     resolver: contactFormResolver,
-    defaultValues: emptyContactValues,
+    defaultValues: initialValues ?? emptyContactValues,
   });
   const createContact = useCreateCustomer();
 
