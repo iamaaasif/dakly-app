@@ -7,15 +7,20 @@ import { knowledgeFileBytes } from '@dakly/contracts/knowledge';
 import { createDatabase } from '@dakly/db/client';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
+import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-scan-driver';
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
 import { newId } from '../../platform/database/new-id';
 import { TenantDatabase } from '../../platform/database/tenant-database';
+import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
 import type { AiService } from '../ai.service';
 import { IndexKnowledgeJob } from './jobs/index-knowledge.job';
 import { KnowledgeIndexService } from './knowledge-index.service';
 import { KnowledgeRepository, type KnowledgeItem } from './knowledge.repository';
 import type { WebPageFetcher } from './web-page/web-page-fetcher';
+
+const safeUploads = new UploadSafetyService(new FakeMalwareScanDriver());
 
 const noPages = {} as WebPageFetcher;
 
@@ -140,7 +145,9 @@ describe('KnowledgeRepository', () => {
         throw new LlmError('LLM_UNAVAILABLE');
       },
     } as AiService;
-    const job = new IndexKnowledgeJob(new KnowledgeIndexService(repository, storage, ai, noPages));
+    const job = new IndexKnowledgeJob(
+      new KnowledgeIndexService(repository, storage, ai, noPages, safeUploads),
+    );
     const event = {
       id: newId(),
       storeId: fixture.a,
@@ -262,10 +269,43 @@ describe('KnowledgeRepository', () => {
       },
     } as unknown as AiService;
     await runIndex(
-      new KnowledgeIndexService(repository, {} as FileStorageDriver, ai, noPages),
+      new KnowledgeIndexService(repository, {} as FileStorageDriver, ai, noPages, safeUploads),
       item,
     );
     expect(embedded).toEqual([['Showroom kothay?\nHouse 12.\nKeywords: dokan']]);
+  });
+
+  it('rejects an infected upload before reading or embedding it', async () => {
+    const bytes = Buffer.from('Harmless scanner fixture');
+    const item = await createFile('text/plain', bytes);
+    await runIndex(withFile(bytes, [], 'infected'), item);
+    await expectRejected(item, 'knowledge_file_infected');
+  });
+
+  it('rejects a PDF mislabeled as plain text', async () => {
+    const bytes = Buffer.from('%PDF-1.7\n% harmless invalid fixture');
+    const item = await createFile('text/plain', bytes);
+    await runIndex(withFile(bytes, []), item);
+    await expectRejected(item, 'knowledge_file_invalid');
+  });
+
+  it('retries a scan outage and never indexes an unchecked file', async () => {
+    const bytes = Buffer.from('Dhaka delivery');
+    const original = await createFile('text/plain', bytes);
+    await runIndex(withFile(bytes), original);
+    const fileId = original.fileId!;
+    const item = await repository.create(fixture.a, fixture.userA, { kind: 'file', fileId }, now);
+    const indexer = withFile(bytes, [], 'unavailable');
+    await expect(runIndex(indexer, item)).rejects.toMatchObject({
+      code: 'KNOWLEDGE_SCAN_UNAVAILABLE',
+    });
+    await runIndex(indexer, item, true);
+    expect(await chunksFor(item.id)).toEqual([]);
+    await expect(repository.find(fixture.a, item.id)).resolves.toMatchObject({ status: 'failed' });
+    await expect(repository.findFile(fixture.a, fileId)).resolves.toMatchObject({
+      status: 'ready',
+    });
+    expect(await chunksFor(original.id)).toHaveLength(1);
   });
 
   it('rejects oversized file metadata before reading the object', async () => {
@@ -275,6 +315,7 @@ describe('KnowledgeRepository', () => {
       {} as FileStorageDriver,
       {} as AiService,
       noPages,
+      safeUploads,
     );
     await runIndex(indexer, item);
     await expectRejected(item, 'knowledge_file_size_limit');
@@ -313,7 +354,11 @@ describe('KnowledgeRepository', () => {
     });
   }
 
-  function withFile(bytes: Uint8Array, measuredTokens = [8]) {
+  function withFile(
+    bytes: Uint8Array,
+    measuredTokens = [8],
+    verdict: MalwareScanVerdict = 'clean',
+  ) {
     const ai = {
       async embed(_tenant: string, inputs: readonly string[]) {
         const inputTokens = measuredTokens.shift();
@@ -333,7 +378,13 @@ describe('KnowledgeRepository', () => {
         return { kind: 'found', bytes };
       },
     } as FileStorageDriver;
-    return new KnowledgeIndexService(repository, storage, ai, noPages);
+    return new KnowledgeIndexService(
+      repository,
+      storage,
+      ai,
+      noPages,
+      new UploadSafetyService(new FakeMalwareScanDriver(verdict)),
+    );
   }
 
   async function chunksFor(id: string) {
