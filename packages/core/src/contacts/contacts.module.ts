@@ -31,6 +31,7 @@ import { ContactsService } from './contacts.service';
 import { ImportContactsRepository } from './import-contacts.repository';
 import { KhataCustomersService } from './khata-customers.service';
 import { OrderContactsRepository } from './order-contacts.repository';
+import { VoiceContactModule } from './voice-contact.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { OrderContactsRepository } from './order-contacts.repository';
     TeamModule,
     ContactErasureModule,
     UsersModule,
+    VoiceContactModule,
   ],
   controllers: [ContactsController, ContactMatchSuggestionsController, ContactFollowUpsController],
   providers: [
