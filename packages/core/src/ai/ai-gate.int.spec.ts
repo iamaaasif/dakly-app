@@ -4,12 +4,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { loadEnv } from '../platform/config/env';
+import type { StoresService } from '../stores/stores.service';
 import { AiGate } from './ai-gate';
 
 describe('AiGate', () => {
   const valkey = new ValkeyClient(loadEnv().REDIS_URL);
   let now = Date.now();
-  const gate = new AiGate(valkey, { now: () => new Date(now) });
+  const gate = new AiGate(valkey, { now: () => new Date(now) }, {
+    isSuspended: async () => false,
+  } as StoresService);
 
   beforeAll(async () => valkey.onModuleInit());
   afterAll(() => valkey.onApplicationShutdown());

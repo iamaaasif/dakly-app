@@ -127,6 +127,17 @@ export class StoresRepository {
     return row;
   }
 
+  setSuspension(
+    storeId: string,
+    status: 'active' | 'suspended',
+    suspendedReason: string | null,
+    updatedAt: Date,
+  ) {
+    return this.tenant.forStore(storeId, (tx) =>
+      tx.update(stores).set({ status, suspendedReason, updatedAt }).where(eq(stores.id, storeId)),
+    );
+  }
+
   async lockedStatus(storeId: string) {
     const [store] = await this.tenant.forStore(storeId, (tx) =>
       tx.select({ status: stores.status }).from(stores).where(eq(stores.id, storeId)).for('share'),

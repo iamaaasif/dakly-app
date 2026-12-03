@@ -19,6 +19,7 @@ import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { CHANNEL_CONNECTION_ERRORS } from './channel-connections.errors';
 import { ChannelConnectionsRepository } from './channel-connections.repository';
@@ -67,6 +68,7 @@ export class ChannelConnectionsService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(TeamService) private readonly team: TeamService,
+    @Inject(StoresService) private readonly stores: StoresService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(EnvelopeEncryption) private readonly encryption: EnvelopeEncryption,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
@@ -259,6 +261,7 @@ export class ChannelConnectionsService {
     if (channel === 'whatsapp') return;
     try {
       const prepared = await this.prepareMetaSend(storeId, connectionId, channel);
+      if (await this.stores.isSuspended(storeId)) return;
       await this.useMetaToken(prepared, 'meta_typing', (driver, credentials) =>
         driver.showTyping(credentials, { channel, recipientExternalId }),
       );

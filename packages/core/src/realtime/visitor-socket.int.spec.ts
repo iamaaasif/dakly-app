@@ -218,6 +218,28 @@ describe('a website visitor on the realtime gateway', () => {
     again.ws.close();
   });
 
+  it('holds back replies, typing and read signals from a suspended shop', async () => {
+    const shop = await visitor();
+    const messageId = await reply(shop, 'This should stay private');
+    await admin.pool.query("update stores set status='suspended' where id=$1", [shop.storeId]);
+    const socket = await resumed(shop.token);
+    try {
+      await app.get(ChannelDispatchService).sendQueuedMessage(shop.storeId, messageId);
+      const { rows } = await admin.pool.query(
+        'select status, error_code from messages where id = $1',
+        [messageId],
+      );
+      expect(rows[0]).toMatchObject({ status: 'failed', error_code: 'store_inactive' });
+      const signals = app.get(WebsiteVisitorSignalsService);
+      await signals.agentTyping(shop.storeId, shop.conversationId, true);
+      await signals.chatSeen(shop.storeId, shop.conversationId);
+      expect(socket.frames.map((frame) => frame.type)).toEqual(['message', 'ready']);
+      expect(texts(socket.frames)).toEqual(['দাম কত?']);
+    } finally {
+      socket.ws.close();
+    }
+  });
+
   it('shows the shop typing and seeing the chat, to the visitor only', async () => {
     const shop = await visitor();
     const other = await visitor();

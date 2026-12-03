@@ -5,6 +5,7 @@ import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { CryptoModule } from '../platform/crypto/crypto.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
+import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { ChannelConnectionsController } from './channel-connections.controller';
 import { ChannelConnectionsRepository } from './channel-connections.repository';
@@ -18,7 +19,15 @@ import { WhatsAppAccountService } from './whatsapp-account.service';
 import { WhatsAppSignupService } from './whatsapp-signup.service';
 
 @Module({
-  imports: [CacheModule, ClockModule, CryptoModule, NotificationsModule, OutboxModule, TeamModule],
+  imports: [
+    CacheModule,
+    ClockModule,
+    CryptoModule,
+    NotificationsModule,
+    OutboxModule,
+    StoresModule,
+    TeamModule,
+  ],
   controllers: [MetaAuthorizationController, ChannelConnectionsController],
   providers: [
     { provide: META_CHANNEL_DRIVER, useFactory: createMetaChannelDriver },

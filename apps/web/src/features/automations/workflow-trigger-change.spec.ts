@@ -7,16 +7,16 @@ import { emptyWorkflow } from './workflow-library';
 import { changeTrigger, pickableTriggers } from './workflow-trigger-change';
 
 describe('changeTrigger', () => {
-  it('offers comment, message, order and consent triggers but not ones that need a tag first', () => {
+  it('offers comment, message, order, consent and tag triggers', () => {
     expect(pickableTriggers).toContain('comment_on_post');
     expect(pickableTriggers).toContain('message_received');
     expect(pickableTriggers).toContain('order_placed');
-    expect(pickableTriggers).not.toContain('tag_added');
+    expect(pickableTriggers).toContain('tag_added');
     expect(pickableTriggers).not.toContain('product_viewed');
   });
 
-  it('switches an empty workflow to every pickable trigger and stays valid', () => {
-    for (const key of pickableTriggers) {
+  it('switches an empty workflow to any trigger that needs no form entry and stays valid', () => {
+    for (const key of pickableTriggers.filter((each) => each !== 'tag_added')) {
       const { graph } = changeTrigger(emptyWorkflow, key);
       expect(graph.trigger.key).toBe(key);
       expect(automationGraphSchema.safeParse(graph).success).toBe(true);
