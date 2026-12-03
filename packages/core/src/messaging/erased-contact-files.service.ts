@@ -1,5 +1,5 @@
-import { StringDecoder } from 'node:string_decoder';
 import { pipeline } from 'node:stream/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { createGunzip } from 'node:zlib';
 
 import { Inject, Injectable } from '@nestjs/common';
