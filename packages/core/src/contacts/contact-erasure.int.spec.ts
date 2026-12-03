@@ -256,7 +256,7 @@ describe('contact erasure (Postgres)', () => {
     );
   });
 
-  it('removes the erased customer’s handover summaries and follow-up cards in their own shop', async () => {
+  it('erases the customer’s staff notices and published tag text in their own shop', async () => {
     const personId = randomUUID();
     const chatId = randomUUID();
     const messageId = randomUUID();
@@ -298,6 +298,22 @@ describe('contact erasure (Postgres)', () => {
          values ($1,$2,$3,$4,$5,$6,'activity','Customer update','মিতা, মিরপুর')`,
         [noticeIds[index], ...notice],
       );
+    const ownEvent = randomUUID();
+    const foreignEvent = randomUUID();
+    await owner.query(
+      `insert into outbox_events (id,store_id,type,payload,occurred_at,published_at,attempts)
+       values ($1,$3,'contact.tag_added',$5,now(),now(),2),
+              ($2,$4,'contact.tag_added',$5,now(),now(),3)`,
+      [ownEvent, foreignEvent, fixture.a, fixture.b, { contactId: personId, tag: 'মিতা, মিরপুর' }],
+    );
+    const tagEvents = async () =>
+      (
+        await owner.query(
+          'select id, store_id, type, payload, occurred_at, published_at, attempts from outbox_events where id in ($1,$2) order by id',
+          [ownEvent, foreignEvent],
+        )
+      ).rows;
+    const beforeErasure = await tagEvents();
 
     const context = await NestFactory.createApplicationContext(ErasureTestModule, {
       logger: false,
@@ -314,6 +330,25 @@ describe('contact erasure (Postgres)', () => {
         [noticeIds],
       );
       expect(new Set(rows.map(({ id }) => id))).toEqual(new Set(noticeIds.slice(2)));
+      expect(await tagEvents()).toEqual(
+        beforeErasure.map((row) =>
+          row.id === ownEvent ? { ...row, payload: { contactId: personId } } : row,
+        ),
+      );
+      const { rows: audit } = await owner.query(
+        `select actor_type, actor_user_id, before, after, reason from audit_log
+         where store_id=$1 and entity_type='contact' and entity_id=$2 and action='contacts.erased'`,
+        [fixture.a, personId],
+      );
+      expect(audit).toEqual([
+        {
+          actor_type: 'user',
+          actor_user_id: fixture.userA,
+          before: null,
+          after: { state: '1_chats' },
+          reason: null,
+        },
+      ]);
     } finally {
       await context.close();
     }
