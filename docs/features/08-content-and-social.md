@@ -66,6 +66,8 @@ From Page insights (when followers are online, last 30 days) and the store's ord
 
 A post's orders = orders from customers who tapped a Dakly-tracked link in it, or started a chat from a comment on it (private reply) and ordered within the attribution window.
 
+Q17 sets the window to seven days and credits the last eligible touch. My posts shows one count per published post across all accounts, excluding cancelled orders. It shows the count as unavailable until a matching credit is recorded. The shared attribution engine still needs to record post link taps and private replies as eligible touches.
+
 ### Business rules
 
 | ID      | Rule                                                                                                                                        |

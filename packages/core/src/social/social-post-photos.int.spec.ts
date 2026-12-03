@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { OrderAttributionRepository } from '../orders/order-attribution.repository';
+import { OrderAttributionService } from '../orders/order-attribution.service';
 import { SocialRepository } from './social.repository';
 import { SocialService } from './social.service';
 
@@ -13,10 +15,14 @@ describe('SocialService post photos', () => {
   const now = new Date('2026-11-20T06:00:00Z');
 
   beforeAll(() => fixture.setup());
-  afterAll(() => fixture.close());
+  afterAll(async () => {
+    await fixture.connection.pool.query('delete from orders where store_id=any($1::uuid[])', [
+      [fixture.a, fixture.b],
+    ]);
+    await fixture.close();
+  });
 
   function socialService() {
-    // Only the photo lookup is under test, so the other services are never called.
     const unused = {} as never;
     return new SocialService(
       new SocialRepository(fixture.tenant),
@@ -28,6 +34,9 @@ describe('SocialService post photos', () => {
       unused,
       unused,
       { createDownloadUrl: (key: string) => `https://storage.test/${key}` },
+      new OrderAttributionService(new OrderAttributionRepository(fixture.tenant), unused, unused, {
+        now: () => now,
+      }),
     );
   }
 
@@ -130,6 +139,24 @@ describe('SocialService post photos', () => {
       );
     }
 
+    for (const [number, storeId, sourceType, windowDays, stage] of [
+      [9001, fixture.a, 'post', 7, 'to_confirm'],
+      [9002, fixture.a, 'post', 7, 'to_confirm'],
+      [9003, fixture.a, 'post', 7, 'cancelled'],
+      [9004, fixture.a, 'post', 3, 'to_confirm'],
+      [9005, fixture.a, 'campaign', 7, 'to_confirm'],
+      [9001, fixture.b, 'post', 7, 'to_confirm'],
+    ] as const) {
+      await fixture.connection.pool.query(
+        `insert into orders(id,store_id,number,source,created_by_type,recipient_name,recipient_phone,
+          recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha,
+          attributed_source_type,attributed_source_id,attributed_window_days,stage,cancel_reason)
+         values(gen_random_uuid(),$1,$2,'manual','user','রিনা','01710000005','Mirpur','Dhaka',12000,12000,
+          $3,$4,$5,$6,case when $6 = 'cancelled' then 'duplicate' end)`,
+        [storeId, number, sourceType, measured, windowDays, stage],
+      );
+    }
+
     const page = await socialService().listPosts(
       fixture.a,
       { limit: 100 },
@@ -150,5 +177,7 @@ describe('SocialService post photos', () => {
       comments: null,
       linkTaps: null,
     });
+    expect(page.items.find(({ id }) => id === measured)?.attributedOrders).toBe(2);
+    expect(page.items.find(({ id }) => id === waiting)?.attributedOrders).toBeNull();
   });
 });

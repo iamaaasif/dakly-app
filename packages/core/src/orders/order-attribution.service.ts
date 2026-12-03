@@ -27,6 +27,11 @@ export class OrderAttributionService {
     return this.repository.find(storeId, orderId);
   }
 
+  async countsByPost(storeId: string, postIds: string[]) {
+    const rows = postIds.length ? await this.repository.countByPost(storeId, postIds) : [];
+    return new Map(rows.map(({ postId, total }) => [postId, total]));
+  }
+
   rebuildPage(storeId: string, range: Parameters<OrderAttributionRepository['rebuildPage']>[1]) {
     return this.repository.rebuildPage(storeId, range);
   }

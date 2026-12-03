@@ -11,9 +11,9 @@ const samplePhoto =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const evidence = process.env.SOC5_MY_POSTS_EVIDENCE;
 
-async function capture(page: Page, name: string) {
-  if (!evidence) return;
-  await mkdir(evidence, { recursive: true });
+async function capture(page: Page, name: string, directory = evidence) {
+  if (!directory) return;
+  await mkdir(directory, { recursive: true });
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
@@ -24,7 +24,7 @@ async function capture(page: Page, name: string) {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(0);
     await page.screenshot({
-      path: resolve(evidence, `${name}-${width}.png`),
+      path: resolve(directory, `${name}-${width}.png`),
       animations: 'disabled',
       fullPage: true,
     });
@@ -203,6 +203,17 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
           ],
         );
       }
+      if (seed.caption === 'Pohela Falgun gift boxes') {
+        await database.pool.query(
+          `insert into orders(id,store_id,number,source,created_by_type,recipient_name,recipient_phone,
+            recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha,created_at,
+            attributed_source_type,attributed_source_id,attributed_touch_at,attributed_window_days)
+           select gen_random_uuid(),$1,seed.number,'manual','user','রিনা','01710000005','Mirpur','Dhaka',12000,12000,
+             $3::timestamptz + interval '1 day','post',$2,$3,7
+           from generate_series(910001,910002) as seed(number)`,
+          [storeId, post.rows[0]!.id, at],
+        );
+      }
     }
     await seedDrafts(database.pool, { storeId, userId }, photo.rows[0]!.id);
     await page.route('**/posts/calendar.jpg*', (route) =>
@@ -242,6 +253,13 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
     await page.getByRole('tab', { name: /Published/ }).click();
     const table = page.getByRole('table', { name: 'Published posts' });
     await expect(table.getByText('18,240')).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Orders' })).toBeVisible();
+    await expect(
+      table
+        .getByRole('row', { name: /Pohela Falgun gift boxes/ })
+        .getByRole('cell', { name: '2', exact: true }),
+    ).toBeVisible();
+    await capture(page, 'published-orders', resolve(process.cwd(), 'e2e-artifacts/soc-5'));
     await capture(page, 'published');
     await page.getByLabel('Sort published posts').click();
     await page.getByRole('option', { name: 'Sort: Most Reach' }).click();
@@ -261,6 +279,10 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
       'true',
     );
   } finally {
+    await database.pool.query(
+      'delete from orders where store_id=$1 and number in (910001,910002)',
+      [storeId],
+    );
     await database.pool.query('delete from post_targets where store_id=$1', [storeId]);
     await database.pool.query('delete from posts where store_id=$1', [storeId]);
     await database.pool.query('delete from files where store_id=$1', [storeId]);
