@@ -54,10 +54,10 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 ### Store list, business identity and profile
 
 - Screen: Settings, Figma frames 128:23511 and 128:24403.
-- Missing: The account’s store list lacks plan, website, creation time and access role. Creating another store is also unavailable for an existing owner. The profile cannot change the account name or avatar, and the store settings API does not accept website changes.
+- Missing: The account’s store list lacks plan, website, creation time and access role. Creating another store is also unavailable for an existing owner. The profile still needs an avatar upload flow.
 - Why: Members can identify the right shop and keep the account information their team sees up to date.
-- Expected API: Add role, plan, websiteUrl and createdAt to GET /me/stores where the membership permits disclosure. Define authorized creation of an additional store separately from onboarding. Extend PATCH /store to accept validated websiteUrl. Define PATCH /me/profile with name and avatar uploaded through an authorized upload flow, returning the saved profile.
-- Workaround in the UI: Members can switch among existing stores and use the verified email and phone flows. Profile identity shows the values already available to the account.
+- Expected API: Add role, plan, websiteUrl and createdAt to GET /me/stores where the membership permits disclosure. Define authorized creation of an additional store separately from onboarding. Define an authorized avatar upload flow. The website and display name APIs are available through PATCH /store (ACC-20) and PATCH /me (ACC-22).
+- Workaround in the UI: Members can switch among existing stores and use the verified email and phone flows. Profile identity shows the saved values. The website and display name controls need to be connected to the merged endpoints.
 
 ### Notification preferences by event and channel
 
@@ -70,18 +70,18 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 ### Notification card details and bulk read
 
 - Screen: Notifications, Figma frame 152:57416.
-- Missing: Opportunity counts, estimated revenue and related people require structured event data. Bulk read is tracked separately under HOME-8.
+- Missing: Opportunity counts, estimated revenue and related people require structured event data.
 - Why: Owners can evaluate an opportunity and clear notifications they have already seen.
 - Expected API: Extend GET /notifications items with event-specific fields after producers supply them. POST /notifications/seen marks unread notifications seen for the current member in the current store and returns 204.
-- Workaround in the UI: Cards use actual alert text, actions and status. Bulk read requires HOME-8 to be deployed first.
+- Workaround in the UI: Cards use actual alert text, actions and status. Bulk read calls the endpoint merged under HOME-8.
 
 ### Dashboard and team reporting details
 
 - Screen: Dashboard/Home and Team and permissions, Figma frames 219:488, 142:48890 and 142:53640.
 - Missing: The dashboard cannot show the oldest waiting chat or today's AI reply count and share. The team API does not support cross-page member search or member counts by role.
 - Why: Owners can judge how long a queue has been waiting and find colleagues without paging through results.
-- Expected API: Add the oldest waiting timestamp and an authorized daily AI reply summary to GET /dashboard. Add search and role/status filters to GET /members and a membership count to GET /roles when the corresponding team view or edit permission allows it.
-- Workaround in the UI: Dashboard presents live queue and sales totals. Team uses the existing member and role data.
+- Expected API: Add the oldest waiting timestamp and an authorized daily AI reply summary to GET /dashboard. Add search to GET /members and a membership count to GET /roles when the corresponding team view or edit permission allows it. ACC-21 added the role and status filters to GET /members.
+- Workaround in the UI: Dashboard presents live queue and sales totals. Team filters the loaded member list. The merged API filters can be connected for pagination across matching members.
 
 ### Security and billing design differences
 
