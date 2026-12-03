@@ -67,6 +67,20 @@ const reply: LlmResult = {
 };
 
 describe('AiService', () => {
+  it('checks the daily eval spend before each provider request and only in the eval', async () => {
+    const { service, runsService, runs } = fixture([reply, reply]);
+    await expect(
+      runsService.withDailyEvalLimit(storeId, 1_000, async () => {
+        await expect(service.run(storeId, request)).resolves.toMatchObject({ kind: 'output' });
+        await service.run(storeId, request);
+      }),
+    ).rejects.toMatchObject({ code: 'AI_EVAL_SPEND_LIMIT' });
+    expect(runs).toHaveLength(1);
+
+    await expect(service.run(storeId, request)).resolves.toMatchObject({ kind: 'output' });
+    expect(runs).toHaveLength(2);
+  });
+
   it('returns embeddings, records costs and leaves allowances untouched', async () => {
     const embedding = {
       model: 'test-embedding',
@@ -346,6 +360,11 @@ function fixture(
   const used = new Map<string, { id: string; unit: ConsumeUsageInput['unit'] }>();
   const charges: ConsumeUsageInput[] = [];
   const repo = {
+    async spentSince(_storeId: string, since: Date) {
+      return runs
+        .filter((run) => run.createdAt && run.createdAt >= since)
+        .reduce((total, run) => total + (run.costMicroUsd ?? 0), 0);
+    },
     async insert(_storeId: string, run: AiRun) {
       if (options.failWrites) throw new Error('Run insert failed');
       runs.push(run);
@@ -373,21 +392,16 @@ function fixture(
   const clock = { now: () => new Date('2026-11-18T15:00:00Z') };
   const driver = new FakeLlmDriver(script, options.embeddings, options.transcriptions);
   const imageDriver = new FakeImageDriver(options.images);
-  const service = new AiService(
-    new AiRunsService(
-      driver,
-      repo,
-      clock,
-      gate,
-      {
-        toPoisha: async (micro: number) => Math.round(micro * 0.0122),
-      } as unknown as AiRateService,
-      imageDriver,
-    ),
-    gate,
-    usageService,
-    config,
+  const runsService = new AiRunsService(
+    driver,
+    repo,
     clock,
+    gate,
+    {
+      toPoisha: async (micro: number) => Math.round(micro * 0.0122),
+    } as unknown as AiRateService,
+    imageDriver,
   );
-  return { service, runs, used, charges, imageDriver };
+  const service = new AiService(runsService, gate, usageService, config, clock);
+  return { service, runsService, runs, used, charges, imageDriver };
 }

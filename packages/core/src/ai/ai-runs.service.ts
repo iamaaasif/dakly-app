@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { Inject, Injectable } from '@nestjs/common';
 import type { ZodType } from 'zod';
 
@@ -18,6 +20,7 @@ import { Clock } from '../platform/clock';
 import { AiGate } from './ai-gate';
 import { AiRunsRepository, type AiRun } from './ai-runs.repository';
 import { IMAGE_DRIVER, LLM_DRIVER, type AiConfig } from './ai.config';
+import { aiError } from './ai.errors';
 
 type Attempt<T> = Omit<LlmRequest, 'output'> & { output: ZodType<T> };
 type ToolCalls = Extract<LlmResult, { kind: 'tool_calls' }>['toolCalls'];
@@ -45,6 +48,12 @@ type RunContext = Pick<
 
 @Injectable()
 export class AiRunsService {
+  private readonly evalLimit = new AsyncLocalStorage<{
+    storeId: string;
+    microUsd: number;
+    reached: boolean;
+  }>();
+
   constructor(
     @Inject(LLM_DRIVER) private readonly driver: LlmDriver,
     @Inject(AiRunsRepository) private readonly repository: AiRunsRepository,
@@ -53,6 +62,26 @@ export class AiRunsService {
     @Inject(AiRateService) private readonly rate: AiRateService,
     @Inject(IMAGE_DRIVER) private readonly imageDriver: ImageDriver,
   ) {}
+
+  withDailyEvalLimit<T>(storeId: string, microUsd: number, work: () => Promise<T>) {
+    const limit = { storeId, microUsd, reached: false };
+    return this.evalLimit.run(limit, async () => {
+      await this.checkEvalSpend(storeId);
+      const result = await work();
+      if (limit.reached) throw aiError('AI_EVAL_SPEND_LIMIT');
+      return result;
+    });
+  }
+
+  private async checkEvalSpend(storeId: string) {
+    const limit = this.evalLimit.getStore();
+    if (limit?.storeId !== storeId) return;
+    const midnight = new Date(this.clock.now());
+    midnight.setUTCHours(0, 0, 0, 0);
+    if ((await this.repository.spentSince(storeId, midnight)) < limit.microUsd) return;
+    limit.reached = true;
+    throw aiError('AI_EVAL_SPEND_LIMIT');
+  }
 
   countTokens(model: string, text: string) {
     return this.driver.countTokens(model, text);
@@ -74,6 +103,7 @@ export class AiRunsService {
     context: RunContext,
     isRetry = false,
   ): Promise<AiAttempt<T>> {
+    await this.checkEvalSpend(storeId);
     const startedAt = this.clock.now();
     const { result, usage, model } = await this.callModel(request, isRetry);
     const aiRunId = await this.record(storeId, context, {
@@ -93,6 +123,7 @@ export class AiRunsService {
     request: LlmEmbeddingRequest,
     price: Price | undefined,
   ): Promise<LlmEmbedding> {
+    await this.checkEvalSpend(storeId);
     const startedAt = this.clock.now();
     const context: RunContext = {
       tier: 'embed',
@@ -124,6 +155,7 @@ export class AiRunsService {
     request: LlmTranscriptionRequest,
     price: Price | undefined,
   ): Promise<{ kind: 'output'; text: string } | { kind: 'failure'; code: LlmErrorCode }> {
+    await this.checkEvalSpend(storeId);
     const startedAt = this.clock.now();
     const context: RunContext = {
       tier: 'transcribe',
@@ -157,6 +189,7 @@ export class AiRunsService {
     | { kind: 'output'; image: ImageResult['image']; aiRunId: string }
     | { kind: 'failure'; code: LlmErrorCode }
   > {
+    await this.checkEvalSpend(storeId);
     const startedAt = this.clock.now();
     const runContext: RunContext = { tier: 'image', purpose: 'generate_image', ...context };
     try {
