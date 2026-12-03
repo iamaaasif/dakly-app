@@ -1,6 +1,7 @@
 'use client';
 import {
   Activity,
+  Banknote,
   Bell,
   FileText,
   Link2,
@@ -36,7 +37,8 @@ type WorkspacePage =
   | 'security'
   | 'extensions'
   | 'plan'
-  | 'invoices';
+  | 'invoices'
+  | 'shop-payments';
 type SectionLink = { page?: WorkspacePage; href: string; label: string; icon: LucideIcon };
 
 export function SettingsWorkspace({
@@ -112,6 +114,7 @@ const billingLinks: SectionLink[] = [
     label: 'Payments and invoices',
     icon: FileText,
   },
+  { page: 'shop-payments', href: '/billing/shop-payments', label: 'Shop payments', icon: Banknote },
 ];
 
 function accountLinks(store: SessionContext['currentStore']) {
