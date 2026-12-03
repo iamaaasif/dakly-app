@@ -68,3 +68,60 @@ describe('InvoicesService.list', () => {
     });
   });
 });
+
+describe('InvoicesService.issueSubscriptionRefundNote', () => {
+  it('numbers partial refunds once and credits the original VAT to the poisha', async () => {
+    const original = row('original', 0, {
+      vatRateBasisPoints: 1500,
+      purchaseKind: 'subscription',
+      paymentMethod: 'nagad',
+      billTo: { legalName: 'Shop' },
+    });
+    const inserted: object[] = [];
+    const invoices = new Map<string, object>([[original.id, original]]);
+    const repository = {
+      find: async (_storeId: string, id: string) => invoices.get(id),
+      nextSequence: async () => inserted.length + 1,
+      insert: async (_storeId: string, invoice: { id: string }) => {
+        inserted.push(invoice);
+        invoices.set(invoice.id, invoice);
+      },
+    } as unknown as InvoicesRepository;
+    const service = new InvoicesService(repository, {
+      now: () => new Date('2026-06-30T18:00:00Z'),
+    } as Clock);
+    const first = {
+      refundId: 'first',
+      invoiceId: original.id,
+      amountPoisha: 50,
+      refundedPoisha: 50,
+    };
+    await service.issueSubscriptionRefundNote('shop', first);
+    await service.issueSubscriptionRefundNote('shop', first);
+    await service.issueSubscriptionRefundNote('shop', {
+      ...first,
+      refundId: 'second',
+      amountPoisha: 65,
+      refundedPoisha: 115,
+    });
+    expect(inserted).toEqual([
+      expect.objectContaining({
+        id: 'first',
+        number: 'DK-2026-27-000001',
+        creditedInvoiceId: 'original',
+        purchaseKind: 'subscription',
+        subtotalPoisha: 43,
+        vatPoisha: 7,
+        totalPoisha: 50,
+        paymentMethod: 'nagad',
+      }),
+      expect.objectContaining({
+        id: 'second',
+        number: 'DK-2026-27-000002',
+        subtotalPoisha: 57,
+        vatPoisha: 8,
+        totalPoisha: 65,
+      }),
+    ]);
+  });
+});
