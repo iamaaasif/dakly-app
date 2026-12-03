@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
 
+import { abuseReportFilingRoles, abuseReportReviewRoles } from '@dakly/contracts/admin';
 import type { CreateContactInput } from '@dakly/contracts/contacts';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import type { SupportPrincipal, SupportRequestInput } from '@dakly/contracts/support';
@@ -19,8 +20,6 @@ import { SupportAuditService } from './support-audit.service';
 import { supportGrantResponse, supportGrantStatus } from './support-grant';
 import { SupportOwnerService } from './support-owner.service';
 import {
-  abuseReportFilingRoles,
-  abuseReportReviewRoles,
   dataRequestRoles,
   killSwitchRoles,
   refundRoles,
