@@ -251,9 +251,11 @@ export class InboundMessagingRepository {
 
   async hasInboundReplyAfterOutbound(
     storeId: string,
-    conversationId: string,
-    outboundProviderMessageId: string,
-    inboundMessageId?: string,
+    {
+      conversationId,
+      outboundProviderMessageId,
+      inboundMessageId,
+    }: { conversationId: string; outboundProviderMessageId: string; inboundMessageId?: string },
   ): Promise<boolean> {
     const reply = alias(messages, 'reply');
     const [row] = await this.database.forStore(storeId, (tx) =>
