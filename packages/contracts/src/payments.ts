@@ -25,6 +25,8 @@ export type NagadShopCredential = {
   status: (typeof gatewayCredentialStatuses)[number];
 };
 
+export type NagadShopAccounts = { accounts: NagadShopCredential[]; callbackUrl: string };
+
 // billing: Dakly is the merchant. shop: the shop's own merchant account (D14).
 export const paymentFlows = ['billing', 'shop'] as const;
 export const paymentPurposes = [

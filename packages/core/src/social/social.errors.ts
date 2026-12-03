@@ -16,6 +16,12 @@ const errors = {
   POST_NO_SLOTS: { status: 409, message: 'Set a posting slot for this account' },
   POST_SLOT_TAKEN: { status: 409, message: 'An account already has a post at this time' },
   POST_MEDIA_NOT_FOUND: { status: 404, message: 'Photo not found' },
+  POST_PHOTO_TOOLS_DISABLED: { status: 404, message: 'Photo tools are unavailable' },
+  POST_PHOTO_TOOLS_INVALID: { status: 400, message: 'Choose a readable photo and logo' },
+  POST_PHOTO_TOOLS_PRICE_UNAVAILABLE: {
+    status: 409,
+    message: 'Choose an available product with one price',
+  },
   POST_MEDIA_UPLOAD_INVALID: {
     status: 400,
     message: 'The photo did not upload correctly. Choose it again.',
