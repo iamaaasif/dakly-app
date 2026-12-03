@@ -1,55 +1,39 @@
 'use client';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import { Button } from '@dakly/ui/button';
-import { Skeleton } from '@dakly/ui/skeleton';
+import { Card } from '@dakly/ui/card';
 
-import { useStaffSession } from '../api/session';
 import { useStaffSignOut } from '../api/sign-out';
-import { AuthPanel } from './auth-panel';
 import { StaffNav } from './staff-nav';
 
-export function StaffHome() {
-  const session = useStaffSession();
+export function StaffHome({ staff }: { staff: StaffIdentity }) {
   const signOut = useStaffSignOut();
   const router = useRouter();
   return (
-    <AuthPanel
-      centered={false}
-      title="Staff account"
-      description="Your staff session is active for up to eight hours and ends after thirty minutes without activity."
-    >
-      {session.isPending ? <Skeleton className="h-20 w-full" /> : null}
-      {session.error ? (
-        <div className="space-y-3">
-          <p role="alert">Your session could not be verified.</p>
-          <Button onClick={() => session.refetch()}>Retry</Button>
-          <Link className="text-action underline" href="/sign-in">
-            Sign in
-          </Link>
+    <Card className="space-y-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Staff home</h1>
+          <p className="text-muted text-sm">
+            {staff.name} · {staff.role.replaceAll('_', ' ')}
+          </p>
         </div>
-      ) : null}
-      {session.data ? (
-        <div className="space-y-4">
-          <p className="font-medium">{session.data.name}</p>
-          <StaffNav role={session.data.role} />
-          <p className="text-muted">Role: {session.data.role.replaceAll('_', ' ')}</p>
-          <Button
-            loading={signOut.isPending}
-            onClick={() =>
-              signOut.mutate(undefined, { onSuccess: () => router.replace('/sign-in') })
-            }
-          >
-            Sign out
-          </Button>
-        </div>
-      ) : null}
+        <Button
+          variant="secondary"
+          loading={signOut.isPending}
+          onClick={() => signOut.mutate(undefined, { onSuccess: () => router.replace('/sign-in') })}
+        >
+          Sign out
+        </Button>
+      </div>
+      <StaffNav role={staff.role} />
       {signOut.error ? (
         <p role="alert" className="text-danger">
           {signOut.error.message}
         </p>
       ) : null}
-    </AuthPanel>
+    </Card>
   );
 }
