@@ -2,11 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StaffAlertsService } from '../admin/staff-alerts.service';
 import type { AiRunsService } from '../ai/ai-runs.service';
-import { aiError } from '../ai/ai.errors';
 import type { AiPracticeService } from '../ai-agent/ai-practice.service';
+import { AppError } from '../platform/errors/app-error';
 import type { StoresService } from '../stores/stores.service';
 import { GoldenEvalService } from './golden-eval.service';
 import { activeGoldenCases, allRecordedOutcomes } from './golden-set.sample';
+
+// Built here because a test may not import another feature's error file.
+const spendLimit = () =>
+  new AppError('AI_EVAL_SPEND_LIMIT', {
+    status: 503,
+    message: 'The nightly eval used its daily AI spend cap',
+  });
 
 const env = vi.hoisted(() => ({
   AI_EVAL_STORE_ID: undefined as string | undefined,
@@ -103,7 +110,7 @@ describe('GoldenEvalService.runNightly', () => {
     const practice = answerFrom(allRecordedOutcomes);
     vi.mocked(practice.askForEvaluation)
       .mockResolvedValueOnce({ kind: 'reply', text: '৳999', source: { kind: 'general' } })
-      .mockRejectedValueOnce(aiError('AI_EVAL_SPEND_LIMIT'));
+      .mockRejectedValueOnce(spendLimit());
     await expect(
       new GoldenEvalService(practice, alerts, runs, stores).runNightly(),
     ).resolves.toBeUndefined();
@@ -112,7 +119,7 @@ describe('GoldenEvalService.runNightly', () => {
   });
 
   it('reports a spend stop without treating a partial run as green', async () => {
-    withDailyEvalLimit.mockRejectedValueOnce(aiError('AI_EVAL_SPEND_LIMIT'));
+    withDailyEvalLimit.mockRejectedValueOnce(spendLimit());
     const service = new GoldenEvalService(answerFrom(allRecordedOutcomes), alerts, runs, stores);
     await expect(service.runNightly()).resolves.toBeUndefined();
     expect(notify.mock.calls[0]?.[1]).toContain('stopped at the daily spend cap');
