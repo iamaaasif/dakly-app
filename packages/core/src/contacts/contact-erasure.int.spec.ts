@@ -1,12 +1,22 @@
+import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { DatabaseModule } from '../platform/database/database.module';
 import { TenantDatabase } from '../platform/database/tenant-database';
+import { ContactErasureModule } from './contact-erasure.module';
 import { ContactErasureRepository } from './contact-erasure.repository';
+import { ContactErasureService } from './contact-erasure.service';
+
+class ErasureTestModule {}
+Module({ imports: [DatabaseModule, ContactErasureModule] })(ErasureTestModule);
 
 describe('contact erasure (Postgres)', () => {
   const fixture = new OwnerIsolationFixture();
@@ -75,6 +85,14 @@ describe('contact erasure (Postgres)', () => {
       fixture.a,
       fixture.b,
     ]);
+    await owner.query('delete from notifications where store_id in ($1,$2)', [
+      fixture.a,
+      fixture.b,
+    ]);
+    await owner.query('delete from outbox_events where store_id in ($1,$2)', [
+      fixture.a,
+      fixture.b,
+    ]);
     await fixture.close();
   });
 
@@ -83,6 +101,7 @@ describe('contact erasure (Postgres)', () => {
       found: true,
       conversationIds: [conversationId],
       attachmentKeys: [`stores/${fixture.a}/files/photo.jpg`],
+      incomingMessageIds: [],
     });
 
     expect(await count('contacts')).toBe(1);
@@ -110,11 +129,13 @@ describe('contact erasure (Postgres)', () => {
       found: false,
       conversationIds: [],
       attachmentKeys: [],
+      incomingMessageIds: [],
     });
     expect(await repository.erase(fixture.b, otherId)).toEqual({
       found: false,
       conversationIds: [],
       attachmentKeys: [],
+      incomingMessageIds: [],
     });
   });
 
@@ -233,6 +254,69 @@ describe('contact erasure (Postgres)', () => {
     expect(new Set(rows.map(({ id }) => id))).toEqual(
       new Set([differentAuthor, differentPage, differentShop]),
     );
+  });
+
+  it('removes the erased customer’s handover summaries and follow-up cards in their own shop', async () => {
+    const personId = randomUUID();
+    const chatId = randomUUID();
+    const messageId = randomUUID();
+    const senderId = randomUUID();
+    await owner.query(
+      `insert into contacts (id,store_id,name,source,kind)
+       values ($1,$2,'মিতা','manual','customer')`,
+      [personId, fixture.a],
+    );
+    await owner.query(
+      `insert into contact_identities (id,store_id,contact_id,channel_connection_id,channel,external_id)
+       values ($1,$2,$3,$4,'messenger',$5)`,
+      [senderId, fixture.a, personId, connectionId, randomUUID()],
+    );
+    await owner.query(
+      `insert into conversations (id,store_id,contact_id,channel_connection_id,channel)
+       values ($1,$2,$3,$4,'messenger')`,
+      [chatId, fixture.a, personId, connectionId],
+    );
+    await owner.query(
+      `insert into messages (id,store_id,conversation_id,direction,author_type,kind,status,sender_identity_id)
+       values ($1,$2,$3,'in','customer','text','received',$4)`,
+      [messageId, fixture.a, chatId, senderId],
+    );
+    const profileLink = `/customers/${personId}?tab=activity`;
+    const handoverKey = `handover:${messageId}`;
+    const notices = [
+      [fixture.a, fixture.userA, 'conversation.handed_over', handoverKey, null],
+      [fixture.a, fixture.userA, 'contact.follow_up_due', randomUUID(), profileLink],
+      [fixture.a, fixture.userA, 'conversation.handed_over', `handover:${randomUUID()}`, null],
+      [fixture.b, fixture.userB, 'conversation.handed_over', handoverKey, null],
+      [fixture.b, fixture.userB, 'contact.follow_up_due', randomUUID(), profileLink],
+      [fixture.a, fixture.userA, 'order.updated', randomUUID(), profileLink],
+    ];
+    const noticeIds = notices.map(() => randomUUID());
+    for (const [index, notice] of notices.entries())
+      await owner.query(
+        `insert into notifications (id,store_id,user_id,type,dedupe_key,action_url,category,title,body)
+         values ($1,$2,$3,$4,$5,$6,'activity','Customer update','মিতা, মিরপুর')`,
+        [noticeIds[index], ...notice],
+      );
+
+    const context = await NestFactory.createApplicationContext(ErasureTestModule, {
+      logger: false,
+    });
+    try {
+      await context
+        .get(ContactErasureService)
+        .erase(fixture.a, personId, { role: 'owner' } as StoreAccess, {
+          kind: 'user',
+          userId: fixture.userA,
+        });
+      const { rows } = await owner.query<{ id: string }>(
+        'select id from notifications where id = any($1::uuid[])',
+        [noticeIds],
+      );
+      expect(new Set(rows.map(({ id }) => id))).toEqual(new Set(noticeIds.slice(2)));
+    } finally {
+      await context.close();
+    }
   });
 
   it('lists customers deleted more than 30 days ago as due', async () => {

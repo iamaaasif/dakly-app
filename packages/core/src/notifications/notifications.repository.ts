@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import type {
   NotificationCategory,
@@ -65,6 +65,30 @@ export class NotificationsRepository {
           userId: notifications.userId,
           category: notifications.category,
         }),
+    );
+  }
+
+  async deleteCustomerNotices(
+    storeId: string,
+    { handoverKeys, profileUrl }: { handoverKeys: string[]; profileUrl: string },
+  ): Promise<void> {
+    await this.database.forStore(storeId, (tx) =>
+      tx.delete(notifications).where(
+        and(
+          eq(notifications.storeId, storeId),
+          or(
+            and(
+              eq(notifications.type, 'conversation.handed_over'),
+              sql`${notifications.dedupeKey} in
+                  (select jsonb_array_elements_text(${JSON.stringify(handoverKeys)}::jsonb))`,
+            ),
+            and(
+              eq(notifications.type, 'contact.follow_up_due'),
+              eq(notifications.actionUrl, profileUrl),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
