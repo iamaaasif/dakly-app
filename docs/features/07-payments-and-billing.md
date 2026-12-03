@@ -31,7 +31,7 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 
 ## Release 1 invoice scope
 
-Plan payments issue numbered, printable invoices. Refunds of unused AI credits issue a numbered credit note linked to the original invoice and use the same print page. Credit notes for subscription refunds wait on PAY-7 linking plan payments to their invoices.
+Plan payments issue numbered, printable invoices. Confirmed subscription refunds and refunds of unused AI credits issue credit notes with a number and a link to the original invoice. Partial subscription refunds credit their share of the original VAT in poisha. Invoice and credit note PDFs use the same print page.
 
 SMS packs are coming soon (D51). Meta bills shops directly for WhatsApp (D44).
 
