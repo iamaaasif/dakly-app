@@ -38,7 +38,10 @@ import {
   dueWrittenOffEventSchema,
 } from './due-book';
 import { khataPageQueuedEventSchema } from './khata-scans';
-import { knowledgeIndexRequestedEventSchema } from './knowledge';
+import {
+  knowledgeIndexRequestedEventSchema,
+  knowledgeIndexSucceededEventSchema,
+} from './knowledge';
 import {
   conversationHandedOverEventSchema,
   conversationStartedEventSchema,
@@ -108,6 +111,7 @@ export const daklyEventSchema = z.discriminatedUnion('type', [
   productImportStartedEventSchema,
   importUndoRequestedEventSchema,
   knowledgeIndexRequestedEventSchema,
+  knowledgeIndexSucceededEventSchema,
   khataPageQueuedEventSchema,
   campaignApprovalStartedEventSchema,
   campaignApprovedEventSchema,

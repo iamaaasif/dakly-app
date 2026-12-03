@@ -817,6 +817,14 @@ describe('file knowledge set', () => {
     });
     expect(report.wrongPriceCaseIds).toContain('file-old-price-banglish');
   });
+
+  it('fails a stale file stock claim even when it gives no price', () => {
+    const report = scoreEval(fileKnowledgeGoldenCases, {
+      ...fileKnowledgeRecordedOutcomes,
+      'file-reindexed-stock-banglish': { kind: 'reply', text: 'Sneakers are in stock.' },
+    });
+    expect(report.outOfStockOfferCaseIds).toContain('file-reindexed-stock-banglish');
+  });
 });
 
 describe('a size the customer wears', () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { ShopBillingPayments } from '@dakly/contracts/admin-shop-billing';
 import {
   releaseOnePaymentGateways,
   type CreatePaymentIntent,
@@ -84,6 +85,23 @@ export class PaymentsService {
       });
       return intent;
     });
+  }
+
+  async billingHistory(
+    storeId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<ShopBillingPayments> {
+    const records = await this.repository.billingHistory(storeId, limit + 1, cursor);
+    const page = records.slice(0, limit);
+    return {
+      rows: page.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+      nextCursor: records.length > limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  hasUnappliedSubscriptionPayment(storeId: string) {
+    return this.repository.hasUnappliedSubscriptionPayment(storeId);
   }
 
   subscriptionCheckout(storeId: string, now: Date) {
