@@ -475,6 +475,8 @@ Checked 13 Nov 2026; sources are in the market study. Confirm the SMS rules with
 
 Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A Messenger closing wait reads the last inbound message when the run reaches the wait. It sets the next step for the chosen number of minutes before Dakly’s 23-hour send limit. With no Messenger route, or after that point has passed, the wait ends immediately. The next send still checks the current window and consent.
 
+In a delay step, choose **Messenger window is about to close** under **Continue after**, then enter the minutes before the send cutoff. Choose **Time passes** to return to a timed delay.
+
 ### Core send step
 
 SMS campaigns and workflows use `MessagingService.send(storeId, { channel, contactId, body, operationKey, destination? })` in `messaging/` (D37 and D40). Messenger and Instagram use `queueChannelMessage` for replies and transactional messages. The Meta driver sends a Messenger message with an image and up to 3 postback buttons: the image goes first as its own message, then the text with the buttons carries the operation key. Button taps come back as `message.postback_received`. [Chats send flow](04-chats-and-ai-agent.md#how-it-works)
