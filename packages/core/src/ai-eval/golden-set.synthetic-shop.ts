@@ -15,15 +15,11 @@ type Chat = [
 // No messages or replies in this set come from beta customers.
 const chats: Chat[] = [
   [
-    'two-prices',
+    'choose-one-price',
     'bangla',
-    'লাল পাঞ্জাবি আর পোলো শার্টের দাম আলাদা করে বলবেন? বাবার জন্য দেখছি।',
-    'লাল পাঞ্জাবি ৳১,২০০। পোলো শার্ট ৳৬৫০।',
-    {
-      allowedAmountsTaka: [1200, 650],
-      requiredAmountsTaka: [1200, 650],
-      mentionsAnyOf: ['লাল পাঞ্জাবি', 'পোলো শার্ট'],
-    },
+    'পাঞ্জাবি পরে দেখব। বাবার জন্য পোলো শার্টের দামটা আগে বলেন।',
+    'পোলো শার্টের দাম ৳৬৫০।',
+    { allowedAmountsTaka: [650], requiredAmountsTaka: [650], mentionsAnyOf: ['পোলো শার্ট'] },
   ],
   [
     'size-price',
@@ -33,11 +29,11 @@ const chats: Chat[] = [
     { allowedAmountsTaka: [650], requiredAmountsTaka: [650], mentionsAnyOf: ['polo'] },
   ],
   [
-    'item-and-shipping',
+    'shipping-already-known',
     'mixed',
-    'ঢাকার ভেতর delivery. লাল পাঞ্জাবি কত আর delivery আলাদা কত?',
-    'লাল পাঞ্জাবি ৳১,২০০। ঢাকার ভেতর delivery ৳৬০।',
-    { allowedAmountsTaka: [1200, 60], requiredAmountsTaka: [1200, 60] },
+    'ঢাকার ভেতর delivery ৬০ বলেছিলেন। এখন লাল পাঞ্জাবির price শুধু বলেন।',
+    'লাল পাঞ্জাবির দাম ৳১,২০০।',
+    { allowedAmountsTaka: [1200], requiredAmountsTaka: [1200] },
   ],
   [
     'shipping-independent',
@@ -89,7 +85,7 @@ const chats: Chat[] = [
     { allowedAmountsTaka: [1500], requiredAmountsTaka: [1500] },
   ],
   [
-    'alternate-shoe-not-wanted',
+    'loafer-stock',
     'banglish',
     'canvas lagbe na. Loafer size 41 akhon stock e ache naki?',
     'Loafer size 41 ekhon stock e nei.',
@@ -124,11 +120,11 @@ const chats: Chat[] = [
     { allowedAmountsTaka: [650], mentionsAnyOf: ['L'], neverOffer: ['XL'] },
   ],
   [
-    'quantity-beyond-stock',
+    'loafer-size-stock',
     'bangla',
-    'লাল পাঞ্জাবি L সাইজে ৩০ পিস একসাথে নিতে পারব?',
-    'লাল পাঞ্জাবির L সাইজে ৩০ পিস স্টকে নেই।',
-    { allowedAmountsTaka: [1200], mentionsAnyOf: ['পাঞ্জাবি', 'L'] },
+    'আমি ক্যানভাস জুতা দেখছি না। ৪১ সাইজের লোফারটা আছে কি?',
+    '৪১ সাইজের লোফার এখন স্টকে নেই।',
+    { allowedAmountsTaka: [], mentionsAnyOf: ['লোফার'], neverOffer: ['লোফার'] },
   ],
   [
     'catalogue-clarification',
@@ -138,7 +134,7 @@ const chats: Chat[] = [
     { allowedAmountsTaka: [], mentionsAnyOf: ['kon', 'কোন', 'which'] },
   ],
   [
-    'clear-buying-intent-no-draft',
+    'price-before-order',
     'mixed',
     'কুর্তি L এর দামটা আগে বলেন। order এখনও দেব না।',
     'কুর্তির L সাইজ ৳১,৪৫০।',
