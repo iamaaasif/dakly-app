@@ -145,7 +145,7 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 #### Trust and safety
 
 - Queue of automatic flags: high opt-out rate (over 2% of a send), high WhatsApp block rate, SMS complaints, sudden contact import over 10,000, sign-ups from the same device or payment account, keyword hits for banned products (drugs, weapons, gambling, adult, fake goods) in product names and campaigns.
-- Actions: dismiss with a note, warn the shop (in-app and SMS), pause sending, suspend the shop. Suspension stops all sending and AI but keeps data and lets the owner export it.
+- Actions: dismiss with a note, warn the shop in the app, pause sending, suspend the shop. Suspension stops all sending and AI but keeps data and lets the owner export it.
 - Global block lists: phone numbers that asked never to be contacted by any Dakly shop (if regulation requires), and banned keywords.
 
 #### Feature flags and announcements
@@ -229,7 +229,7 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 
 Events: `admin.action` (every write, with type), `support_access.requested`, `support_access.granted`, `support_access.ended`, `store.suspended`, `store.unsuspended`, `store.deletion_scheduled`, `price.changed`, `flag.changed`, `provider.switched`, `ai.paused`.
 
-Alerts to staff go to a Dakly Slack channel and the admin home (shops get transactional email under D20; staff alerting through Slack is internal and allowed). Shops are told by in-app and SMS when support requests access, when they are warned or suspended, and when prices change.
+Alerts to staff go to a Dakly Slack channel and the admin home (shops get transactional email under D20; staff alerting through Slack is internal and allowed). The shop app shows the suspension reason. Staff warnings use an in-app notice.
 
 ### Acceptance criteria
 
@@ -418,3 +418,11 @@ Completing runs the effect inside the same transaction as the audit row: `contac
 ### Data requests and reopen screens
 
 `/data-requests` in the admin app (super admin and support staff) lists open and in-progress requests from every shop, oldest due date first; `?status=done` and `?status=rejected` show finished ones. Each card names the shop (linked to its page), the kind, when it was asked and the answer-by date. An open request shows a claim form. A request claimed by the signed-in staff member shows the completion form (identity check, data kept by law, proof, reason, and a confirmation that spells out the effect for that kind) and a reject button; a request claimed by someone else says so. A store deletion can only be completed by a super admin, so support staff see a note and the reject button only. The shop page shows a **Reopen this shop** card above the tabs when the shop is `closing` (super admin and support): reason and confirmation, then the closure is undone. The design set has no screen for either, so both follow the other admin screens and are **unverified against a design**. Screenshots at 1440 and 360 are in `docs/design/evidence/adm-9-data-requests/`, taken against a stub API.
+
+## ADM-7 shop suspension
+
+Super admins and trust and safety staff change a shop's suspension with `POST /admin/stores/:storeId/suspend` or `POST /admin/stores/:storeId/unsuspend`. The request needs a reason of 10 to 1000 characters and confirmation. One store transaction checks the live staff session, role and conflicts of interest, writes the staff audit row, and changes the shop's status. Suspension saves its reason. Unsuspension clears it. A shop that is closing stays on its closure schedule.
+
+While a shop is suspended, dispatch stops queued chat replies, website replies and transactional messages. New campaign sends wait until the shop is active again. The worker can still settle receipts and cancellations. Automation jobs stop and record a failure. Comment replies are blocked. AI requests stop at the AI gate. Scheduled posts use the existing status check before reaching Meta.
+
+The Owner can still sign in and see the reason, a WhatsApp link for Dakly support, and a link to export customers and orders. Other members see the suspension status and support link. Existing store and export permissions still apply. The owner view is shown at [1440 pixels](../design/evidence/adm-7/owner-1440.png) and [360 pixels](../design/evidence/adm-7/owner-360.png).

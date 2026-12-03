@@ -72,6 +72,8 @@ import { StaffGuard } from './staff.guard';
 import { StaffRepository } from './staff.repository';
 import { StoreReopenController } from './store-reopen.controller';
 import { StoreReopenService } from './store-reopen.service';
+import { StoreSuspensionController } from './store-suspension.controller';
+import { StoreSuspensionService } from './store-suspension.service';
 import { SupportAuditService } from './support-audit.service';
 import { SupportOwnerService } from './support-owner.service';
 import { SupportController } from './support.controller';
@@ -133,6 +135,7 @@ import { WalletCreditService } from './wallet-credit.service';
     ReconciliationController,
     DataRequestAdminController,
     StoreReopenController,
+    StoreSuspensionController,
   ],
   providers: [
     AdminPricingService,
@@ -146,6 +149,7 @@ import { WalletCreditService } from './wallet-credit.service';
     AdminRefundService,
     DataRequestAdminService,
     StoreReopenService,
+    StoreSuspensionService,
     SmsSenderReviewService,
     KillSwitchAdminService,
     ShopsRepository,
