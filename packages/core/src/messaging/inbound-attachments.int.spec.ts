@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
@@ -13,6 +14,7 @@ import {
 } from '@dakly/providers/channel/channel-driver';
 import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { resetEnvForTests } from '../platform/config/env';
 import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
@@ -36,6 +38,7 @@ const fixtures: string[] = [];
 const sentAt = new Date('2026-11-19T03:00:00Z');
 const stored = new Map<string, { bytes: Uint8Array; contentType: string }>();
 let app: INestApplicationContext;
+let photoBytes: Buffer;
 let download: ReturnType<typeof vi.fn<ChannelDriver['downloadMedia']>>;
 
 beforeAll(async () => {
@@ -47,6 +50,10 @@ beforeAll(async () => {
   vi.stubEnv('R2_SECRET_ACCESS_KEY', 'unused');
   resetEnvForTests();
   app = await NestFactory.createApplicationContext(TestModule, { logger: false });
+  photoBytes = await sharp({ create: { width: 3, height: 2, channels: 3, background: 'red' } })
+    .withMetadata({ orientation: 6 })
+    .jpeg()
+    .toBuffer();
   vi.spyOn(app.get<FileStorageDriver>(FILE_STORAGE_DRIVER), 'writeBytes').mockImplementation(
     async (key, bytes, contentType) => {
       stored.set(key, { bytes, contentType });
@@ -150,7 +157,7 @@ const photo = { kind: 'image', sourceUrl: 'https://scontent.xx.fbcdn.net/photo' 
 const downloaded = (overrides: Partial<Extract<MediaDownload, { kind: 'downloaded' }>> = {}) =>
   ({
     kind: 'downloaded',
-    bytes: new Uint8Array([1, 2, 3]),
+    bytes: photoBytes,
     contentType: 'image/jpeg',
     ...overrides,
   }) satisfies MediaDownload;
@@ -193,7 +200,8 @@ it('copies the media once and does not download it again on a second run', async
   const shopA = await shop();
   await receive(shopA, 'photo-2', { content: null, attachments: [photo] });
   const { id } = await onlyMessage(shopA.storeId);
-  download.mockResolvedValue(downloaded());
+  const trailer = Buffer.from('trailing fixture text');
+  download.mockResolvedValue(downloaded({ bytes: Buffer.concat([photoBytes, trailer]) }));
   const job = app.get(CopyMessageAttachmentsJob);
   const data = {
     id: randomUUID(),
@@ -212,9 +220,21 @@ it('copies the media once and does not download it again on a second run', async
     'fake-rina-page-credential',
     photo.sourceUrl,
   ]);
-  expect(stored.get(key)).toEqual({ bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
+  const storedPhoto = stored.get(key)!;
+  expect(storedPhoto.contentType).toBe('image/jpeg');
+  expect(Buffer.from(storedPhoto.bytes).includes(trailer)).toBe(false);
+  const metadata = await sharp(storedPhoto.bytes).metadata();
+  expect(metadata).toMatchObject({ format: 'jpeg', width: 2, height: 3 });
+  expect(metadata.orientation).toBeUndefined();
+  expect(metadata.exif).toBeUndefined();
   expect((await onlyMessage(shopA.storeId)).attachments).toEqual([
-    { kind: 'image', status: 'stored', objectKey: key, contentType: 'image/jpeg', sizeBytes: 3 },
+    {
+      kind: 'image',
+      status: 'stored',
+      objectKey: key,
+      contentType: 'image/jpeg',
+      sizeBytes: storedPhoto.bytes.byteLength,
+    },
   ]);
 });
 
@@ -292,6 +312,45 @@ it.each([
       { kind: 'image', status: 'failed', reason },
     ]);
     expect(stored.size).toBe(0);
+  },
+);
+
+it.each(['infected', 'false image type', 'too many bytes', 'scanner unavailable'] as const)(
+  'keeps a photo out of storage and the AI on %s',
+  async (reason) => {
+    const shopA = await shop();
+    await receive(shopA, 'unsafe-photo', { content: null, attachments: [photo] });
+    const { id } = await onlyMessage(shopA.storeId);
+    let bytes = photoBytes;
+    if (reason === 'false image type') bytes = await sharp(photoBytes).png().toBuffer();
+    if (reason === 'too many bytes') bytes = Buffer.alloc(8 * 1024 * 1024 + 1);
+    download.mockResolvedValue(downloaded({ bytes }));
+    if (reason === 'infected' || reason === 'scanner unavailable') {
+      vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce(
+        reason === 'infected' ? 'infected' : 'unavailable',
+      );
+    }
+    const job = app.get(CopyMessageAttachmentsJob);
+    await job.handle(
+      {
+        id: randomUUID(),
+        type: 'message.attachments_requested',
+        storeId: shopA.storeId,
+        occurredAt: sentAt.toISOString(),
+        payload: { messageId: id },
+      },
+      true,
+    );
+    expect(stored.size).toBe(0);
+    const expected = {
+      infected: 'rejected',
+      'false image type': 'type_not_allowed',
+      'too many bytes': 'too_large',
+      'scanner unavailable': 'unavailable',
+    };
+    expect((await onlyMessage(shopA.storeId)).attachments).toEqual([
+      { kind: 'image', status: 'failed', reason: expected[reason] },
+    ]);
   },
 );
 

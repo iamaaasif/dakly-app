@@ -9,10 +9,10 @@ import { useShops } from '../api/shops';
 import { ShopFilters } from './shop-filters';
 import { ShopCards, ShopsTable } from './shops-table';
 
-export function ShopsScreen() {
+export function ShopsScreen({ canReviewAbuse }: { canReviewAbuse: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
-  const shops = useShops(params.toString());
+  const shops = useShops(params.toString(), canReviewAbuse);
   const nextCursor = shops.data?.cursor;
   return (
     <main className="mx-auto max-w-6xl space-y-5 p-4">
@@ -29,10 +29,10 @@ export function ShopsScreen() {
       {shops.data?.rows.length ? (
         <>
           <div className="hidden md:block">
-            <ShopsTable rows={shops.data.rows} />
+            <ShopsTable rows={shops.data.rows} canReviewAbuse={canReviewAbuse} />
           </div>
           <div className="md:hidden">
-            <ShopCards rows={shops.data.rows} />
+            <ShopCards rows={shops.data.rows} canReviewAbuse={canReviewAbuse} />
           </div>
         </>
       ) : null}

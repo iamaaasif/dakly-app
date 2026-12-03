@@ -20,9 +20,10 @@ export class ShopsController {
 
   @Get()
   list(
+    @Req() request: StaffRequest,
     @Query(new ZodValidationPipe(adminShopListQuerySchema)) query: AdminShopListQuery,
   ): Promise<AdminShopListResponse> {
-    return this.shops.list(query);
+    return this.shops.list(query, request.staff.role);
   }
 
   @Get(':storeId')
