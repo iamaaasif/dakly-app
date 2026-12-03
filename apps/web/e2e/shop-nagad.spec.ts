@@ -78,3 +78,77 @@ test('connects a shop sandbox account and clears the keys after saving', async (
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await expect(privateKey).toHaveValue('');
 });
+
+test('replaces keys for the existing mode without exposing saved credentials', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: [string, string];
+  };
+  await context.addCookies([{ name: 'dakly_session', value: fixture.token, url: baseURL! }]);
+  const session = await context.request.get('/api/me/context');
+  expect(session.ok()).toBe(true);
+  const { contextTag } = await session.json();
+  const selected = await context.request.post('/api/me/active-store', {
+    data: { storeId: fixture.storeIds[0] },
+    headers: { Origin: baseURL!, 'X-Session-Context': contextTag },
+  });
+  expect(selected.status()).toBe(204);
+
+  let account: NagadShopCredential = { id: 'original', mode: 'sandbox', status: 'needs_attention' };
+  await page.route('**/api/payment-gateways/nagad', (route) =>
+    route.fulfill({
+      json: { accounts: [account], callbackUrl: `${baseURL}/api/webhooks/payments/nagad` },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    }),
+  );
+  await page.route('**/api/payment-gateways/nagad/original/replace', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      merchantId: 'replacement-merchant',
+      merchantPrivateKey: 'replacement-private-key',
+      nagadPublicKey: 'replacement-public-key',
+    });
+    account = { id: 'replacement', mode: 'sandbox', status: 'connected' };
+    return route.fulfill({
+      status: 201,
+      json: account,
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    });
+  });
+
+  await page.goto('/billing/shop-payments');
+  const replace = page.getByRole('button', { name: 'Replace Sandbox keys' });
+  await replace.click();
+  const dialog = page.getByRole('dialog', { name: 'Replace Sandbox Nagad keys' });
+  await expect(dialog.getByLabel('Merchant ID')).toHaveValue('');
+  await expect(dialog.getByLabel('Merchant private key')).toHaveValue('');
+  await expect(dialog.getByLabel('Nagad public key')).toHaveValue('');
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+      true,
+    );
+    if (process.env.PAY6_EVIDENCE) {
+      await page.screenshot({
+        path: resolve(process.env.PAY6_EVIDENCE, `replace-nagad-${width}.png`),
+      });
+    }
+  }
+  await dialog.getByLabel('Merchant ID').fill('replacement-merchant');
+  await dialog.getByLabel('Merchant private key').fill('replacement-private-key');
+  await dialog.getByLabel('Nagad public key').fill('replacement-public-key');
+  await dialog.getByRole('button', { name: 'Replace keys' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(replace).toBeFocused();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Sandbox keys replaced.' }),
+  ).toBeVisible();
+  const sandbox = page.getByRole('listitem').filter({ hasText: 'Sandbox' });
+  await expect(sandbox.getByText('Connected')).toBeVisible();
+  await sandbox.getByRole('button', { name: 'Replace Sandbox keys' }).click();
+  await expect(dialog.getByLabel('Merchant private key')).toHaveValue('');
+});
