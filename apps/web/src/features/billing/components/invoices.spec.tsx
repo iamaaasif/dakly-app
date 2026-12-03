@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('Payments and invoices', () => {
-  it('shows the next payment, unavailable methods and a download link per invoice', async () => {
+  it('shows the next payment, Nagad and a download link per invoice', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string) =>
@@ -64,11 +64,14 @@ describe('Payments and invoices', () => {
     } as SessionContext);
     render(
       <QueryClientProvider client={client}>
-        <InvoicesScreen />
+        <InvoicesScreen billingInformation={null} />
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Next payment: ৳4,013.50 on Dec 1, 2026')).toBeTruthy();
-    expect(screen.getAllByText('Coming soon')).toHaveLength(3);
+    expect(screen.getByText('Nagad')).toBeTruthy();
+    expect(screen.queryByText('bKash')).toBeNull();
+    expect(screen.queryByText('City Bank cards')).toBeNull();
+    expect(screen.queryByText('Bangla QR')).toBeNull();
     const link = await screen.findByRole('link', { name: 'Download invoice DK-2026-27-000123' });
     expect(link.getAttribute('href')).toBe(
       '/billing/invoices/0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e5f/print#print',

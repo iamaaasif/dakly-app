@@ -242,6 +242,50 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
   }
 });
 
+test('saves billing information for future invoices and displays Nagad', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { token } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  await context.addCookies([
+    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const { contextTag } = await (await context.request.get('/api/me/context')).json();
+  const headers = { Origin: baseURL!, 'X-Session-Context': contextTag };
+  const { legalName, address, vatBin } = await (await context.request.get('/api/store')).json();
+  const evidence = process.env.PAY9_BILLING_INFO_EVIDENCE;
+  if (evidence) await mkdir(evidence, { recursive: true });
+  await page.route('**/api/billing/overview', (route) =>
+    route.fulfill({
+      json: overview,
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    }),
+  );
+  try {
+    await page.goto('/billing/invoices');
+    await expect(page.getByRole('heading', { name: 'Billing information' })).toBeVisible();
+    await expect(page.getByText('Nagad', { exact: true })).toBeVisible();
+    await expect(page.getByText('Bangla QR', { exact: true })).toHaveCount(0);
+    await page.getByLabel('Billed to').fill('Dhaka Threads Limited');
+    await page.getByLabel('Billing address').fill('Dhanmondi, Dhaka');
+    await page.getByLabel('BIN (optional)').fill('1234567890123');
+    await page.getByRole('button', { name: 'Save billing information' }).click();
+    await expect(page.getByText('Billing information saved.')).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel('Billed to')).toHaveValue('Dhaka Threads Limited');
+    await expect(page.getByLabel('Billing address')).toHaveValue('Dhanmondi, Dhaka');
+    await expect(page.getByLabel('BIN (optional)')).toHaveValue('1234567890123');
+    await captureWidths(page, 'billing-information', evidence);
+  } finally {
+    const restore = await context.request.patch('/api/store', {
+      headers,
+      data: { legalName, address, vatBin },
+    });
+    expect(restore.ok()).toBe(true);
+  }
+});
+
 function settlementStatus(status: string | null, count: number) {
   if (status) return status;
   return count === 1 ? 'pending' : 'paid';
