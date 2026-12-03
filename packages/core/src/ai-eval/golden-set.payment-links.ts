@@ -1,6 +1,6 @@
 import type { GoldenCase } from './golden-case';
 
-export const paymentLinkCases = [
+const paymentLinkCases = [
   {
     language: 'bangla',
     request: 'অর্ডার ৭-এর নগদ অগ্রিম দেওয়ার লিংকটা পাঠান।',

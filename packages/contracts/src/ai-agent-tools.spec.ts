@@ -34,6 +34,7 @@ describe('sales agent tools', () => {
       'get_order_status',
       'find_alternatives',
       'draft_order',
+      'create_payment_link',
     ]);
   });
 
