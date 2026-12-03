@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { getProductTool, sendProductCardTool } from '@dakly/contracts/ai-agent-tools';
 
-import { asksForPrivateDetails } from './manipulation-screen';
+import { asksForPrivateDetails } from './customer-text';
 import { shorten } from './message-shortening';
 import { productsInChatV2 } from './prompts/products-in-chat.v2';
 

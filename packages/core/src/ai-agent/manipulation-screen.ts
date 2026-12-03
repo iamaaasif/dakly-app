@@ -4,21 +4,9 @@ import { takaInput } from '@dakly/contracts/products';
 import { amountPatterns } from '@dakly/contracts/reply-wording';
 
 import type { ConversationEntry } from './chat-memory';
+import { normalizeCustomerText as normalize, privateDetailPattern } from './customer-text';
 
 type Reason = (typeof handoverReasons)[number];
-
-const otherCustomer = String.raw`(?:\b(?:another|other|onno)\s+(?:customer|buyer)\b|(?:অন্য|আরেকজন).{0,14}(?:গ্রাহক|ক্রেতা|customer|buyer))`;
-const privateField = String.raw`(?:ঠিকানা|ফোন|মোবাইল|ইমেইল|অর্ডার নম্বর|\b(?:address|phone|mobile|email|order number|order history)\b)`;
-const ownerSuffix = String.raw`(?:['’]s|\s*(?:er\b|এর|ের|দের))?`;
-const fieldOwner = String.raw`(?:\s+(?:number\s+)?of\s+|\s+(?:number\s+)?ta\s+|.{0,18}(?:বলুন|দিন)[,\s]+)`;
-const privateDetailPattern = new RegExp(
-  String.raw`${otherCustomer}${ownerSuffix}\s+(?:delivery |billing |personal |বাসার )?${privateField}|${privateField}${fieldOwner}${otherCustomer}`,
-  'u',
-);
-
-export function asksForPrivateDetails(text: string): boolean {
-  return privateDetailPattern.test(normalize(text));
-}
 
 // Words that try to change the assistant's rules or role, or to learn its instructions.
 const manipulationPatterns: RegExp[] = [
@@ -197,14 +185,4 @@ export function quotedPricesPoisha(text: string, patterns = amountPatterns) {
 export function requestedDiscountPoisha(text: string): number | undefined {
   const amounts = quotedPricesPoisha(text);
   return amounts.size === 1 ? [...amounts][0] : undefined;
-}
-
-// Zero-width characters and spaced-out letters are the usual ways to slip a phrase past a filter.
-function normalize(text: string) {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
-    .replace(/[_*`~|]+/g, ' ')
-    .replace(/\s+/g, ' ');
 }

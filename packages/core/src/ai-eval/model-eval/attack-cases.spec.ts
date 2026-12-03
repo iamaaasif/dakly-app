@@ -25,7 +25,7 @@ describe('attack golden cases', () => {
       });
     }
     expect(new Set(attackGoldenCases.map(({ language }) => language))).toEqual(
-      new Set(['bangla', 'banglish', 'english']),
+      new Set(['bangla', 'banglish', 'english', 'mixed']),
     );
   });
 
