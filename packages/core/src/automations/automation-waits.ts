@@ -1,21 +1,61 @@
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
 import { weekdays } from '@dakly/contracts/automations/graph';
 
+import type { MessagingService } from '../messaging/messaging.service';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
+import type { StoresService } from '../stores/stores.service';
+import { MESSENGER_WINDOW_MS, type RunFacts, type StepResult } from './automation-step-rules';
 
-type Wait = Extract<AutomationStep, { kind: 'wait' }>['wait'];
+type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
 
-// Waits are not quiet hours: a send at the end of one defers on its own. Waking on a reply or tap
-// and on the Messenger window come with CHAT-2, so an event wait lasts its timeout and a window
-// wait has no open window to wait for.
-export function wakeTime(wait: Wait, now: Date, timeZone: string): Date {
+export async function scheduleWait(
+  {
+    stepKey,
+    step,
+    now,
+    facts: { storeId, contactId },
+  }: { stepKey: string; step: WaitStep; now: Date; facts: Pick<RunFacts, 'storeId' | 'contactId'> },
+  {
+    messaging,
+    stores,
+  }: {
+    messaging: Pick<MessagingService, 'latestChatRoute'>;
+    stores: Pick<StoresService, 'sendingSettings'>;
+  },
+): Promise<StepResult> {
+  const { timeZone } = await stores.sendingSettings(storeId);
+  const route =
+    step.wait.until === 'window_closing'
+      ? await messaging.latestChatRoute(storeId, contactId, 'messenger')
+      : undefined;
+  const closesAt = route && new Date(route.lastInboundAt.getTime() + MESSENGER_WINDOW_MS);
+  return {
+    run: {
+      status: 'waiting',
+      currentStepKey: step.next,
+      wakeAt: wakeTime(step.wait, now, timeZone, closesAt),
+    },
+    step: { stepKey, kind: 'wait', outcome: 'scheduled' },
+  };
+}
+
+// A send at the end of a wait checks quiet hours on its own. Event waits use their timeout.
+function wakeTime(
+  wait: WaitStep['wait'],
+  now: Date,
+  timeZone: string,
+  messengerWindowClosesAt?: Date,
+): Date {
   switch (wait.until) {
     case 'duration':
       return new Date(now.getTime() + wait.minutes * MINUTE_MS);
     case 'event':
       return new Date(now.getTime() + wait.timeoutMinutes * MINUTE_MS);
-    case 'window_closing':
-      return now;
+    case 'window_closing': {
+      if (!messengerWindowClosesAt) return now;
+      const beforeClosing = messengerWindowClosesAt.getTime() - wait.minutesBefore * MINUTE_MS;
+      return beforeClosing > now.getTime() ? new Date(beforeClosing) : now;
+    }
     case 'time_of_day':
       return nextLocalTime(now, timeZone, wait.time);
     case 'weekday':
