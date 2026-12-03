@@ -19,6 +19,10 @@ export class BuyerOrdersService {
     }));
   }
 
+  hasPlacedOrder(storeId: string, range: Parameters<BuyerOrdersRepository['hasPlacedOrder']>[1]) {
+    return this.repository.hasPlacedOrder(storeId, range);
+  }
+
   async get(storeId: string, contactId: string, number: number) {
     const order = await this.repository.find(storeId, contactId, number);
     if (!order) throw orderError('ORDER_NOT_FOUND');

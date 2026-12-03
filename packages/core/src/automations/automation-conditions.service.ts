@@ -6,6 +6,7 @@ import { usesConfirmLink } from '@dakly/contracts/automations/text';
 
 import { ContactsService } from '../contacts/contacts.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { OrderReportingService } from '../orders/order-reporting.service';
 import { SegmentsService } from '../segments/segments.service';
 import { SendPolicyService } from '../sending/send-policy.service';
@@ -33,6 +34,7 @@ export class AutomationConditionsService {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(OrderReportingService) private readonly orders: OrderReportingService,
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
+    @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
   ) {}
 
   // Checked before every step (feature 09): the goal, the exit conditions, then the workflow
@@ -44,8 +46,12 @@ export class AutomationConditionsService {
   ): Promise<AutomationExitReason | undefined> {
     const { goal, exitConditions, workflowFilters } = graph;
     const order = await this.orderProgress(graph, facts);
-    if (goal && hasHappened(goal, facts, order)) return 'goal';
-    if (exitConditions.some((exit) => hasHappened(exit, facts, order))) return 'exit_condition';
+    const needsOrder =
+      goal?.kind === 'placed_order' || exitConditions.some((exit) => exit.kind === 'placed_order');
+    const placedOrder = needsOrder && (await this.placedOrder(facts, at));
+    if (goal && hasHappened(goal, facts, order, placedOrder)) return 'goal';
+    if (exitConditions.some((exit) => hasHappened(exit, facts, order, placedOrder)))
+      return 'exit_condition';
     for (const filter of workflowFilters)
       if (!(await this.holds(filter, facts, at))) return 'workflow_filter';
     return undefined;
@@ -56,6 +62,15 @@ export class AutomationConditionsService {
       ({ kind }) => kind === 'order_confirmed' || kind === 'order_cancelled',
     );
     return readsOrder && orderId ? this.orders.progress(storeId, orderId) : undefined;
+  }
+
+  private placedOrder({ storeId, contactId, enteredAt, orderId }: RunFacts, through: Date) {
+    return this.buyerOrders.hasPlacedOrder(storeId, {
+      contactId,
+      after: enteredAt,
+      through,
+      triggerOrderId: orderId,
+    });
   }
 
   // Read again inside the send gate. A confirmation message goes out only while the order
@@ -131,9 +146,9 @@ export class AutomationConditionsService {
         } as const;
         return (await this.sendPolicy.check(storeId, request)).action === 'send';
       }
-      // Replies arrive with CHAT-2 (SMS cannot receive them), and orders with ORD-1.
-      case 'replied':
       case 'placed_order':
+        return this.placedOrder(facts, at);
+      case 'replied':
         return false;
     }
   }

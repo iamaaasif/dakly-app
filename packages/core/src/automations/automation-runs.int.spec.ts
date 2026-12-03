@@ -2381,6 +2381,59 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       }
     });
 
+    it.each(['goal', 'exit_condition'] as const)(
+      'stops the follow-up after the customer places an order and reaches the %s',
+      async (reason) => {
+        const runner = await worker();
+        const buyer = await customer(true, runner);
+        const automationId = await workflow();
+        const placed = { kind: 'placed_order' } as const;
+        const versionId = await publish(automationId, 1, {
+          ...graphWith(wait),
+          goal: reason === 'goal' ? placed : null,
+          exitConditions: reason === 'exit_condition' ? [placed] : [],
+          steps: { first: { ...wait, next: 'followup' }, followup: send('marketing'), end },
+        });
+        const [runId] = await startRuns(automationId, versionId, { forContact: buyer });
+        const begin = await admin.pool.query<{ entered_at: Date }>(
+          "update automation_runs set entered_at=clock_timestamp()-interval '30 minutes' where id=$1 returning entered_at",
+          [runId],
+        );
+        const enteredAt = begin.rows[0]!.entered_at.getTime();
+        async function order(
+          number: number,
+          contact: string,
+          offset: number,
+          stage = 'to_confirm',
+        ) {
+          await admin.pool.query(
+            `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,stage,cancel_reason,recipient_name,
+              recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,delivery_charge_poisha,
+              cod_amount_poisha,created_at)
+              values (gen_random_uuid(),$1,$2,$3,'manual','user',$4,case when $4='cancelled' then 'customer_cancelled' end,
+                'রহিম','01811000001','Mirpur','Dhaka',120000,6000,126000,$5)`,
+            [storeId, number, contact, stage, new Date(enteredAt + offset * MINUTE)],
+          );
+        }
+        const firstOrderNumber = reason === 'goal' ? 1490 : 1500;
+        await order(firstOrderNumber, buyer, -5);
+        await order(firstOrderNumber + 1, contactId, 5);
+        await order(firstOrderNumber + 2, buyer, 5, 'cancelled');
+        await runDueStep(runner, runId!);
+        expect(await run(runId!)).toMatchObject({
+          current_step_key: 'followup',
+          exit_reason: null,
+          status: 'waiting',
+        });
+
+        await order(firstOrderNumber + 3, buyer, 10);
+        await wakeNow(runId!);
+        await runDueStep(runner, runId!);
+        expect(await run(runId!)).toMatchObject({ exit_reason: reason, status: 'exited' });
+        expect(await sendStep(runId!)).toEqual([]);
+      },
+    );
+
     it.each(['consent withdrawal', 'goal', 'quiet hours', 'late cutoff'] as const)(
       'checks %s after a wallet-lock wait without reserving or sending',
       async (change) => {
