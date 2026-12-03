@@ -10,11 +10,15 @@ import { ConsentService } from '../consents/consent.service';
 import { KillSwitchesService } from '../kill-switches/kill-switches.service';
 import { AppError } from '../platform/errors/app-error';
 import { DAY_MS } from '../platform/time';
+import type { SendPolicyService } from '../sending/send-policy.service';
 import { WhatsAppTemplatesService } from '../whatsapp-templates/whatsapp-templates.service';
 import { LaterLeadsRepository } from './later-leads.repository';
 import type { OutboundMessagingRepository } from './outbound-messaging.repository';
 
 type Message = NonNullable<Awaited<ReturnType<OutboundMessagingRepository['findForDispatch']>>>;
+type DispatchGate = Awaited<ReturnType<SendPolicyService['checkForSend']>> & {
+  humanAgent: boolean;
+};
 
 @Injectable()
 export class LaterLeadDispatchService {
@@ -38,7 +42,25 @@ export class LaterLeadDispatchService {
     return !message.template || this.templateIsCurrent(storeId, message);
   }
 
-  async restartAfterWindow(storeId: string, message: Message, at: Date) {
+  async selectChannelDispatch<Intent extends Message>(
+    storeId: string,
+    original: Intent,
+    check: (message: Intent) => Promise<DispatchGate | undefined>,
+  ) {
+    const gate = await check(original);
+    if (gate?.decision.action !== 'skip' || gate.decision.reason !== 'window_closed')
+      return { gate, message: original };
+    const restarted = await this.restartAfterWindow(storeId, original, gate.at);
+    if (!restarted) return { gate, message: original };
+    const message = { ...original, ...restarted };
+    return {
+      gate: await check(message),
+      message,
+      replacement: { body: restarted.body, template: restarted.template },
+    };
+  }
+
+  private async restartAfterWindow(storeId: string, message: Message, at: Date) {
     const { laterLeadSource, channel, template, windowExpiresAt, connectionId } = message;
     if (
       !laterLeadSource ||
