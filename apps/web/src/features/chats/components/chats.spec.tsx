@@ -270,6 +270,23 @@ describe('Chat list', () => {
     expect(screen.getAllByText('Lead saved')).toHaveLength(1);
   });
 
+  it('shows the product on a saved later lead', async () => {
+    respond(() =>
+      ok([
+        {
+          ...sadia,
+          laterLead: {
+            productId: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e66',
+            productName: 'জামদানি শাড়ি',
+            followUpAt: '2026-11-10T04:00:00.000Z',
+          },
+        },
+      ]),
+    );
+    show();
+    expect(await screen.findByText('Lead saved · জামদানি শাড়ি')).toBeTruthy();
+  });
+
   it('marks the chats assigned to you and shows recent activity in minutes', async () => {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
     respond(() =>
@@ -517,6 +534,24 @@ describe('Conversation', () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.path).toBe(`/api/conversations/${chatId}/replies`);
     expect(posts[0]!.body).toMatchObject({ body: 'Ji, 1300 taka' });
+  });
+
+  it('quotes a customer message into the reply and preserves both drafts', async () => {
+    respondToThread(new Date(Date.now() + 3_600_000).toISOString());
+    show(chatScreenQuerySchema.parse({ chat: chatId }));
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Write a reply'), 'I can help.');
+    await user.click(screen.getByRole('tab', { name: 'Internal note' }));
+    await user.type(screen.getByLabelText('Write an internal note'), 'Private details');
+    await user.click(screen.getByRole('button', { name: 'Quote customer message' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Write a reply').value).toBe(
+      '> Price koto?\n\nI can help.',
+    );
+    expect(posts).toEqual([]);
+    await user.click(screen.getByRole('tab', { name: 'Internal note' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Write an internal note').value).toBe(
+      'Private details',
+    );
   });
 
   it('keeps private note drafts out of replies and restores each draft when switching tabs', async () => {

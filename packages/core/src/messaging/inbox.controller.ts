@@ -18,6 +18,7 @@ import {
   conversationMessageListQuerySchema,
   createConversationNoteSchema,
   createConversationReplySchema,
+  markNotCustomerSchema,
   sendConversationTemplateSchema,
   takeOverConversationSchema,
   updateConversationSchema,
@@ -26,6 +27,7 @@ import {
   type ConversationMessageListQuery,
   type CreateConversationNoteInput,
   type CreateConversationReplyInput,
+  type MarkNotCustomerInput,
   type SendConversationTemplateInput,
   type TakeOverConversationInput,
   type UpdateConversationInput,
@@ -47,6 +49,7 @@ import { CurrentAccess } from '../platform/tenancy/current-access.decorator';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { ConversationClassificationService } from './conversation-classification.service';
 import { ConversationOrdersService } from './conversation-orders.service';
 import { ConversationReplyService } from './conversation-reply.service';
 import { InboxService } from './inbox.service';
@@ -55,6 +58,8 @@ import { InboxService } from './inbox.service';
 export class InboxController {
   constructor(
     @Inject(InboxService) private readonly inbox: InboxService,
+    @Inject(ConversationClassificationService)
+    private readonly classification: ConversationClassificationService,
     @Inject(ConversationReplyService) private readonly replies: ConversationReplyService,
     @Inject(ConversationOrdersService) private readonly orders: ConversationOrdersService,
   ) {}
@@ -120,6 +125,17 @@ export class InboxController {
     @Body(new ZodValidationPipe(updateConversationSchema)) input: UpdateConversationInput,
   ) {
     return this.inbox.update(storeId, id, userId, input);
+  }
+
+  @Patch(':conversationId/not-a-customer')
+  @RequirePermission('chats.edit')
+  markNotCustomer(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('conversationId', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(markNotCustomerSchema)) input: MarkNotCustomerInput,
+  ) {
+    return this.classification.markNotCustomer(storeId, id, { kind: 'user', userId }, input);
   }
 
   @Post(':conversationId/read')

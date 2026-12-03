@@ -1,6 +1,6 @@
 import { sql, type AnyColumn } from 'drizzle-orm';
 
-import type { messageAuthorTypes } from '@dakly/contracts/chats';
+import type { ConversationResponse, messageAuthorTypes } from '@dakly/contracts/chats';
 import type { ContactKind } from '@dakly/contracts/contacts';
 import { conversations, messages } from '@dakly/db/schema/chats';
 import { contacts } from '@dakly/db/schema/contacts';
@@ -39,6 +39,13 @@ export const conversationFields = {
       and (${messages.direction} = 'in' or ${messages.status} in ('sent', 'delivered', 'read'))
     order by ${messages.createdAt} desc limit 1)`,
   intentTag: conversations.intentTag,
+  laterLead: sql<NonNullable<ConversationResponse['laterLead']> | null>`case
+    when ${conversations.lastInboundAt} = (${conversations.laterLead}->>'receivedAt')::timestamptz
+    then jsonb_build_object(
+      'productId', ${conversations.laterLead}->>'productId',
+      'productName', ${conversations.laterLead}->>'productName',
+      'followUpAt', to_char(${conversations.laterLeadDueAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+    ) end`,
   suggestedReply: conversations.suggestedReply,
   windowExpiresAt: conversations.windowExpiresAt,
   unreadCount: conversations.unreadCount,

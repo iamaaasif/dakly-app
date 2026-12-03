@@ -39,6 +39,12 @@ export class NotificationsController {
     return this.notifications.list(storeId, userId, query);
   }
 
+  @Post('seen')
+  @HttpCode(204)
+  markAllSeen(@CurrentStore() storeId: string, @CurrentUser() userId: string): Promise<void> {
+    return this.notifications.markAllSeen(storeId, userId);
+  }
+
   @Post(':notificationId/seen')
   @HttpCode(204)
   markSeen(

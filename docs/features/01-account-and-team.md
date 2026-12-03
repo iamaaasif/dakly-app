@@ -796,9 +796,11 @@ Live Google sign-in remains a staging check until an OAuth client is supplied.
 
 ## Store settings and extensions (ACC-6)
 
+`PATCH /store` accepts `websiteUrl` from members with edit access to store settings. The API adds `https://` when the scheme is missing. Send `null` to clear the website, or omit the field to retain it. Reads return the saved value in `GET /store`.
+
 `GET /store` reads the session's active store with `storeSettings.view`.
 `PATCH /store` requires `storeSettings.edit` and accepts `name`, `legalName`,
-`businessType`, `phone`, `email`, `address`, `district`, `vatBin` and
+`businessType`, `websiteUrl`, `phone`, `email`, `address`, `district`, `vatBin` and
 `tradeLicenceNumber`. Both return `StoreSettingsResponse`, which adds these
 settings to the existing store identity and extension fields. Signup's
 `StoreResponse` stays unchanged.

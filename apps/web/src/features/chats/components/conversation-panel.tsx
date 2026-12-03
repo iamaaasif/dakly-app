@@ -17,6 +17,7 @@ import {
 } from '../api/conversation-thread';
 import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { contactDisplayName } from '../contact-name';
+import { useComposerDrafts } from '../hooks/use-composer-drafts';
 import { replyWindow } from '../reply-window';
 import { ChatComposer } from './chat-composer';
 import { ConversationActions } from './conversation-actions';
@@ -55,25 +56,65 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
         )}
       >
         <ConversationTopBar query={query} conversation={conversation.data} canEdit={canEdit} />
-        {conversation.error ? (
-          <div className="p-3">
-            <QueryError
-              message={conversation.error.message}
-              onRetry={() => void conversation.refetch()}
-              retryLabel="Retry chat"
-            />
-          </div>
-        ) : (
-          <>
-            {conversation.data ? (
-              <ResponderBanner conversation={conversation.data} canEdit={canEdit} />
-            ) : null}
-            <MessageList panel={query.panel} messages={messages} />
-            {conversation.data ? <ChatComposer conversation={conversation.data} /> : null}
-          </>
-        )}
+        <ConversationContent
+          conversation={conversation}
+          messages={messages}
+          panel={query.panel}
+          canEdit={canEdit}
+        />
       </section>
       {conversation.data ? <CustomerPanel conversation={conversation.data} query={query} /> : null}
+    </>
+  );
+}
+
+function ConversationContent({
+  conversation,
+  messages,
+  panel,
+  canEdit,
+}: MessageListProps & { conversation: ReturnType<typeof useConversation>; canEdit: boolean }) {
+  if (conversation.error)
+    return (
+      <div className="p-3">
+        <QueryError
+          message={conversation.error.message}
+          onRetry={() => void conversation.refetch()}
+          retryLabel="Retry chat"
+        />
+      </div>
+    );
+  if (!conversation.data) return <MessageList panel={panel} messages={messages} />;
+  return (
+    <ConversationThread
+      conversation={conversation.data}
+      messages={messages}
+      panel={panel}
+      canEdit={canEdit}
+    />
+  );
+}
+
+function ConversationThread({
+  conversation,
+  messages,
+  panel,
+  canEdit,
+}: MessageListProps & { conversation: ConversationResponse; canEdit: boolean }) {
+  const composer = useComposerDrafts(conversation);
+  return (
+    <>
+      <ResponderBanner conversation={conversation} canEdit={canEdit} />
+      <MessageList
+        panel={panel}
+        messages={messages}
+        onQuote={
+          canEdit && composer.replyOpen && !composer.sendReply.isPending
+            ? composer.quoteReply
+            : undefined
+        }
+      />
+      <ChatComposer conversation={conversation} canEdit={canEdit} composer={composer} />
     </>
   );
 }
@@ -156,13 +197,13 @@ function ConversationHeader({ conversation }: { conversation: ConversationRespon
   );
 }
 
-function MessageList({
-  panel,
-  messages,
-}: {
+type MessageListProps = {
   panel: ChatScreenQuery['panel'];
   messages: ReturnType<typeof useConversationMessages>;
-}) {
+  onQuote?: (body: string) => void;
+};
+
+function MessageList({ panel, messages, onQuote }: MessageListProps) {
   if (messages.isError && !messages.data)
     return (
       <div className="flex-1 p-3">
@@ -183,16 +224,10 @@ function MessageList({
       </div>
     );
 
-  return <MessageHistory panel={panel} messages={messages} />;
+  return <MessageHistory panel={panel} messages={messages} onQuote={onQuote} />;
 }
 
-function MessageHistory({
-  panel,
-  messages,
-}: {
-  panel: ChatScreenQuery['panel'];
-  messages: ReturnType<typeof useConversationMessages>;
-}) {
+function MessageHistory({ panel, messages, onQuote }: MessageListProps) {
   const { viewport, onScroll, loadEarlier } = useMessageScroll(messages, panel);
   const items = messages.data?.pages.flatMap((page) => page.items).toReversed() ?? [];
 
@@ -218,7 +253,7 @@ function MessageHistory({
       {items.length ? (
         <ul className="mt-auto space-y-4">
           {items.map((message) => (
-            <MessageBubble key={message.id} message={message} />
+            <MessageBubble key={message.id} message={message} onQuote={onQuote} />
           ))}
         </ul>
       ) : (

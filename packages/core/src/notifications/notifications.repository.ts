@@ -151,6 +151,15 @@ export class NotificationsRepository {
     return rows.length > 0;
   }
 
+  async markAllSeen(storeId: string, userId: string): Promise<void> {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(notifications)
+        .set({ status: 'seen', snoozedUntil: null })
+        .where(and(ofUser(storeId, userId), eq(notifications.status, 'new'))),
+    );
+  }
+
   async storesWithSnoozesDue(asOf: Date): Promise<string[]> {
     const result = await this.global.execute<{ storeId: string }>(
       sql`select store_id as "storeId" from stores_with_snoozes_due(${asOf.toISOString()}::timestamptz)`,
