@@ -16,6 +16,7 @@ import { filledClass, OrderCard } from '../new-order-fields';
 import { useCustomerFill } from '../use-customer-fill';
 import { OrderAreaPicker } from './order-area-picker';
 import { OrderPhoneField } from './order-phone-field';
+import { OrderSavedAddresses } from './order-saved-addresses';
 import { useFillOrderFromChat } from '@/lib/order-entry/fill-from-chat';
 
 export function OrderCustomerCard() {
@@ -34,7 +35,10 @@ export function OrderCustomerCard() {
           picked={picked}
           onPick={setPicked}
           onCustomer={fill.applyCustomer}
-          onEdit={() => unmark('phone')}
+          onEdit={() => {
+            unmark('phone');
+            fill.clearSavedAddress();
+          }}
         />
         <FormField name={paths.name} label="Name">
           {(props) => (
@@ -47,19 +51,7 @@ export function OrderCustomerCard() {
             />
           )}
         </FormField>
-        <div className="sm:col-span-2">
-          <FormField name="recipient.address" label="Address">
-            {(props) => (
-              <Input
-                {...props}
-                placeholder="House, road, landmark..."
-                autoComplete="street-address"
-                className={cn(filled.has('address') && filledClass)}
-                {...form.register('recipient.address', { onChange: () => unmark('address') })}
-              />
-            )}
-          </FormField>
-        </div>
+        <CustomerAddressFields fill={fill} />
         <OrderAreaPicker
           area={fill.area}
           filled={filled.has('area')}
@@ -68,8 +60,28 @@ export function OrderCustomerCard() {
         />
         <AreaError />
       </div>
-      <SeparateRecipient />
+      <SeparateRecipient onChange={fill.clearSavedAddress} />
     </OrderCard>
+  );
+}
+
+function CustomerAddressFields({ fill }: { fill: ReturnType<typeof useCustomerFill> }) {
+  const form = useFormContext<CreateOrderValues>();
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <OrderSavedAddresses onChoose={fill.applySavedAddress} selected={fill.savedAddress} />
+      <FormField name="recipient.address" label="Address">
+        {(props) => (
+          <Input
+            {...props}
+            placeholder="House, road, landmark..."
+            autoComplete="street-address"
+            className={cn(fill.filled.has('address') && filledClass)}
+            {...form.register('recipient.address', { onChange: () => fill.unmark('address') })}
+          />
+        )}
+      </FormField>
+    </div>
   );
 }
 
@@ -132,7 +144,7 @@ function PasteChat({ onFilled }: { onFilled: (chat: OrderChatFill) => void }) {
   );
 }
 
-function SeparateRecipient() {
+function SeparateRecipient({ onChange }: { onChange: () => void }) {
   const form = useFormContext<CreateOrderValues>();
   const separate = useWatch({ control: form.control, name: 'recipient.isBuyer' }) === false;
   return (
@@ -142,6 +154,7 @@ function SeparateRecipient() {
           id="different-recipient"
           checked={separate}
           onCheckedChange={(on) => {
+            onChange();
             form.setValue('recipient.isBuyer', on !== true, { shouldDirty: true });
             form.setValue('buyer', { name: '' });
           }}

@@ -1011,6 +1011,52 @@ fixture('GET /contacts/:contactId', async () => {
   expect((await success(a, 'GET', `/contacts/${id}`, 200)).json().id).toBe(id);
   await hidden(b, 'GET', (value) => `/contacts/${value}`, id);
 });
+fixture('PATCH /contacts/:contactId/blocked', async () => {
+  const { a, b } = await pair();
+  const foreign = await contact(a);
+  const own = await contact(b);
+  const removed = await contact(b);
+  const url = (id: string) => `/contacts/${id}/blocked`;
+  const blocking = { isBlocked: true };
+  await success(b, 'DELETE', `/contacts/${removed}`, 204);
+  expect((await f.request(b.member, 'PATCH', url(own), blocking)).statusCode).toBe(403);
+  await hidden(b, 'PATCH', url, foreign, () => blocking);
+  await success(b, 'PATCH', url(own), 400, { ...blocking, storeId: a.id });
+  await success(b, 'PATCH', url(own), 400, { isBlocked: 'true' });
+  await success(b, 'PATCH', url(removed), 404, blocking);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  await Promise.all([
+    success(b, 'PATCH', url(own), 204, blocking),
+    success(b, 'PATCH', url(own), 204, blocking),
+  ]);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(true);
+  expect((await success(a, 'GET', `/contacts/${foreign}`, 200)).json().isBlocked).toBe(false);
+  await success(b, 'PATCH', url(own), 204, { isBlocked: false });
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  const audit = await f.admin.pool.query(
+    `select action, actor_user_id, "before", "after" from audit_log
+     where store_id=$1 and entity_id=$2 and action in ('contacts.blocked', 'contacts.unblocked')
+     order by action`,
+    [b.id, own],
+  );
+  expect(audit.rows).toEqual([
+    {
+      action: 'contacts.blocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'unblocked' },
+      after: { state: 'blocked' },
+    },
+    {
+      action: 'contacts.unblocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'blocked' },
+      after: { state: 'unblocked' },
+    },
+  ]);
+});
+
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
