@@ -30,6 +30,7 @@ function conditions(progress: OrderProgress | undefined, staffReplied = false) {
     contacts,
     orders,
     repository,
+    unused,
   );
 }
 
@@ -112,7 +113,15 @@ describe('customer total conditions', () => {
   ) {
     const orders = { buyerTotals: async () => totals } as unknown as OrderReportingService;
     const unused = {} as never;
-    const service = new AutomationConditionsService(unused, unused, unused, unused, orders, unused);
+    const service = new AutomationConditionsService(
+      unused,
+      unused,
+      unused,
+      unused,
+      orders,
+      unused,
+      unused,
+    );
     return service.firstHoldingPath([{ condition, next: 'yes' }], facts(null), at);
   }
 

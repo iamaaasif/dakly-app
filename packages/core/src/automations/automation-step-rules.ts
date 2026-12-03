@@ -194,7 +194,13 @@ export type OrderProgress = {
   isAwaitingConfirmation: boolean;
 };
 
-export function hasHappened(exit: ExitCondition, facts: RunFacts, order?: OrderProgress): boolean {
+export function hasHappened(
+  exit: ExitCondition,
+  facts: RunFacts,
+  order: OrderProgress | undefined,
+  placedOrder: boolean,
+): boolean {
+  if (exit.kind === 'placed_order') return placedOrder;
   if (exit.kind === 'order_confirmed') return !!order?.isConfirmed;
   if (exit.kind === 'order_cancelled') return !!order?.isCancelled;
   if (exit.kind === 'got_tag') return facts.tags.includes(exit.tag);

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import { BuyerOrdersRepository } from './buyer-orders.repository';
 import { OrderAttributionRepository } from './order-attribution.repository';
 import { OrderInvoiceRepository } from './order-invoice.repository';
 import { OrderReportingRepository } from './order-reporting.repository';
@@ -68,6 +69,18 @@ describe('order summaries without RLS assistance', () => {
       [ownOrder, fixture.a, foreignOrder, fixture.b, foreignBuyer],
     );
     expect(await repository.reportingAnchor(fixture.a, foreignOrder, timeZone)).toBeUndefined();
+    const buyerOrders = new BuyerOrdersRepository(fixture.tenant);
+    const period = {
+      contactId: foreignBuyer,
+      after: new Date('2026-11-05T04:00:00Z'),
+      through: new Date('2026-11-05T05:00:00Z'),
+      triggerOrderId: null,
+    };
+    expect(await buyerOrders.hasPlacedOrder(fixture.a, period)).toBe(false);
+    expect(await buyerOrders.hasPlacedOrder(fixture.b, period)).toBe(true);
+    expect(
+      await buyerOrders.hasPlacedOrder(fixture.b, { ...period, triggerOrderId: foreignOrder }),
+    ).toBe(false);
     expect(await invoices.find(fixture.a, ownOrder)).toMatchObject([
       { order: { codAmountPoisha: 12000 }, item: null },
     ]);
