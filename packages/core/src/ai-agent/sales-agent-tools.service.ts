@@ -4,6 +4,7 @@ import { type z, ZodError } from 'zod';
 import {
   browseProductsTool,
   confirmOrderTool,
+  createPaymentLinkTool,
   draftOrderTool,
   findAlternativesTool,
   getDeliveryChargeTool,
@@ -28,6 +29,7 @@ import { ContactMatchSuggestionsService } from '../contacts/contact-match-sugges
 import { DeliveryService } from '../delivery/delivery.service';
 import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { ChatOrdersService } from '../orders/chat-orders.service';
+import { OrderPaymentLinksService } from '../payments/order-payment-links.service';
 import { AppError } from '../platform/errors/app-error';
 import { PriceOffersService } from '../price-offers/price-offers.service';
 import { ProductSearchService } from '../product-search/product-search.service';
@@ -35,6 +37,8 @@ import { type ChatProduct, ProductsService } from '../products/products.service'
 import { RestockRequestsService } from '../products/restock-requests.service';
 import { draftKey } from './draft-key';
 import { offerLowerPrice, type OfferQuote } from './offer-lower-price';
+import { orderToConfirm, OWN_ORDER_LIMIT } from './order-confirmation';
+import { createPaymentLink } from './payment-link-tool';
 import { describeAlternatives, describePhotoMatch } from './product-match-results';
 import { quoteQuantity } from './quote-quantity';
 import { saveCustomerDetails } from './save-customer-details';
@@ -49,7 +53,6 @@ const BROWSE_PRODUCT_LIMIT = 5;
 const AREA_LIMIT = 3;
 const ZONE_LIMIT = 20;
 const KNOWLEDGE_LIMIT = 4;
-const OWN_ORDER_LIMIT = 5;
 
 @Injectable()
 export class SalesAgentToolsService {
@@ -69,6 +72,7 @@ export class SalesAgentToolsService {
       saveCustomerDetails({ identities: this.identities, phones: this.phoneMatches }, scope, raw),
     [draftOrderTool.name]: (scope, raw) => this.draftOrder(scope, raw),
     [confirmOrderTool.name]: (scope, raw) => this.confirmOrder(scope, raw),
+    [createPaymentLinkTool.name]: (scope, raw) => createPaymentLink(this.paymentLinks, scope, raw),
     [handOverTool.name]: (_scope, raw) => this.handOver(raw),
   };
 
@@ -84,6 +88,7 @@ export class SalesAgentToolsService {
     private readonly phoneMatches: ContactMatchSuggestionsService,
     @Inject(PriceOffersService) private readonly priceOffers: PriceOffersService,
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
+    @Inject(OrderPaymentLinksService) private readonly paymentLinks: OrderPaymentLinksService,
   ) {}
 
   // The result goes back to the model, so a failure the model can act on is a result, not a throw.
@@ -348,11 +353,14 @@ export class SalesAgentToolsService {
 
   private async confirmOrder({ storeId, contactId, suggestAddOns }: ToolScope, raw: unknown) {
     const { orderNumber } = confirmOrderTool.input.parse(raw);
-    const order = await this.chatOrders.confirm(
-      storeId,
-      contactId,
-      await this.orderToConfirm(storeId, contactId, orderNumber),
-    );
+    const resolved = await orderToConfirm(this.orders, { storeId, contactId, orderNumber });
+    const order = await this.chatOrders
+      .confirm(storeId, contactId, resolved)
+      .catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 'ORDER_ADVANCE_REQUIRED') return undefined;
+        throw error;
+      });
+    if (!order) return { error: 'ORDER_ADVANCE_REQUIRED', orderNumber: resolved };
     if (!suggestAddOns) return { orderNumber: order.number, stage: order.stage };
     const addOns = await this.productSearch.addOnsFor(storeId, {
       variantIds: order.items.map(({ variantId }) => variantId),
@@ -364,15 +372,6 @@ export class SalesAgentToolsService {
       addOnRule: addOnsRule,
       addOns: addOns.map(productResult),
     };
-  }
-
-  // The model often says yes without the number it saw one message earlier and guesses one. When
-  // the number is none of this customer's orders and exactly one waits for a yes, that one is meant.
-  private async orderToConfirm(storeId: string, contactId: string, orderNumber: number) {
-    const own = await this.orders.list(storeId, contactId, OWN_ORDER_LIMIT);
-    if (own.some(({ number }) => number === orderNumber)) return orderNumber;
-    const waiting = own.filter(({ stage }) => stage === 'to_confirm');
-    return waiting.length === 1 ? waiting[0]!.number : orderNumber;
   }
 
   private async handOver(raw: unknown) {

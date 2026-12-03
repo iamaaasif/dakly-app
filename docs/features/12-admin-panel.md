@@ -99,6 +99,10 @@ Support and trust and safety have the basic sign-up figure. Super admins, financ
   - **Support access:** request access, see current grants.
   - **Danger zone:** suspend, unsuspend, schedule deletion, export data. Each needs a reason and is written to the audit log first (D28: no second approver).
 
+**Built (ADM-14).** The shop Billing tab shows the current subscription, trial and scheduled plan, with separate pages of invoices, credit notes and Dakly billing payments. Super admins, finance and analysts can read it. The read records a staff audit entry and returns billing summaries without billing addresses or gateway credentials. Refunds and wallet credits stay in their existing tabs.
+
+Super admins and finance can extend an existing trial to a later date and schedule an offered plan for the next bill. Both actions require a reason and confirmation and write the staff and shop audit entries before the change. The current charge stays in place. A pending subscription checkout blocks changes until it clears. The ADM-14 checks use fake payment fixtures. Real Nagad sandbox confirmation remains pending merchant credentials. See the synthetic [desktop and mobile screenshots](../design/evidence/adm-14/).
+
 #### Support access (view as shop)
 
 - A support agent clicks Request access and chooses scope (read-only or read and write) and duration (30 minutes to 24 hours). The owner gets an in-app prompt and a code sent to their verified email. Access starts only when the owner approves.
