@@ -284,7 +284,7 @@ test('adds, deletes and saves steps on the canvas', async ({ page, context, base
     await expect(page).not.toHaveURL(/step=/);
     await expect(steps.getByText('3 days')).toBeVisible();
     await page.getByRole('button', { name: 'Edit step 1' }).click();
-    await expect(page.getByLabel('Message')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     await screenshotBoth(page, evidence, 'panel-send');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: /Options for step 4/ }).click();
