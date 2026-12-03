@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StaffAlertsService } from '../admin/staff-alerts.service';
-import type { AiPracticeService } from '../ai-agent/ai-practice.service';
 import type { AiRunsService } from '../ai/ai-runs.service';
 import { aiError } from '../ai/ai.errors';
+import type { AiPracticeService } from '../ai-agent/ai-practice.service';
 import type { StoresService } from '../stores/stores.service';
 import { GoldenEvalService } from './golden-eval.service';
 import { activeGoldenCases, allRecordedOutcomes } from './golden-set.sample';
