@@ -1,6 +1,6 @@
 {
-  "id": "a8b8c97c-38d3-4ca3-955d-84d4c2bd9ac8",
-  "prevId": "7adace42-eaf6-47e4-82ab-15662db97c5e",
+  "id": "37c09c57-643b-4ec9-961c-07cafdf27ab4",
+  "prevId": "a3405587-5bf6-4193-9ce0-71f335ba0512",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -25553,6 +25553,133 @@
           "value": "\"content_pieces\".\"ai_run_id\" is null or \"content_pieces\".\"is_ai_written\""
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.content_weekly_plans": {
+      "name": "content_weekly_plans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ai_run_id": {
+          "name": "ai_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "items": {
+          "name": "items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "content_weekly_plans_shared_idx": {
+          "name": "content_weekly_plans_shared_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "approved_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"content_weekly_plans\".\"approved_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "content_weekly_plans_creator_idx": {
+          "name": "content_weekly_plans_creator_idx",
+          "columns": [
+            {
+              "expression": "created_by_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "content_weekly_plans_store_id_stores_id_fk": {
+          "name": "content_weekly_plans_store_id_stores_id_fk",
+          "tableFrom": "content_weekly_plans",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "content_weekly_plans_created_by_user_id_users_id_fk": {
+          "name": "content_weekly_plans_created_by_user_id_users_id_fk",
+          "tableFrom": "content_weekly_plans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.platform_interests": {

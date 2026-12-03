@@ -1179,9 +1179,16 @@
       "breakpoints": true
     },
     {
+      "idx": 168,
+      "version": "7",
+      "when": 1796278940866,
+      "tag": "0168_content_weekly_plans",
+      "breakpoints": true
+    },
+    {
       "idx": 169,
       "version": "7",
-      "when": 1796281171126,
+      "when": 1796285546599,
       "tag": "0169_pos_order_recipients",
       "breakpoints": true
     }
