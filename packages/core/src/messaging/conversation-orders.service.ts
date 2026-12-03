@@ -29,7 +29,7 @@ export class ConversationOrdersService {
     return this.chatOrders.placeByStaff(
       storeId,
       { ...input, contactId: route.contactId },
-      { ...placed, channel: route.channel },
+      { ...placed, conversationId, channel: route.channel },
     );
   }
 }

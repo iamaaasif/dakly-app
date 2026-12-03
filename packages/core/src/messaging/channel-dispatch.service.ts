@@ -16,6 +16,7 @@ import { OutboxService } from '../platform/outbox/outbox.service';
 import { DAY_MS } from '../platform/time';
 import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
+import { LaterLeadDispatchService } from './later-lead-dispatch.service';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
@@ -83,6 +84,7 @@ export class ChannelDispatchService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(OutboundMessagingRepository) private readonly outbound: OutboundMessagingRepository,
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
+    @Inject(LaterLeadDispatchService) private readonly laterLeads: LaterLeadDispatchService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
     @Inject(WebsiteVisitorSignalsService) private readonly visitors: WebsiteVisitorSignalsService,
@@ -334,6 +336,8 @@ export class ChannelDispatchService {
         return this.recordChannelOutcome(storeId, message, error.code.toLowerCase());
       throw error;
     }
+    if (!(await this.laterLeads.maySend(storeId, message)))
+      return this.recordChannelOutcome(storeId, message, 'later_lead_stopped');
     if (!(await this.outbound.markAttempt(storeId, message.id))) return;
     return {
       ...message,

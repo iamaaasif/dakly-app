@@ -114,6 +114,10 @@ export class NotificationsService {
     return rows.map(toNotificationResponse);
   }
 
+  markAllSeen(storeId: string, userId: string): Promise<void> {
+    return this.repository.markAllSeen(storeId, userId);
+  }
+
   markSeen(storeId: string, userId: string, notificationId: string) {
     return this.changeStatus(storeId, userId, notificationId, { to: 'seen', snoozedUntil: null });
   }

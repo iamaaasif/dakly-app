@@ -17,8 +17,10 @@ import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import type { LlmResult } from '@dakly/providers/llm/llm-driver';
 
 import { AiService } from '../ai/ai.service';
+import { BillingService } from '../billing/billing.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { CommentsService } from '../comments/comments.service';
+import { ConsentService } from '../consents/consent.service';
 import { KillSwitchesService } from '../kill-switches/kill-switches.service';
 import { ChannelDispatchService } from '../messaging/channel-dispatch.service';
 import { ConversationIntentService } from '../messaging/conversation-intent.service';
@@ -35,6 +37,7 @@ import { PublishedPostsService } from '../social/published-posts.service';
 import { AiAgentModule } from './ai-agent.module';
 import { AiAgentService } from './ai-agent.service';
 import { ReplyToFacebookCommentJob } from './jobs/reply-to-facebook-comment.job';
+import { LaterLeadFollowUpService } from './later-lead-follow-up.service';
 import { ProductCardRepliesService } from './product-card-replies.service';
 import { ReplyDraftsService } from './reply-drafts.service';
 import { ReplyToolsModule } from './reply-tools.module';
@@ -88,6 +91,7 @@ afterAll(async () => {
       'social_comments',
       'post_targets',
       'posts',
+      'orders',
       'product_variants',
       'products',
       'delivery_zones',
@@ -238,6 +242,7 @@ const classification: ChatClassification = {
   language: 'banglish',
   sentiment: 'neutral',
   asksForPerson: false,
+  laterProduct: null,
   confidence: 'high',
   handover: null,
 };
@@ -394,7 +399,7 @@ it('classifies a burst without internal notes and sends one fixed hand-over repl
       },
     ],
     notices: [{ user_id: assignee, type: 'conversation.handed_over' }],
-    runs: [{ tier: 'fast', purpose: 'classify', prompt_version: 'classify-chat.v4' }],
+    runs: [{ tier: 'fast', purpose: 'classify', prompt_version: 'classify-chat.v5' }],
     usage: [],
   });
   expect(await intentTags(active)).toEqual(['greeting']);
@@ -783,7 +788,7 @@ async function sellingShop(allowance = 1) {
 
 async function sent({ storeId }: Shop) {
   const { rows } = await admin.pool.query(
-    "select body, author_type, ai_run_id, ai_sources from messages where store_id = $1 and direction = 'out' order by created_at, id",
+    "select body, author_type, ai_run_id, ai_sources from messages where store_id = $1 and direction = 'out' and kind <> 'system' order by created_at, id",
     [storeId],
   );
   return rows;
@@ -1678,4 +1683,162 @@ it('writes and polishes a reply on request, free first and then for content cred
     { unit: 'ai_content', quantity: 2 },
     { unit: 'ai_reply_draft', quantity: 1 },
   ]);
+});
+
+async function classifiedLaterLead(context: 'sent' | 'queued' | 'different_product' = 'sent') {
+  const shownName = context === 'different_product' ? 'Canvas Shoes' : 'কুর্তি';
+  const active = await shop();
+  const productId = randomUUID();
+  const receivedAt = new Date();
+  const prior = await receive(
+    active,
+    'এই কুর্তি আছে?',
+    'customer',
+    new Date(receivedAt.getTime() - 2 * MINUTE_MS),
+  );
+  await admin.pool.query(
+    'insert into products (id,store_id,name,price_poisha) values ($1,$2,$3,145000)',
+    [productId, active.storeId, shownName],
+  );
+  await admin.pool.query(
+    "insert into product_variants (id,store_id,product_id,title,on_hand,is_default) values (gen_random_uuid(),$1,$2,'Default',3,true)",
+    [active.storeId, productId],
+  );
+  await admin.pool.query(
+    `insert into messages (id,store_id,conversation_id,direction,kind,author_type,body,status,created_at,ai_sources)
+     values (gen_random_uuid(),$1,$2,'out','text','ai',$5,$6,$3,$4::jsonb)`,
+    [
+      active.storeId,
+      prior.conversation_id,
+      new Date(receivedAt.getTime() - MINUTE_MS),
+      JSON.stringify([{ tool: 'shown_products', refs: [productId] }]),
+      `${shownName} আছে। দাম ৳১,৪৫০।`,
+      context === 'queued' ? 'queued' : 'sent',
+    ],
+  );
+  const inbound = await receive(
+    active,
+    context === 'different_product' ? 'স্যালারি পেলে কুর্তি নিবো।' : 'স্যালারি পেলে নিবো।',
+    'customer',
+    receivedAt,
+  );
+  scriptSequence(
+    {
+      ...classified,
+      output: { ...classification, intent: 'buy_later', language: 'bn', laterProduct: 'কুর্তি' },
+    },
+    replyText('ঠিক আছে।'),
+  );
+  await agent.reply(active.storeId, inbound.conversation_id, inbound.id);
+  const followUpAt = new Date(receivedAt.getTime() + 22 * 60 * MINUTE_MS);
+  const { laterLead } = await app.get(InboxService).get(active.storeId, inbound.conversation_id);
+  if (context === 'sent') {
+    expect(laterLead).toMatchObject({ productId, productName: 'কুর্তি' });
+    expect(new Date(laterLead!.followUpAt)).toEqual(followUpAt);
+  } else expect(laterLead).toBeUndefined();
+  return { ...active, productId, conversationId: inbound.conversation_id, followUpAt };
+}
+
+it.each(['queued', 'different_product'] as const)(
+  'saves no later lead for %s product evidence',
+  async (context) => {
+    await classifiedLaterLead(context);
+  },
+);
+
+async function changeLaterLeadAfterQueue(
+  lead: Awaited<ReturnType<typeof classifiedLaterLead>>,
+  outcome: string,
+) {
+  if (outcome === 'reply') await receive(lead, 'ধন্যবাদ, এখন লাগবে না।');
+  if (outcome === 'opt-out') {
+    const { contactId } = await app.get(InboxService).get(lead.storeId, lead.conversationId);
+    await app
+      .get(ConsentService)
+      .record(
+        lead.storeId,
+        { contactId, channel: 'messenger', status: 'withdrawn', source: 'manual' },
+        { kind: 'system' },
+      );
+  }
+  if (outcome === 'order')
+    await admin.pool.query(
+      `insert into orders(id,store_id,number,source,created_by_type,buyer_contact_id,recipient_name,
+        recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+       select gen_random_uuid(), store_id, 1001,'manual','user',contact_id,'রিনা','01712345678','ধানমন্ডি','Dhaka',165050,165050
+       from conversations where id=$1`,
+      [lead.conversationId],
+    );
+  if (outcome === 'stock')
+    await admin.pool.query('update product_variants set on_hand=0 where product_id=$1', [
+      lead.productId,
+    ]);
+  if (outcome === 'price')
+    await admin.pool.query('update products set price_poisha=175000 where id=$1', [lead.productId]);
+  if (outcome === 'read-only')
+    vi.spyOn(app.get(BillingService), 'isReadOnly').mockResolvedValue(true);
+  if (outcome === 'paused')
+    vi.spyOn(app.get(KillSwitchesService), 'isPaused').mockResolvedValue(true);
+  if (['practice', 'tester'].includes(outcome))
+    await admin.pool.query('update channel_connections set is_ai_live=false where id=$1', [
+      lead.connectionId,
+    ]);
+  if (outcome === 'tester')
+    await admin.pool.query(
+      'update ai_agent_settings set testers=(select jsonb_build_array(contact_id) from conversations where id=$2) where store_id=$1',
+      [lead.storeId, lead.conversationId],
+    );
+}
+
+it.each([
+  'send',
+  'reply',
+  'order',
+  'opt-out',
+  'stock',
+  'price',
+  'read-only',
+  'paused',
+  'practice',
+  'tester',
+] as const)('checks a later lead again at dispatch when the outcome is %s', async (outcome) => {
+  const lead = await classifiedLaterLead();
+  await admin.pool.query('update products set price_poisha=165050 where id=$1', [lead.productId]);
+  vi.spyOn(app.get(Clock), 'now').mockReturnValue(new Date(lead.followUpAt.getTime() + MINUTE_MS));
+  const followUps = app.get(LaterLeadFollowUpService);
+  await followUps.sendDue();
+  await followUps.sendDue();
+  const { rows } = await admin.pool.query<{ id: string; body: string }>(
+    'select id,body from messages where store_id=$1 and ai_sources @> \'[{"tool":"later_lead"}]\'',
+    [lead.storeId],
+  );
+  expect(rows).toEqual([{ id: expect.any(String), body: expect.stringContaining('৳1,650.50') }]);
+  expect(rows[0]!.body).not.toMatch(/ছাড়|1,450/);
+  await changeLaterLeadAfterQueue(lead, outcome);
+  const connections = app.get(ChannelConnectionsService);
+  vi.spyOn(connections, 'prepareMetaSend').mockResolvedValue({
+    storeId: lead.storeId,
+    connectionId: lead.connectionId,
+    channel: 'messenger',
+    ciphertext: Buffer.alloc(0),
+    keyVersion: 1,
+    externalAccountId: lead.connectionId,
+  });
+  const send = vi
+    .spyOn(connections, 'sendMetaMessage')
+    .mockResolvedValue({ externalMessageId: randomUUID() });
+  const dispatch = app.get(ChannelDispatchService);
+  await dispatch.sendQueuedMessage(lead.storeId, rows[0]!.id);
+  await dispatch.sendQueuedMessage(lead.storeId, rows[0]!.id);
+  const { rows: sent } = await admin.pool.query(
+    'select status,error_code from messages where id=$1',
+    [rows[0]!.id],
+  );
+  const shouldSend = outcome === 'send' || outcome === 'tester';
+  expect(sent).toEqual([
+    shouldSend
+      ? { status: 'sent', error_code: null }
+      : { status: 'failed', error_code: 'later_lead_stopped' },
+  ]);
+  expect(send).toHaveBeenCalledTimes(shouldSend ? 1 : 0);
 });

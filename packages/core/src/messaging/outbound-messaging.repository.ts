@@ -176,6 +176,10 @@ export class OutboundMessagingRepository {
           attachments: messages.attachments,
           card: messages.card,
           template: messages.template,
+          laterLeadSource: sql<[string, string] | null>`(select source->'refs'
+            from jsonb_array_elements(case when jsonb_typeof(${messages.aiSources}) = 'array'
+              then ${messages.aiSources} else '[]'::jsonb end) source
+            where source->>'tool' = 'later_lead' limit 1)`,
           identityId: messages.recipientIdentityId,
           category: messages.sendCategory,
           authorType: messages.authorType,

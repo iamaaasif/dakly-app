@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 
 import { DatabaseModule } from '../platform/database/database.module';
+import { StoreTransaction } from '../platform/database/store-transaction';
 import { ConversationReplyService } from './conversation-reply.service';
 import { InboxModule } from './inbox.module';
 import { InboxService } from './inbox.service';
@@ -105,6 +106,74 @@ it('queues a staff reply once per operation key and reads the chat', async () =>
   const inbox = app.get(InboxService);
   expect((await inbox.get(storeId, conversationId)).unreadCount).toBe(1);
   expect((await inbox.markRead(storeId, conversationId)).unreadCount).toBe(0);
+});
+
+it('shows a single internal line for an AI handover with a reason', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const other = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const before = await inbox.get(storeId, conversationId);
+  const handover = {
+    reason: 'refund',
+    returnAfterMinutes: null,
+    summary: 'Private complaint',
+  } as const;
+
+  expect(await inbox.handOver(other.storeId, conversationId, handover)).toBeUndefined();
+  await Promise.all([
+    inbox.handOver(storeId, conversationId, handover),
+    inbox.handOver(storeId, conversationId, handover),
+  ]);
+
+  expect(await inbox.get(storeId, conversationId)).toMatchObject({
+    responder: 'human',
+    handoverReason: 'refund',
+    lastMessageFrom: before.lastMessageFrom,
+    lastMessagePreview: before.lastMessagePreview,
+    unreadCount: 1,
+  });
+  const thread = await inbox.messages(storeId, conversationId, { limit: 50 });
+  expect(thread.items.filter(({ kind }) => kind === 'system')).toEqual([
+    expect.objectContaining({
+      body: 'Dakly AI called your team · Refund or exchange',
+      authorType: 'system',
+      status: 'received',
+      sentAt: null,
+    }),
+  ]);
+  expect((await inbox.replyHistory(storeId, conversationId, 50)).map(({ body }) => body)).toEqual([
+    'দাম কত?',
+  ]);
+  const events = await admin.pool.query(
+    "select id from outbox_events where store_id = $1 and type = 'message.send_requested'",
+    [storeId],
+  );
+  expect(events.rows).toEqual([]);
+});
+
+it('rolls back the handover and its system line together', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const failure = new Error('Stop the handover transaction');
+
+  await expect(
+    app.get(StoreTransaction).run(storeId, async () => {
+      await inbox.handOver(storeId, conversationId, {
+        reason: 'complaint',
+        returnAfterMinutes: null,
+        summary: 'Private complaint',
+      });
+      throw failure;
+    }),
+  ).rejects.toBe(failure);
+
+  expect(await inbox.get(storeId, conversationId)).toMatchObject({
+    responder: 'ai',
+    handoverReason: null,
+  });
+  expect(
+    (await inbox.messages(storeId, conversationId, { limit: 50 })).items.map(({ kind }) => kind),
+  ).toEqual(['text']);
 });
 
 it('does not reply in a chat of another shop', async () => {

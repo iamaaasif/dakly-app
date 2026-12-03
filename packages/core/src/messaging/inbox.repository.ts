@@ -210,6 +210,7 @@ export class InboxRepository {
           connectionId: conversations.channelConnectionId,
           version: conversations.version,
           responder: conversations.responder,
+          lastInboundAt: conversations.lastInboundAt,
           windowExpiresAt: conversations.windowExpiresAt,
         })
         .from(conversations)
@@ -349,6 +350,7 @@ export class InboxRepository {
             eq(messages.storeId, storeId),
             eq(messages.conversationId, conversationId),
             ne(messages.kind, 'note'),
+            ne(messages.kind, 'system'),
           ),
         )
         .orderBy(desc(messages.createdAt), desc(messages.id))

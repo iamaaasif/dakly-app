@@ -160,6 +160,28 @@ export class ContactsRepository {
     }
   }
 
+  async markNotCustomer(
+    storeId: string,
+    id: string,
+    reason: NonNullable<typeof contacts.$inferSelect.notCustomerReason>,
+  ): Promise<boolean> {
+    const [changed] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ kind: 'not_customer', notCustomerReason: reason })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, id),
+            isNull(contacts.deletedAt),
+            ne(contacts.kind, 'not_customer'),
+          ),
+        )
+        .returning({ id: contacts.id }),
+    );
+    return changed !== undefined;
+  }
+
   // Adding a tag the contact has, or one past the limit, and removing one it lacks change nothing.
   async changeTag(storeId: string, id: string, change: TagChange, maxTags: number) {
     return (await this.changeTagForMany(storeId, [id], change, maxTags)).length > 0;

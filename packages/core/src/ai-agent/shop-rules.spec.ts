@@ -22,6 +22,7 @@ describe('shopRulesFrom', () => {
       takeOrders: true,
       confirmOrders: false,
       suggestAddOns: false,
+      followUp: 'hot',
     });
   });
 
