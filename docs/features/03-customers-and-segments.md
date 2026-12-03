@@ -524,6 +524,8 @@ Computed nightly from orders. Each insight type has a fixed calculation, then th
 | Loyalty steps                       | Share reaching 2nd, 3rd and 5th+ order                                               | Set up a follow-up 7 days after first order   |
 | Places                              | Orders and repeat rate by district                                                   | Target top district or adjust delivery charge |
 
+Due to reorder and Places can open a campaign with a one-off audience. The server checks current shop access, then finds the live customers who are due or who ordered from the top district in the chosen source and period. Campaign review still checks eligibility and consent before sending. The action reports audiences that exceed the existing picked-segment limit instead of opening a partial list.
+
 An insight is shown only with at least 100 orders in the period; otherwise "Insights appear after 100 orders". "Not useful" hides it and is logged.
 
 **Customer profile reads (DSN-13)**

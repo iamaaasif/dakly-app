@@ -2871,6 +2871,52 @@ fixture('GET /customer-insights', async () => {
   }
   await success(a, 'GET', '/customer-insights?source=bogus', 400);
 });
+fixture('POST /customer-insights/:insightId/campaign-audience', async () => {
+  const { a, b } = await pair();
+  const buyer = await contact(a);
+  const unrelated = await contact(a);
+  const insightId = randomUUID();
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     select gen_random_uuid(),$1,number,$2,'manual','user','রিনা',$3,'ধানমন্ডি','Dhaka',9000,9000
+     from generate_series(1,100) number`,
+    [a.id, buyer, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,recipient_name,
+       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha)
+     values(gen_random_uuid(),$1,101,$2,'manual','user','করিম',$3,'চট্টগ্রাম','Chattogram',9000,9000)`,
+    [a.id, unrelated, a.owner.phone],
+  );
+  await f.admin.pool.query(
+    `insert into customer_insights(id,store_id,kind,source,period_start,period_end,figures,built_at)
+      values($1,$2,'places','store',current_date-89,current_date,$3,now())`,
+    [
+      insightId,
+      a.id,
+      {
+        kind: 'places',
+        districts: [{ district: 'Dhaka', orders: 100, customers: 1, percentRepeat: 100 }],
+      },
+    ],
+  );
+  const url = (id: string) => `/customer-insights/${id}/campaign-audience`;
+  expect((await f.request(a.member, 'POST', url(insightId))).statusCode).toBe(403);
+  await hidden(b, 'POST', url, insightId);
+  const { segmentId } = (await success(a, 'POST', url(insightId), 201)).json();
+  expect(await f.row('segments', segmentId)).toMatchObject({
+    store_id: a.id,
+    one_off: true,
+    rules: {
+      match: 'all',
+      conditions: [{ field: 'contact', operator: 'is_any_of', values: [buyer] }],
+    },
+  });
+  await success(a, 'POST', `/customer-insights/${insightId}/hide`, 204);
+  await hidden(a, 'POST', url, insightId);
+});
+
 fixture('POST /customer-insights/:insightId/hide', async () => {
   const { a, b } = await pair();
   const insightId = randomUUID();
