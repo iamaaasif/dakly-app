@@ -31,9 +31,11 @@ export function useOrders(query: OrderListQuery) {
     queryFn: ({ signal }) =>
       request<OrderListResponse>(`/orders?${ordersSearch(query)}`, { signal }),
     enabled: Boolean(contextTag && data?.currentStore?.canViewOrders),
-    // Paging and searching inside a tab dim the rows in place; another tab shows its skeleton.
+    // Keep rows while paging or searching within the same shop and tab.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === listedTab(query) ? previous : undefined,
+      previousQuery?.queryKey[1] === contextTag && previousQuery?.queryKey[2] === listedTab(query)
+        ? previous
+        : undefined,
   });
 }
 
