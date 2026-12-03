@@ -6,10 +6,13 @@ import type { AskDaklyAnswer, AskDaklyRequest } from '@dakly/contracts/assistant
 import type { AccessLevel, PermissionArea, StoreAccess } from '@dakly/contracts/team';
 
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
+import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
 import { AssistantHistoryRepository } from './assistant-history.repository';
+import { AssistantHistoryRetentionService } from './assistant-history-retention.service';
 import { AssistantHistoryService } from './assistant-history.service';
 import type { AssistantService } from './assistant.service';
+import { PurgeAssistantHistoryJob } from './jobs/purge-assistant-history.job';
 
 describe('private Ask Dakly history', () => {
   const fixture = new OwnerIsolationFixture();
@@ -113,5 +116,32 @@ describe('private Ask Dakly history', () => {
     await expect(
       service.messages(fixture.a, { userId: fixture.userA, access: reader }, id, { limit: 20 }),
     ).rejects.toMatchObject({ code: 'ASK_THREAD_NOT_FOUND' });
+  });
+  it('purges expired history across shops even when nobody opens their conversations', async () => {
+    const olderThread = randomUUID();
+    const cutoffThread = randomUUID();
+    await fixture.connection.pool.query(
+      `insert into assistant_messages(id,store_id,user_id,thread_id,role,content,data_used,created_at)
+       select gen_random_uuid(),$1::uuid,$2::uuid,$3::uuid,'user','পুরোনো প্রশ্ন','{"unanswered":true}'::jsonb,'2026-09-04T02:59:59Z'::timestamptz
+       from generate_series(1,501)
+       union all
+       select gen_random_uuid(),$4::uuid,$5::uuid,$3,'assistant','পুরোনো উত্তর','{}'::jsonb,'2026-09-04T02:59:59Z'::timestamptz
+       union all
+       select gen_random_uuid(),$4,$5,$6::uuid,'user','সাম্প্রতিক প্রশ্ন','{}'::jsonb,'2026-09-04T03:00:00Z'::timestamptz`,
+      [fixture.a, fixture.userA, olderThread, fixture.b, fixture.userB, cutoffThread],
+    );
+    const shops = {
+      maintenanceStoreIds: async () => [fixture.a, fixture.b],
+    } as StoresService;
+    const job = new PurgeAssistantHistoryJob(new AssistantHistoryRetentionService(shops, service));
+
+    await job.handle({});
+    await job.handle({});
+
+    const { rows } = await fixture.connection.pool.query(
+      'select thread_id from assistant_messages where thread_id in ($1,$2)',
+      [olderThread, cutoffThread],
+    );
+    expect(rows).toEqual([{ thread_id: cutoffThread }]);
   });
 });

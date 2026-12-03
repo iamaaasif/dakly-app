@@ -267,7 +267,7 @@ How it runs (HOME-4 part 1):
 3. The model runs up to 4 rounds of tool calls on the `reply` tier. The question and earlier turns go in labelled untrusted blocks.
 4. Before the answer is returned, code checks that every figure in it appears in this run's tool results. A failed check, or a figure with no tool call behind it, gives `cannot_answer` and logs a warning with the store id only (no question text in logs); the unanswered log saves the question under the caller's own history. One credit is used when the model answers, even when this check then refuses the answer.
 5. AI performance waits for a report on `AnalyticsService`.
-6. Completed questions and replies stay in the user's own shop history for 90 days. History and unanswered questions are paged and read without using AI credits. If report permissions are revoked, those replies are hidden and excluded from later model context. Product proposals still open their existing review screens. Saved history keeps the reply text and its sources.
+6. Completed questions and replies stay in the user's own shop history for 90 days. A daily worker run at 02:30 UTC deletes expired questions and replies even when the user never opens the history. History and unanswered questions are paged and read without using AI credits. If report permissions are revoked, those replies are hidden and excluded from later model context. Product proposals still open their existing review screens. Saved history keeps the reply text and its sources.
 
 Web (HOME-4 part 2):
 
