@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 
 import { isMetaChatChannel } from '@dakly/contracts/channels';
@@ -5,10 +7,11 @@ import type {
   CreateConversationReplyInput,
   SendConversationTemplateInput,
 } from '@dakly/contracts/chats';
-import type {
-  ConfirmProductPhotoInput,
-  ProductPhotoUploadInput,
-  ProductPhotoUploadResponse,
+import {
+  productPhotoUploadSchema,
+  type ConfirmProductPhotoInput,
+  type ProductPhotoUploadInput,
+  type ProductPhotoUploadResponse,
 } from '@dakly/contracts/products';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
@@ -16,6 +19,7 @@ import { ContactIdentitiesService } from '../contacts/contact-identities.service
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { DAY_MS } from '../platform/time';
 import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
@@ -38,6 +42,7 @@ export class ConversationReplyService {
     @Inject(WhatsAppTemplatesService) private readonly templates: WhatsAppTemplatesService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   // The browser puts the photo straight into storage; the reply then names it by its file id.
@@ -105,11 +110,23 @@ export class ConversationReplyService {
   }
 
   private async uploadedPhoto(storeId: string, { fileId, ...declared }: ConfirmProductPhotoInput) {
-    const objectKey = photoKey(storeId, fileId);
-    const stored = await this.storage.getObjectMetadata(objectKey);
+    const uploadKey = photoKey(storeId, fileId);
+    const stored = await this.storage.getObjectMetadata(uploadKey);
     if (stored?.sizeBytes !== declared.sizeBytes || stored.contentType !== declared.contentType)
       throw messagingError('CONVERSATION_PHOTO_INVALID');
-    return { objectKey, ...stored };
+    const file = await this.storage.readBytes(uploadKey, declared.sizeBytes);
+    if (file.kind !== 'found' || file.bytes.byteLength !== declared.sizeBytes)
+      throw messagingError('CONVERSATION_PHOTO_INVALID');
+    const { contentType } = declared;
+    const maxBytes = productPhotoUploadSchema.shape.sizeBytes.maxValue ?? declared.sizeBytes;
+    const screened = await this.uploads.screenImage(file.bytes, contentType, maxBytes);
+    if (screened.kind !== 'image') throw messagingError('CONVERSATION_PHOTO_INVALID');
+
+    // The upload URL can still write the original key while a send is queued.
+    const digest = createHash('sha256').update(screened.bytes).digest('hex');
+    const objectKey = photoKey(storeId, `screened/${fileId}/${digest}`);
+    await this.storage.writeBytes(objectKey, screened.bytes, contentType);
+    return { objectKey, contentType, sizeBytes: screened.bytes.byteLength };
   }
 
   // A person's message to the customer: typed text, or a product card with its photo.
