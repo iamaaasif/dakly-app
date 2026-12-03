@@ -377,6 +377,7 @@ const RUNNABLE_ACTIONS: readonly ActionKind[] = [
   'add_tag',
   'remove_tag',
   'create_task',
+  'notify_team',
   'reply_to_comment',
   'send_private_reply',
 ];

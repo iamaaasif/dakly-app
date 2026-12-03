@@ -11,7 +11,14 @@ import { TRIGGER_KEY } from './workflow-canvas-layout';
 import { smsAvailable } from '@/lib/messaging-channels';
 
 export type NewStepKind =
-  AutomationChannel | 'delay' | 'tag' | 'task' | 'split' | 'public_reply' | 'private_reply';
+  | AutomationChannel
+  | 'delay'
+  | 'tag'
+  | 'task'
+  | 'notice'
+  | 'split'
+  | 'public_reply'
+  | 'private_reply';
 
 type ReplyAction = 'reply_to_comment' | 'send_private_reply';
 
@@ -70,6 +77,12 @@ function newStep(kind: NewStepKind, next: string): AutomationStep {
       return {
         kind: 'action',
         action: { action: 'create_task', title: 'Follow up with customer' },
+        next,
+      };
+    case 'notice':
+      return {
+        kind: 'action',
+        action: { action: 'notify_team', text: 'Review this workflow.' },
         next,
       };
     case 'split':
