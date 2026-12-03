@@ -102,8 +102,6 @@ class FakeRunsRepository {
     return true;
   }
 
-  tappedStepKeys: string[] = [];
-
   beforeDispatchLock: () => void = () => undefined;
 
   async moveRunIfLive(
@@ -128,8 +126,8 @@ class FakeRunsRepository {
     this.steps.push(step);
   }
 
-  async listTappedStepKeys() {
-    return this.tappedStepKeys;
+  async listSentSteps() {
+    return [];
   }
 
   async findSendingStep(_storeId: string, _runId: string, stepKey: string) {
@@ -461,6 +459,7 @@ describe('AutomationRunsService', () => {
       orders,
       repository as unknown as AutomationRunsRepository,
       { hasPlacedOrder: async () => placedOrder } as BuyerOrdersService,
+      links as unknown as LinksService,
     );
     service = new AutomationRunsService(
       repository as unknown as AutomationRunsRepository,

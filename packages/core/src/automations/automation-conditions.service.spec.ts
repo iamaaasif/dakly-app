@@ -19,7 +19,7 @@ function conditions(progress: OrderProgress | undefined, staffReplied = false) {
   const orders = { progress: async () => progress } as unknown as OrderReportingService;
   const unused = {} as never;
   const contacts = { findTags: async () => [] } as unknown as ContactsService;
-  const repository = { listTappedStepKeys: async () => [] } as unknown as AutomationRunsRepository;
+  const repository = { listSentSteps: async () => [] } as unknown as AutomationRunsRepository;
   return new AutomationConditionsService(
     unused as SegmentsService,
     unused as SendPolicyService,
@@ -30,6 +30,7 @@ function conditions(progress: OrderProgress | undefined, staffReplied = false) {
     contacts,
     orders,
     repository,
+    unused,
     unused,
   );
 }
@@ -119,6 +120,7 @@ describe('customer total conditions', () => {
       unused,
       unused,
       orders,
+      unused,
       unused,
       unused,
     );
