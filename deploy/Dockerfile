@@ -5,8 +5,9 @@ RUN corepack enable
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
-# Re-link production dependencies for every workspace package. Root prune drops nested links.
-RUN CI=true pnpm install --prod --frozen-lockfile
+# Install into an empty workspace tree so the image keeps only production packages and links.
+RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
+ && CI=true pnpm install --prod --frozen-lockfile
 
 FROM node:22-alpine AS runtime
 # Post pictures draw Bangla text with sharp, which needs a Bengali font on the machine.
