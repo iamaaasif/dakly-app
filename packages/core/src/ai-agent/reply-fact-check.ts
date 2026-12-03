@@ -1,3 +1,4 @@
+import { publicOrderLinksAvailable } from '@dakly/contracts/order-link';
 import {
   amountPatterns,
   bareOfferPattern,
@@ -252,8 +253,15 @@ function deliveryChargesIn(value: unknown): number[] {
   );
 }
 
+function isAllowedLink(link: string, baseUrl: string) {
+  if (!link.startsWith(`${baseUrl}/`)) return false;
+  if (publicOrderLinksAvailable) return true;
+  const path = URL.parse(link)?.pathname;
+  return Boolean(path && !/^\/(?:l\/)?o(?:\/|$)/u.test(path));
+}
+
 function contactFailure(text: string, shop: Shop, customerTexts: readonly string[]) {
-  if ((text.match(linkPattern) ?? []).some((link) => !link.startsWith(`${shop.linkBaseUrl}/`)))
+  if ((text.match(linkPattern) ?? []).some((link) => !isAllowedLink(link, shop.linkBaseUrl)))
     return 'link';
   const allowed = new Set(
     [shop.phone ?? '', ...customerTexts.flatMap((t) => toAsciiDigits(t).match(phonePattern) ?? [])]

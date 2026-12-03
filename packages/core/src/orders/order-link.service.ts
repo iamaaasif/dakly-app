@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type {
-  OrderLinkUrlResponse,
-  PlaceOrderLinkOrderInput,
-  PlacedOrderLinkOrder,
+import {
+  publicOrderLinksAvailable,
+  type OrderLinkUrlResponse,
+  type PlaceOrderLinkOrderInput,
+  type PlacedOrderLinkOrder,
 } from '@dakly/contracts/order-link';
 import type { OrderCatalogueProduct } from '@dakly/contracts/orders';
 import type { BotCheckDriver } from '@dakly/providers/bot-check/bot-check-driver';
@@ -47,6 +48,7 @@ export class OrderLinkService {
 
   // Every miss gives the same answer, so a stranger cannot tell a missing shop from a hidden product.
   async view(slug: string, productId: string, ip: string): Promise<OrderLinkView> {
+    this.assertAvailable();
     await this.limit(`order-link:view:${ip}`, VIEWS_PER_IP_PER_MINUTE, 60);
     const { storeId, storeName } = await this.locate(slug);
     const product = await this.offered(storeId, productId);
@@ -61,6 +63,7 @@ export class OrderLinkService {
 
   // What a person pastes in a chat. A product the page would not show gets no link.
   async urlFor(storeId: string, productId: string): Promise<OrderLinkUrlResponse> {
+    this.assertAvailable();
     const { slug } = await this.stores.settings(storeId);
     if (!slug) throw orderError('ORDER_LINK_NOT_FOUND');
     await this.offered(storeId, productId);
@@ -73,6 +76,7 @@ export class OrderLinkService {
     input: PlaceOrderLinkOrderInput,
     ip: string,
   ): Promise<PlacedOrderLinkOrder> {
+    this.assertAvailable();
     if (!this.botCheck) throw orderError('ORDER_LINK_NOT_FOUND');
     await this.limit(`order-link:ip:${ip}`, ORDERS_PER_IP_PER_HOUR, HOUR);
     if (!(await this.botCheck.verify(input.botCheckToken, ip)))
@@ -119,6 +123,10 @@ export class OrderLinkService {
       },
     );
     return { orderNumber: order.number, totalPoisha: order.totalPoisha };
+  }
+
+  private assertAvailable() {
+    if (!publicOrderLinksAvailable) throw orderError('ORDER_LINK_NOT_FOUND');
   }
 
   private async locate(slug: string) {
