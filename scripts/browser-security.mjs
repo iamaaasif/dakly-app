@@ -14,8 +14,8 @@ export function browserSecurity(database, mailpitUrl) {
       await fixture.seed();
       const { hashPassword } = require('../packages/core/dist/platform/crypto/password.js');
       await database.pool.query(
-        'update users set phone=$2,phone_verified_at=now(),email_verified_at=null,password_hash=$3 where id=$1',
-        [fixture.browser.emailUserId, fixture.browser.phone, await hashPassword(password)],
+        'update users set email_verified_at=null,password_hash=$2 where id=$1',
+        [fixture.browser.emailUserId, await hashPassword(password)],
       );
       for (const [index, id] of deviceIds.entries()) {
         const token = index === 0 ? accountToken : randomBytes(32).toString('base64url');

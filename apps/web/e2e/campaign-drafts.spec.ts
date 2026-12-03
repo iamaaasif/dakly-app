@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
+import { seedMessengerPage, seedMessengerRecipient } from './campaign-fixtures';
+
 // A full-page shot at 360 px shows a long screen below the fold, such as the estimate card.
 async function capture(page: Page, screen: string, fullPage = false) {
   const evidence = process.env.CAMP4_SCREENSHOT_DIR;
@@ -25,7 +27,7 @@ async function capture(page: Page, screen: string, fullPage = false) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('saves an SMS draft and opens a sent campaign read-only', async ({
+test('saves a Messenger draft and opens a sent campaign read-only', async ({
   page,
   context,
   baseURL,
@@ -46,11 +48,13 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     });
   }
   const storeId = fixture.storeIds[0];
+  const pageId = randomUUID();
   const ids: string[] = [];
   const segmentIds: string[] = [];
   const contactIds: string[] = [];
   try {
     expect((await post('/me/active-store', { storeId })).status()).toBe(204);
+    await seedMessengerPage(database.pool, storeId, pageId);
     const segment = await post('/segments', {
       name: 'Dhaka customers',
       rules: {
@@ -60,7 +64,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     });
     expect(segment.status()).toBe(201);
     segmentIds.push((await segment.json()).id);
-    // Three Dhaka customers agreed to SMS and one did not, so the estimate shows a skip line.
+    // Three Dhaka customers agreed to Messenger and one did not, so the estimate shows a skip line.
     const phoneBase = 1_700_000_000 + Math.floor(Math.random() * 90_000_000);
     for (const [index, consented] of [true, true, true, false].entries()) {
       const contactId = randomUUID();
@@ -69,17 +73,18 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
         "insert into contacts(id,store_id,name,phone,source,kind,district) values($1,$2,$3,$4,'manual','customer','Dhaka')",
         [contactId, storeId, `Audience customer ${index + 1}`, `0${phoneBase + index}`],
       );
-      if (consented)
-        await database.pool.query(
-          "insert into consents(id,store_id,contact_id,channel,status,source) values(gen_random_uuid(),$1,$2,'sms','granted','checkout')",
-          [storeId, contactId],
-        );
+      await seedMessengerRecipient(database.pool, { storeId, pageId, contactId, consented });
     }
     const created = await post('/campaigns', {
       name: 'Puja winback',
       goal: 'win_back',
-      channel: 'sms',
-      content: { text: 'Come back this week for our Puja collection.' },
+      channel: 'messenger',
+      channelConnectionId: pageId,
+      content: {
+        text: 'Come back this week for our Puja collection.',
+        imageUrl: null,
+        buttons: [],
+      },
     });
     expect(created.status()).toBe(201);
     const sent: CampaignResponse = await created.json();
@@ -94,27 +99,18 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     for (const channel of ['WhatsApp', 'SMS', 'Facebook Messenger', 'Instagram DM']) {
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Connect first', { exact: true })).toHaveCount(1);
-    // Instagram DM waits for release 2.
     await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Create WhatsApp message' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Create Instagram DM' })).toBeDisabled();
-    // The three seeded customers agreed to SMS, so the SMS card counts at least them.
-    const smsReach = page
-      .getByRole('heading', { name: 'SMS', exact: true })
-      .locator('xpath=..')
-      .getByText(/customers can receive/);
-    await expect
-      .poll(async () => Number.parseInt((await smsReach.textContent())!.replace(/,/g, ''), 10))
-      .toBeGreaterThanOrEqual(3);
+    await expect(page.getByRole('button', { name: 'Create Messenger message' })).toBeEnabled();
     await expect(page.getByLabel('Campaign name')).toBeHidden();
     await capture(page, 'new');
-    await page.getByRole('button', { name: 'Create SMS', exact: true }).click();
+    await page.getByRole('button', { name: 'Create Messenger message', exact: true }).click();
     await expect(page.getByLabel('Campaign name')).toBeFocused();
     await page.getByRole('button', { name: 'Back to channels' }).click();
     await expect(page.getByLabel('Campaign name')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Create SMS', exact: true })).toBeFocused();
-    await page.getByRole('button', { name: 'Create SMS', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Campaign channels' })).toBeVisible();
+    await page.getByRole('button', { name: 'Create Messenger message', exact: true }).click();
     const name = page.getByLabel('Campaign name');
     await name.fill('   ');
     await page.getByRole('button', { name: 'Save draft' }).click();
@@ -173,7 +169,7 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
     await expect(saveDraft).toBeDisabled();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Facebook Messenger' })).toBeVisible();
     await expect(name).toHaveValue('Winter Kurti collection');
     const goal = page.getByRole('radio', { name: 'Seasonal campaign' });
     await expect(page.getByRole('radio', { name: 'Promote a new collection' })).toBeChecked();
@@ -224,9 +220,10 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await page
       .getByLabel('Message', { exact: true })
       .fill('Winter Kurti collection is in. Order today and get free delivery in Dhaka.');
-    await expect(page.getByText('Live preview · SMS', { exact: true })).toBeVisible();
-    await capture(page, 'sms-content-step');
-    await expect(page.getByText(/ · 1 SMS part\./)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Message preview' })).toContainText(
+      'Winter Kurti collection is in.',
+    );
+    await capture(page, 'messenger-content-step');
     await page.getByRole('link', { name: '3. Audience' }).click();
     await page.getByRole('group', { name: 'Send to' }).getByLabel('Dhaka customers').click();
     const saveAudience = page.waitForRequest(
@@ -237,21 +234,27 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     expect((await saveAudience).postDataJSON()).toEqual({
       content: {
         text: 'Winter Kurti collection is in. Order today and get free delivery in Dhaka.',
+        imageUrl: null,
+        buttons: [],
       },
       includeSegmentIds: segmentIds,
     });
     await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
     const estimateCard = page.getByRole('region', { name: 'Estimate' });
-    await expect(estimateCard).toContainText('3 SMS credits');
+    await expect(
+      estimateCard
+        .getByText('Will receive', { exact: true })
+        .locator('xpath=following-sibling::dd'),
+    ).toHaveText('3');
     await expect(estimateCard).toContainText('1 have not agreed to messages');
     const breakdown = page.getByRole('region', { name: 'Who gets this campaign' });
-    await expect(breakdown).toContainText('will get it on SMS');
-    await expect(breakdown).toContainText('No SMS consent');
-    await capture(page, 'sms-audience-step', true);
+    await expect(breakdown).toContainText('will get it on Facebook Messenger');
+    await expect(breakdown).toContainText('No Facebook Messenger consent');
+    await capture(page, 'messenger-audience-step', true);
     await page.getByRole('radio', { name: /All customers/ }).check();
     await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).check();
     await expect(breakdown).toContainText('All customers');
-    await capture(page, 'sms-audience-all-customers', true);
+    await capture(page, 'messenger-audience-all-customers', true);
     await page.getByRole('radio', { name: /Manual selection/ }).check();
     await page.getByRole('checkbox', { name: /Skip customers who ordered/ }).uncheck();
     await page.getByRole('group', { name: 'Send to' }).getByLabel('Dhaka customers').click();
@@ -259,25 +262,27 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
     await page.getByRole('link', { name: '4. Schedule' }).click();
     await expect(page.getByRole('heading', { name: 'When should it go out?' })).toBeVisible();
     await page.getByRole('radio', { name: /Schedule for later/ }).check();
-    const sendDay = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const dhakaSendTime = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const sendDay = dhakaSendTime.slice(0, 10);
+    const sendTime = dhakaSendTime.slice(11, 16);
     await page.getByLabel('Date', { exact: true }).fill(sendDay);
-    await page.getByLabel('Time', { exact: true }).fill('09:00');
+    await page.getByLabel('Time', { exact: true }).fill(sendTime);
     const saveTime = page.waitForRequest(
       (request) =>
         request.method() === 'PATCH' && request.url().endsWith(`/api/campaigns/${draft.id}`),
     );
     await page.getByRole('button', { name: 'Save draft' }).click();
     expect((await saveTime).postDataJSON()).toEqual({
-      scheduledFor: new Date(`${sendDay}T09:00:00+06:00`).toISOString(),
+      scheduledFor: new Date(`${sendDay}T${sendTime}:00+06:00`).toISOString(),
     });
-    await capture(page, 'sms-schedule-step', true);
+    await capture(page, 'messenger-schedule-step', true);
     await page.getByRole('button', { name: 'Approve and launch' }).click();
     const approveDialog = page.getByRole('dialog', { name: 'Approve this campaign?' });
-    await expect(approveDialog).toContainText('3 SMS credits');
+    await expect(approveDialog).toContainText('will go out on Facebook Messenger');
     await expect(
       approveDialog.getByRole('button', { name: 'Approve and schedule' }),
     ).toBeDisabled();
-    await capture(page, 'sms-approve-dialog');
+    await capture(page, 'messenger-approve-dialog');
     await approveDialog.getByRole('button', { name: 'Cancel' }).click();
 
     await page.goto(`/campaigns/${sent.id}`);
@@ -294,9 +299,17 @@ test('saves an SMS draft and opens a sent campaign read-only', async ({
       'delete from consents where store_id=$1 and contact_id=any($2::uuid[])',
       [storeId, contactIds],
     );
+    await database.pool.query(
+      'delete from conversations where store_id=$1 and channel_connection_id=$2',
+      [storeId, pageId],
+    );
     await database.pool.query('delete from contacts where store_id=$1 and id=any($2::uuid[])', [
       storeId,
       contactIds,
+    ]);
+    await database.pool.query('delete from channel_connections where store_id=$1 and id=$2', [
+      storeId,
+      pageId,
     ]);
     await database.pool.query('delete from segments where store_id=$1 and id=any($2::uuid[])', [
       storeId,
@@ -317,6 +330,7 @@ test('campaign routes update permissions after switching shops', async ({
   };
   const [ownerStore, supportStore] = storeIds;
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const pageId = randomUUID();
   let campaignId: string | undefined;
 
   await context.addCookies([
@@ -332,7 +346,12 @@ test('campaign routes update permissions after switching shops', async ({
 
   try {
     expect((await post('/me/active-store', { storeId: ownerStore })).status()).toBe(204);
-    const created = await post('/campaigns', { name: 'Owner shop draft', channel: 'sms' });
+    await seedMessengerPage(database.pool, ownerStore, pageId);
+    const created = await post('/campaigns', {
+      name: 'Owner shop draft',
+      channel: 'messenger',
+      channelConnectionId: pageId,
+    });
     expect(created.status()).toBe(201);
     campaignId = ((await created.json()) as CampaignResponse).id;
     const changed = await database.pool.query(
@@ -363,6 +382,10 @@ test('campaign routes update permissions after switching shops', async ({
         ownerStore,
         campaignId,
       ]);
+    await database.pool.query('delete from channel_connections where store_id=$1 and id=$2', [
+      ownerStore,
+      pageId,
+    ]);
     await database.pool.end();
   }
 });

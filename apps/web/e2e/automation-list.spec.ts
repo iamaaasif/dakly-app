@@ -5,8 +5,9 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import type { AutomationResponse } from '@dakly/contracts/automations';
-import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
+
+import { messengerWelcomeGraph } from './automation-fixtures';
 
 test('lists workflows, counts recent entries and switches tabs and status', async ({
   page,
@@ -30,7 +31,7 @@ test('lists workflows, counts recent entries and switches tabs and status', asyn
   async function workflow(name: string, status: 'active' | 'paused' | 'draft') {
     const response = await context.request.post('/api/automations', {
       headers,
-      data: { name, graph: automationTemplates.welcome_new_subscriber.graph },
+      data: { name, graph: messengerWelcomeGraph() },
     });
     expect(response.status()).toBe(201);
     const { id }: AutomationResponse = await response.json();
