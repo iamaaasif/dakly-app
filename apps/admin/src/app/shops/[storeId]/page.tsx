@@ -1,6 +1,7 @@
 import { RefundsPanel } from '@/features/refunds/components/refunds-panel';
 import { ReopenPanel } from '@/features/shops/components/reopen-panel';
 import { ShopDetailScreen } from '@/features/shops/components/shop-detail-screen';
+import { shopDangerZoneAccess } from '@/features/shops/shop-danger-zone-access';
 import { WalletCreditForm } from '@/features/wallet-credits/components/wallet-credit-form';
 import { requireStaff } from '@/lib/require-staff';
 
@@ -27,6 +28,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       credits={credits}
       refunds={refunds}
       reopen={reopen}
+      dangerAccess={shopDangerZoneAccess(staff.role)}
     />
   );
 }
