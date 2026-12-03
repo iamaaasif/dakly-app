@@ -26,7 +26,13 @@ function dependentStatements(storeId: string, contactId: string, chatList: SQL) 
     sql`update data_requests set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`update khata_rows set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`update khata_rows set matched_contact_id = null where store_id = ${storeId} and matched_contact_id = ${contactId}`,
-    sql`update sms_messages set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
+    // Keep delivery and cost history and clear the message and its recipient's phone.
+    sql`
+        update sms_messages set contact_id = null, phone = '', body = '',
+          subject_type = case when subject_type = 'contact' and subject_id = ${contactId} then null else subject_type end,
+          subject_id = case when subject_type = 'contact' and subject_id = ${contactId} then null else subject_id end
+        where store_id = ${storeId}
+          and (contact_id = ${contactId} or (subject_type = 'contact' and subject_id = ${contactId}))`,
     sql`
         update contact_merges set moved_rows = '[]'::jsonb, replaced_fields = '{}'::jsonb,
           after_state = '{}'::jsonb, undo_conflicts = '[]'::jsonb,
