@@ -530,6 +530,8 @@ Due to reorder and Places can open a campaign with a one-off audience. The serve
 
 An insight is shown only with at least 100 orders in the period; otherwise "Insights appear after 100 orders". "Not useful" hides it and is logged.
 
+The Loyalty steps card opens the First-order follow-up template for people who can edit workflows. Choosing Use workflow creates a draft for the first order, waits seven days, and exits if that order is cancelled. The shop reviews the draft and chooses an eligible channel or approved WhatsApp template before publishing.
+
 **Customer profile reads (DSN-13)**
 
 All routes are under `/contacts/:contactId`, need `customers.view` (`customers.edit` to change), and show phone numbers masked unless the member may see full phones.
