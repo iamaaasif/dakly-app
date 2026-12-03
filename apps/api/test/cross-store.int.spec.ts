@@ -33,6 +33,7 @@ import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/htt
 import type { ProductsService } from '@dakly/core/products/products.service';
 import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
+import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
 
 import { AppModule } from '../src/app.module';
@@ -770,6 +771,47 @@ fixture('GET /contacts/:contactId', async () => {
   expect((await success(a, 'GET', `/contacts/${id}`, 200)).json().id).toBe(id);
   await hidden(b, 'GET', (value) => `/contacts/${value}`, id);
 });
+fixture('POST /contacts/voice-drafts', async () => {
+  const { a, b } = await pair();
+  const path = '/contacts/voice-drafts';
+  const payload = { audio: 'YWJjZA==', contentType: 'audio/webm', attemptId: randomUUID() };
+  const usage = app.get(UsageService);
+  const ai = app.get(AiService);
+  const allowance = vi.spyOn(usage, 'hasAllowance').mockResolvedValue(true);
+  const consumed = vi.spyOn(usage, 'isConsumed').mockResolvedValue(false);
+  const transcribe = vi.spyOn(ai, 'transcribe').mockImplementation(async (storeId) => ({
+    kind: 'output',
+    text: storeId === a.id ? 'নাম রিনা' : 'Name Karim',
+  }));
+  const extract = vi.spyOn(ai, 'run').mockResolvedValue({ kind: 'failure', code: 'LLM_TIMEOUT' });
+  try {
+    expect((await f.request(a.member, 'POST', path, payload)).statusCode).toBe(403);
+    expect((await f.request(b.owner, 'POST', path, { ...payload, storeId: a.id })).statusCode).toBe(
+      400,
+    );
+    expect((await success(a, 'POST', path, 200, payload)).json()).toEqual({
+      transcript: 'নাম রিনা',
+      fields: {},
+    });
+    expect((await success(b, 'POST', path, 200, payload)).json()).toEqual({
+      transcript: 'Name Karim',
+      fields: {},
+    });
+    const contacts = await f.admin.pool.query('select id from contacts where store_id in ($1,$2)', [
+      a.id,
+      b.id,
+    ]);
+    expect(contacts.rows).toEqual([]);
+    allowance.mockResolvedValue(false);
+    expect((await f.request(b.owner, 'POST', path, payload)).statusCode).toBe(409);
+  } finally {
+    extract.mockRestore();
+    transcribe.mockRestore();
+    consumed.mockRestore();
+    allowance.mockRestore();
+  }
+});
+
 fixture('POST /contacts', async () => {
   const { a, b } = await pair(),
     id = await contact(a),
