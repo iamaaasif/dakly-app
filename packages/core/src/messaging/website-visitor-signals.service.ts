@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { Clock } from '../platform/clock';
+import { StoresService } from '../stores/stores.service';
 import { VisitorStreamService, type VisitorSignal } from '../visitor-stream/visitor-stream.service';
 import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
 
@@ -15,6 +16,7 @@ export class WebsiteVisitorSignalsService {
     private readonly history: WebsiteVisitorHistoryRepository,
     @Inject(VisitorStreamService) private readonly stream: VisitorStreamService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   replyDelivered(storeId: string, visitorId: string, messageId: string) {
@@ -35,6 +37,7 @@ export class WebsiteVisitorSignalsService {
 
   private async tell(storeId: string, visitorId: string, signal: VisitorSignal) {
     try {
+      if (await this.stores.isSuspended(storeId)) return;
       await this.stream.publish(storeId, visitorId, signal);
     } catch (error) {
       this.logger.warn(`Visitor signal failed: ${error instanceof Error ? error.name : 'unknown'}`);

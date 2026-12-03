@@ -20,6 +20,7 @@ const MESSAGING_ERRORS = {
   },
   CONVERSATION_ASSIGNEE_INVALID: { status: 400, message: 'Choose an active team member' },
   MESSAGING_PREPARATION_FAILED: { status: 503, message: 'The message could not be prepared' },
+  MESSAGING_STORE_SUSPENDED: { status: 409, message: 'This shop is suspended' },
   MESSAGING_CONTACT_HAS_NO_PHONE: { status: 422, message: 'This contact has no phone number' },
   MESSAGE_OPERATION_CONFLICT: {
     status: 409,
@@ -38,6 +39,7 @@ const MESSAGING_ERRORS = {
     status: 500,
     message: 'A message archive object was not stored completely',
   },
+  MESSAGE_ARCHIVE_UNREADABLE: { status: 500, message: 'A message archive could not be read' },
   MESSAGE_ARCHIVE_COUNT_CHANGED: {
     status: 500,
     message: 'A conversation month changed while it was archived',

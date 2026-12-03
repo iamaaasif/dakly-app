@@ -390,3 +390,49 @@ async function captureRequestStates(page: Page, evidence: string) {
   await expect(page.getByText('Could not load your plan.')).toBeVisible();
   await page.screenshot({ path: resolve(evidence, 'overview-error.png'), fullPage: true });
 }
+
+test('starts Nagad checkout from the due and read-only billing banners', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  await context.addCookies([{ name: 'dakly_session', value: fixture.token, url: baseURL! }]);
+  let status = 'past_due';
+  const nagad = 'https://nagad.example.test/plan';
+  await page.route('**/api/billing/overview', (route) =>
+    route.fulfill({
+      json: { ...overview, status, aiCredits: creditPool },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    }),
+  );
+  await page.route('**/api/billing/subscription-payment', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ gateway: 'nagad' });
+    await route.fulfill({
+      json: { redirectUrl: nagad },
+      headers: { 'x-session-context': route.request().headers()['x-session-context'] ?? '' },
+    });
+  });
+  await page.route(nagad, (route) => route.fulfill({ body: 'Nagad checkout' }));
+
+  for (const [state, message] of [
+    ['past_due', 'Your plan payment is due.'],
+    ['read_only', 'Your shop is read-only until you pay for your plan.'],
+  ] as const) {
+    status = state;
+    await page.goto('/billing');
+    await expect(page.getByText(message)).toBeVisible();
+    const pay = page.getByRole('button', { name: 'Pay now with Nagad' });
+    await expect(pay).toBeVisible();
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (process.env.BILLING_EVIDENCE_DIR) {
+        await page.screenshot({
+          path: resolve(process.env.BILLING_EVIDENCE_DIR, `plan-payment-${state}-${width}.png`),
+        });
+      }
+    }
+    await pay.click();
+    await expect(page).toHaveURL(nagad);
+  }
+});

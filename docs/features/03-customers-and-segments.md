@@ -44,6 +44,8 @@ left alone and counted as unchanged. Each change emits `contact.tag_added`. The 
 to `POST /contacts/export-selected` and returns the same file as the list export, with the same
 download permission, phone masking and audit entry.
 
+The Contacts list supports Add tag, Add to segment and Send campaign when a selected contact has never placed an order (DSN-25).
+
 Picked customers (CUS-19): the customers ticked on the list are held as one `contact` condition
 ("customer is any of", at most 500 ids), so campaigns, consent and frequency checks read them like
 any segment. `POST /segments/hand-picked` takes up to 100 ids and an optional name; ids from another
@@ -162,9 +164,9 @@ The web app has two customer screens.
   (`type`, `source`, `minSpendPoisha`, `maxSpendPoisha`, `lastPurchase`, `sort`, `search`,
   `cursor`, `columns`); sort defaults to last purchase. A name search under 3 letters shows the
   API's message on the search field. Rows link to the profile, carry a checkbox (the footer
-  counts the rows picked) and become cards on a phone. Customer, Type, Orders, Spent and Last
-  purchase always show; the Columns menu turns Phone, WhatsApp, Email, Location, Source, Tags and
-  Consent on or off, all but Consent on by default, as in the design. The choice is the `columns`
+  counts the rows picked) and become cards on a phone. Customer and Type always show. The Columns menu turns
+  Phone, WhatsApp, Email, Location, Orders, Spent, Last purchase, Source, Tags and Consent on or off
+  in the table and phone cards. All but Consent show by default, as in the design. The choice is the `columns`
   value in the address (a comma list; absent means the defaults, empty means none). WhatsApp shows
   the WhatsApp number, or the phone when none is set. Location is the district, or for a customer
   with none saved the area and district of their latest order sent to themselves. Type is one
@@ -480,7 +482,7 @@ In the same transaction both memories are reset for the contact that now owns ea
 
 Customer erasure is a privileged transaction: stop pending work, clear memories, delete chats and their dependent messages, remove or redact comments and tasks that expose the person, and delete consent, identity, stats, match-suggestion, campaign-recipient, tracked-link and workflow data tied to that contact. Redact merge `moved_rows`, `replaced_fields`, `after_state` and `undo_conflicts`, set `evidence_redacted_at`, and detach the erased contact references. Keep the merge operation key to reject old retries; no undo is available after redaction. Redact personal data in audit/outbox/job payloads and stored files under the same erasure policy. Orders retain `buyer_name`, independent recipient snapshots and financial history; their contact and conversation links become null. Unknown buyer names stay null and are never inferred from the recipient.
 
-Erasing a customer (CUS-11): `POST /contacts/:contactId/erase` (204) runs this at once, in one transaction, for a live or already deleted customer. Only the Owner can do it (`customer.erase`); anyone else gets `CONTACT_ERASE_NOT_ALLOWED` (403) and an unknown customer gets `CONTACT_NOT_FOUND`. Chats, messages, comments, tasks and the cascades above are removed, order, khata and discount code links are detached, and attribution on the person's orders (source, touch, channel, amount, window) is cleared. The audit event `contacts.erased` carries only the contact id, and `contact.deleted` is published so derived data such as analytics buyers is cleaned. A deleted customer is erased the same way once 30 days have passed: the daily `erase-deleted-contacts` job reads `due_contact_purges` and erases each one in its own transaction under the system actor. After the commit, `contact.erased` (ids and object keys only) starts a job that deletes the attachment objects the messages listed and the customer's R2 message archive objects, and only keys under `stores/<storeId>/`. Not built yet: redacting audit, outbox and job payloads.
+Erasing a customer (CUS-11): `POST /contacts/:contactId/erase` (204) runs this at once, in one transaction, for a live or already deleted customer. Only the Owner can do it (`customer.erase`); anyone else gets `CONTACT_ERASE_NOT_ALLOWED` (403) and an unknown customer gets `CONTACT_NOT_FOUND`. Chats, messages, comments, tasks and the cascades above are removed, order, khata and discount code links are detached, and attribution on the person's orders (source, touch, channel, amount, window) is cleared. The audit event `contacts.erased` carries only the contact id, and `contact.deleted` is published so derived data such as analytics buyers is cleaned. A deleted customer is erased the same way once 30 days have passed: the daily `erase-deleted-contacts` job reads `due_contact_purges` and erases each one in its own transaction under the system actor. After the commit, `contact.erased` (ids and object keys only) starts a job that deletes attachments from live and archived messages. The job reads each of the customer's R2 message archives and deletes its attachments before deleting the archive, so a retry can recover the keys. It only deletes objects under `stores/<storeId>/`. Not built yet: redacting audit, outbox and job payloads.
 
 **Saving the buyer's own phone (D27)**
 

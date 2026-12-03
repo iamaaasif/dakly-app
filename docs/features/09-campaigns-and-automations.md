@@ -589,7 +589,15 @@ A tap uses the send step in `workflow:<step row id>:<button key>` to find the ru
 
 Its exits are Order is confirmed and Order is cancelled. The runner checks the order before each step and again at send time. An order saved as confirmed exits before the first message, and an order confirmed or cancelled later gets no reminder. A confirmation message only goes out while the order is in To confirm. An order on hold ends the run with reason `order_not_awaiting_confirmation` before the send. If staff put it back in To confirm before the check, the next message can send.
 
-The other order templates wait on their sources: delivery feedback and cross-sell need the link field (CAMP-14); advance not paid needs payment events (PAY); order link not finished, win back, reorder reminder and welcome new lead need their triggers (`order_link.abandoned`, the daily order schedules, `chat.lead_saved`). Abandoned cart and checkout wait for store sync (Q13).
+The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. The remaining templates need these sources.
+
+- Delivery feedback and cross-sell need the workflow link field from CAMP-14. Their order events already exist.
+- Advance not paid needs a signal that an order's requested advance remains unpaid at its deadline. `payment.failed` reports a failed payment intent. `order_paid` runs on `order.cod_collected`.
+- Win back and reorder reminders need the daily `days_since_last_order` and `reorder_due` schedules. Welcome new lead needs `chat.lead_saved`.
+- Abandoned cart and checkout need store sync (Q13). Browse abandonment needs the tracking script.
+- Order link not finished needs `order_link.abandoned` and the public order link (ORD-6). The public order link is outside release 1.
+
+A workflow tag action records an audit entry when it adds or removes a tag. The entry holds the contact and workflow IDs. A new tag also emits `contact.tag_added` so another workflow can start from it. A replay of the same step leaves one audit entry.
 
 ### Workflow catalogue
 

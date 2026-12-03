@@ -31,7 +31,7 @@ The product requirements below are the PRD text from 12 November 2026. Where a l
 
 ## Release 1 invoice scope
 
-Plan payments issue numbered, printable invoices. Refunds of unused AI credits issue a numbered credit note linked to the original invoice and use the same print page. Credit notes for subscription refunds wait on PAY-7 linking plan payments to their invoices.
+Plan payments issue numbered, printable invoices. Confirmed subscription refunds and refunds of unused AI credits issue credit notes with a number and a link to the original invoice. Partial subscription refunds credit their share of the original VAT in poisha. Invoice and credit note PDFs use the same print page.
 
 SMS packs are coming soon (D51). Meta bills shops directly for WhatsApp (D44).
 
@@ -378,7 +378,7 @@ AI usage page (AI-15): `/billing/usage` shows the AI credits used and left this 
 
 Change and cancel plan (PAY-9 part 3): `POST /billing/plan-change` (body `planCode`) stores the plan as `pending_plan_id`, so the next renewal bills and switches to it; nothing is charged or switched today, and choosing the current plan again removes a waiting change. `POST /billing/cancel` sets `is_cancellation_scheduled` and the renewal then ends the plan at the period end; `POST /billing/resume` clears it. All three need `billing.edit` (Owner) and write an audit row. Upgrades are not prorated and the billing cycle cannot change yet.
 
-Invoices (PAY-8 part 1): applying a plan payment issues one paid invoice in the same store transaction, numbered `DK-<financial year>-<six digits>` from `invoice_counters` (financial year July to June, Dhaka time). The due amount of a plan payment is the plan price after coupon plus VAT (`addSubscriptionVat`); a smaller payment is not applied. Whatever creates the billing payment intent for a renewal (the Pay or renew step, not built yet) must charge `addSubscriptionVat` of the amount, or every renewal is reported as underpaid. `GET /billing/invoices` and `GET /billing/invoices/:id` need `billing.view`. The PDF is the printable page `/billing/invoices/:id/print`, which opens the browser's Save as PDF. The Payments and invoices page at `/billing/invoices` lists them alongside the Nagad payment method and billing information. Credit notes, SMS packs and the WhatsApp balance are not built yet.
+Invoices (PAY-8 part 1): applying a plan payment issues one paid invoice in the same store transaction, numbered `DK-<financial year>-<six digits>` from `invoice_counters` (financial year July to June, Dhaka time). The due amount of a plan payment is the plan price after coupon plus VAT (`addSubscriptionVat`); a smaller payment is not applied. Whatever creates the billing payment intent for a renewal (the Pay or renew step, not built yet) must charge `addSubscriptionVat` of the amount, or every renewal is reported as underpaid. `GET /billing/invoices` and `GET /billing/invoices/:id` need `billing.view`. The PDF is the printable page `/billing/invoices/:id/print`, which opens the browser's Save as PDF. The Payments and invoices page at `/billing/invoices` lists them alongside the Nagad payment method and billing information. Credit notes use the same list and print page as invoices. SMS packs are coming soon, and Meta bills shops directly for WhatsApp.
 
 Usage (PAY-1): every billable AI action goes through `UsageService.consume(storeId, { unit, quantity, reference })`. Units are the AI allowances the schema allows: `ai_conversation`, `ai_content`, `ai_ask`, `ai_scan` and `ai_reply_draft`. `ai_reply_draft` is the month's free AI reply drafts in Chats; once they are used, each draft costs the plan's `ai_reply_draft_credits` limit in `ai_content` (1 when the plan does not set it, and 0 keeps every draft free), and running out of free drafts sends no usage warning. SMS credits and WhatsApp money are wallets in `wallet_ledger` (PAY-11), not usage units.
 
@@ -447,6 +447,8 @@ Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POS
 
 ### Subscription renewal (PAY-7)
 
+Owners of past-due and read-only shops can start Nagad checkout from the billing overview. The amount uses the next period’s plan, billing cycle, coupon and VAT. The same open checkout can be resumed for 15 minutes. The verification worker checks the payment before the subscription advances and an invoice is issued. If the quoted period or price changes while the shop is paying, staff review the payment.
+
 `SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
 
 A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
@@ -459,7 +461,7 @@ A verified subscription payment is linked to its issued invoice in the renewal t
   - Routes that start sending or automation carry `@RequireWritableStore()` and answer `402 STORE_READ_ONLY`: campaign approve, resume and test send; post approve, schedule and reschedule; automation publish and enable. Pause, cancel, edit and delete stay open.
   - Background work waits instead of failing, so it continues as soon as the plan is paid: the campaign batch and post publish jobs defer five minutes, and an automation step is left for the sweep.
   - The AI agent hands the chat to a person with the reason `store_read_only` and the owner sees why.
-- Agreement charges and reminders are added in later PAY-7 parts.
+- Payment reminders by email and in-app are planned.
 
 ### Rules
 

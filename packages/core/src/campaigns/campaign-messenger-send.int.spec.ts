@@ -14,6 +14,7 @@ import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
 import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
 
 import { runApprovalJob } from '../../test/approve-campaign';
+import { MessagingService } from '../messaging/messaging.service';
 import { Clock } from '../platform/clock';
 import { loadEnv, resetEnvForTests } from '../platform/config/env';
 import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
@@ -222,6 +223,44 @@ describe('Messenger campaign sends (Postgres)', () => {
       expect.objectContaining({ status: 'sent', sms_credits: null }),
       expect.objectContaining({ status: 'sent', sms_credits: null }),
     ]);
+  });
+
+  it('holds an approved campaign while the shop is suspended', async () => {
+    await shopper('psid-held', pages.second, 2);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const id = await sendingCampaign(pages.second);
+    await admin.pool.query("update stores set status='suspended' where id=$1", [storeId]);
+    try {
+      expect(await sender.sendBatch(storeId, id)).toBeInstanceOf(Date);
+      expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'queued' })]);
+      expect(provider).not.toHaveBeenCalled();
+    } finally {
+      await admin.pool.query("update stores set status='active' where id=$1", [storeId]);
+    }
+  });
+
+  it('keeps a recipient queued if the shop is suspended after the send is claimed', async () => {
+    await shopper('psid-late-suspension', pages.second, 2);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+      externalMessageId: 'resumed-campaign-send',
+    });
+    const id = await sendingCampaign(pages.second);
+    const messaging = app.get(MessagingService);
+    const send = messaging.sendCampaignMessage.bind(messaging);
+    vi.spyOn(messaging, 'sendCampaignMessage').mockImplementationOnce(async (...args) => {
+      await admin.pool.query("update stores set status='suspended' where id=$1", [storeId]);
+      return send(...args);
+    });
+    try {
+      await sender.sendBatch(storeId, id);
+      expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'queued' })]);
+      expect(provider).not.toHaveBeenCalled();
+    } finally {
+      await admin.pool.query("update stores set status='active' where id=$1", [storeId]);
+    }
+    await sender.sendBatch(storeId, id);
+    expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'sent' })]);
+    expect(provider).toHaveBeenCalledOnce();
   });
 
   it('skips a contact whose window closed after approval', async () => {

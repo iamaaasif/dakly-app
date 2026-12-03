@@ -201,6 +201,21 @@ function respondWithList(items: ContactListItemResponse[], extra: Record<string,
 }
 
 describe('All customers', () => {
+  it('shows only the selected purchase columns in the table and mobile list', async () => {
+    respondWithList([{ ...rahimaInList, ...stats }]);
+    show(<CustomersScreen query={ordered} columns={['spent']} />);
+
+    expect(await screen.findByRole('columnheader', { name: 'Spent' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Orders' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Last purchase' })).toBeNull();
+    const card = within(
+      screen.getAllByRole('listitem').find((item) => item.textContent?.includes('Rahima'))!,
+    );
+    expect(card.getByText(/38,900/)).toBeTruthy();
+    expect(card.queryByText(/11 orders/)).toBeNull();
+    expect(card.queryByText(/Last purchase/)).toBeNull();
+  });
+
   it('shows a skeleton while the list loads', async () => {
     respond(() => new Promise<never>(() => undefined));
     show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
@@ -316,7 +331,7 @@ describe('All customers', () => {
     expect(table.getByText('SMS')).toBeTruthy();
     expect(table.queryByRole('columnheader', { name: 'Phone' })).toBeNull();
     expect(table.queryByText('01712-XXX678')).toBeNull();
-    expect(table.getByRole('columnheader', { name: 'Orders' })).toBeTruthy();
+    expect(table.queryByRole('columnheader', { name: 'Orders' })).toBeNull();
   });
 
   it('shows a quiet note where a column has no value', async () => {
@@ -362,7 +377,7 @@ describe('All customers', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Email' }));
     // The screen is not re-rendered by the mocked router, so this starts from the defaults again.
     expect(replace).toHaveBeenCalledWith(
-      '/customers?type=vip&columns=phone%2Cwhatsapp%2Clocation%2Csource%2Ctags',
+      '/customers?type=vip&columns=phone%2Cwhatsapp%2Clocation%2Corders%2Cspent%2Clast_purchase%2Csource%2Ctags',
     );
   });
 

@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
+import { StoresService } from '../stores/stores.service';
 import { aiTimeoutMs } from './ai.config';
 
 type Permit = { kind: 'acquired'; ticket: string } | { kind: 'paused' } | { kind: 'busy' };
@@ -38,6 +39,7 @@ export class AiGate {
   constructor(
     @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   async acquire(storeId: string): Promise<Permit> {
@@ -54,8 +56,11 @@ export class AiGate {
     return kind === 'acquired' ? { kind, ticket } : { kind };
   }
 
-  async isPaused(): Promise<boolean> {
-    return (await this.valkey.connection.exists(`${this.prefix}:paused`)) === 1;
+  async isPaused(storeId: string): Promise<boolean> {
+    return (
+      (await this.valkey.connection.exists(`${this.prefix}:paused`)) === 1 ||
+      (await this.stores.isSuspended(storeId))
+    );
   }
 
   async recordFailure(): Promise<void> {
