@@ -591,6 +591,8 @@ Its exits are Order is confirmed and Order is cancelled. The runner checks the o
 
 The other order templates wait on their sources: delivery feedback and cross-sell need the link field (CAMP-14); advance not paid needs payment events (PAY); order link not finished, win back, reorder reminder and welcome new lead need their triggers (`order_link.abandoned`, the daily order schedules, `chat.lead_saved`). Abandoned cart and checkout wait for store sync (Q13).
 
+A workflow tag action records an audit entry when it adds or removes a tag. The entry holds the contact and workflow IDs. A new tag also emits `contact.tag_added` so another workflow can start from it. A replay of the same step leaves one audit entry.
+
 ### Workflow catalogue
 
 The graph schema is [`automations/graph.ts`](../../packages/contracts/src/automations/graph.ts) in `packages/contracts` (A5 in the [plan](../plans/campaigns-and-automations.md)). It rejects a path that loops, a step that leads to a missing step, a graph over the limits above, an unknown step kind, a trigger filter the trigger does not take, and a condition or wait that reads replies or taps from a step that is not a send step. The publish checks that need store data (reachable channel, approved template, wait before a split, missing source) belong to the service.
