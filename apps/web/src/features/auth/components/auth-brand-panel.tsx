@@ -1,21 +1,14 @@
 import { MessageCircle } from 'lucide-react';
-import Image from 'next/image';
+
+import { DaklyWordmark } from '@/components/dakly-wordmark';
 
 export function AuthBrandPanel() {
   return (
     <aside className="relative hidden flex-col overflow-hidden bg-brand-dark px-12 py-11 text-on-primary lg:sticky lg:top-0 lg:flex lg:h-dvh xl:px-16 2xl:px-18">
       <BrandBackdrop />
-      <p className="relative flex items-center gap-3 text-lg font-bold">
-        <span
-          aria-hidden="true"
-          className="flex size-9.5 items-center justify-center rounded-lg bg-primary"
-        >
-          <Image src="/dakly-mark.png" alt="" width={230} height={290} className="h-auto w-5.5" />
-        </span>
-        <span>
-          Dakly <span className="text-primary">AI</span>
-        </span>
-      </p>
+      <div className="relative w-fit rounded-lg bg-surface px-3 py-2.5">
+        <DaklyWordmark />
+      </div>
       <div className="relative flex max-w-130 flex-1 flex-col justify-center gap-4.5">
         <p className="flex items-center gap-2 text-xs font-semibold tracking-widest text-on-primary/60 uppercase">
           <span aria-hidden="true" className="size-1.5 rounded-sm bg-primary" />
@@ -24,7 +17,7 @@ export function AuthBrandPanel() {
         <p className="text-display font-bold tracking-tight text-balance">
           Connect customers.
           <br />
-          <span className="text-primary">Grow sales.</span>
+          <span className="text-blue-300">Grow sales.</span>
         </p>
         <p className="max-w-md text-md text-pretty text-on-primary/70">
           Answer every chat, keep every customer and send the right follow-up, from one place, in
@@ -52,7 +45,7 @@ export function AuthBrandPanel() {
   );
 }
 
-// A faint grid fading out from the upper left, and two orange glows.
+// A faint grid fading out from the upper left, and two blue glows.
 function BrandBackdrop() {
   return (
     <>

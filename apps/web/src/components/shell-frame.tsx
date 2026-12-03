@@ -6,6 +6,8 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { cn } from '@dakly/ui/cn';
 
 import { AccountMenu } from './account-menu';
+import { CollapseNavigation } from './collapse-navigation';
+import { DaklyWordmark } from './dakly-wordmark';
 import { KeyboardShortcuts } from './keyboard-shortcuts';
 import { MobileNavigation } from './mobile-navigation';
 import { ShellNavigation } from './shell-navigation';
@@ -41,14 +43,19 @@ export function ShellFrame({
   return (
     // The inbox scrolls its own panes, so its frame is exactly the viewport and the page never scrolls.
     <div className={cn('flex flex-col', isInbox ? 'relative h-dvh overflow-hidden' : 'min-h-dvh')}>
-      <a
-        href="#page-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-4"
-      >
-        Skip to content
-      </a>
+      <SkipToContent />
       <KeyboardShortcuts />
-      <ShellHeader {...{ data, blocked, actions, onSwitch, onSignOut, collapsed }} />
+      <ShellHeader
+        {...{
+          data,
+          blocked,
+          actions,
+          onSwitch,
+          onSignOut,
+          collapsed,
+          onCollapse: () => setCollapsed(!collapsed),
+        }}
+      />
       <div className="flex min-h-0 flex-1">
         <aside
           className={cn(
@@ -56,12 +63,7 @@ export function ShellFrame({
             collapsed ? 'w-16' : 'w-62',
           )}
         >
-          <ShellNavigation
-            session={data}
-            onSignOut={onSignOut}
-            collapsed={collapsed}
-            onCollapse={() => setCollapsed(!collapsed)}
-          />
+          <ShellNavigation session={data} collapsed={collapsed} />
         </aside>
         <div
           id="page-content"
@@ -84,12 +86,20 @@ export function ShellFrame({
 type ShellHeaderProps = Pick<
   ShellFrameProps,
   'data' | 'blocked' | 'actions' | 'onSwitch' | 'onSignOut'
-> & { collapsed: boolean };
-function ShellHeader({ data, blocked, actions, onSwitch, onSignOut, collapsed }: ShellHeaderProps) {
+> & { collapsed: boolean; onCollapse: () => void };
+function ShellHeader({
+  data,
+  blocked,
+  actions,
+  onSwitch,
+  onSignOut,
+  collapsed,
+  onCollapse,
+}: ShellHeaderProps) {
   return (
     <header className="relative z-30 flex min-h-[3.5625rem] shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 md:sticky md:top-0 md:h-[3.5625rem] md:flex-nowrap md:gap-3 md:p-0 md:pr-3.5">
       <MobileNavigation session={data} blocked={blocked} onSignOut={onSignOut} />
-      <ShellLogo collapsed={collapsed} />
+      <ShellLogo collapsed={collapsed} onCollapse={onCollapse} />
       <div className="order-last w-full min-w-0 md:order-none md:w-64 md:shrink-0">
         <StoreSwitcher session={data} onSwitch={onSwitch} />
       </div>
@@ -101,27 +111,32 @@ function ShellHeader({ data, blocked, actions, onSwitch, onSignOut, collapsed }:
   );
 }
 
-// On desktop this cell is as wide as the sidebar, so the header and the rail share one edge.
-function ShellLogo({ collapsed }: { collapsed: boolean }) {
+// The header and sidebar share their desktop edge.
+function ShellLogo({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: () => void }) {
   return (
     <div
       className={cn(
-        'flex min-w-0 items-center gap-3 md:h-full md:shrink-0 md:border-r md:border-border md:px-3.5',
-        collapsed ? 'md:w-16' : 'md:w-62',
+        'flex min-w-0 items-center justify-between gap-2 md:h-full md:shrink-0 md:border-r md:border-border md:px-3.5',
+        collapsed ? 'md:w-16 md:justify-center md:px-0' : 'md:w-62',
       )}
     >
-      <span
-        aria-hidden="true"
-        className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-md font-bold text-on-primary"
-      >
-        D
-      </span>
-      <div className={cn('min-w-0 max-sm:hidden', collapsed && 'md:hidden')}>
-        <p className="text-md leading-5 font-bold">
-          Dakly <span className="text-primary">AI</span>
-        </p>
-        <p className="truncate text-xs text-text-muted">Call customers. Grow sales.</p>
+      <div className={cn(collapsed && 'md:hidden')}>
+        <DaklyWordmark />
+      </div>
+      <div className="hidden md:block">
+        <CollapseNavigation collapsed={collapsed} onCollapse={onCollapse} />
       </div>
     </div>
+  );
+}
+
+function SkipToContent() {
+  return (
+    <a
+      href="#page-content"
+      className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-4"
+    >
+      Skip to content
+    </a>
   );
 }

@@ -12,7 +12,6 @@ import { AnalyticsOverviewTab } from './analytics-overview-tab';
 import { AnalyticsProfitTab } from './analytics-profit-tab';
 import { AnalyticsRecalculatingBanner } from './analytics-recalculating-banner';
 import { AnalyticsSocialTab } from './analytics-social-tab';
-import { AnalyticsTabs } from './analytics-tabs';
 
 type Props = {
   data: AnalyticsOverviewResponse;
@@ -27,14 +26,13 @@ export function AnalyticsReport({ data, view, attribution, onOpenCounting }: Pro
     <>
       {attribution && isRebuilding && <AnalyticsRecalculatingBanner settings={attribution} />}
       <div className={cn('space-y-6', isRebuilding && 'opacity-60')} aria-busy={isRebuilding}>
-        <AnalyticsHeadline data={data} view={view} />
         <AnalyticsKeyFigures
           data={data}
           view={view}
           windowDays={attribution?.windowDays}
           onOpenCounting={onOpenCounting}
         />
-        <AnalyticsTabs view={view} />
+        {view.tab === 'overview' && <AnalyticsHeadline data={data} view={view} />}
         <TabContent data={data} view={view} />
       </div>
     </>

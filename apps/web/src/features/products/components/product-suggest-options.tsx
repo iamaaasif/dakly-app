@@ -97,7 +97,7 @@ function SuggestionBox({ suggestion, error, onAdd, onDismiss }: SuggestionBoxPro
   const chosen = options.filter((option) => option.values.length);
   return (
     <div className="w-full space-y-2 rounded-lg border border-ai-soft bg-ai-soft p-3">
-      <p className="text-sm text-ai">
+      <p className="text-sm text-ai-text">
         <span aria-hidden="true">✦ </span>
         {suggestion.fromAi ? 'Suggested from the title and photos' : 'Common options to start from'}
       </p>

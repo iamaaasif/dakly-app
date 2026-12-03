@@ -133,6 +133,16 @@ export function dhakaDayKey(value: string | Date): string {
   return dhakaDay.format(typeof value === 'string' ? new Date(value) : value);
 }
 
+export function shopDayKey(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(parseInstant(value));
+}
+
+export function shiftDayKey(dayKey: string, offset: number) {
+  const date = new Date(`${dayKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
 export function formatMonthYear(month: string): string {
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',

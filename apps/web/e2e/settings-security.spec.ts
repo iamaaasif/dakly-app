@@ -48,12 +48,13 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
       },
     ]);
     await settings(page);
+    await settingsSections(page);
     await deleteTeamRole(page);
     await page.goto('/team');
     await page.getByRole('button', { name: 'Invite member', exact: true }).click();
     await page.getByLabel('Invite by').selectOption('email');
     await privateInput(page, 'email', fixture.email);
-    await page.getByLabel('Role', { exact: true }).selectOption('support_agent');
+    await page.getByRole('radio', { name: /^Support agent/ }).check();
     await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     const notice = await messageText(fixture.email, /Join your team/, seen);
@@ -109,20 +110,29 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
 });
 
 async function settings(page: Page) {
-  await page.goto('/settings');
+  await page.goto('/settings?tab=stores');
+  await expect(page.getByText('Current store', { exact: true })).toBeVisible();
+  await pictures(page, 'settings-stores');
+  await page.getByRole('link', { name: 'Store information', exact: true }).click();
   await page.getByLabel('Store name').fill('Security browser shop');
   await page.getByLabel('Legal name').fill('Security Books Ltd');
+  await page.getByRole('textbox', { name: 'Website' }).fill('security-books.example.test');
   await page.getByRole('button', { name: 'Save store information' }).click();
   await expect(page.getByText('Store information saved.')).toBeVisible();
+  const website = page.getByRole('textbox', { name: 'Website' });
+  await expect(website).toHaveValue('https://security-books.example.test');
+  await pictures(page, 'settings-store-website');
   await page.getByLabel('Legal name').clear();
+  await website.clear();
   const saved = page.waitForResponse(
     (response) => response.url().endsWith('/api/store') && response.request().method() === 'PATCH',
   );
   await page.getByRole('button', { name: 'Save store information' }).click();
-  expect((await (await saved).json()).legalName).toBeNull();
+  expect(await (await saved).json()).toMatchObject({ legalName: null, websiteUrl: null });
   await page.reload();
   await expect(page.getByLabel('Store name')).toHaveValue('Security browser shop');
   await expect(page.getByLabel('Legal name')).toHaveValue('');
+  await expect(website).toHaveValue('');
   await pictures(page, 'settings-store');
   await page.goto('/extensions');
   await page.getByRole('switch', { name: 'Sales', exact: true }).waitFor();
@@ -153,10 +163,33 @@ async function settings(page: Page) {
   await pictures(page, 'settings-extensions');
 }
 
+async function settingsSections(page: Page) {
+  const navigation = page.getByRole('navigation', { name: 'Settings sections' });
+  for (const [path, label, evidence] of [
+    ['/settings?tab=notifications', 'Notifications', 'settings-notifications'],
+    ['/billing', 'Plan and usage', 'settings-plan'],
+    ['/billing/invoices', 'Payments and invoices', 'settings-invoices'],
+  ] as const) {
+    await page.goto(path);
+    await expect(navigation.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await pictures(page, evidence);
+  }
+}
+
 async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; seen: Set<string> }) {
   await page.goto('/security');
   await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible();
   await pictures(page, 'security-profile');
+  await page.getByRole('button', { name: 'Edit name', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Display name' }).fill('Rina Akter');
+  await pictures(page, 'security-profile-edit-name', false);
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  await expect(page.getByText('Rina Akter', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Rina Akter', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Use a verification code instead' })).toHaveCount(
     0,
@@ -277,19 +310,19 @@ async function customSettingsAccess(
   const context = await (await page.request.get('/api/me/context')).json();
   const denied = await page.request.patch('/api/store/extensions', {
     data: { extensions: [] },
-    headers: { Origin: 'http://localhost:3015', 'X-Session-Context': context.contextTag },
+    headers: { Origin: new URL(page.url()).origin, 'X-Session-Context': context.contextTag },
   });
   expect(denied.status()).toBe(403);
   await page.goto('/settings');
   await expect(page.getByLabel('Store name')).toBeEnabled();
 }
-async function pictures(page: Page, name: string) {
+async function pictures(page: Page, name: string, fullPage = true) {
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({ path: `e2e-artifacts/${name}-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `e2e-artifacts/${name}-${width}.png`, fullPage });
   }
 }
 
@@ -299,10 +332,8 @@ async function deleteTeamRole(page: Page) {
   await page.getByLabel('Role name').fill('Disposable settings role');
   await page.getByRole('button', { name: 'Save role', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await page
-    .getByRole('article', { name: 'Disposable settings role', exact: true })
-    .getByRole('button', { name: 'Delete role', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Actions for Disposable settings role' }).click();
+  await page.getByRole('menuitem', { name: 'Delete role', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete role', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'Disposable settings role', exact: true }),

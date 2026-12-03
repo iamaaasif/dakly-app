@@ -2,7 +2,7 @@ const tones = [
   'bg-success-soft text-success',
   'bg-warning-soft text-warning',
   'bg-info-soft text-info',
-  'bg-ai-soft text-ai',
+  'bg-ai-soft text-ai-text',
   'bg-danger-soft text-danger',
   'bg-primary-soft text-action',
 ] as const;

@@ -4,6 +4,7 @@ import { type ReactNode } from 'react';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { Skeleton } from '@dakly/ui/skeleton';
 
+import { SessionActions } from './session-actions';
 import { SessionInteraction } from './session-interaction';
 import { SessionVerificationStatus } from './session-verification-status';
 import { ShellFrame } from './shell-frame';
@@ -46,7 +47,11 @@ export function AppShell({ initialContext, actions, children }: AppShellProps) {
               onSignOut={boundary.signOut}
               actions={actions}
             >
-              {children}
+              <SessionActions.Provider
+                value={{ onSwitch: boundary.switchStore, onSignOut: boundary.signOut }}
+              >
+                {children}
+              </SessionActions.Provider>
             </ShellFrame>
           ) : null}
         </div>

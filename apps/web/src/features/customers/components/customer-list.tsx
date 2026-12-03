@@ -315,7 +315,7 @@ const avatarTints = [
   'bg-primary-soft text-action-hover',
   'bg-info-soft text-info',
   'bg-success-soft text-success',
-  'bg-ai-soft text-ai',
+  'bg-ai-soft text-ai-text',
   'bg-warning-soft text-warning',
   'bg-danger-soft text-danger',
 ];

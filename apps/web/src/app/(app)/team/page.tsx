@@ -1,13 +1,20 @@
 import { memberListQuerySchema } from '@dakly/contracts/team';
 
 import { TeamScreen } from '@/features/team/components/team-screen';
+import { parseMemberFilters } from '@/features/team/member-filters';
 import { requireSession } from '@/lib/require-session';
 import { webSignupCodeChannel } from '@/platform/config/env';
 
 export default async function TeamPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; cursor?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    cursor?: string;
+    search?: string;
+    role?: string;
+    status?: string;
+  }>;
 }) {
   const session = await requireSession();
   if (!session.currentStore?.canViewTeam)
@@ -28,6 +35,7 @@ export default async function TeamPage({
     <TeamScreen
       tab={query.tab === 'roles' ? 'roles' : 'members'}
       cursor={parsed.data.cursor}
+      filters={parseMemberFilters(query)}
       inviteChannel={webSignupCodeChannel() === 'email' ? 'email' : 'phone'}
     />
   );

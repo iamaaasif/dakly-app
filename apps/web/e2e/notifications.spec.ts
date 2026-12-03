@@ -23,7 +23,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 test('shows a stored notification in the bell and list and marks it done', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   const session = (await (await context.request.get('/api/me/context')).json()) as SessionContext;
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const notificationId = randomUUID();
@@ -33,21 +33,45 @@ test('shows a stored notification in the bell and list and marks it done', async
       [notificationId, session.currentStore!.storeId, session.user.id, `e2e:${notificationId}`],
     );
     await page.goto('/dashboard');
-    await page.getByRole('button', { name: 'Open notifications, 1 unread' }).click();
+    const bell = page.getByRole('button', { name: 'Open notifications, 1 unread' });
+    await bell.click();
     await expect(page).toHaveURL(/notifications=all/);
     await page.getByRole('tab', { name: 'Fix now' }).click();
     await expect(page).toHaveURL(/notifications=fix_now/);
     const sheet = page.getByRole('dialog', { name: 'Notifications' });
     await expect(sheet.getByText('Reconnect your Facebook page')).toBeVisible();
-    await page.setViewportSize({ width: 360, height: 800 });
-    expect(await sheet.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 360, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      expect(await sheet.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      if (process.env.POLISH_EVIDENCE) {
+        await page.screenshot({
+          path: testInfo.outputPath(`notifications-todo-${viewport.width}.png`),
+        });
+      }
+    }
+    await sheet.getByRole('button', { name: 'Mark all as read' }).click();
+    await expect(sheet.getByText('Seen', { exact: true })).toBeVisible();
     await sheet.getByRole('button', { name: 'Done', exact: true }).click();
-    await expect(sheet.getByText('Done', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('Reconnect your Facebook page')).toHaveCount(0);
+    await sheet.getByRole('tab', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(/notificationView=done/);
+    await expect(sheet.getByText('Reconnect your Facebook page')).toBeVisible();
+    if (process.env.POLISH_EVIDENCE) {
+      for (const width of [360, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.screenshot({
+          path: testInfo.outputPath('notifications-done-' + width + '.png'),
+        });
+      }
+    }
     await expect(
       page.getByRole('button', { name: 'Open notifications, 0 unread', includeHidden: true }),
     ).toBeVisible();

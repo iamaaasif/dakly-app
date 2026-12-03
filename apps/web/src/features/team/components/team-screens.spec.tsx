@@ -115,6 +115,30 @@ describe('Team screens', () => {
     expect(screen.queryByRole('button', { name: 'Invite member' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove member' })).toBeNull();
   });
+  it.each([
+    ['owner', 'builtInRole'],
+    ['3fed7e62-29a6-43ed-b0cf-49b78a189ed4', 'roleId'],
+  ] as const)('sends role %s and status to the API before pagination', async (role, key) => {
+    const fetch = vi.fn(async () =>
+      response({ seats: { used: 5, limit: 10 }, items: [], nextCursor: 'next-member' }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    show(
+      <MembersScreen
+        filters={{ role, status: 'invited', search: 'Rina' }}
+        onChangeFilters={() => {}}
+      />,
+    );
+    const next = await screen.findByRole('link', { name: 'Next page' });
+    expect(fetch).toHaveBeenCalledWith(
+      `/api/members?limit=50&${key}=${role}&status=invited`,
+      expect.anything(),
+    );
+    expect(next.getAttribute('href')).toBe(
+      `/team?tab=members&search=Rina&role=${role}&status=invited&cursor=next-member`,
+    );
+    expect(screen.getByText('Search applies to members on this page.')).toBeTruthy();
+  });
   it('keeps built-in roles read-only and carries the custom-role cursor in the URL', async () => {
     vi.stubGlobal('fetch', async () =>
       response({

@@ -1,7 +1,17 @@
+import {
+  ChevronRight,
+  MessageSquare,
+  ShoppingBag,
+  TrendingUp,
+  Truck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
 import type { DashboardResponse } from '@dakly/contracts/dashboard';
+import type { DueSummaryResponse } from '@dakly/contracts/due-book';
 import { formatCount } from '@dakly/contracts/money';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { cn } from '@dakly/ui/cn';
@@ -12,6 +22,7 @@ export type DashboardActivity = {
   chatsWaiting?: number;
   ordersToConfirm?: number;
   ordersToPack?: number;
+  due?: DueSummaryResponse;
 };
 
 type OverviewProps = {
@@ -21,192 +32,122 @@ type OverviewProps = {
   store: NonNullable<SessionContext['currentStore']>;
 };
 
-type OverviewTileDetails = {
-  title: string;
+type Tile = {
+  label: string;
   value: string;
-  detail: ReactNode;
+  detail: string;
+  icon: LucideIcon;
+  tone: string;
   href?: string;
-  count?: number;
 };
 
-function reportChangeText(total: bigint, previous: bigint) {
-  if (previous === 0n) return 'New';
-  const delta = total - previous;
-  if (delta === 0n) return '0.0%';
-  const magnitude = delta < 0n ? -delta : delta;
-  const tenths = (magnitude * 1000n + previous / 2n) / previous;
-  return `${delta < 0n ? '-' : '+'}${formatCount(tenths / 10n)}.${tenths % 10n}%`;
+function overviewTiles({ data, period, activity, store }: OverviewProps): Tile[] {
+  const { sales, orders, newCustomers } = data?.cards ?? {};
+  return [
+    store.canViewChats && {
+      label: 'Chats waiting for you',
+      value: count(activity.chatsWaiting),
+      detail: 'Chats that need your team',
+      href: '/chats',
+      icon: MessageSquare,
+      tone: 'bg-danger-soft text-danger',
+    },
+    store.canViewOrders && {
+      label: 'New orders today',
+      value: count(orders?.points.at(-1)),
+      detail: 'Placed today',
+      icon: ShoppingBag,
+      tone: 'bg-warning-soft text-warning',
+    },
+    sales && {
+      label: `Sales in ${period} days`,
+      value: formatWholeTaka(BigInt(sales.totalPoisha)),
+      detail: 'Total sales',
+      href: store.canViewAnalytics ? '/analytics' : undefined,
+      icon: TrendingUp,
+      tone: 'bg-success-soft text-success',
+    },
+    store.canViewOrders && {
+      label: 'Orders to pack',
+      value: count(activity.ordersToPack),
+      detail: 'Confirmed and ready to pack',
+      href: '/orders?stage=to_pack',
+      icon: Truck,
+      tone: 'bg-primary-soft text-action',
+    },
+    dueTile(store, activity.due),
+    newCustomers && {
+      label: 'New customers today',
+      value: count(newCustomers.points.at(-1)),
+      detail: 'Added today',
+      href: '/customers',
+      icon: Users,
+      tone: 'bg-primary-soft text-action',
+    },
+  ].filter((tile) => tile !== undefined && tile !== false);
 }
 
-function SalesChange({
-  sales,
-  period,
-}: {
-  sales: NonNullable<DashboardResponse['cards']['sales']>;
-  period: number;
-}) {
-  const last = BigInt(sales.previousPoisha);
-  const current = BigInt(sales.totalPoisha);
-  if (!last) return <span>In the last {period} days</span>;
-  const comparison = `vs previous ${period} days`;
-  return (
-    <span
-      className={cn(current > last && 'text-success-soft', current < last && 'text-warning-soft')}
-    >
-      {reportChangeText(current, last)}{' '}
-      <span className="sr-only @min-[550px]/dashboard:not-sr-only">{comparison}</span>
-    </span>
-  );
+function dueTile(store: OverviewProps['store'], due: DueSummaryResponse | undefined) {
+  if (!store.canViewDueBook) return undefined;
+  return {
+    label: 'Due to collect',
+    value: due ? formatWholeTaka(BigInt(due.totalOwedPoisha)) : '—',
+    detail: due ? `Customers owing: ${count(due.customersOwing)}` : 'Due book balance',
+    href: '/due-book',
+    icon: Wallet,
+    tone: 'bg-warning-soft text-warning',
+  };
 }
 
-export function DashboardOverview({ data, period, activity, store }: OverviewProps) {
-  const sales = data?.cards.sales;
-  const recentSales = sales?.pointsPoisha.slice(-2).reduce((sum, point) => sum + BigInt(point), 0n);
-  const { chatsWaiting } = activity;
-  const newOrders = countNewOrders(activity);
-  const tiles = overviewTiles({ sales, period, store, newOrders, chatsWaiting }).filter(
-    (tile) => tile !== undefined && tile !== false,
-  );
+export function DashboardOverview(props: OverviewProps) {
+  const tiles = overviewTiles(props);
+  if (!tiles.length) return null;
   return (
-    <section
-      aria-label="Shop overview"
-      className={cn(
-        'relative grid items-center gap-6 overflow-hidden rounded-lg bg-inverse p-5.5 text-on-primary @min-[920px]/dashboard:p-8',
-        tiles.length > 0 && '@min-[920px]/dashboard:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]',
-      )}
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-40 -right-30 size-105 rounded-full bg-radial-[circle] from-primary/20 to-transparent to-65%"
-      />
-      <div className="relative flex min-w-0 flex-col items-start gap-3">
-        <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-on-primary/8 px-3 text-xs font-semibold text-on-primary/85">
-          <span aria-hidden="true" className="size-1.75 rounded-full bg-success-soft" />
-          {store.canViewChats ? 'Your AI sales assistant' : 'Shop overview'}
-        </span>
-        <h2 className="text-lg leading-tight font-bold tracking-tight text-balance @min-[580px]/dashboard:text-xl">
-          {recentSales === undefined
-            ? 'Here’s what’s happening in your shop.'
-            : `${formatWholeTaka(recentSales)} in sales since yesterday.`}
-        </h2>
-        <p className="text-base text-on-primary/70">{activitySummary(newOrders, chatsWaiting)}</p>
+    <section aria-label="Shop overview" className="space-y-3">
+      <h2 className="text-md font-semibold tracking-tight">Today at a glance</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {tiles.map((tile) => (
+          <OverviewTile key={tile.label} {...tile} />
+        ))}
       </div>
-      <OverviewTiles tiles={tiles} />
     </section>
   );
 }
 
-function OverviewTiles({ tiles }: { tiles: OverviewTileDetails[] }) {
-  if (!tiles.length) return null;
-  return (
-    <div
-      className={cn(
-        'relative grid grid-cols-2 gap-2.5 @min-[580px]/dashboard:auto-cols-fr @min-[580px]/dashboard:grid-flow-col @min-[580px]/dashboard:grid-cols-none',
-        // With an odd number of tiles the first one takes the full width on a narrow screen.
-        tiles.length % 2 === 1 && '*:first:col-span-2 @min-[580px]/dashboard:*:first:col-span-1',
-      )}
-    >
-      {tiles.map((tile) => (
-        <OverviewTile key={tile.title} {...tile} />
-      ))}
-    </div>
-  );
+function count(value: number | string | undefined) {
+  return value === undefined ? '—' : formatCount(BigInt(value));
 }
 
-function activitySummary(orders?: number, chats?: number) {
-  if (orders && chats) return 'Review orders and reply to customers who need your attention.';
-  if (orders) return 'Review orders waiting to be confirmed or packed.';
-  if (chats) return 'Reply to customers who need your attention.';
-  return 'Review your shop’s activity and next steps.';
-}
-
-function countNewOrders({ ordersToConfirm, ordersToPack }: DashboardActivity) {
-  if (ordersToConfirm === undefined || ordersToPack === undefined) return undefined;
-  return ordersToConfirm + ordersToPack;
-}
-
-function overviewTiles({
-  sales,
-  period,
-  store,
-  newOrders,
-  chatsWaiting,
-}: {
-  sales?: DashboardResponse['cards']['sales'];
-  period: number;
-  store: OverviewProps['store'];
-  newOrders?: number;
-  chatsWaiting?: number;
-}) {
-  return [
-    sales && {
-      title: `Sales in ${period} days`,
-      value: formatWholeTaka(BigInt(sales.totalPoisha)),
-      detail: <SalesChange sales={sales} period={period} />,
-      href: store.canViewAnalytics ? '/analytics' : undefined,
-    },
-    store.canViewOrders && {
-      title: 'New orders',
-      value: displayCount(newOrders),
-      count: newOrders,
-      detail: newOrders === 0 ? 'All caught up' : 'To confirm or pack',
-      href: '/orders',
-    },
-    store.canViewChats && {
-      title: 'Chats waiting',
-      value: displayCount(chatsWaiting),
-      count: chatsWaiting,
-      detail: waitingLabel(chatsWaiting),
-      href: '/chats',
-    },
-  ];
-}
-
-function displayCount(value?: number) {
-  return value === undefined ? '—' : formatCount(value);
-}
-
-function waitingLabel(value?: number) {
-  if (value === undefined) return 'Waiting in Chats';
-  return value > 0 ? 'Needs your attention' : 'None need you';
-}
-
-function OverviewTile({ title, value, detail, href, count }: OverviewTileDetails) {
+function OverviewTile({ label, value, detail, icon: Icon, tone, href }: Tile) {
   const content = (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className="text-xs leading-tight font-semibold text-on-primary/70">{title}</span>
-        {count ? (
-          <span
-            aria-hidden="true"
-            className="hidden min-w-5.5 rounded-full bg-primary px-1.5 text-center text-xs font-bold text-on-primary @min-[600px]/dashboard:inline"
-          >
-            {formatCount(count)}
-          </span>
-        ) : null}
+      <div className="flex items-center gap-2">
+        <span className={cn('grid size-8 shrink-0 place-items-center rounded-md', tone)}>
+          <Icon size={16} aria-hidden="true" />
+        </span>
+        <span className="text-sm font-semibold">{label}</span>
+        {href && (
+          <ChevronRight aria-hidden="true" size={16} className="ml-auto shrink-0 text-text-muted" />
+        )}
       </div>
-      <span
-        title={value}
-        className="text-md leading-none font-bold tracking-tight break-words tabular-nums @min-[580px]/dashboard:text-lg"
-      >
+      <p className="text-xl leading-tight font-bold tracking-tight break-words tabular-nums">
         {value}
-      </span>
-      <span className="text-xs leading-tight font-semibold text-on-primary/70">{detail}</span>
+      </p>
+      <p className="text-xs text-text-muted">{detail}</p>
     </>
   );
-  const tileClass =
-    'flex min-w-0 flex-col gap-2 rounded-lg border border-on-primary/10 bg-on-primary/5 p-3.5 text-left @min-[580px]/dashboard:p-4';
+  const tile = 'grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-4';
   return href ? (
     <Link
       href={href}
       className={cn(
-        tileClass,
-        'hover:bg-on-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-on-primary',
+        tile,
+        'hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
       )}
     >
       {content}
     </Link>
   ) : (
-    <div className={tileClass}>{content}</div>
+    <div className={tile}>{content}</div>
   );
 }

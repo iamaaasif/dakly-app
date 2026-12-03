@@ -57,7 +57,7 @@ function StorePreview() {
 }
 
 const channels = [
-  { title: 'WhatsApp', hint: 'Coming soon', icon: MessageCircle, color: 'text-success' },
+  { title: 'WhatsApp', hint: 'Customer chats', icon: MessageCircle, color: 'text-success' },
   {
     title: 'Facebook Messenger',
     hint: 'Chats and post comments',

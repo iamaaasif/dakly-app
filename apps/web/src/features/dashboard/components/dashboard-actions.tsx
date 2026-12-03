@@ -1,5 +1,6 @@
 import { Check, Megaphone, MessageSquare, ShoppingBag, Sparkles, Truck, Users } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { cn } from '@dakly/ui/cn';
@@ -14,9 +15,10 @@ type ActionsProps = {
   store: Store;
   stoppedBuying?: number;
   support: DashboardSupportLink;
+  sales?: ReactNode;
 };
 
-const panel = 'rounded-lg border border-border bg-surface shadow-xs';
+const panel = 'rounded-lg border border-border bg-surface';
 const actionLink =
   'inline-flex min-h-10 shrink-0 items-center justify-center rounded-control px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
@@ -83,11 +85,11 @@ function DashboardTasks(props: ActionsProps) {
       <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-3 sm:px-5.5">
         <div>
           <h2 id="dashboard-tasks" className="text-md font-bold tracking-tight">
-            Your to-do list
+            Needs your attention
           </h2>
           <p className="text-sm text-text-muted">Orders and customers that need your attention.</p>
         </div>
-        <span className="shrink-0 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold">
+        <span className="shrink-0 rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">
           {tasks.length} to do
         </span>
       </div>
@@ -109,7 +111,7 @@ function DashboardTasks(props: ActionsProps) {
                 href={href}
                 className={cn(
                   actionLink,
-                  'col-start-2 justify-self-start bg-inverse text-on-primary hover:bg-inverse/85 @min-[400px]/dashboard-tasks:col-start-auto',
+                  'col-start-2 justify-self-start border border-border bg-surface hover:bg-surface-hover @min-[400px]/dashboard-tasks:col-start-auto',
                 )}
               >
                 {label}
@@ -220,9 +222,12 @@ function DashboardSupport({ support }: { support: DashboardSupportLink }) {
 
 export function DashboardActions(props: ActionsProps) {
   return (
-    <div className="grid min-w-0 items-start gap-6 @min-[920px]/dashboard:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <DashboardTasks {...props} />
-      <div className="grid min-w-0 gap-6">
+    <div className="grid min-w-0 gap-4">
+      <div className={cn('grid min-w-0 items-start gap-4', props.sales && 'lg:grid-cols-2')}>
+        {props.sales}
+        <DashboardTasks {...props} />
+      </div>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         <QuickActions store={props.store} />
         <DashboardSupport support={props.support} />
       </div>

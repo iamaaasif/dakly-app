@@ -49,7 +49,12 @@ test('invites a new recipient, changes live access and transfers ownership to th
     await page.getByRole('button', { name: 'Save role', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByRole('heading', { name: 'Team reader', exact: true })).toBeVisible();
+    await pictures(page, 'team-roles');
     await page.getByRole('link', { name: 'Members', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
+    await pictures(page, 'team-members');
+    await filterTeamMembers(page);
+    await loadLaterTeamRoles(page, database, fixture.storeId);
     await pausedDialog(page);
     await dialogKeyboard(page);
     await invite(page, fixture.recipientEmail, 'Team reader');
@@ -99,7 +104,8 @@ test('invites a new recipient, changes live access and transfers ownership to th
       await recipientContext.request.get('/api/me/context')
     ).json()) as SessionContext;
     await page.goto('/team?tab=roles');
-    await page.getByRole('button', { name: 'Edit role', exact: true }).click();
+    await page.getByRole('button', { name: 'Actions for Team reader' }).click();
+    await page.getByRole('menuitem', { name: 'Edit role', exact: true }).click();
     await page.getByRole('group', { name: 'Team' }).getByText('No access', { exact: true }).click();
     await page.getByRole('button', { name: 'Save role', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -132,7 +138,6 @@ test('invites a new recipient, changes live access and transfers ownership to th
     ).toBe(1);
     await page.goto('/team');
     await expect(page.getByRole('heading', { name: fixture.name, exact: true })).toBeVisible();
-    await pictures(page, 'team-members');
     await emailInvitation(page, recipient, { fixture, seen });
   } finally {
     await scrubPage(page);
@@ -146,7 +151,7 @@ async function invite(page: Page, target: string, role: string) {
   await page.getByRole('button', { name: 'Invite member', exact: true }).click();
   if (target.includes('@')) await page.getByLabel('Invite by').selectOption('email');
   await privateInput(page, target.includes('@') ? 'email' : 'phone', target);
-  await page.getByLabel('Role', { exact: true }).selectOption({ label: role });
+  await page.getByRole('radio', { name: new RegExp(`^${role}(?:$| )`) }).check();
   await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 }
@@ -156,6 +161,8 @@ async function dialogKeyboard(page: Page) {
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await pictures(page, 'team-invite');
+  await page.setViewportSize({ width: 360, height: 900 });
   await dialog.getByRole('button', { name: 'Close dialog' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(dialog.getByRole('button', { name: 'Send invitation' })).toBeFocused();
@@ -185,7 +192,7 @@ async function transfer(
   await expect(owner.getByText(/Recipient account/)).toHaveCount(0);
   await recipient
     .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Account', exact: true })
+    .getByRole('link', { name: 'Settings', exact: true })
     .click();
   await recipient.getByRole('link', { name: 'Ownership transfer' }).click();
   await expect(recipient.getByRole('button', { name: 'Send ownership code' })).toBeHidden();
@@ -235,8 +242,60 @@ async function emailInvitation(
   await recipient.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(recipient.getByText('Invitation accepted.')).toBeVisible();
 }
+async function filterTeamMembers(page: Page) {
+  const role = page.getByLabel('Filter by role');
+  const status = page.getByLabel('Filter by status');
+  await role.selectOption('owner');
+  const request = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/members' &&
+      url.searchParams.get('builtInRole') === 'owner' &&
+      url.searchParams.get('status') === 'active'
+    );
+  });
+  await status.selectOption('active');
+  expect((await request).status()).toBe(200);
+  await expect(page).toHaveURL(/role=owner&status=active/);
+  await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
+  await pictures(page, 'team-filters');
+  await role.selectOption('');
+  await status.selectOption('');
+  await expect(page).toHaveURL(/\/team\?tab=members$/);
+}
+
+async function loadLaterTeamRoles(
+  page: Page,
+  database: ReturnType<typeof createDatabase>,
+  storeId: string,
+) {
+  const roleId = 'ffffffff-ffff-4fff-bfff-fffffffffff0';
+  try {
+    await database.pool.query(
+      "insert into roles(id,store_id,name,permissions) select gen_random_uuid(), $1, 'Paging role ' || number, '{}'::jsonb from generate_series(1,50) as number",
+      [storeId],
+    );
+    await database.pool.query(
+      "insert into roles(id,store_id,name,permissions) values($1,$2,'Paging role last','{}'::jsonb)",
+      [roleId, storeId],
+    );
+    await page.reload();
+    const role = page.getByLabel('Filter by role');
+    await expect(role.locator(`option[value="${roleId}"]`)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Load more roles', exact: true }).click();
+    await role.selectOption(roleId);
+    await expect(page).toHaveURL(new RegExp(`role=${roleId}`));
+    await expect(page.getByRole('heading', { name: 'No matching members' })).toBeVisible();
+  } finally {
+    await database.pool.query("delete from roles where store_id=$1 and name like 'Paging role %'", [
+      storeId,
+    ]);
+  }
+  await page.goto('/team');
+}
+
 async function pictures(page: Page, name: string) {
-  for (const width of [360, 1280]) {
+  for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

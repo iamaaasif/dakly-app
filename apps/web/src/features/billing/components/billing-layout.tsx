@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { cn } from '@dakly/ui/cn';
-import { PageHeader } from '@dakly/ui/page-header';
+
+import { SettingsWorkspace } from '@/components/settings-workspace';
 
 const sections = [
   { title: 'Overview', href: '/billing' },
@@ -18,8 +19,7 @@ export function BillingLayout({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto w-full max-w-[960px] space-y-5 px-4 py-6 md:px-10 md:py-8">
-      <PageHeader title="Billing" description="Manage your plan, usage and payments." />
+    <SettingsWorkspace active="plan">
       <nav
         aria-label="Billing sections"
         className="grid grid-cols-3 gap-1 rounded-lg bg-neutral-soft p-1"
@@ -39,7 +39,7 @@ export function BillingLayout({
         ))}
       </nav>
       {children}
-    </main>
+    </SettingsWorkspace>
   );
 }
 

@@ -12,7 +12,7 @@ const badgeVariants = cva('inline-flex items-center rounded-sm text-xs font-medi
       warning: 'bg-warning-soft text-warning',
       danger: 'bg-danger-soft text-danger',
       info: 'bg-info-soft text-info',
-      ai: 'bg-ai-soft text-ai',
+      ai: 'bg-ai-soft text-ai-text',
       inverse: 'bg-inverse text-on-primary',
     },
   },

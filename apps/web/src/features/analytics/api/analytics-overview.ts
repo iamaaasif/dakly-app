@@ -14,7 +14,10 @@ import type {
 import { useSessionContext } from '@/lib/session-context';
 import { useStoreRequest } from '@/lib/store-request';
 
-export function analyticsHref({ tab, period, compare, sort, channel, search }: AnalyticsView) {
+export function analyticsHref(
+  { tab, period, compare, sort, channel, search }: AnalyticsView,
+  path: '/analytics' | '/analytics/chats' = '/analytics',
+) {
   const params = new URLSearchParams({ tab, period: String(period) });
   if (!compare) params.set('compare', 'off');
   if (tab === 'campaigns') {
@@ -22,7 +25,7 @@ export function analyticsHref({ tab, period, compare, sort, channel, search }: A
     if (channel !== 'all') params.set('channel', channel);
     if (search) params.set('search', search);
   }
-  return `/analytics?${params}`;
+  return `${path}?${params}`;
 }
 
 export function useAnalyticsOverview(period: AnalyticsView['period']) {

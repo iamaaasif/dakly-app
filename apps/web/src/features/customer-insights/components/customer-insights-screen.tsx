@@ -116,7 +116,7 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
       ) : null}
       {insight.tipText ? (
         <p>
-          <span className="mr-1.5 text-xs font-semibold text-ai">AI TIP</span>
+          <span className="mr-1.5 text-xs font-semibold text-ai-text">AI TIP</span>
           {insight.tipText}
         </p>
       ) : null}

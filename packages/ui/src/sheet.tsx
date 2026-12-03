@@ -6,7 +6,7 @@ import { useRef, type ReactElement, type ReactNode } from 'react';
 import { Button } from './button';
 import { cn } from './cn';
 
-const widthClasses = { default: 'max-w-sm', wide: 'max-w-xl' };
+const widthClasses = { default: 'max-w-sm', wide: 'max-w-xl', large: 'max-w-180' };
 
 const sideClasses = {
   left: 'motion-drawer-left left-0 border-r',

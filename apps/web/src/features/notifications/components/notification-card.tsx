@@ -1,24 +1,35 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
+import {
+  ArrowUpRight,
+  ChartNoAxesCombined,
+  Check,
+  CreditCard,
+  Lightbulb,
+  ShieldCheck,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 
 import {
+  type NotificationCategory,
   type NotificationResponse,
   type NotificationStatus,
   snoozeNotificationSchema,
   type SnoozeNotificationInput,
 } from '@dakly/contracts/notifications';
 import { Badge, type BadgeProps } from '@dakly/ui/badge';
-import { Button } from '@dakly/ui/button';
-import { Card } from '@dakly/ui/card';
+import { Button, buttonVariants } from '@dakly/ui/button';
+import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
 
 import { useMarkNotificationDone } from '../api/mark-notification-done';
 import { useMarkNotificationSeen } from '../api/mark-notification-seen';
 import { useSnoozeNotification } from '../api/snooze-notification';
-import { formatDateTime } from '@/lib/format-date';
+import { formatDateTime, formatShortDate } from '@/lib/format-date';
 
 const statusBadges: Record<NotificationStatus, { label: string; variant: BadgeProps['variant'] }> =
   {
@@ -28,30 +39,45 @@ const statusBadges: Record<NotificationStatus, { label: string; variant: BadgePr
     done: { label: 'Done', variant: 'success' },
   };
 
+const categoryIcons: Record<NotificationCategory, { icon: LucideIcon; className: string }> = {
+  activity: { icon: ChartNoAxesCombined, className: 'bg-success-soft text-success' },
+  sell_more: { icon: Lightbulb, className: 'bg-primary-soft text-action-hover' },
+  fix_now: { icon: TriangleAlert, className: 'bg-danger-soft text-danger' },
+  billing: { icon: CreditCard, className: 'bg-info-soft text-info' },
+  security: { icon: ShieldCheck, className: 'bg-ai-soft text-ai' },
+};
+
 export function NotificationCard({ notification }: { notification: NotificationResponse }) {
   const badge = statusBadges[notification.status];
+  const { icon: Icon, className } = categoryIcons[notification.category];
+  const { snoozedUntil, status, createdAt } = notification;
+  const snoozed = status === 'snoozed' && snoozedUntil;
   return (
-    <Card className="space-y-2 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="font-semibold break-words">{notification.title}</h3>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+    <article className="flex items-start gap-3 p-3 sm:p-4">
+      <span
+        aria-hidden="true"
+        className={cn('grid size-10 shrink-0 place-items-center rounded-lg', className)}
+      >
+        <Icon size={18} strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h4 className="font-semibold wrap-anywhere">{notification.title}</h4>
+          <Badge variant={badge.variant}>{badge.label}</Badge>
+        </div>
+        <p className="mt-1 text-sm wrap-anywhere text-text-muted">
+          {notification.body ? `${notification.body} · ` : null}
+          <time dateTime={snoozed || createdAt} title={formatDateTime(snoozed || createdAt)}>
+            {snoozed ? `Snoozed until ${formatDateTime(snoozed)}` : formatShortDate(createdAt)}
+          </time>
+        </p>
+        {status === 'done' ? (
+          <NotificationLink notification={notification} className="mt-2" />
+        ) : (
+          <NotificationActions notification={notification} />
+        )}
       </div>
-      {notification.body ? <p className="break-words">{notification.body}</p> : null}
-      <p className="text-sm text-text-muted">
-        {notification.snoozedUntil && notification.status === 'snoozed'
-          ? `Snoozed until ${formatDateTime(notification.snoozedUntil)}`
-          : formatDateTime(notification.createdAt)}
-      </p>
-      {notification.actionUrl ? (
-        <Link
-          href={notification.actionUrl}
-          className="inline-flex min-h-10 items-center text-action underline"
-        >
-          Open
-        </Link>
-      ) : null}
-      {notification.status === 'done' ? null : <NotificationActions notification={notification} />}
-    </Card>
+    </article>
   );
 }
 
@@ -61,30 +87,68 @@ function NotificationActions({ notification }: { notification: NotificationRespo
   const snooze = useSnoozeNotification(notification.id);
   const error = seen.error ?? done.error ?? snooze.error;
   const pending = seen.isPending || done.isPending || snooze.isPending;
+
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-start gap-2">
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-start gap-x-2">
+        <NotificationLink notification={notification} />
+        <Button
+          variant="secondary"
+          className="px-2"
+          aria-label="Done"
+          title="Mark done"
+          disabled={pending}
+          onClick={() => done.mutate()}
+        >
+          <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+        </Button>
         {notification.status === 'new' ? (
-          <Button variant="secondary" disabled={pending} onClick={() => seen.mutate()}>
+          <Button
+            variant="link"
+            className="px-2 text-sm"
+            disabled={pending}
+            onClick={() => seen.mutate()}
+          >
             Mark seen
           </Button>
         ) : null}
-        <Button variant="secondary" disabled={pending} onClick={() => done.mutate()}>
-          Done
-        </Button>
         <details>
-          <summary className="inline-flex min-h-10 cursor-pointer items-center rounded-md px-2 text-action underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <summary className="inline-flex min-h-10 items-center rounded-md px-2 text-sm font-medium text-action hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
             Snooze
           </summary>
           <SnoozeForm pending={pending} onSnooze={(input) => snooze.mutate(input)} />
         </details>
       </div>
       {error ? (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-sm text-danger">
           {error.message}
         </p>
       ) : null}
     </div>
+  );
+}
+
+function NotificationLink({
+  notification,
+  className,
+}: {
+  notification: NotificationResponse;
+  className?: string;
+}) {
+  if (!notification.actionUrl) return null;
+  const secondary = notification.category === 'activity' || notification.status === 'done';
+  return (
+    <Link
+      href={notification.actionUrl}
+      className={cn(
+        buttonVariants({ variant: secondary ? 'secondary' : 'primary' }),
+        'px-3 text-sm',
+        className,
+      )}
+    >
+      Open
+      <ArrowUpRight size={16} strokeWidth={1.75} aria-hidden="true" />
+    </Link>
   );
 }
 

@@ -136,6 +136,38 @@ it('associates rejected mailbox codes with the verification input', async () => 
   );
 });
 
+it('validates a display name and saves the normalized value for the signed-in account', async () => {
+  const writes: { path: string; method?: string; body: unknown }[] = [];
+  const fetch = vi.fn(async (path: string, init: RequestInit) => {
+    const saved = { ...profile, name: writes.length ? 'Rina Akter' : profile.name };
+    if (init.method === 'PATCH') {
+      expect(init.headers).toMatchObject({ 'X-Session-Context': 'account-only' });
+      writes.push({ path, method: init.method, body: JSON.parse(String(init.body)) });
+      saved.name = 'Rina Akter';
+    }
+    return Response.json(saved, { headers: { 'x-session-context': 'account-only' } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+  show(<SecurityScreen tab="profile" />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Edit name' }));
+  const name = screen.getByRole('textbox', { name: 'Display name' });
+  await user.clear(name);
+  await user.click(screen.getByRole('button', { name: 'Save name' }));
+  expect(name.getAttribute('aria-invalid')).toBe('true');
+  expect(writes).toEqual([]);
+  await user.type(name, '  Rina Akter  ');
+  await user.click(screen.getByRole('button', { name: 'Save name' }));
+  await screen.findByText('Rina Akter');
+  expect(writes).toEqual([{ path: '/api/me', method: 'PATCH', body: { name: 'Rina Akter' } }]);
+});
+
 it('keeps unacknowledged backup codes after a failed profile refresh', async () => {
   const prototype = HTMLDialogElement.prototype;
   const originalShow = Object.getOwnPropertyDescriptor(prototype, 'showModal');

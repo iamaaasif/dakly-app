@@ -1,10 +1,11 @@
 'use client';
-import { Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { Button } from '@dakly/ui/button';
 
+import { DaklyWordmark } from './dakly-wordmark';
 import { ShellNavigation } from './shell-navigation';
 
 type MobileNavigationProps = {
@@ -47,6 +48,9 @@ export function MobileNavigation({ session, blocked, onSignOut }: MobileNavigati
         <h2 id="navigation-title" className="sr-only">
           Navigation
         </h2>
+        <div className="absolute top-4 left-4">
+          <DaklyWordmark />
+        </div>
         <Button
           variant="secondary"
           className="absolute top-3 right-3 px-2"
@@ -55,13 +59,27 @@ export function MobileNavigation({ session, blocked, onSignOut }: MobileNavigati
         >
           <X aria-hidden="true" size={20} />
         </Button>
-        <ShellNavigation
-          session={session}
-          onSignOut={onSignOut}
-          onNavigate={() => dialog.current?.close()}
-        />
+        <div className="flex h-full min-h-0 flex-col">
+          <ShellNavigation session={session} onNavigate={() => dialog.current?.close()} />
+          <MobileSignOut onSignOut={onSignOut} />
+        </div>
       </dialog>
     </>
+  );
+}
+
+function MobileSignOut({ onSignOut }: { onSignOut: () => Promise<void> }) {
+  return (
+    <div className="shrink-0 border-t border-border px-3 py-2.5">
+      <button
+        type="button"
+        onClick={() => void onSignOut()}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        <LogOut aria-hidden="true" size={16} />
+        Log out
+      </button>
+    </div>
   );
 }
 

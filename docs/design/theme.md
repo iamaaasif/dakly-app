@@ -1,48 +1,50 @@
 # Theme
 
-The tokens Dakly's web app is built from. Values were measured from the design prototype and rounded to a small set; on 26 November 2026 the greys, borders, soft fills, text and warning colours moved to the Figma "Dakly" design (sampled from its Inbox frame), at Asif's choice. Components use the token names, never the raw values. The tokens are defined once as CSS variables in `packages/ui/src/theme.css` and exposed to Tailwind through `@theme` (task WEB-1 in [tasks.md](../tasks.md)).
+Components use the shared CSS variables from `packages/ui/src/theme.css`. Tailwind exposes the same variables to the web and admin apps. [Dakly Brand & Colors palette](https://www.figma.com/design/RGeyTfk0FwDaOH0WSYdk7P/Dakly?node-id=223-3533)
 
 ## Colour
 
 | Token                       | Light     | Use                                                                                    |
 | --------------------------- | --------- | -------------------------------------------------------------------------------------- |
-| `--color-background`        | `#F1F0EF` | Page background                                                                        |
+| `--color-background`        | `#F0F0F0` | Page background                                                                        |
 | `--color-variation-surface` | `#F7F7F7` | Variant table header and selected-row actions                                          |
-| `--color-variation-control` | `#F2F2F2` | Variation chips and option action buttons                                              |
-| `--color-variation-border`  | `#E4E4E4` | Variation cards, grid and amount field borders                                         |
+| `--color-variation-control` | `#F0F0F0` | Variation chips and option action buttons                                              |
+| `--color-variation-border`  | `#DBDBDB` | Variation cards, grid and amount field borders                                         |
 | `--color-surface`           | `#FFFFFF` | Cards, panels, inputs                                                                  |
-| `--color-surface-muted`     | `#FAF8F7` | Table headers, selected rows, quiet fills                                              |
-| `--color-neutral-soft`      | `#F1EFEC` | Neutral badges (Waiting for them)                                                      |
-| `--color-border`            | `#EFEBE8` | Decorative card borders                                                                |
-| `--color-border-strong`     | `#DDD7D2` | Decorative dividers only                                                               |
-| `--color-text`              | `#16110D` | Body text, headings                                                                    |
-| `--color-text-secondary`    | `#4F4640` | Inbox folder names and other quiet labels                                              |
-| `--color-text-muted`        | `#766C65` | Secondary text, labels, captions                                                       |
-| `--color-text-subtle`       | `#A79D96` | Disabled or decorative text only                                                       |
-| `--color-primary`           | `#F06306` | Decorative brand accent                                                                |
-| `--color-primary-hover`     | `#C24F04` | Brand text on white only                                                               |
-| `--color-primary-soft`      | `#FFF3E9` | Active nav background, highlighted cards                                               |
-| `--color-action`            | `#C24F04` | Interactive fills and link text on white or page background                            |
-| `--color-action-hover`      | `#A84303` | Primary button hover                                                                   |
-| `--color-focus`             | `#C24F04` | Focus outline on white or page background                                              |
-| `--color-input-border`      | `#E8E3DF` | Input and secondary button boundaries (light, as in the Figma design)                  |
-| `--color-danger-hover`      | `#961D15` | Destructive button hover                                                               |
+| `--color-surface-muted`     | `#F7F7F7` | Table headers, selected rows, quiet fills                                              |
+| `--color-neutral-soft`      | `#F0F0F0` | Neutral badges (Waiting for them)                                                      |
+| `--color-border`            | `#DBDBDB` | Decorative card borders                                                                |
+| `--color-border-strong`     | `#BFBFBF` | Decorative dividers only                                                               |
+| `--color-text`              | `#0E0E0E` | Body text, headings                                                                    |
+| `--color-text-secondary`    | `#3D3D3D` | Inbox folder names and other quiet labels                                              |
+| `--color-text-muted`        | `#525252` | Secondary text, labels, captions                                                       |
+| `--color-text-subtle`       | `#737373` | Disabled or decorative text only                                                       |
+| `--color-primary`           | `#0049F7` | Brand color and primary buttons                                                        |
+| `--color-primary-hover`     | `#003ED6` | Primary button hover                                                                   |
+| `--color-primary-soft`      | `#EFF4FF` | Active nav background, highlighted cards                                               |
+| `--color-action`            | `#0049F7` | Interactive fills and link text on white or page background                            |
+| `--color-action-hover`      | `#003ED6` | Primary button hover                                                                   |
+| `--color-action-pressed`    | `#0033B3` | Pressed primary controls                                                               |
+| `--color-focus`             | `#0049F7` | Focus outline on white or page background                                              |
+| `--color-input-border`      | `#737373` | Input and secondary button boundaries                                                  |
+| `--color-danger-hover`      | `#7F1D1D` | Destructive button hover                                                               |
 | `--color-on-primary`        | `#FFFFFF` | Text on primary                                                                        |
-| `--color-inverse`           | `#211A16` | Dark buttons (Ask Dakly AI, AI agent), toasts                                          |
-| `--color-success`           | `#14663D` | Positive change, "AI is handling", delivered                                           |
-| `--color-success-soft`      | `#E4F3EA` | Success badges and banners                                                             |
-| `--color-warning`           | `#6B4300` | Needs attention, running low                                                           |
-| `--color-warning-soft`      | `#FFF7E5` | Warning badges                                                                         |
-| `--color-danger`            | `#B4231A` | Errors, destructive actions, failed                                                    |
-| `--color-danger-soft`       | `#FDECE6` | Error banners                                                                          |
-| `--color-info`              | `#1F4FA3` | Neutral information, links in tables                                                   |
-| `--color-info-soft`         | `#E4ECFA` | Info badges                                                                            |
+| `--color-inverse`           | `#0E0E0E` | Dark buttons (Ask Dakly AI, AI agent), toasts                                          |
+| `--color-success`           | `#065F46` | Positive change, "AI is handling", delivered                                           |
+| `--color-success-soft`      | `#ECFDF3` | Success badges and banners                                                             |
+| `--color-warning`           | `#92400E` | Needs attention, running low                                                           |
+| `--color-warning-soft`      | `#FEF9E7` | Warning badges                                                                         |
+| `--color-danger`            | `#991B1B` | Errors, destructive actions, failed                                                    |
+| `--color-danger-soft`       | `#FEF2F2` | Error banners                                                                          |
+| `--color-info`              | `#075985` | Neutral information, links in tables                                                   |
+| `--color-info-soft`         | `#F0F9FF` | Info badges                                                                            |
 | `--color-facebook`          | `#1665D8` | The Continue with Facebook button (white text, 5.4:1)                                  |
 | `--color-facebook-hover`    | `#1255B3` | Hover fill of the Facebook button                                                      |
 | `--color-instagram`         | `#B82D7C` | Instagram channel icon (white icon, 5.7:1; the single pink stands in for the gradient) |
 | `--color-whatsapp`          | `#25D366` | WhatsApp channel logo only                                                             |
-| `--color-ai`                | `#7A2B8A` | The AI badge and AI-written labels                                                     |
-| `--color-ai-soft`           | `#F1E3F6` | AI badge background                                                                    |
+| `--color-ai`                | `#477AFF` | Decorative AI accents and gradient starts                                              |
+| `--color-ai-text`           | `#00288F` | AI badges and labels on light surfaces                                                 |
+| `--color-ai-soft`           | `#EFF4FF` | AI badge background                                                                    |
 
 Channel colours (Messenger blue, WhatsApp green, Instagram gradient) appear only in channel icons, never as UI colours.
 
@@ -50,9 +52,11 @@ Dark mode is not in release 1. Keep every colour behind a token so it can be add
 
 Normal text needs at least 4.5:1 contrast. The 3:1 large-text exception starts at 18 pt (24 CSS px), or 14 pt (about 18.67 CSS px) bold; 14 px semibold does not qualify. See [W3C contrast minimum](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum).
 
-The brand orange on white measures 3.235:1 and is decorative. White text uses the action fill (4.758:1), its hover fill, or danger fills. Muted text on white is 5.118:1; use muted for placeholders on white inputs. Muted on surface-muted is 4.83:1. Neutral badges use the main text token on neutral-soft (16.3:1); muted on neutral-soft is only 4.46:1. Subtle text on white is 2.656:1 and is restricted to disabled or decorative content. The strong decorative border on white is 1.426:1. Focus uses a 2 px outline with a 2 px offset so it sits against the surrounding white or page background.
+Blue 500 is the main brand and action fill. Blue 50 is the muted brand background, Blue 600 is the primary hover fill, Blue 700 is the pressed fill, Blue 800 is strong accent text, and Blue 950 is the deep brand background. The shared theme includes all eleven blue shades for use in data and branding.
 
-Status badges pair each status text token with its matching soft fill (all exceed 5.3:1). The input border follows the design and is 1.27:1 on white, below the WCAG 3:1 non-text minimum; inputs on white keep a visible label and the focus outline, and the search box adds the surface-muted fill. Do not use action text on primary-soft: that pair falls below 4.5:1. Use action-hover text there instead.
+The shared neutral ramp runs from Neutral 50 to Neutral 950. Variation controls and borders use Neutral 100 and 200. The six opacity tokens use Primary 500 and Neutral 950 at 4%, 8%, and 16%. Card shadows use Neutral 950 at 8%, and overlay shadows use it at 16%.
+
+The status text and background pairs come from the alert samples in the brand guide. Success uses `#065F46` on `#ECFDF3`, warning uses `#92400E` on `#FEF9E7`, danger uses `#991B1B` on `#FEF2F2`, and info uses `#075985` on `#F0F9FF`. These pairs are pending additions to the Figma Color collection. Destructive hover uses the existing `#7F1D1D` UI shade pending a design token. The Color collection defines the four decorative status accents. Focus rings are 2 px with a 2 px offset. Dark surfaces use Blue 300 for the focus ring.
 
 ## Type
 
@@ -84,4 +88,4 @@ Weights: 400, 500, 600, 700 only. Numbers in tables and KPI cards use `tabular-n
 
 ## Icons
 
-`lucide-react`, 16 px in buttons and tables, 20 px in nav and 16 px in the collapsed icon rail, stroke width 1.75. No emoji in the UI.
+`lucide-react`, 16 px in controls, tables, and navigation, stroke width 1.75. No emoji in the UI.

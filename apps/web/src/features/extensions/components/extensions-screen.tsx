@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 
+import { Card } from '@dakly/ui/card';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 import { useToast } from '@dakly/ui/toast';
@@ -8,6 +9,7 @@ import { useToast } from '@dakly/ui/toast';
 import { useChangeExtensions, useStoreExtensions } from '../api/extensions';
 import { ExtensionCard } from './extension-card';
 import { extensionCards, type ExtensionCard as ExtensionCardData } from './extension-catalog';
+import { SettingsWorkspace } from '@/components/settings-workspace';
 import { useSessionContext } from '@/lib/session-context';
 
 type ChangeableName = ExtensionCardData['name'];
@@ -19,32 +21,34 @@ export function ExtensionsScreen() {
   const enabled = new Set<string>(store.data?.extensions ?? []);
   const { toggle, saving, failure } = useToggleExtension(enabled);
   return (
-    <main className="space-y-6 p-4 md:p-8">
-      <ExtensionsHeader
-        count={store.data ? extensionCards.filter(({ name }) => enabled.has(name)).length : null}
-      />
-      {store.error ? (
-        <QueryError message={store.error.message} onRetry={() => void store.refetch()} />
-      ) : null}
-      {failure ? (
-        <p role="alert" className="text-danger">
-          {failure}
-        </p>
-      ) : null}
-      {store.isPending ? <Skeleton className="h-64 w-full" /> : null}
-      {store.data ? (
-        <ExtensionGrid
-          enabled={enabled}
-          canChange={canChange}
-          saving={saving}
-          onToggle={(name, on) => void toggle(name, on)}
+    <SettingsWorkspace active="extensions">
+      <Card className="space-y-4 p-4 md:p-5">
+        <ExtensionsHeader
+          count={store.data ? extensionCards.filter(({ name }) => enabled.has(name)).length : null}
         />
-      ) : null}
-    </main>
+        {store.error ? (
+          <QueryError message={store.error.message} onRetry={() => void store.refetch()} />
+        ) : null}
+        {failure ? (
+          <p role="alert" className="text-danger">
+            {failure}
+          </p>
+        ) : null}
+        {store.isPending ? <Skeleton className="h-64 w-full" /> : null}
+        {store.data ? (
+          <ExtensionList
+            enabled={enabled}
+            canChange={canChange}
+            saving={saving}
+            onToggle={(name, on) => void toggle(name, on)}
+          />
+        ) : null}
+      </Card>
+    </SettingsWorkspace>
   );
 }
 
-function ExtensionGrid(props: {
+function ExtensionList(props: {
   enabled: Set<string>;
   canChange: boolean;
   saving: boolean;
@@ -53,7 +57,7 @@ function ExtensionGrid(props: {
   const { enabled, canChange, saving, onToggle } = props;
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="divide-y divide-border border-t border-border">
         {extensionCards.map((card) => (
           <ExtensionCard
             key={card.name}
@@ -76,7 +80,7 @@ function ExtensionsHeader({ count }: { count: number | null }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-page font-bold tracking-tight">Extensions</h1>
+        <h2 className="text-md font-semibold">Extensions</h2>
         <p className="mt-1 text-sm text-text-muted">
           Turn on only what fits how you sell. Turned-off extensions are hidden from the menu, and
           your data is kept.

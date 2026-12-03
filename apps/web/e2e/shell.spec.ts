@@ -104,7 +104,7 @@ test('preserves a draft on focus, disposes it on shop change and writes only to 
     await expect(page.getByRole('combobox', { name: 'Current shop' })).toHaveValue(
       fixture.storeIds[0],
     );
-    await page.locator('aside').getByRole('link', { name: 'Account', exact: true }).click();
+    await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Support access' })).toBeVisible();
     await page.locator('aside').getByRole('link', { name: 'Contacts' }).click();
 
@@ -144,7 +144,7 @@ test('preserves a draft on focus, disposes it on shop change and writes only to 
     ]);
     expect(unwrittenDraft.rows).toEqual([]);
 
-    await page.locator('aside').getByRole('link', { name: 'Account', exact: true }).click();
+    await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Ownership transfer' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Support access' })).toHaveCount(0);
     await page.locator('aside').getByRole('link', { name: 'Contacts' }).click();

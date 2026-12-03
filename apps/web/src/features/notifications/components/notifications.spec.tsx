@@ -135,13 +135,42 @@ describe('Notification bell and list', () => {
     ).toBeTruthy();
   });
 
+  it('finds an older pending notification when the first page contains only completed cards', async () => {
+    serve((url) => {
+      if (url.searchParams.get('status')) return page([]);
+      if (url.searchParams.get('cursor')) return page([reconnect]);
+      return Response.json({
+        items: [{ ...reconnect, status: 'done', title: 'Completed card' }],
+        nextCursor: reconnect.id,
+      });
+    });
+    show();
+    const older = await screen.findByRole('button', { name: 'Show older notifications' });
+    expect(screen.queryByText('Nothing here yet')).toBeNull();
+    expect(screen.queryByText('Completed card')).toBeNull();
+    await userEvent.click(older);
+    expect(await screen.findByText('Reconnect your Facebook page')).toBeTruthy();
+  });
+
+  it('loads completed notifications in the Done view without showing pending cards', async () => {
+    navigation.search = 'notifications=all&notificationView=done';
+    const requests = serve((url) => {
+      const status = url.searchParams.get('status');
+      if (status === 'new') return page([]);
+      if (status === 'done') return page([{ ...reconnect, status: 'done' }]);
+      return page([{ ...reconnect, title: 'Pending notification' }]);
+    });
+    show();
+    expect(await screen.findByText('Reconnect your Facebook page')).toBeTruthy();
+    expect(screen.queryByText('Pending notification')).toBeNull();
+    expect(requests.some(({ url }) => url.searchParams.get('status') === 'done')).toBe(true);
+  });
+
   it('shows the unread count and the cards of the tab in the URL', async () => {
     navigation.search = 'notifications=fix_now';
     const requests = serve(() => page([reconnect]));
     show();
-    const card = (await screen.findByText('Reconnect your Facebook page')).closest(
-      'div',
-    )!.parentElement!;
+    const card = await screen.findByRole('article');
     expect(within(card).getByText('New')).toBeTruthy();
     expect(within(card).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/settings');
     expect(
@@ -152,6 +181,26 @@ describe('Notification bell and list', () => {
     expect(list.url.searchParams.get('category')).toBe('fix_now');
     await userEvent.click(screen.getByRole('tab', { name: 'Billing' }));
     expect(navigation.replaced).toEqual(['/dashboard?notifications=billing']);
+  });
+
+  it('marks all notifications as read without moving them to Done', async () => {
+    let status: NotificationResponse['status'] = 'new';
+    serve((url, init) => {
+      if (init.method === 'POST' && url.pathname === '/api/notifications/seen') {
+        status = 'seen';
+        return new Response(null, { status: 204 });
+      }
+      if (url.searchParams.get('status') === 'new') {
+        return page(status === 'new' ? [reconnect] : []);
+      }
+      return page([{ ...reconnect, status }]);
+    });
+    show();
+    await screen.findByRole('button', { name: 'Open notifications, 1 unread', hidden: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Mark all as read' }));
+    await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
+    expect(await screen.findByText('Seen')).toBeTruthy();
+    expect(screen.getByText('Reconnect your Facebook page')).toBeTruthy();
   });
 
   it('marks a card done and refreshes the unread count', async () => {
@@ -171,7 +220,7 @@ describe('Notification bell and list', () => {
     await screen.findByRole('button', { name: 'Open notifications, 0 unread', hidden: true });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Done' })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Mark seen' })).toBeNull();
-    expect(screen.getByText('Done', { selector: 'span' })).toBeTruthy();
+    expect(screen.queryByText('Reconnect your Facebook page')).toBeNull();
   });
 
   it('snoozes a card until the picked time and shows a refused change', async () => {

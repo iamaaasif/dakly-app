@@ -117,3 +117,32 @@ it('sends only changed fields, clears nullable values and retains a draft on ord
   await user.click(screen.getByRole('button', { name: 'Save store information' }));
   await waitFor(() => expect(writes).toEqual([{ legalName: null }]));
 });
+
+it('normalizes a website, saves only the website, and clears it with null', async () => {
+  const writes: unknown[] = [];
+  let saved = { ...store, websiteUrl: 'https://old.example.test' as string | null };
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (init.method === 'PATCH') {
+      expect(path).toBe('/api/store');
+      const input = JSON.parse(String(init.body)) as { websiteUrl: string | null };
+      writes.push(input);
+      saved = { ...saved, ...input };
+    }
+    return Response.json(saved, { headers: { 'x-session-context': 'verified' } });
+  });
+
+  show('store');
+  const user = userEvent.setup();
+  const website = await screen.findByRole('textbox', { name: 'Website' });
+  expect(website).toHaveProperty('value', 'https://old.example.test');
+  const save = screen.getByRole('button', { name: 'Save store information' });
+  await user.clear(website);
+  await user.type(website, 'shop.example.test');
+  await user.click(save);
+  await waitFor(() => expect(website).toHaveProperty('value', 'https://shop.example.test'));
+  await user.clear(website);
+  await user.click(save);
+  await waitFor(() =>
+    expect(writes).toEqual([{ websiteUrl: 'https://shop.example.test' }, { websiteUrl: null }]),
+  );
+});
