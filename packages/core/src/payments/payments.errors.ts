@@ -8,6 +8,7 @@ export const PAYMENT_ERRORS = {
     message: 'The advance must be more than zero and no more than what is still unpaid',
   },
   PAYMENT_LINK_NOT_FOUND: { status: 404, message: 'Payment link not found' },
+  PAYMENT_LINK_RATE_LIMITED: { status: 429, message: 'Too many payment link requests' },
   PAYMENT_CALLBACK_INVALID: { status: 400, message: 'Payment callback body is required' },
   PAYMENT_CALLBACK_TOO_LARGE: { status: 413, message: 'Payment callback is too large' },
   PAYMENT_CALLBACK_RATE_LIMITED: { status: 429, message: 'Too many payment callbacks' },
