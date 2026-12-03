@@ -19,6 +19,7 @@ import type { ReplyWaitSource } from '../workflow-checks';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
+import { WorkflowTaskFields } from './workflow-task-fields';
 import { WhatsAppTemplateFields } from './workflow-whatsapp-template-fields';
 import { smsAvailable } from '@/lib/messaging-channels';
 
@@ -344,6 +345,13 @@ function ActionFields({
       <PrivateReplyFields
         action={step.action}
         onChange={(action) => onChange({ ...step, action })}
+      />
+    );
+  if (step.action.action === 'create_task')
+    return (
+      <WorkflowTaskFields
+        title={step.action.title}
+        onChange={(title) => onChange({ ...step, action: { action: 'create_task', title } })}
       />
     );
   return null;

@@ -231,6 +231,42 @@ test('saves plain-text workflow link tracking from the send step', async ({
   }
 });
 
+test('adds and saves a staff follow-up task on the canvas', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Follow up after Eid', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const title = 'ঈদের অর্ডার নিয়ে ফোন করুন';
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Create task', exact: true }).click();
+    const steps = page.getByRole('list', { name: 'Workflow steps' });
+    const task = steps.getByRole('listitem').filter({ hasText: 'Create task' });
+    await task.getByRole('button', { name: /^Edit step / }).click();
+    const field = page.getByRole('textbox', { name: 'Task title' });
+    await field.fill('');
+    await expect(page.getByText('Enter a title of 1 to 200 characters.')).toBeVisible();
+    await field.fill(title);
+    await expect(page.getByText('Enter a title of 1 to 200 characters.')).toHaveCount(0);
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-task');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'workflow-task');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await task.getByRole('button', { name: /^Edit step / }).click();
+    await expect(field).toHaveValue(title);
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,

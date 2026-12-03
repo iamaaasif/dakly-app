@@ -16,6 +16,7 @@ function service(replies: Partial<CommentAutomationRepliesService>) {
     replies as CommentAutomationRepliesService,
     {} as ContactsService,
     {} as AuditService,
+    { createFromAutomation: async () => true },
   );
 }
 const publicStep = (next = 'end') =>

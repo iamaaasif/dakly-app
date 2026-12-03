@@ -61,6 +61,11 @@ export class ContactFollowUpsService {
     return (await this.responses([row]))[0]!;
   }
 
+  async createFromAutomation(storeId: string, contactId: string, title: string): Promise<boolean> {
+    const row = await this.repository.create(storeId, contactId, { title, source: 'automation' });
+    return row !== undefined;
+  }
+
   async change(
     storeId: string,
     key: { contactId: string; followUpId: string },
