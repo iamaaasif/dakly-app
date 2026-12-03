@@ -4,7 +4,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { FormProvider, useForm, type UseFormReturn } from 'react-hook-form';
+import {
+  FormProvider,
+  useForm,
+  type UseFormReturn,
+  useFormContext,
+  useWatch,
+} from 'react-hook-form';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
 import {
@@ -19,7 +25,11 @@ import { MakeOrderFields } from './make-order-fields';
 import { useCreateOrder } from '@/lib/order-entry/create-order';
 import { useStoreRequest } from '@/lib/store-request';
 
-type MakeOrderFormProps = { conversation: ConversationResponse; contactPhone: string | null };
+type MakeOrderFormProps = {
+  conversation: ConversationResponse;
+  contactPhone: string | null;
+  onAskMissing?: (text: string) => boolean;
+};
 
 // A masked phone has an X in it and cannot be saved as the delivery number.
 const fullPhone = (phone: string | null) => (phone && /^\d+$/.test(phone) ? phone : '');
@@ -35,7 +45,7 @@ function useFillPhone(
   }, [contactPhone, form]);
 }
 
-export function MakeOrderForm({ conversation, contactPhone }: MakeOrderFormProps) {
+export function MakeOrderForm({ conversation, contactPhone, onAskMissing }: MakeOrderFormProps) {
   const client = useQueryClient();
   const { contextTag } = useStoreRequest();
   const create = useCreateOrder<CreateConversationOrderInput>(
@@ -83,6 +93,7 @@ export function MakeOrderForm({ conversation, contactPhone }: MakeOrderFormProps
         </h3>
         <fieldset disabled={busy} className="space-y-3">
           <MakeOrderFields />
+          {onAskMissing ? <AskForMissingDetails onDraft={onAskMissing} /> : null}
         </fieldset>
         <MakeOrderFooter
           placed={placed}
@@ -92,6 +103,41 @@ export function MakeOrderForm({ conversation, contactPhone }: MakeOrderFormProps
         />
       </form>
     </FormProvider>
+  );
+}
+
+function AskForMissingDetails({ onDraft }: { onDraft: (text: string) => boolean }) {
+  const { control } = useFormContext<CreateConversationOrderValues>();
+  const recipient = useWatch({ control, name: 'recipient' });
+  const items = useWatch({ control, name: 'items' });
+  const [draftTooLong, setDraftTooLong] = useState(false);
+  const missing = [
+    !recipient.name.trim() && 'প্রাপকের নাম',
+    !recipient.phone.trim() && 'ফোন নম্বর',
+    !recipient.address.trim() && 'ডেলিভারির ঠিকানা',
+    !recipient.areaId && 'জেলা',
+    items.some(({ variantId }) => !variantId) && 'পণ্য ও সাইজ',
+    items.some(({ quantity }) => !quantity) && 'পরিমাণ',
+  ].filter(Boolean);
+  return (
+    <div>
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={missing.length === 0}
+        onClick={() =>
+          setDraftTooLong(!onDraft(`অর্ডারটি নিতে দয়া করে ${missing.join(', ')} জানাবেন।`))
+        }
+      >
+        Ask customer for missing details
+      </Button>
+      {draftTooLong ? (
+        <p role="alert" className="mt-2 text-danger">
+          Shorten the reply draft and try again.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
