@@ -1,0 +1,8 @@
+{
+  "matches": [
+    {
+      "vulnerability": { "id": "FIXTURE-HIGH", "severity": "High" },
+      "artifact": { "name": "synthetic-release-package" }
+    }
+  ]
+}

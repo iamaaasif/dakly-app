@@ -20,9 +20,11 @@ import { useSessionContext } from '@/lib/session-context';
 export function CustomerPanel({
   conversation,
   query,
+  onAskMissing,
 }: {
   conversation: ConversationResponse;
   query: ChatScreenQuery;
+  onAskMissing?: (text: string) => boolean;
 }) {
   const { data: session } = useSessionContext();
   const contact = useChatContact(conversation.contactId);
@@ -56,7 +58,11 @@ export function CustomerPanel({
         </TabsList>
         <TabsContent value="order" className="pt-0">
           {session?.currentStore?.canEditOrders ? (
-            <MakeOrderForm conversation={conversation} contactPhone={contact.data?.phone ?? null} />
+            <MakeOrderForm
+              conversation={conversation}
+              contactPhone={contact.data?.phone ?? null}
+              onAskMissing={onAskMissing}
+            />
           ) : (
             <p className="p-3 text-text-muted">Making an order needs Edit Orders access.</p>
           )}

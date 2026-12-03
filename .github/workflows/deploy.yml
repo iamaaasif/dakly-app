@@ -1,11 +1,13 @@
 name: Deploy
 
-# A push to main builds the images and deploys that commit to staging.
+# A successful main-branch CI run builds the images and deploys that commit to staging.
 # Production is a manual run: pick the target, the action and, for a deploy, an image tag
 # that staging already runs. The production environment holds the approval rule.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
     branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       target:
@@ -26,45 +28,69 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.event_name == 'push' && 'staging' || inputs.target }}
+  group: deploy-${{ github.event_name == 'workflow_run' && 'staging' || inputs.target }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.event_name == 'push'
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      published: ${{ steps.publish.outputs.ready }}
     steps:
       - uses: actions/checkout@v5
-      - name: Check the registry is set up
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Check the commit and registry
         id: registry
         env:
           REGISTRY: ${{ vars.DAKLY_REGISTRY }}
-        run: echo "ready=$([ -n "$REGISTRY" ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          TAG: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          read -r main_sha _ < <(git ls-remote --exit-code origin refs/heads/main)
+          if [ "$TAG" = "$main_sha" ] && [ -n "$REGISTRY" ]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Build and scan release images
+        if: steps.registry.outputs.ready == 'true'
+        env:
+          REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+          TAG: ${{ github.event.workflow_run.head_sha }}
+        run: bash scripts/build-and-scan-images.sh "$REGISTRY/dakly" "$TAG"
       - if: steps.registry.outputs.ready == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ vars.DAKLY_REGISTRY }}
           username: ${{ secrets.REGISTRY_TOKEN }}
           password: ${{ secrets.REGISTRY_TOKEN }}
-      - if: steps.registry.outputs.ready == 'true'
+      - name: Publish scanned images
+        id: publish
+        if: steps.registry.outputs.ready == 'true'
         env:
           REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+          TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
           for image in api worker web migrate; do
-            docker build --target "$image" -f deploy/Dockerfile \
-              -t "$REGISTRY/dakly-$image:$GITHUB_SHA" .
-            docker push "$REGISTRY/dakly-$image:$GITHUB_SHA"
+            docker push "$REGISTRY/dakly-$image:$TAG"
           done
+          echo "ready=true" >>"$GITHUB_OUTPUT"
 
   deploy:
     needs: build
-    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.build.outputs.published == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: ${{ github.event_name == 'push' && 'staging' || inputs.target }}
+    environment: ${{ github.event_name == 'workflow_run' && 'staging' || inputs.target }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Check the server is set up
         id: server
         env:
@@ -81,11 +107,19 @@ jobs:
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           REGISTRY: ${{ vars.DAKLY_REGISTRY }}
-          ACTION: ${{ github.event_name == 'push' && 'deploy' || inputs.action }}
-          TAG: ${{ github.event_name == 'push' && github.sha || inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.action }}
+          TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.tag }}
         run: |
           if [ "$ACTION" = deploy ] && [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
             echo "A deploy needs a 40 character commit SHA as the tag." >&2; exit 1
+          fi
+          if [ "$EVENT_NAME" = workflow_run ]; then
+            read -r main_sha _ < <(git ls-remote --exit-code origin refs/heads/main)
+            if [ "$TAG" != "$main_sha" ]; then
+              echo "::notice::Main has advanced. Skipping the older automatic deployment."
+              exit 0
+            fi
           fi
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" >~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
