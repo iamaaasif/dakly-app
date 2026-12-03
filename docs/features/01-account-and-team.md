@@ -14,15 +14,15 @@ Release 1 sends account codes by email. Requesting an SMS code returns `SMS_COMI
 
 ## Purpose
 
-Lets a shop owner sign up with a mobile number, create a store, invite staff with roles, and keeps every request tied to one verified store. Every other feature depends on this: until it exists, every store route returns `401 STORE_REQUIRED`.
+Lets a shop owner sign up by email, create a store and invite staff with roles. The verified session selects the store for each store request. Every other feature depends on this: until it exists, every store route returns `401 STORE_REQUIRED`.
 
 ## Decisions that change the PRD
 
 The product requirements below are the PRD text from 12 November 2026. Where a later decision changed it, the decision wins:
 
-- D20: release 1 has five ways to sign in: a code sent to a phone, a code sent to an email, phone with password, email with password, and Google. The sign-in screen shows the Email tab. Codes, password resets, team invites, trial and billing reminders and new-device alerts go by email when the person has a verified email, and by SMS otherwise. Only email campaigns wait for a later release.
+- D20 describes the original account contact options. D51 makes email the release 1 route for account codes and defers the SMS fallback. Existing mobiles remain usable for password sign-in, and owners can use their linked Google or Facebook identity.
 - D22: transactional email goes through SendGrid in production and Mailpit in development, behind `EmailDriver`.
-- D14 and D15: renewals are paid by bKash (automatic through a bKash agreement), Nagad or City Bank card (pay link). Rocket is not a payment method.
+- D14, D15 and D51: the release 1 renewal is paid for one period with a Nagad pay link. The older bKash agreement and saved-card requirements are deferred.
 - D1: the Shop counter staff role and the Physical Shop steps in the setup checklist arrive with Physical Shop in release 2.
 - Q11: the PRD puts an organisation above stores in release 1. Until Asif answers, a user has memberships in stores and there is no organisation table.
 
@@ -60,6 +60,8 @@ Get a shop owner from "never heard of Dakly" to a working setup in one sitting, 
 ### How it works
 
 **Sign-up**
+
+The steps below describe the original mobile prototype. Release 1 verifies the email address and then collects the business details.
 
 1. Step 1 validates fields inline. Mobile must be a valid Bangladeshi number not already registered; if it is, show "This number already has an account. Sign in instead" with a link.
 2. Dakly sends a 6-digit SMS code (valid 10 minutes, max 5 tries, resend after 30 seconds, max 5 sends per number per hour and 20 per IP per hour).
