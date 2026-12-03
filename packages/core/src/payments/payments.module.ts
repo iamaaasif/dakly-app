@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
+import { InvoicesModule } from '../invoices/invoices.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrdersModule } from '../orders/orders.module';
 import { CacheModule } from '../platform/cache/cache.module';
@@ -36,6 +37,7 @@ import { RefundsService } from './refunds.service';
     CacheModule,
     CryptoModule,
     ClockModule,
+    InvoicesModule,
     NotificationsModule,
     OrdersModule,
     OutboxModule,

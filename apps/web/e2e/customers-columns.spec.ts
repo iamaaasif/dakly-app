@@ -67,7 +67,7 @@ test('shows the columns picked in the Columns menu and keeps them in the address
     await page.getByRole('button', { name: 'Columns' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Consent' }).click();
     await expect(page).toHaveURL(
-      /columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Csource%2Ctags%2Cconsent/,
+      /columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Corders%2Cspent%2Clast_purchase%2Csource%2Ctags%2Cconsent/,
     );
     await expect(page).toHaveURL(/search=/);
     await expect(table.getByText('arif@example.test')).toBeVisible();
@@ -88,11 +88,15 @@ test('shows the columns picked in the Columns menu and keeps them in the address
     await page.getByRole('button', { name: 'Columns' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Phone' }).click();
     await expect(table.locator('th', { hasText: 'Phone' })).toHaveCount(0);
+    for (const name of ['Orders', 'Spent', 'Last purchase']) {
+      await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+      await expect(table.locator('th', { hasText: name })).toHaveCount(0);
+    }
 
     await page.setViewportSize({ width: 360, height: 800 });
     await page.keyboard.press('Escape');
     await page.goto(
-      `/customers?search=${encodeURIComponent(name)}&columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Csource%2Ctags%2Cconsent`,
+      `/customers?search=${encodeURIComponent(name)}&columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Corders%2Cspent%2Clast_purchase%2Csource%2Ctags%2Cconsent`,
     );
     await expect(page.getByRole('listitem').getByText('arif@example.test')).toBeVisible();
     await expect
