@@ -19,28 +19,54 @@ export function CloseBusinessScreen() {
   const { data: session } = useSessionContext();
   const closure = useStoreClosure();
   const settings = useStoreSettings();
-  let content = <Skeleton className="h-64 w-full" />;
-  if (!session?.currentStore?.canCloseStore)
-    content = <p role="status">Only the Owner can close the business.</p>;
-  else if (closure.error)
-    content = <QueryError message={closure.error.message} onRetry={() => void closure.refetch()} />;
-  else if (closure.data?.status === 'closing')
-    content = <ClosingNotice deleteAfter={closure.data.deleteAfter} />;
-  else if (closure.data && settings.data) content = <CloseForm storeName={settings.data.name} />;
+  const suspended = closure.data?.status === 'suspended';
   return (
     <main className="space-y-6 p-4 md:p-8">
       <div>
-        <h1 className="text-xl font-bold md:text-2xl">Close business</h1>
-        <p className="mt-1 text-sm text-text-muted">
-          Stop your plan and delete this store&apos;s data after 30 days.
-        </p>
+        <h1 className="text-xl font-bold md:text-2xl">
+          {suspended ? 'Export shop data' : 'Close business'}
+        </h1>
+        {!suspended ? (
+          <p className="mt-1 text-sm text-text-muted">
+            Stop your plan and delete this store&apos;s data after 30 days.
+          </p>
+        ) : null}
       </div>
       <Link href="/settings" className="inline-flex min-h-10 items-center text-action underline">
         Back to settings
       </Link>
-      <div className="max-w-2xl space-y-6">{content}</div>
+      <div className="max-w-2xl space-y-6">
+        <ClosurePanel
+          canCloseStore={Boolean(session?.currentStore?.canCloseStore)}
+          closure={closure}
+          storeName={settings.data?.name}
+        />
+      </div>
     </main>
   );
+}
+
+function ClosurePanel({
+  canCloseStore,
+  closure,
+  storeName,
+}: {
+  canCloseStore: boolean;
+  closure: ReturnType<typeof useStoreClosure>;
+  storeName: string | undefined;
+}) {
+  if (!canCloseStore) return <p role="status">Only the Owner can close the business.</p>;
+  if (closure.error)
+    return <QueryError message={closure.error.message} onRetry={() => void closure.refetch()} />;
+  switch (closure.data?.status) {
+    case 'closing':
+      return <ClosingNotice deleteAfter={closure.data.deleteAfter} />;
+    case 'suspended':
+      return <ExportSection suspended />;
+    case 'active':
+      if (storeName) return <CloseForm storeName={storeName} />;
+  }
+  return <Skeleton className="h-64 w-full" />;
 }
 
 function ClosingNotice({ deleteAfter }: { deleteAfter: string }) {
@@ -56,14 +82,16 @@ function ClosingNotice({ deleteAfter }: { deleteAfter: string }) {
   );
 }
 
-function ExportSection() {
+function ExportSection({ suspended = false }: { suspended?: boolean }) {
   const download = useExportBeforeClosing();
   return (
     <section className="space-y-3" aria-label="Download your data">
-      <h2 className="font-semibold">Download your data first</h2>
+      <h2 className="font-semibold">
+        {suspended ? 'Download your data' : 'Download your data first'}
+      </h2>
       <p className="text-sm text-text-muted">
-        Keep a copy of your customers and your orders with their sales lines. After 30 days they
-        cannot be recovered.
+        Keep a copy of your customers and your orders with their sales lines.
+        {suspended ? null : ' After 30 days they cannot be recovered.'}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button

@@ -161,6 +161,39 @@ async function screenshotBoth(page: Page, directory: string | undefined, name: s
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
+test('picks and saves a Tag added trigger from the canvas', async ({ page, context, baseURL }) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Follow up with Eid shoppers', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit trigger' }).click();
+    await page.getByRole('combobox', { name: 'Trigger' }).click();
+    await page.getByRole('option', { name: 'Tag added' }).click();
+    const change = page.getByRole('dialog', { name: 'Change trigger to Tag added?' });
+    await change.getByRole('textbox', { name: 'Tag' }).fill('ঈদ-ক্রেতা');
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-24');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'tag-trigger');
+    await change.getByRole('button', { name: 'Change trigger' }).click();
+    await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit trigger' }).click();
+    await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,

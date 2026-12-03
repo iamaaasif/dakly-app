@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
 import { aiRuns } from '@dakly/db/schema/ai';
@@ -14,12 +14,40 @@ describe('AiRunsRepository', () => {
   const repository = new AiRunsRepository(tenant);
 
   beforeAll(async () => fixture.setup());
-  afterAll(async () => {
-    await app.pool.end();
+  afterEach(async () => {
     await fixture.connection.pool.query('delete from ai_runs where store_id=any($1::uuid[])', [
       [fixture.a, fixture.b],
     ]);
+  });
+  afterAll(async () => {
+    await app.pool.end();
     await fixture.close();
+  });
+
+  it('sums daily UTC spend per shop, including failed attempts', async () => {
+    const midnight = new Date('2026-11-21T00:00:00Z');
+    const previousNight = new Date('2026-11-20T23:59:59Z');
+    const run = {
+      purpose: 'chat_reply',
+      tier: 'reply',
+      model: 'gpt-6.1-terra',
+      promptVersion: 'chat-reply.v1',
+      outcome: 'completed',
+      costMicroUsd: 300,
+    } satisfies AiRun;
+
+    await repository.insert(fixture.a, { ...run, createdAt: previousNight });
+    await repository.insert(fixture.a, {
+      ...run,
+      createdAt: midnight,
+      outcome: 'timeout',
+      costMicroUsd: 100,
+    });
+    await repository.insert(fixture.a, { ...run, createdAt: midnight });
+    await repository.insert(fixture.b, { ...run, createdAt: midnight });
+
+    expect(await repository.spentSince(fixture.a, midnight)).toBe(400);
+    expect(await repository.spentSince(fixture.b, midnight)).toBe(300);
   });
 
   it('records the selected store and keeps the run hidden from other stores', async () => {

@@ -470,6 +470,20 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     });
   });
 
+  it('ends a queued automation without sending when the shop is suspended', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-held', hoursAgo: 2 }]);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const runId = await dueRun(sendStep(['messenger']), contactId);
+    await admin.pool.query("update stores set status='suspended' where id=$1", [storeId]);
+    try {
+      await runStep(runId);
+      expect(await outcome(runId)).toMatchObject({ run: { status: 'failed' }, steps: [] });
+      expect(provider).not.toHaveBeenCalled();
+    } finally {
+      await admin.pool.query("update stores set status='active' where id=$1", [storeId]);
+    }
+  });
+
   it('sends on the Instagram account where the contact wrote, as text without buttons', async () => {
     const contactId = await shopper([
       { pageId: pages.newer, psid: 'psid-fb', hoursAgo: 10 },
