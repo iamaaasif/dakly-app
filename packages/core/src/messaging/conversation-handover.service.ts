@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
+import { StoresService } from '../stores/stores.service';
 import { recordConversationChange } from './conversation-change-audit';
 import type { ConversationRow } from './inbox-responses';
 import { InboxRepository } from './inbox.repository';
@@ -45,6 +46,7 @@ export class ConversationHandoverService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   // A hand-over nobody claims returns to the AI after returnAfterMinutes; null keeps it with people.
@@ -79,6 +81,8 @@ export class ConversationHandoverService {
     return this.transaction.run(storeId, async () => {
       const before = await this.workflowChats.findActive(storeId, chat);
       if (!before) return 'no_active_chat' as const;
+      const { extensions } = await this.stores.settings(storeId);
+      if (!extensions.includes('chats')) return 'no_active_chat' as const;
       if (before.responder === 'human') return 'already_human' as const;
       const after = await this.writeHandover(
         storeId,

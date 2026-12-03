@@ -179,6 +179,30 @@ it('hands an unambiguous active chat to staff once with a workflow line', async 
   expect(audit.rows).toHaveLength(1);
 });
 
+it('leaves an active chat untouched if Chats was switched off before workflow handover', async () => {
+  const { storeId, conversationId } = await chatWithCustomer();
+  const inbox = app.get(InboxService);
+  const { contactId, status, responder } = await inbox.get(storeId, conversationId);
+  await admin.pool.query("update stores set extensions = '{}' where id = $1", [storeId]);
+
+  expect(await inbox.handOverFromWorkflow(storeId, { contactId, conversationId })).toBe(
+    'no_active_chat',
+  );
+
+  const conversation = await admin.pool.query(
+    'select status, responder from conversations where store_id = $1 and id = $2',
+    [storeId, conversationId],
+  );
+  expect(conversation.rows).toEqual([{ status, responder }]);
+  const effects = await admin.pool.query(
+    `select id from messages where store_id = $1 and conversation_id = $2 and kind = 'system'
+     union all
+     select id from audit_log where store_id = $1 and entity_id = $2 and action = 'conversation.updated'`,
+    [storeId, conversationId],
+  );
+  expect(effects.rows).toHaveLength(0);
+});
+
 it('uses an exact active chat or refuses ambiguous, closed, and foreign chats', async () => {
   const { storeId, conversationId } = await chatWithCustomer();
   const foreign = await chatWithCustomer();
