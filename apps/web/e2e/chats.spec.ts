@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
@@ -258,8 +258,6 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await expect(replyBox).toHaveValue(
       '> Price koto? Mirpur e delivery charge koto?\n\nUnsent reply',
     );
-    const scopeEvidence = resolve('e2e-artifacts/ord-6');
-    await mkdir(scopeEvidence, { recursive: true });
     const quoteEvidence = resolve('e2e-artifacts/chat-11');
     await mkdir(quoteEvidence, { recursive: true });
     for (const width of [1440, 360]) {
@@ -269,11 +267,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         .toBe(true);
       await page.screenshot({ path: resolve(quoteEvidence, `quote-${width}.png`) });
-      if (width === 360) await chat.getByRole('button', { name: 'Show extras' }).click();
-      await expect(chat.getByRole('button', { name: 'Order link' })).toHaveCount(0);
-      await expect(chat.getByRole('button', { name: 'Send product' })).toBeVisible();
-      await page.screenshot({ path: resolve(scopeEvidence, `composer-${width}.png`) });
-      if (width === 360) await chat.getByRole('button', { name: 'Hide extras' }).click();
+      await captureComposerScope(page, chat, width);
     }
     await page.setViewportSize({ width: 1600, height: 900 });
     await replyBox.clear();
@@ -378,6 +372,16 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await database.pool.end();
   }
 });
+
+async function captureComposerScope(page: Page, chat: Locator, width: number) {
+  const directory = resolve('e2e-artifacts/ord-6');
+  await mkdir(directory, { recursive: true });
+  if (width === 360) await chat.getByRole('button', { name: 'Show extras' }).click();
+  await expect(chat.getByRole('button', { name: 'Order link' })).toHaveCount(0);
+  await expect(chat.getByRole('button', { name: 'Send product' })).toBeVisible();
+  await page.screenshot({ path: resolve(directory, `composer-${width}.png`) });
+  if (width === 360) await chat.getByRole('button', { name: 'Hide extras' }).click();
+}
 
 async function capture(page: Page, screen: string) {
   const evidence = process.env.CHAT5_SCREENSHOT_DIR;
