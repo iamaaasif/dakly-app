@@ -34,11 +34,12 @@ export function CreatePostScreen({
       </main>
     );
   if (!accounts.data || (pieceId && !piece.data)) return <SocialHubLoading />;
+  const insightDraft = fromProductInsight
+    ? { brief: { ...startingBrief, postType: 'announcement', discountPercent: null } as const }
+    : undefined;
   const initial = piece.data
     ? { caption: piece.data.body, isAiWritten: piece.data.isAiWritten }
-    : fromProductInsight
-      ? { brief: { ...startingBrief, postType: 'announcement', discountPercent: null } as const }
-      : undefined;
+    : insightDraft;
   return (
     <PostWizard
       accounts={accounts.data}

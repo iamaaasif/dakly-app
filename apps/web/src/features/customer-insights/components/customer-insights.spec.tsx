@@ -67,9 +67,8 @@ function serve(body: CustomerInsightsResponse, hideFails = false) {
 
 function show(
   source: 'all' | 'store' = 'all',
-  canEditAutomations = false,
+  access: { canEditAutomations?: boolean; canViewProducts?: boolean; canEditSocial?: boolean } = {},
   view: 'top' | 'loyalty' = 'top',
-  productPromotion: { canViewProducts?: boolean; canEditSocial?: boolean } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
@@ -95,7 +94,7 @@ function show(
       canViewSocial: false,
       canEditSocial: false,
       canViewAutomations: false,
-      canEditAutomations,
+      canEditAutomations: false,
       canViewCustomers: true,
       canCreateCustomer: true,
       canExportCustomers: true,
@@ -109,7 +108,7 @@ function show(
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
-      ...productPromotion,
+      ...access,
     },
     contextTag: 'verified',
     hasMemberships: true,
@@ -147,7 +146,7 @@ describe('CustomerInsightsScreen', () => {
       ],
     });
     const { showAction, ...access } = permissions;
-    show('all', false, 'top', access);
+    show('all', access);
     await screen.findByRole('heading', { name: 'First product that creates regulars' });
     const link = screen.queryByRole('link', { name: 'Draft a product post' });
     expect(link?.getAttribute('href')).toBe(
@@ -159,7 +158,7 @@ describe('CustomerInsightsScreen', () => {
     'shows the first-order workflow action for workflow editors (%s)',
     async (canEdit) => {
       serve(ready);
-      show('all', canEdit);
+      show('all', { canEditAutomations: canEdit });
       await screen.findByRole('heading', { name: 'Loyalty steps' });
       const link = screen.queryByRole('link', { name: 'Set up first-order follow-up' });
       expect(link?.getAttribute('href')).toBe(
@@ -236,7 +235,7 @@ describe('CustomerInsightsScreen', () => {
         },
       ],
     });
-    show('store', false, 'loyalty');
+    show('store', {}, 'loyalty');
     expect(await screen.findByRole('heading', { name: 'Loyalty steps' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Places' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Loyalty' }).getAttribute('aria-selected')).toBe('true');
