@@ -526,6 +526,8 @@ Computed nightly from orders. Each insight type has a fixed calculation, then th
 
 An insight is shown only with at least 100 orders in the period; otherwise "Insights appear after 100 orders". "Not useful" hides it and is logged.
 
+The Best time card offers its highest-order evening slot as a campaign draft suggestion. The shop's calendar picks the next occurrence at least an hour away. The campaign draft keeps that time as an editable schedule. Messenger still requires approval within its 23-hour scheduling window.
+
 **Customer profile reads (DSN-13)**
 
 All routes are under `/contacts/:contactId`, need `customers.view` (`customers.edit` to change), and show phone numbers masked unless the member may see full phones.

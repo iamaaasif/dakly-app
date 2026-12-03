@@ -61,7 +61,10 @@ function errorMessage(issue: { path?: PropertyKey[]; code: string }) {
 }
 
 // The segment is set when Send campaign on the customer list opened the builder.
-function newDraftInput(input: DraftInput, startingSegmentId?: string, startingText?: string) {
+function newDraftInput(
+  input: DraftInput,
+  { startingSegmentId, startingText, startingSchedule }: MessengerDraftOptions,
+) {
   const { name, goal, channelConnectionId } = input;
   return {
     name,
@@ -69,16 +72,24 @@ function newDraftInput(input: DraftInput, startingSegmentId?: string, startingTe
     channel: 'messenger',
     channelConnectionId,
     ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
+    ...(startingSchedule && { scheduledFor: startingSchedule }),
     ...(startingText && { content: { text: startingText, imageUrl: null, buttons: [] } }),
   } as const;
 }
 
+type MessengerDraftOptions = {
+  onSaved?: () => void;
+  startingSegmentId?: string;
+  startingText?: string;
+  startingSchedule?: string;
+};
+
 export function useMessengerDraftForm(
   pages: ChannelConnection[],
   campaign?: CampaignResponse,
-  options: { onSaved?: () => void; startingSegmentId?: string; startingText?: string } = {},
+  options: MessengerDraftOptions = {},
 ) {
-  const { onSaved, startingSegmentId, startingText } = options;
+  const { onSaved } = options;
   const save = useSaveCampaign();
   const router = useRouter();
   const form = useForm<DraftInput, unknown, Draft>({
@@ -90,7 +101,7 @@ export function useMessengerDraftForm(
   const saveThen = (afterSave?: () => void) =>
     form.handleSubmit((input) => {
       if (!campaign) {
-        const created = newDraftInput(input, startingSegmentId, startingText);
+        const created = newDraftInput(input, options);
         save.mutate(
           { input: created },
           { onSuccess: (saved) => router.replace(`/campaigns/${saved.id}`) },

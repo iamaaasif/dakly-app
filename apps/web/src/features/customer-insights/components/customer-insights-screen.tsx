@@ -19,7 +19,8 @@ import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
 import { InsightFiguresList, insightTitles } from './insight-figures';
-import { formatDateSmart, formatDayRange } from '@/lib/format-date';
+import { formatDateSmart, formatDateTime, formatDayRange } from '@/lib/format-date';
+import { useSessionContext } from '@/lib/session-context';
 import { useUrlRouter } from '@/lib/use-url-query';
 
 type Source = (typeof customerInsightSources)[number];
@@ -91,7 +92,12 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         {data.insights.map((insight) => (
-          <InsightCard key={insight.id} insight={insight} source={source} />
+          <InsightCard
+            key={insight.id}
+            insight={insight}
+            source={source}
+            scheduledFor={insight.kind === 'best_time' ? data.suggestedCampaignTime : undefined}
+          />
         ))}
       </div>
       {!data.insights.length ? (
@@ -103,7 +109,15 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
   );
 }
 
-function InsightCard({ insight, source }: { insight: CustomerInsightResponse; source: Source }) {
+function InsightCard({
+  insight,
+  source,
+  scheduledFor,
+}: {
+  insight: CustomerInsightResponse;
+  source: Source;
+  scheduledFor?: string;
+}) {
   const hide = useHideInsight(source);
   return (
     <Card className="space-y-3 p-4 sm:p-5">
@@ -121,6 +135,7 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      {scheduledFor && <ScheduleCampaign scheduledFor={scheduledFor} />}
       {hide.error ? (
         <p role="alert" className="text-sm text-danger">
           {hide.error.message}
@@ -138,6 +153,24 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </Button>
       </div>
     </Card>
+  );
+}
+
+function ScheduleCampaign({ scheduledFor }: { scheduledFor: string }) {
+  const { data } = useSessionContext();
+  if (!data?.currentStore?.canEditCampaigns) return null;
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-text-muted">
+        Next suggested time <time dateTime={scheduledFor}>{formatDateTime(scheduledFor)}</time>
+      </p>
+      <Link
+        href={`/campaigns/new?schedule=${encodeURIComponent(scheduledFor)}`}
+        className="text-sm font-medium text-action hover:underline"
+      >
+        Use this time for a campaign
+      </Link>
+    </div>
   );
 }
 
