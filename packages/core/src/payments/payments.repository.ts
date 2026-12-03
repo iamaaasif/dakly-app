@@ -116,11 +116,49 @@ export class PaymentsRepository {
     return saved;
   }
 
-  async credential(storeId: string, id: string, gateway: PaymentGateway) {
+  async retireNagadCredential(storeId: string, id: string, now: Date) {
+    const [retired] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(paymentGatewayCredentials)
+        .set({ status: 'disconnected', updatedAt: now })
+        .where(
+          and(
+            eq(paymentGatewayCredentials.storeId, storeId),
+            eq(paymentGatewayCredentials.id, id),
+            eq(paymentGatewayCredentials.gateway, 'nagad'),
+            ne(paymentGatewayCredentials.status, 'disconnected'),
+          ),
+        )
+        .returning({ mode: paymentGatewayCredentials.mode }),
+    );
+    return retired;
+  }
+
+  credential(storeId: string, id: string, gateway: PaymentGateway) {
+    return this.findCredential(storeId, id, gateway, ['connected']);
+  }
+
+  credentialForVerification(storeId: string, id: string, gateway: PaymentGateway) {
+    // A payment that already opened Nagad's checkout keeps its original keys.
+    return this.findCredential(
+      storeId,
+      id,
+      gateway,
+      gateway === 'nagad' ? ['connected', 'disconnected'] : ['connected'],
+    );
+  }
+
+  private async findCredential(
+    storeId: string,
+    id: string,
+    gateway: PaymentGateway,
+    statuses: ('connected' | 'disconnected')[],
+  ) {
     const [credential] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
           mode: paymentGatewayCredentials.mode,
+          status: paymentGatewayCredentials.status,
           ciphertext: paymentGatewayCredentials.ciphertext,
           keyVersion: paymentGatewayCredentials.keyVersion,
         })
@@ -130,7 +168,7 @@ export class PaymentsRepository {
             eq(paymentGatewayCredentials.storeId, storeId),
             eq(paymentGatewayCredentials.id, id),
             eq(paymentGatewayCredentials.gateway, gateway),
-            eq(paymentGatewayCredentials.status, 'connected'),
+            inArray(paymentGatewayCredentials.status, statuses),
           ),
         ),
     );
