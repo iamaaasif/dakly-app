@@ -11,7 +11,7 @@ import { removesOwnTag } from '../workflow-settings-form';
 type Rule = AutomationGraph['reEntry']['rule'];
 
 const exitLabels = {
-  placed_order: 'Customer places an order (needs order exits)',
+  placed_order: 'Customer places an order',
   order_confirmed: 'Order is confirmed',
   order_paid: 'Order is paid (needs order exits)',
   order_cancelled: 'Order is cancelled',

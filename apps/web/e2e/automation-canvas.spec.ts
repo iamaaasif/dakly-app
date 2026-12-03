@@ -561,7 +561,15 @@ test('edits and saves a tap split, goal and exit in the workflow canvas', async 
     await page.reload();
     await page.getByRole('button', { name: 'Edit step 3' }).click();
     await expect(picker).toHaveText('Tapped the link in step 1');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Start workflow', exact: true }).click();
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click();
+    await expect(page).toHaveURL(/\/automations\?tab=active$/);
+    const published = page.getByRole('listitem').filter({ hasText: 'Check collection link taps' });
+    await expect(published.getByText('Active', { exact: true })).toBeVisible();
   } finally {
+    await db.pool.query('update automations set published_version_id=null where id=$1', [id]);
+    await db.pool.query('delete from automation_versions where automation_id=$1', [id]);
     await db.pool.query('delete from automations where id=$1', [id]);
     await db.pool.end();
   }
