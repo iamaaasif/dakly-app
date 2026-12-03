@@ -302,6 +302,71 @@ test('adds and saves an in-app team notice on the canvas', async ({ page, contex
   }
 });
 
+test('offers workflow handover when Chats is enabled and saves the action', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers, storeIds } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Pass the conversation to staff', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const {
+    rows: [shop],
+  } = await db.pool.query<{ extensions: string[] }>('select extensions from stores where id=$1', [
+    storeIds[0],
+  ]);
+  try {
+    await db.pool.query(
+      "update stores set extensions=array_remove(extensions,'chats') where id=$1",
+      [storeIds[0]],
+    );
+    await page.goto(`/automations/${id}/canvas`);
+    await expect(page.getByRole('button', { name: 'Notify team', exact: true })).toBeVisible();
+    const handover = page.getByRole('button', { name: 'Hand to a person', exact: true });
+    await expect(handover).toHaveCount(0);
+
+    await db.pool.query('update stores set extensions=$2 where id=$1', [
+      storeIds[0],
+      shop!.extensions,
+    ]);
+    await page.reload();
+    await handover.click();
+    const step = page
+      .getByRole('list', { name: 'Workflow steps' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Hand to a person' });
+    await step.getByRole('button', { name: /^Edit step / }).click();
+    await expect(
+      page.getByText('Moves the customer’s active conversation to Needs you in Chats.'),
+    ).toBeVisible();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-handover');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'handover');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await expect(step).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: { steps: { handover_1: { kind: 'action', action: { action: 'hand_to_person' } } } },
+    });
+  } finally {
+    await db.pool.query('update stores set extensions=$2 where id=$1', [
+      storeIds[0],
+      shop!.extensions,
+    ]);
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,

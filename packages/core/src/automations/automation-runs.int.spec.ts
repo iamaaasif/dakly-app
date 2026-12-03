@@ -868,6 +868,63 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     expect((await run(runId!)).current_step_key).toBe('end');
   });
 
+  it.each(['exact message', 'missing message', 'Chats disabled'] as const)(
+    'handles workflow handover with %s',
+    async (scenario) => {
+      const graph = graphWith({
+        kind: 'action',
+        action: { action: 'hand_to_person' },
+        next: 'end',
+      });
+      graph.trigger = { key: 'message_received', filters: [] };
+      const workflowId = await workflow();
+      const versionId = await publish(workflowId, 1, graph);
+      const [runId] = await startRuns(workflowId, versionId);
+      const target = await messengerConversation();
+      const other = await messengerConversation();
+      const message = await messengerReply(target, new Date());
+      const triggerKey = scenario === 'missing message' ? randomUUID() : message.payload.messageId;
+      await admin.pool.query('update automation_runs set trigger_key=$1 where id=$2', [
+        triggerKey,
+        runId,
+      ]);
+      await admin.pool.query("update stores set extensions = array['chats'] where id=$1", [
+        storeId,
+      ]);
+      try {
+        if (scenario === 'Chats disabled')
+          await admin.pool.query("update stores set extensions = '{}' where id=$1", [storeId]);
+        const runner = await worker();
+        await runner.sweep();
+        const job = await queuedStep(runner, runId!);
+        await runner.runStep(job);
+        await runner.runStep(job);
+
+        const { rows } = await admin.pool.query(
+          'select id, responder, status from conversations where id = any($1::uuid[])',
+          [[target.conversationId, other.conversationId]],
+        );
+        const handedOver = scenario === 'exact message';
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            {
+              id: target.conversationId,
+              responder: handedOver ? 'human' : 'ai',
+              status: handedOver ? 'needs_you' : 'open',
+            },
+            { id: other.conversationId, responder: 'ai', status: 'open' },
+          ]),
+        );
+        expect(await steps(runId!)).toEqual([
+          { step_key: 'first', kind: 'action', outcome: handedOver ? 'done' : 'skipped' },
+        ]);
+        expect((await run(runId!)).current_step_key).toBe('end');
+      } finally {
+        await admin.pool.query("update stores set extensions = '{}' where id=$1", [storeId]);
+      }
+    },
+  );
+
   it('notifies members with workflow access once when a team notice step is retried', async () => {
     await admin.pool.query(
       `insert into users(id,name,email) values
