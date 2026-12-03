@@ -31,7 +31,13 @@ test('connects a shop sandbox account and clears the keys after saving', async (
     return route.fulfill({ status: 201, json: account, headers });
   });
 
+  const accountsResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/payment-gateways/nagad' &&
+      response.request().method() === 'GET',
+  );
   await page.goto('/billing/shop-payments');
+  expect((await accountsResponse).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: 'Shop payments' })).toBeVisible();
   const privateKey = page.getByLabel('Merchant private key');
   await expect(privateKey).toBeVisible();
