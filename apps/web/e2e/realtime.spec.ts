@@ -209,7 +209,7 @@ test('catches up after the socket is cut and cannot reconnect for a while', asyn
   page,
   context,
   baseURL,
-}) => {
+}, info) => {
   await signIn(context, baseURL!);
   const socket = await watchSocket(page);
   await openChat(page);
@@ -218,8 +218,13 @@ test('catches up after the socket is cut and cannot reconnect for a while', asyn
   socket.cut();
   await replyFromAnotherDevice(context, baseURL!, 'Cut kora socket er por reply');
   await page.waitForTimeout(3_000);
+  const networkRestoredAt = performance.now();
   socket.state.isBlocked = false;
   await expect(shown(page, 'Cut kora socket er por reply')).toBeVisible({ timeout: 30_000 });
+  await info.attach('chat-recovery-ms', {
+    body: String(Math.round(performance.now() - networkRestoredAt)),
+    contentType: 'text/plain',
+  });
   expect(socket.state.attempts).toBeGreaterThan(1);
 });
 
@@ -227,7 +232,7 @@ test('replays the notifications it missed once each, with no gap and no repeat',
   page,
   context,
   baseURL,
-}) => {
+}, info) => {
   await signIn(context, baseURL!);
   const socket = await watchSocket(page);
   await page.goto('/chats');
@@ -246,12 +251,17 @@ test('replays the notifications it missed once each, with no gap and no repeat',
     await insertNotification(id, `Missed card ${index + 1}`);
   // Short, so the client does not give up on the socket and move to long polling, which these
   // frame checks would not see.
+  const networkRestoredAt = performance.now();
   socket.state.isBlocked = false;
   await expect
     .poll(() => socket.state.frames.filter((frame) => frame.type === 'notification').length, {
       timeout: 30_000,
     })
     .toBe(4);
+  await info.attach('notification-recovery-ms', {
+    body: String(Math.round(performance.now() - networkRestoredAt)),
+    contentType: 'text/plain',
+  });
   // Give a late repeat time to show up before the order is checked.
   await page.waitForTimeout(1_500);
   const ids = socket.state.frames
