@@ -251,6 +251,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await inboxToggle.click();
     await expect(inboxToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('navigation', { name: 'Chat folders' })).toBeVisible();
+    await expect(chat.getByRole('button', { name: 'Order link' })).toHaveCount(0);
     const quoteHistory = chat.getByRole('region', { name: 'Message history' });
     await expect(quoteHistory.getByText('Order created')).toBeVisible();
     await quoteHistory.getByRole('button', { name: 'Quote customer message' }).last().click();

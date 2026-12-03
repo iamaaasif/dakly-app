@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { PlaceOrderLinkOrderInput } from '@dakly/contracts/order-link';
 
@@ -17,6 +17,14 @@ import { OrdersModule } from './orders.module';
 
 class TestModule {}
 Module({ imports: [DatabaseModule, DeliveryModule, OrdersModule] })(TestModule);
+
+const release = vi.hoisted(() => ({ publicLinksAvailable: true }));
+vi.mock('@dakly/contracts/order-link', async (original) => ({
+  ...(await original<typeof import('@dakly/contracts/order-link')>()),
+  get publicOrderLinksAvailable() {
+    return release.publicLinksAvailable;
+  },
+}));
 
 describe('public order link (Postgres)', () => {
   const f = new OwnerIsolationFixture();
@@ -41,6 +49,7 @@ describe('public order link (Postgres)', () => {
   afterAll(async () => {
     for (const table of [
       'orders',
+      'store_daily_metrics',
       'outbox_events',
       'stock_movements',
       'contacts',
@@ -80,6 +89,21 @@ describe('public order link (Postgres)', () => {
       recipient: { isBuyer: true, address: 'Road 5, Dhanmondi', areaId: 301 },
       ...change,
     }) as PlaceOrderLinkOrderInput;
+
+  it('rejects known shops and products while public order links are unavailable', async () => {
+    const { productId, variantId } = await product(f.a);
+    release.publicLinksAvailable = false;
+    try {
+      const error = { code: 'ORDER_LINK_NOT_FOUND', status: 404 };
+      await expect(service.view(slugA, productId, ip())).rejects.toMatchObject(error);
+      await expect(service.urlFor(f.a, productId)).rejects.toMatchObject(error);
+      await expect(service.place(slugA, productId, request(variantId), ip())).rejects.toMatchObject(
+        error,
+      );
+    } finally {
+      release.publicLinksAvailable = true;
+    }
+  });
 
   it('shows the price from the database and the delivery charge of each district', async () => {
     const { productId, variantId } = await product();
