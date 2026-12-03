@@ -25,8 +25,8 @@ Dakly never holds shop money (D14): collecting for others needs a Bangladesh Ban
 
 The product requirements below are the PRD text from 12 November 2026. Where a later decision changed it, the decision wins:
 
-- D20: payment receipts, invoices, renewal reminders and failed-payment alerts may go by email when the owner has a verified email, in addition to SMS and WhatsApp. The PRD's "no email in release 1" no longer applies.
-- D51: Nagad is the release 1 gateway for Dakly billing and shop payments. bKash, City Bank cards, Bangla QR and SMS packs are coming soon. Renewal uses a one-time pay link, with reminders by email and in-app as planned in PAY-16. Earlier requirements below for SMS notices, bKash auto-renew and card tokenisation are deferred. D44 leaves WhatsApp charges with Meta.
+- D20 originally added email notices alongside SMS and WhatsApp. In release 1, renewal reminders and dunning use email and in-app notifications under PAY-7 and D51.
+- D51: Nagad is the release 1 gateway for Dakly billing and shop payments. bKash, City Bank cards, Bangla QR and SMS packs are coming soon. Renewal uses a one-time pay link, with reminders by email and in-app. Earlier requirements below for SMS notices, bKash auto-renew and card tokenisation are deferred. D44 leaves WhatsApp charges with Meta.
 - D1: the Shop counter staff column in the permissions table applies from release 2.
 
 ## Release 1 invoice scope
@@ -41,12 +41,12 @@ SMS packs are coming soon (D51). Meta bills shops directly for WhatsApp (D44).
 
 Dakly takes money in two different ways, and they must never be mixed up.
 
-| Flow                 | Who is the merchant                   | Who pays            | What for                                                                      | Where the money lands                                                              |
-| -------------------- | ------------------------------------- | ------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| **A. Dakly billing** | Dakly (WPXPO's own merchant accounts) | The shop owner      | Plan subscription, Chats AI add-on, SMS packs, WhatsApp balance top-ups       | Dakly's bKash, Nagad and City Bank merchant accounts                               |
-| **B. Shop payments** | The shop (its own merchant accounts)  | The shop's customer | Advance payment (usually the delivery charge) or full prepayment for an order | The shop's own bKash, Nagad or City Bank merchant account. Dakly never touches it. |
+| Flow          | Who is the merchant | Who pays            | Release 1 payment purpose                          | Where the money lands         |
+| ------------- | ------------------- | ------------------- | -------------------------------------------------- | ----------------------------- |
+| Dakly billing | Dakly               | The shop owner      | A paid plan period or AI credits                   | Dakly's Nagad billing account |
+| Shop payments | The shop            | The shop's customer | An order advance or prepayment when PAY-6 is ready | The shop's own Nagad account  |
 
-**Release:** release 1 for both flows. Gateways at launch: bKash Tokenized Checkout, Nagad Online Payment, and City Bank card acquiring (Visa, Mastercard, Amex). The design is built so more gateways (Rocket, Upay, SSLCommerz, aamarPay) can be added as adapters later without screen changes.
+Nagad is the release 1 gateway under D51. Plan renewal uses a pay link for one period. bKash, City Bank cards, Bangla QR, and SMS packs are coming soon. WhatsApp charges stay with Meta under D44. The older multi-gateway screens and stories below are product design references for their respective deferred work.
 
 **Why shops connect their own accounts (licensing).** Under Bangladesh's Payment and Settlement Systems Act 2024, collecting money on behalf of other merchants is aggregation and needs a Payment System Operator (PSO) licence from Bangladesh Bank, and banks may not deal with unlicensed operators. Dakly does not hold that licence, so in flow B Dakly only creates the payment request and verifies the result. The money moves directly from the customer to the shop's account. Dakly never receives, holds, splits or pays out shop money. Revisit only if Dakly decides to apply for a PSO licence (see Decisions log D14).
 
@@ -443,7 +443,7 @@ Staff with `orders.edit` make a link for an order with `POST /orders/:orderId/pa
 - When a payment is verified, the `payment.succeeded` event runs a job that sets the order's received money to verified minus refunded across the order's live intents. Running it twice changes nothing. Sandbox payments never count. A fully paid order is `paid`, a partly paid one `advance_paid`, and an order cancelled meanwhile shows `refund_due`. If more than the order total arrives, the order keeps the total and the extra stays visible on the payment for a refund (PAY-R9).
 - The link address is `SHORT_LINK_BASE_URL/p/<short code>`. The page behind it, the gateway start and refunds follow in the next PAY-6 parts.
 
-Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns only each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. The connect screen and sandbox verification are owed.
+Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns only each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. In Settings › Shop payments, owners can connect a live or sandbox account and copy the URL for Nagad callbacks. Saved keys are cleared from the form and the account list shows its mode and status. Sandbox verification is owed.
 
 ### Subscription renewal (PAY-7)
 

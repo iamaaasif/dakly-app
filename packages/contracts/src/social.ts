@@ -153,6 +153,17 @@ export type ConfirmPostPhotoInput = z.infer<typeof confirmPostPhotoSchema>;
 export type PostPhotoUploadResponse = { fileId: string; uploadUrl: string };
 export type PostPhotoResponse = { id: string; url: string };
 
+export const photoToolsShapes = ['square', 'story'] as const;
+export const photoToolsSchema = z.strictObject({
+  photoId: postIdSchema,
+  shape: z.enum(photoToolsShapes),
+  removeBackground: z.boolean(),
+  logoFileId: postIdSchema.optional(),
+  priceProductId: z.uuid().optional(),
+});
+export type PhotoToolsInput = z.infer<typeof photoToolsSchema>;
+export type PhotoToolsAvailability = { enabled: boolean };
+
 export type PostBrief = z.infer<typeof postBriefSchema>;
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 export type EditPostInput = z.infer<typeof editPostSchema>;
@@ -160,6 +171,8 @@ export type PostListQuery = z.infer<typeof postListQuerySchema>;
 export type PostResponse = Omit<CreatePostInput, 'targets'> & {
   id: string;
   photos: { id: string; url: string }[];
+  // Populated by the post list. Null when attribution is unavailable for the post.
+  attributedOrders?: number | null;
   createdByUserId: string | null;
   approvedByUserId: string | null;
   approvedAt: string | null;
@@ -203,7 +216,10 @@ export const savePostingSlotsSchema = postingSlotsQuerySchema.extend({ slots: po
 
 export type PostingSlotsQuery = z.infer<typeof postingSlotsQuerySchema>;
 export type SavePostingSlotsInput = z.infer<typeof savePostingSlotsSchema>;
-export type PostingSlotsResponse = SavePostingSlotsInput & { timeZone: string };
+export type PostingSlotsResponse = SavePostingSlotsInput & {
+  timeZone: string;
+  nextOpenTimes: string[];
+};
 
 export const scheduledPostTargetSchema = z.strictObject({
   storeId: z.uuid(),

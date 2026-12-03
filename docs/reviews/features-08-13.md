@@ -140,11 +140,13 @@ Acceptance to add: Marketer cannot read another creator's private draft; Owner c
 
 ### F08-14 Theme contrast guidance would produce inaccessible controls
 
-Priority: high before WEB-1. [Theme](../design/theme.md), lines 16–20, 37 and 43–53; [accessibility rules](../rules/frontend-accessibility.md), rule 8.
+Historical finding from the pre-WEB-1 prototype. The [accessibility rules](../rules/frontend-accessibility.md) still apply.
 
-The theme permits white text on the primary orange at 14 px semibold and calls 18 px text large. Calculating the supplied colors gives white on `#F06306` a ratio of 3.2345:1; `#A79D96` placeholders on white give 2.6561:1. These fail the normal-text minimum of 4.5:1. The large-text exception is 18 point regular or 14 point bold, approximately 24 px or 18.7 px, not 14 px semibold. Placeholders are included in the text contrast requirement. See [W3C contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+The prototype used white text on the primary orange at 14 px semibold and treated 18 px text as large. Calculating the supplied colors gives white on `#F06306` a ratio of 3.2345:1; `#A79D96` placeholders on white give 2.6561:1. These fail the normal-text minimum of 4.5:1. The large-text exception is 18 point regular or 14 point bold, approximately 24 px or 18.7 px, not 14 px semibold. Placeholders are included in the text contrast requirement. See [W3C contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
 
-Choose a passing primary text/background pair for normal buttons and a separate passing placeholder token. The existing hover orange on white calculates to 4.7576:1 and could be evaluated as one option. Resolve `text-lg` weight 650 against the stated allowed weights of 400, 500, 600 and 700.
+The release [theme](../../packages/ui/src/theme.css) uses white on blue for primary buttons. The contrast is 6.37:1 at rest, 7.89:1 on hover and 9.88:1 when pressed. The shared input and textarea use the muted text token for placeholders on white, which gives 7.81:1. These pairs meet the normal-text 4.5:1 minimum. Keep product labels that tell a shop what AI does.
+
+The inbox thread has [desktop](../design/evidence/chat-5-inbox-layout/thread-1440.png) and [mobile](../design/evidence/chat-5-inbox-layout/thread-360.png) captures. The AI-off inbox has [desktop](../design/evidence/chat-1-auto-reply-off/auto-reply-off-1440.png) and [mobile](../design/evidence/chat-1-auto-reply-off/auto-reply-off-360.png) captures. REV-6 stays open to review the remaining mobile and empty states and complete the missing error and usage-limit designs and captures.
 
 Acceptance to add: all normal button labels and active placeholders meet 4.5:1 using the actual CSS values; light-background link text passes too; Bengali text is readable at each size and line-height; keyboard focus remains visible and is not conveyed only by color.
 

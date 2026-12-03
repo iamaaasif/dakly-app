@@ -47,7 +47,7 @@ export class ContactAddressesService {
     await this.contacts.getById(storeId, contactId, access);
     await this.checkArea(storeId, input.bdAreaId);
     return this.transaction.run(storeId, async () => {
-      await this.addresses.lockContact(storeId, contactId);
+      await this.lockAddressBook(storeId, contactId);
       const existing = await this.addresses.count(storeId, contactId);
       if (existing >= MAX_CONTACT_ADDRESSES) throw customerProfileError('CUSTOMER_ADDRESS_LIMIT');
       // The first address is the default, so an order always has one to offer.
@@ -68,7 +68,7 @@ export class ContactAddressesService {
     await this.contacts.getById(storeId, contactId, access);
     if (input.bdAreaId !== undefined) await this.checkArea(storeId, input.bdAreaId);
     return this.transaction.run(storeId, async () => {
-      await this.addresses.lockContact(storeId, contactId);
+      await this.lockAddressBook(storeId, contactId);
       if (input.isDefault) await this.addresses.clearDefault(storeId, contactId, addressId);
       const row = await this.addresses.update(storeId, contactId, addressId, input);
       if (!row) throw customerProfileError('CUSTOMER_ADDRESS_NOT_FOUND');
@@ -79,6 +79,7 @@ export class ContactAddressesService {
   async remove(storeId: string, contactId: string, addressId: string, access: StoreAccess) {
     await this.contacts.getById(storeId, contactId, access);
     await this.transaction.run(storeId, async () => {
+      await this.lockAddressBook(storeId, contactId);
       if (!(await this.addresses.remove(storeId, contactId, addressId)))
         throw customerProfileError('CUSTOMER_ADDRESS_NOT_FOUND');
       // Removing the default hands it to the oldest address left.
@@ -87,6 +88,11 @@ export class ContactAddressesService {
       if (oldest && !left.some((row) => row.isDefault))
         await this.addresses.update(storeId, contactId, oldest.id, { isDefault: true });
     });
+  }
+
+  private async lockAddressBook(storeId: string, contactId: string) {
+    if (!(await this.addresses.lockContact(storeId, contactId)))
+      throw customerProfileError('CUSTOMER_PROFILE_NOT_FOUND');
   }
 
   private async checkArea(storeId: string, bdAreaId: number | null) {

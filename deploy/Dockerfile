@@ -1,15 +1,19 @@
 # One build, four images: api, worker, web and migrate. Build with
 # `docker build --target <name> -f deploy/Dockerfile .`
-FROM node:22-slim AS build
+FROM node:22-alpine AS build
 RUN corepack enable
 WORKDIR /app
 COPY . .
-RUN pnpm install --frozen-lockfile && pnpm build && CI=true pnpm prune --prod
+RUN pnpm install --frozen-lockfile && pnpm build
+# Install into an empty workspace tree so the image keeps only production packages and links.
+RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
+ && CI=true pnpm install --prod --frozen-lockfile
 
-FROM node:22-slim AS runtime
+FROM node:22-alpine AS runtime
 # Post pictures draw Bangla text with sharp, which needs a Bengali font on the machine.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-core fontconfig \
- && rm -rf /var/lib/apt/lists/*
+RUN apk upgrade --no-cache \
+ && apk add --no-cache fontconfig font-noto font-noto-bengali \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /app /app

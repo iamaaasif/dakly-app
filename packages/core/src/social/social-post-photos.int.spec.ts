@@ -15,8 +15,7 @@ describe('SocialService post photos', () => {
   beforeAll(() => fixture.setup());
   afterAll(() => fixture.close());
 
-  function socialService() {
-    // Only the photo lookup is under test, so the other services are never called.
+  function socialService(counts = new Map<string, number>()) {
     const unused = {} as never;
     return new SocialService(
       new SocialRepository(fixture.tenant),
@@ -28,6 +27,7 @@ describe('SocialService post photos', () => {
       unused,
       unused,
       { createDownloadUrl: (key: string) => `https://storage.test/${key}` },
+      { countsByPost: async () => counts } as never,
     );
   }
 
@@ -130,7 +130,7 @@ describe('SocialService post photos', () => {
       );
     }
 
-    const page = await socialService().listPosts(
+    const page = await socialService(new Map([[measured, 2]])).listPosts(
       fixture.a,
       { limit: 100 },
       { kind: 'user', userId: fixture.userA },
@@ -150,5 +150,7 @@ describe('SocialService post photos', () => {
       comments: null,
       linkTaps: null,
     });
+    expect(page.items.find(({ id }) => id === measured)?.attributedOrders).toBe(2);
+    expect(page.items.find(({ id }) => id === waiting)?.attributedOrders).toBeNull();
   });
 });
