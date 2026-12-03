@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
+import type { EventWaitSource } from '../workflow-checks';
 import { WorkflowStepPanel } from './workflow-step-panel';
 
 vi.mock('../api/send-templates', () => ({
@@ -13,15 +14,39 @@ vi.mock('../api/send-templates', () => ({
 
 afterEach(cleanup);
 
-function open(step: AutomationStep) {
+function open(step: AutomationStep, eventSources?: EventWaitSource[]) {
   const onChange = vi.fn();
   render(
-    <WorkflowStepPanel step={step} number={2} onChange={onChange} onClose={() => undefined} />,
+    <WorkflowStepPanel
+      step={step}
+      number={2}
+      eventSources={eventSources}
+      onChange={onChange}
+      onClose={() => undefined}
+    />,
   );
   return onChange;
 }
 
 describe('WorkflowStepPanel', () => {
+  it('offers earlier tracked messages as split conditions', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open(
+      {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'yes' }],
+        elseNext: 'no',
+      },
+      [
+        { event: 'replied', key: 'intro', number: 1 },
+        { event: 'tapped', key: 'offer', number: 2 },
+      ],
+    );
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Condition' }), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { name: 'Tapped the link in step 2' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Tapped the link in step 1' })).toBeNull();
+  });
+
   it('changes a message', () => {
     const onChange = open({
       kind: 'send',
@@ -89,6 +114,30 @@ describe('WorkflowStepPanel', () => {
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '0' } });
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toBe('Wait between 1 minute and 90 days.');
+  });
+
+  it('lets the editor choose a wait mode without an earlier send', () => {
+    open({ kind: 'wait', wait: { until: 'duration', minutes: 60 }, next: 'end' });
+    expect(screen.getByRole('combobox', { name: 'Continue after' }).textContent).toBe(
+      'Time passes',
+    );
+  });
+
+  it('shows and updates the saved Messenger closing wait', () => {
+    const onChange = open({
+      kind: 'wait',
+      wait: { until: 'window_closing', minutesBefore: 30 },
+      next: 'end',
+    });
+    expect(screen.getByRole('combobox', { name: 'Continue after' }).textContent).toBe(
+      'Messenger window is about to close',
+    );
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Minutes before' }), {
+      target: { value: '45' },
+    });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ wait: { until: 'window_closing', minutesBefore: 45 } }),
+    );
   });
 
   it('changes a tag', () => {

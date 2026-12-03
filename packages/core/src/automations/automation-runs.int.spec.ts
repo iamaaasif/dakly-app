@@ -621,6 +621,53 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     expect(await run(runId)).toMatchObject({ current_step_key: 'end' });
   });
 
+  it.each(['split', 'goal', 'exit_condition'] as const)(
+    'checks tracked taps for the workflow %s using only sends from this run',
+    async (rule) => {
+      const graph = graphWith({
+        kind: 'condition',
+        paths: [{ condition: { kind: 'tapped', stepKey: 'offer' }, next: 'yes' }],
+        elseNext: 'no',
+      });
+      graph.firstStepKey = 'offer';
+      graph.steps.offer = {
+        kind: 'send',
+        channels: ['messenger'],
+        category: 'transactional',
+        message: { text: 'আরও দেখুন: https://shop.example.test', buttons: [], trackLinks: true },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'wait',
+      };
+      graph.steps.wait = { kind: 'wait', wait: { until: 'duration', minutes: 120 }, next: 'first' };
+      if (rule === 'goal') graph.goal = { kind: 'tapped_link' };
+      if (rule === 'exit_condition') graph.exitConditions = [{ kind: 'tapped_link' }];
+
+      const automationId = await workflow();
+      const versionId = await publish(automationId, 1, graph);
+      const [tappedRunId, otherRunId] = await startRuns(automationId, versionId, { count: 2 });
+      const tappedSendId = randomUUID();
+      await admin.pool.query(
+        `insert into automation_run_steps
+           (id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
+         values ($1,$2,$3,$4,'offer','send','sent',now() - interval '3 hours',null),
+                ($5,$2,$6,$4,'offer','send','sent',now() - interval '3 hours',now())`,
+        [tappedSendId, storeId, tappedRunId, contactId, randomUUID(), otherRunId],
+      );
+
+      const runner = await worker();
+      // The redirect has committed before the tap subscriber gets its job.
+      await runner.tapTrackedLink(tappedSendId);
+      await runner.sweep();
+      await runner.runStep(await queuedStep(runner, tappedRunId!));
+      await runner.runStep(await queuedStep(runner, otherRunId!));
+      const expected =
+        rule === 'split' ? { current_step_key: 'yes' } : { status: 'exited', exit_reason: rule };
+      expect(await run(tappedRunId!)).toMatchObject(expected);
+      expect(await run(otherRunId!)).toMatchObject({ current_step_key: 'no', exit_reason: null });
+    },
+  );
+
   it('picks the same random path when the step runs again', async () => {
     const split: AutomationStep = {
       kind: 'random_split',
@@ -2505,6 +2552,59 @@ describe('Workflow runner (Postgres and Valkey)', () => {
         await removeJob();
       }
     });
+
+    it.each(['goal', 'exit_condition'] as const)(
+      'stops the follow-up after the customer places an order and reaches the %s',
+      async (reason) => {
+        const runner = await worker();
+        const buyer = await customer(true, runner);
+        const automationId = await workflow();
+        const placed = { kind: 'placed_order' } as const;
+        const versionId = await publish(automationId, 1, {
+          ...graphWith(wait),
+          goal: reason === 'goal' ? placed : null,
+          exitConditions: reason === 'exit_condition' ? [placed] : [],
+          steps: { first: { ...wait, next: 'followup' }, followup: send('marketing'), end },
+        });
+        const [runId] = await startRuns(automationId, versionId, { forContact: buyer });
+        const begin = await admin.pool.query<{ entered_at: Date }>(
+          "update automation_runs set entered_at=clock_timestamp()-interval '30 minutes' where id=$1 returning entered_at",
+          [runId],
+        );
+        const enteredAt = begin.rows[0]!.entered_at.getTime();
+        async function order(
+          number: number,
+          contact: string,
+          offset: number,
+          stage = 'to_confirm',
+        ) {
+          await admin.pool.query(
+            `insert into orders (id,store_id,number,buyer_contact_id,source,created_by_type,stage,cancel_reason,recipient_name,
+              recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,delivery_charge_poisha,
+              cod_amount_poisha,created_at)
+              values (gen_random_uuid(),$1,$2,$3,'manual','user',$4,case when $4='cancelled' then 'customer_cancelled' end,
+                'রহিম','01811000001','Mirpur','Dhaka',120000,6000,126000,$5)`,
+            [storeId, number, contact, stage, new Date(enteredAt + offset * MINUTE)],
+          );
+        }
+        const firstOrderNumber = reason === 'goal' ? 1490 : 1500;
+        await order(firstOrderNumber, buyer, -5);
+        await order(firstOrderNumber + 1, contactId, 5);
+        await order(firstOrderNumber + 2, buyer, 5, 'cancelled');
+        await runDueStep(runner, runId!);
+        expect(await run(runId!)).toMatchObject({
+          current_step_key: 'followup',
+          exit_reason: null,
+          status: 'waiting',
+        });
+
+        await order(firstOrderNumber + 3, buyer, 10);
+        await wakeNow(runId!);
+        await runDueStep(runner, runId!);
+        expect(await run(runId!)).toMatchObject({ exit_reason: reason, status: 'exited' });
+        expect(await sendStep(runId!)).toEqual([]);
+      },
+    );
 
     it.each(['consent withdrawal', 'goal', 'quiet hours', 'late cutoff'] as const)(
       'checks %s after a wallet-lock wait without reserving or sending',

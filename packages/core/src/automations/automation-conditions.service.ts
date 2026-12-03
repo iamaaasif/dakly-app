@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
-import type { AutomationGraph } from '@dakly/contracts/automations/graph';
+import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
 import { usesConfirmLink } from '@dakly/contracts/automations/text';
 
 import { ContactsService } from '../contacts/contacts.service';
+import { LinksService } from '../links/links.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { OrderReportingService } from '../orders/order-reporting.service';
 import { SegmentsService } from '../segments/segments.service';
 import { SendPolicyService } from '../sending/send-policy.service';
@@ -33,6 +35,8 @@ export class AutomationConditionsService {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(OrderReportingService) private readonly orders: OrderReportingService,
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
+    @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
+    @Inject(LinksService) private readonly links: LinksService,
   ) {}
 
   // Checked before every step (feature 09): the goal, the exit conditions, then the workflow
@@ -44,8 +48,12 @@ export class AutomationConditionsService {
   ): Promise<AutomationExitReason | undefined> {
     const { goal, exitConditions, workflowFilters } = graph;
     const order = await this.orderProgress(graph, facts);
-    if (goal && hasHappened(goal, facts, order)) return 'goal';
-    if (exitConditions.some((exit) => hasHappened(exit, facts, order))) return 'exit_condition';
+    const needsOrder =
+      goal?.kind === 'placed_order' || exitConditions.some((exit) => exit.kind === 'placed_order');
+    const placedOrder = needsOrder && (await this.placedOrder(facts, at));
+    if (goal && hasHappened(goal, facts, order, placedOrder)) return 'goal';
+    if (exitConditions.some((exit) => hasHappened(exit, facts, order, placedOrder)))
+      return 'exit_condition';
     for (const filter of workflowFilters)
       if (!(await this.holds(filter, facts, at))) return 'workflow_filter';
     return undefined;
@@ -58,12 +66,50 @@ export class AutomationConditionsService {
     return readsOrder && orderId ? this.orders.progress(storeId, orderId) : undefined;
   }
 
+  private placedOrder({ storeId, contactId, enteredAt, orderId }: RunFacts, through: Date) {
+    return this.buyerOrders.hasPlacedOrder(storeId, {
+      contactId,
+      after: enteredAt,
+      through,
+      triggerOrderId: orderId,
+    });
+  }
+
+  async tappedLinkStepKeys(
+    {
+      storeId,
+      contactId,
+      runId,
+      graph,
+    }: Pick<RunFacts, 'storeId' | 'contactId' | 'runId' | 'graph'>,
+    step: AutomationStep,
+  ): Promise<string[]> {
+    if (
+      graph.goal?.kind !== 'tapped_link' &&
+      !graph.exitConditions.some(({ kind }) => kind === 'tapped_link') &&
+      !(
+        step.kind === 'condition' && step.paths.some(({ condition }) => condition.kind === 'tapped')
+      )
+    )
+      return [];
+    const sends = await this.repository.listSentSteps(storeId, runId);
+    // The redirect commits the tap before the subscriber runs, so decisions read Links directly.
+    const tapped = new Set(
+      await this.links.tappedWorkflowSends(
+        storeId,
+        contactId,
+        sends.map(({ id }) => id),
+      ),
+    );
+    return sends.filter(({ id }) => tapped.has(id)).map(({ stepKey }) => stepKey);
+  }
+
   // Read again inside the send gate. A confirmation message goes out only while the order
   // still waits in To confirm, so on hold, confirmed or cancelled ends the run before the send.
   async refreshExitReason(facts: RunFacts, step: SendStep, at: Date) {
-    const { storeId, contactId, runId, orderId } = facts;
+    const { storeId, contactId, orderId } = facts;
     const tags = await this.contacts.findTags(storeId, contactId);
-    const tappedStepKeys = await this.repository.listTappedStepKeys(storeId, runId);
+    const tappedStepKeys = await this.tappedLinkStepKeys(facts, step);
     const exit = await this.exitReason(facts.graph, { ...facts, tags, tappedStepKeys }, at);
     if (exit) return exit;
     if (await this.staffReplied(facts)) return 'staff_replied';
@@ -108,7 +154,6 @@ export class AutomationConditionsService {
     const { storeId, contactId } = facts;
     if (isTotalCondition(condition)) return this.holdsTotal(storeId, contactId, condition);
     switch (condition.kind) {
-      // Publish refuses tap conditions until taps on workflow messages are recorded.
       case 'tapped':
         return facts.tappedStepKeys.includes(condition.stepKey);
       case 'has_tag':
@@ -131,9 +176,9 @@ export class AutomationConditionsService {
         } as const;
         return (await this.sendPolicy.check(storeId, request)).action === 'send';
       }
-      // Replies arrive with CHAT-2 (SMS cannot receive them), and orders with ORD-1.
-      case 'replied':
       case 'placed_order':
+        return this.placedOrder(facts, at);
+      case 'replied':
         return false;
     }
   }

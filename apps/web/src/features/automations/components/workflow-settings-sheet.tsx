@@ -5,17 +5,18 @@ import { Label } from '@dakly/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 import { Sheet } from '@dakly/ui/sheet';
 
+import { tracksLinks } from '../workflow-checks';
 import { removesOwnTag } from '../workflow-settings-form';
 
 type Rule = AutomationGraph['reEntry']['rule'];
 
 const exitLabels = {
-  placed_order: 'Customer places an order (needs order exits)',
+  placed_order: 'Customer places an order',
   order_confirmed: 'Order is confirmed',
   order_paid: 'Order is paid (needs order exits)',
   order_cancelled: 'Order is cancelled',
   got_tag: 'Customer receives a tag',
-  tapped_link: 'Link tapped (needs workflow link tracking)',
+  tapped_link: 'Customer taps a tracked link',
   replied: 'Customer replies (needs chat exits)',
 } satisfies Record<AutomationGraph['exitConditions'][number]['kind'], string>;
 
@@ -85,7 +86,41 @@ function ReEntry({ graph, onChange }: Pick<Props, 'graph' | 'onChange'>) {
   );
 }
 
-function ExitRules({ graph, onChange }: Pick<Props, 'graph' | 'onChange'>) {
+type LinkTracking = { hasTrackedLinks: boolean };
+type ExitConditions = AutomationGraph['exitConditions'];
+
+function GoalRule({
+  graph,
+  onChange,
+  hasTrackedLinks,
+}: Pick<Props, 'graph' | 'onChange'> & LinkTracking) {
+  const { goal } = graph;
+  if (!hasTrackedLinks && goal?.kind !== 'tapped_link') return null;
+  return (
+    <div className="space-y-3">
+      <h3 className="font-semibold">Goal</h3>
+      {goal && <p className="text-sm">{exitLabels[goal.kind]}</p>}
+      {goal?.kind === 'tapped_link' ? (
+        <Button variant="secondary" onClick={() => onChange({ ...graph, goal: null })}>
+          Remove link tap goal
+        </Button>
+      ) : (
+        <Button
+          variant="secondary"
+          onClick={() => onChange({ ...graph, goal: { kind: 'tapped_link' } })}
+        >
+          {goal ? 'Replace with link tap goal' : 'Set link tap goal'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ExitRules({
+  graph,
+  onChange,
+  hasTrackedLinks,
+}: Pick<Props, 'graph' | 'onChange'> & LinkTracking) {
   const exits = graph.exitConditions;
   function setExits(next: typeof exits) {
     onChange({ ...graph, exitConditions: next });
@@ -122,12 +157,28 @@ function ExitRules({ graph, onChange }: Pick<Props, 'graph' | 'onChange'>) {
           )}
         </div>
       ))}
-      {exits.length < MAX_EXIT_CONDITIONS && (
-        <Button
-          variant="secondary"
-          onClick={() => setExits([...exits, { kind: 'got_tag', tag: '' }])}
-        >
-          Add tag exit rule
+      <AddExitRules exits={exits} onChange={setExits} hasTrackedLinks={hasTrackedLinks} />
+    </div>
+  );
+}
+
+function AddExitRules({
+  exits,
+  onChange,
+  hasTrackedLinks,
+}: { exits: ExitConditions; onChange: (exits: ExitConditions) => void } & LinkTracking) {
+  if (exits.length >= MAX_EXIT_CONDITIONS) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant="secondary"
+        onClick={() => onChange([...exits, { kind: 'got_tag', tag: '' }])}
+      >
+        Add tag exit rule
+      </Button>
+      {hasTrackedLinks && !exits.some(({ kind }) => kind === 'tapped_link') && (
+        <Button variant="secondary" onClick={() => onChange([...exits, { kind: 'tapped_link' }])}>
+          Add link tap exit rule
         </Button>
       )}
     </div>
@@ -135,6 +186,7 @@ function ExitRules({ graph, onChange }: Pick<Props, 'graph' | 'onChange'>) {
 }
 
 export function WorkflowSettingsSheet({ graph, onChange, onClose }: Props) {
+  const hasTrackedLinks = Object.values(graph.steps).some(tracksLinks);
   return (
     <Sheet
       open
@@ -144,7 +196,8 @@ export function WorkflowSettingsSheet({ graph, onChange, onClose }: Props) {
     >
       <div className="space-y-6">
         <ReEntry graph={graph} onChange={onChange} />
-        <ExitRules graph={graph} onChange={onChange} />
+        <GoalRule graph={graph} onChange={onChange} hasTrackedLinks={hasTrackedLinks} />
+        <ExitRules graph={graph} onChange={onChange} hasTrackedLinks={hasTrackedLinks} />
       </div>
     </Sheet>
   );
