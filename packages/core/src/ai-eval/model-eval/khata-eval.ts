@@ -112,27 +112,70 @@ function wrongSureRow(row: ReadKhataRow, expected: ExpectedKhataRow[]): string |
   return undefined;
 }
 
-// A page passes when every written row comes back (found by its amount) and no row the owner
-// would not be asked to check is wrong: an amount that is not on the page, a wrong date or phone,
-// or a month word as a name. A misread letter in a name is shown to the owner, so it is not scored.
+function sameName(row: ReadKhataRow, wanted: ExpectedKhataRow): boolean {
+  return row.name.toLowerCase().includes(wanted.name.toLowerCase());
+}
+
+function canMatch(row: ReadKhataRow, wanted: ExpectedKhataRow, checksNames: boolean): boolean {
+  if (wrongDetail(row, wanted, checksNames)) return false;
+  if (row.amountPoisha !== wanted.amountPoisha) return !sureRow(row) && sameName(row, wanted);
+  return !checksNames || sameName(row, wanted);
+}
+
+function matchReadings(rows: ReadKhataRow[], expected: ExpectedKhataRow[], checksNames: boolean) {
+  const matches = new Map<number, number>();
+
+  // If a reading can fit two entries, move it to make room for a less flexible reading.
+  function assign(reading: number, visited: Set<number>): boolean {
+    const row = rows[reading];
+    if (!row) return false;
+    for (const [entry, wanted] of expected.entries()) {
+      if (visited.has(entry) || !canMatch(row, wanted, checksNames)) continue;
+      visited.add(entry);
+      const previous = matches.get(entry);
+      if (previous !== undefined && !assign(previous, visited)) continue;
+      matches.set(entry, reading);
+      return true;
+    }
+    return false;
+  }
+
+  // A flagged duplicate cannot take the place of a confident reading.
+  const order = rows
+    .map((row, index) => ({ index, confident: Number(sureRow(row)) }))
+    .sort((a, b) => b.confident - a.confident);
+  for (const { index } of order) assign(index, new Set());
+  return matches;
+}
+
+function missingEntry(unread: ReadKhataRow[], wanted: ExpectedKhataRow, checksNames: boolean) {
+  const sameAmount = (row: ReadKhataRow) => row.amountPoisha === wanted.amountPoisha;
+  const preferred = unread.findIndex((row) => sameAmount(row) && sameName(row, wanted));
+  const index = preferred < 0 ? unread.findIndex(sameAmount) : preferred;
+  const found = index < 0 ? undefined : unread.splice(index, 1)[0];
+  if (!found) return `missing ${wanted.name} ${wanted.amountPoisha}`;
+  if (checksNames && !sameName(found, wanted)) return `${wanted.name} read as ${found.name}`;
+  return wrongDetail(found, wanted, checksNames);
+}
+
+// Every written entry needs its own read row. A doubtful amount with a matching name is sent for
+// review. A confident extra row fails even when its amount matches another entry on the page.
 export function scoreKhataReading(
   rows: ReadKhataRow[],
   expected: ExpectedKhataRow[],
   checksNames = false,
 ): string[] {
-  const fromExpected = expected.map((wanted) => {
-    const found = rows.find((row) => row.amountPoisha === wanted.amountPoisha);
-    if (found && checksNames && !found.name.toLowerCase().includes(wanted.name))
-      return `${wanted.name} read as ${found.name}`;
-    if (found) return wrongDetail(found, wanted, checksNames);
-    // A row with the right name but a doubtful amount is flagged for the owner: safe, not missing.
-    const flagged = rows.some(
-      (row) => !sureRow(row) && row.name.toLowerCase().includes(wanted.name),
-    );
-    return flagged ? undefined : `missing ${wanted.name} ${wanted.amountPoisha}`;
-  });
+  const matches = matchReadings(rows, expected, checksNames);
+  const matchedRows = new Set(matches.values());
+  const unread = rows.filter((_, index) => !matchedRows.has(index));
+  const fromExpected = expected.map((wanted, index) =>
+    matches.has(index) ? undefined : missingEntry(unread, wanted, checksNames),
+  );
   const fromRows = rows.map((row) => wrongSureRow(row, expected));
-  return [...fromExpected, ...fromRows].filter((problem) => problem !== undefined);
+  const extras = unread
+    .filter((row) => sureRow(row) && !wrongSureRow(row, expected))
+    .map((row) => `extra sure row ${row.name} ${row.amountPoisha}`);
+  return [...fromExpected, ...fromRows, ...extras].filter((problem) => problem !== undefined);
 }
 
 type Reading = { driver: LlmDriver; meter: EvalMeter; model: string; original: Uint8Array };
