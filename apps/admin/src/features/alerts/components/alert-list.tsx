@@ -11,7 +11,7 @@ export function AlertList() {
   const router = useRouter();
   const list = useStaffAlerts(params.get('alertsBefore') ?? '');
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4" aria-labelledby="staff-alerts-title">
+    <section className="space-y-4" aria-labelledby="staff-alerts-title">
       <h2 id="staff-alerts-title" className="text-xl font-semibold">
         Break-glass alerts
       </h2>
