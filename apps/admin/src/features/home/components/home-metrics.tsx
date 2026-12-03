@@ -8,7 +8,41 @@ import { Card } from '@dakly/ui/card';
 import { formatMicroUsd } from '@/lib/format-micro-usd';
 
 export function HomeMetrics({ home }: { home: AdminHomeResponse }) {
-  const metrics = [
+  return (
+    <section className="space-y-3" aria-labelledby="metrics-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="metrics-heading" className="text-lg font-semibold">
+          Today at a glance
+        </h2>
+        <time className="text-muted text-sm" dateTime={home.day}>
+          {home.day} · Asia/Dhaka
+        </time>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {homeFigures(home)
+          .filter((metric) => metric.value !== undefined)
+          .map(({ label, value, href }) => (
+            <Card key={label} className="space-y-1 p-4">
+              <dt className="text-muted text-sm">
+                {href ? (
+                  <Link href={href} className="text-action underline">
+                    {label}
+                  </Link>
+                ) : (
+                  label
+                )}
+              </dt>
+              <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+            </Card>
+          ))}
+        {home.aiSpend ? <AiSpendMetric spend={home.aiSpend} /> : null}
+      </dl>
+    </section>
+  );
+}
+
+function homeFigures(home: AdminHomeResponse) {
+  return [
     { label: 'New sign-ups', value: formatCount(home.signUps) },
     {
       label: 'New paying shops',
@@ -36,38 +70,6 @@ export function HomeMetrics({ home }: { home: AdminHomeResponse }) {
       href: '/abuse-reports',
     },
   ];
-
-  return (
-    <section className="space-y-3" aria-labelledby="metrics-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="metrics-heading" className="text-lg font-semibold">
-          Today at a glance
-        </h2>
-        <time className="text-muted text-sm" dateTime={home.day}>
-          {home.day} · Asia/Dhaka
-        </time>
-      </div>
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {metrics
-          .filter((metric) => metric.value !== undefined)
-          .map(({ label, value, href }) => (
-            <Card key={label} className="space-y-1 p-4">
-              <dt className="text-muted text-sm">
-                {href ? (
-                  <Link href={href} className="text-action underline">
-                    {label}
-                  </Link>
-                ) : (
-                  label
-                )}
-              </dt>
-              <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
-            </Card>
-          ))}
-        {home.aiSpend ? <AiSpendMetric spend={home.aiSpend} /> : null}
-      </dl>
-    </section>
-  );
 }
 
 function AiSpendMetric({ spend }: { spend: NonNullable<AdminHomeResponse['aiSpend']> }) {
