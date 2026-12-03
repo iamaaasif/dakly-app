@@ -3,7 +3,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Bell, ChartNoAxesCombined, CircleCheck, Clock, Inbox } from 'lucide-react';
 
-import { analyticsViewSchema } from '@dakly/contracts/analytics';
+import type { AnalyticsView } from '@dakly/contracts/analytics';
 import type { ConversationCountsResponse } from '@dakly/contracts/chats';
 import { formatCount } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
@@ -12,7 +12,6 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { AnalyticsTabs } from './analytics-tabs';
 
-const view = analyticsViewSchema.parse({});
 const queueMetrics = [
   { key: 'needsYou', label: 'Needs your team', icon: Inbox, tone: 'bg-warning-soft text-warning' },
   { key: 'unread', label: 'Unread chats', icon: Bell, tone: 'bg-primary-soft text-action' },
@@ -27,7 +26,7 @@ const queueMetrics = [
 
 type Queue = UseQueryResult<ConversationCountsResponse>;
 
-export function ConversationReport({ queue }: { queue?: Queue }) {
+export function ConversationReport({ view, queue }: { view: AnalyticsView; queue?: Queue }) {
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <header className="rounded-lg border border-border bg-surface p-4 sm:p-5">

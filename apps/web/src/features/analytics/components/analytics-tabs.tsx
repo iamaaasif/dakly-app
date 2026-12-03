@@ -43,7 +43,7 @@ export function AnalyticsTabs({ view, chats = false }: { view: AnalyticsView; ch
       className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1"
     >
       <Link
-        href="/analytics/chats"
+        href={analyticsHref(view, '/analytics/chats')}
         aria-current={chats ? 'page' : undefined}
         className={tabClass(chats)}
       >
