@@ -75,11 +75,19 @@ export const customerInsightSchema = z.strictObject({
 });
 export type CustomerInsightResponse = z.infer<typeof customerInsightSchema>;
 
+const customerInsightKpisSchema = z.strictObject({
+  repeatPurchasePercent: percent.nullable(),
+  usualGapDays: z.number().nonnegative().nullable(),
+  averageSpendPoisha: z.int().nonnegative().nullable(),
+});
+export type CustomerInsightKpis = z.infer<typeof customerInsightKpisSchema>;
+
 export const customerInsightsResponseSchema = z.strictObject({
   source: z.enum(customerInsightSources),
   periodStart: z.iso.date().nullable(),
   periodEnd: z.iso.date().nullable(),
   ordersInPeriod: count,
+  kpis: customerInsightKpisSchema.nullable().optional(),
   // False below MIN_INSIGHT_ORDERS: the screen says "Insights appear after 100 orders".
   ready: z.boolean(),
   insights: z.array(customerInsightSchema),
