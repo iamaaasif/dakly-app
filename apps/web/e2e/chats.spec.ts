@@ -429,6 +429,40 @@ async function verifyMoreMenu(page: Page, conversationId: string, contactId: str
   await dialog.getByRole('button', { name: 'Mark as not a customer' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Contact marked as not a customer', { exact: true })).toBeVisible();
+  await verifyContactBlock(page, evidence);
+}
+
+async function verifyContactBlock(page: Page, evidence: string) {
+  const more = page.getByRole('button', { name: 'More chat actions' });
+  const block = page.getByRole('menuitem', { name: 'Block', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Block contact?' });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await more.click();
+    await expect(block).toBeVisible();
+    await page.screenshot({ path: resolve(evidence, `block-menu-${width}.png`) });
+    await block.click();
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: resolve(evidence, `block-${width}.png`) });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(more).toBeFocused();
+  }
+  await more.press('Enter');
+  await block.click();
+  await dialog.getByRole('button', { name: 'Block', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Unblock', exact: true }).click();
+  const unblock = page.getByRole('dialog', { name: 'Unblock contact?' });
+  await unblock.getByRole('button', { name: 'Unblock', exact: true }).click();
+  await expect(unblock).toBeHidden();
+  await more.click();
+  await expect(block).toBeVisible();
+  await page.keyboard.press('Escape');
 }
 
 async function captureComposerScope(page: Page, chat: Locator, width: number) {

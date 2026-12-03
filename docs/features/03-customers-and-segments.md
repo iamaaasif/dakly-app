@@ -532,6 +532,8 @@ An insight is shown only with at least 100 orders in the period; otherwise "Insi
 
 The Loyalty steps card opens the First-order follow-up template for people who can edit workflows. Choosing Use workflow creates a draft for the first order, waits seven days, and exits if that order is cancelled. The shop reviews the draft and chooses an eligible channel or approved WhatsApp template before publishing.
 
+The Best time card offers its highest-order evening slot as a campaign draft suggestion. The shop's calendar picks the next occurrence at least an hour away. The campaign draft keeps that time as an editable schedule. Messenger still requires approval within its 23-hour scheduling window.
+
 **Customer profile reads (DSN-13)**
 
 All routes are under `/contacts/:contactId`, need `customers.view` (`customers.edit` to change), and show phone numbers masked unless the member may see full phones.
@@ -686,6 +688,8 @@ Bugs in the mock: a segment "View" says "Showing 2 of 186" but "Page 1 of 208", 
 Staff add dated follow-ups in the customer's Activity tab. Anyone who can view the customer can read the tasks. Staff who can edit Customers can create and reassign them. An assignee with view access can complete or snooze their own tasks. The profile shows completed tasks alongside open ones. Snooze moves an open task one day past its current due time or the present, whichever is later. No design exists for the profile controls.
 
 The reminder worker checks due tasks every five minutes, catching up on the last seven days. An open task on a live customer creates one Smart notifications Activity card per assignee and due time. The assignee needs current Customers view access in an active shop. The card opens the customer's Activity. Unassigned tasks stay on the customer for manual follow-up.
+
+The Follow-ups link on All customers opens the shop’s open customer tasks by due date. Due today, Overdue and Upcoming follow the shop’s calendar, and Upcoming also lists tasks without a due date. Each row shows the customer and assignee and opens that customer’s Activity.
 
 **Follow-ups, design:**
 

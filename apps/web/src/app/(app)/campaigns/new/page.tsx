@@ -9,15 +9,20 @@ import { requireSession } from '@/lib/require-session';
 export default async function NewCampaignPage({
   searchParams,
 }: {
-  searchParams: Promise<{ segment?: string; piece?: string }>;
+  searchParams: Promise<{ segment?: string; piece?: string; schedule?: string }>;
 }) {
   await requireSession();
-  const { segment, piece } = await searchParams;
+  const { segment, piece, schedule } = await searchParams;
   const startingSegmentId = z.uuid().safeParse(segment).data;
   const startingPieceId = z.uuid().safeParse(piece).data;
+  const startingSchedule = z.iso.datetime().safeParse(schedule).data;
   return (
     <StorePage permission="canEditCampaigns">
-      <CampaignBuilder startingSegmentId={startingSegmentId} startingPieceId={startingPieceId} />
+      <CampaignBuilder
+        startingSegmentId={startingSegmentId}
+        startingPieceId={startingPieceId}
+        startingSchedule={startingSchedule}
+      />
     </StorePage>
   );
 }

@@ -947,6 +947,44 @@ fixture('PATCH /contacts/:contactId/blocked', async () => {
   ]);
 });
 
+fixture('GET /contacts/follow-ups', async () => {
+  const { a, b } = await pair();
+  const own = await contact(a);
+  const foreign = await contact(b);
+  const date = new Date();
+  await queueTask(a, own, 'Today', date);
+  await queueTask(a, own, 'Also today', date);
+  await queueTask(a, own, 'Overdue', new Date(date.getTime() - 86_400_000));
+  await queueTask(a, own, 'Unscheduled', null);
+  await queueTask(b, foreign, 'Other shop', date);
+
+  const route = '/contacts/follow-ups';
+  const first = (await success(a, 'GET', `${route}?bucket=today&limit=1`, 200)).json();
+  expect(first.items).toHaveLength(1);
+  expect(first.nextCursor).toEqual(expect.any(String));
+  const next = new URLSearchParams({ bucket: 'today', cursor: first.nextCursor });
+  const second = (await success(a, 'GET', `${route}?${next}`, 200)).json();
+  expect(second.items).toHaveLength(1);
+  expect(second.items[0].id).not.toBe(first.items[0].id);
+  expect(second.items[0].contactId).toBe(own);
+  expect((await success(a, 'GET', `${route}?bucket=overdue`, 200)).json().items).toMatchObject([
+    { title: 'Overdue', contactId: own },
+  ]);
+  expect((await success(a, 'GET', `${route}?bucket=upcoming`, 200)).json().items).toMatchObject([
+    { title: 'Unscheduled', contactId: own, dueAt: null },
+  ]);
+  expect((await success(b, 'GET', route, 200)).json().items).toMatchObject([
+    { title: 'Other shop', contactId: foreign },
+  ]);
+});
+
+async function queueTask(shop: Shop, contactId: string, title: string, dueAt: Date | null) {
+  await f.admin.pool.query(
+    'insert into tasks(id,store_id,contact_id,assignee_user_id,title,due_at) values(gen_random_uuid(),$1,$2,$3,$4,$5)',
+    [shop.id, contactId, shop.owner.id, title, dueAt],
+  );
+}
+
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
