@@ -70,6 +70,19 @@ test('shows the insight cards and hides one marked not useful', async ({
         tipText: null,
         builtAt: '2026-11-29T01:00:00Z',
       },
+      {
+        id: '3a1c9b52-4c7e-4b8e-9a51-0e6f3f0b2c15',
+        kind: 'first_product_regulars',
+        figures: {
+          kind: 'first_product_regulars',
+          categories: [
+            { categoryName: 'Sarees', customers: 20, boughtAgain: 12, percentBoughtAgain: 60 },
+          ],
+        },
+        factText: null,
+        tipText: null,
+        builtAt: '2026-11-29T01:00:00Z',
+      },
     ],
   };
   await page.route('**/api/customer-insights?*', (route) =>
@@ -208,4 +221,22 @@ test('shows the insight cards and hides one marked not useful', async ({
   await page.goto('/customers/insights');
   await page.getByRole('button', { name: 'Not useful' }).first().click();
   await expect(page.getByText('১০০ জনের মধ্যে ৪০ জন দ্বিতীয়বার কিনেছেন।')).toBeHidden();
+
+  await page.getByRole('tab', { name: 'Products', exact: true }).click();
+  const productPost = page.getByRole('link', { name: 'Draft a product post' });
+  await expect(productPost).toBeVisible();
+  const productEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-product-promotion');
+  await mkdir(productEvidence, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await productPost.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(productEvidence, `product-action-${width}.png`) });
+  }
+  await productPost.click();
+  await expect(page).toHaveURL(/\/social\/posts\/new\?source=first-product-insight$/);
+  await expect(page.getByRole('combobox', { name: 'Post type' })).toHaveText('Announcement');
+  await expect(page.getByRole('group', { name: 'How much off?' })).toBeHidden();
 });

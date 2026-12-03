@@ -223,6 +223,7 @@ function InsightCard({
           Set up first-order follow-up
         </Link>
       )}
+      <InsightProductAction kind={insight.kind} />
       {scheduledFor && <ScheduleCampaign scheduledFor={scheduledFor} />}
       <InsightCampaignAction insight={insight} />
       <InsightMethodDetails kind={insight.kind} sourceLabel={sourceLabels[source]} />
@@ -243,6 +244,21 @@ function InsightCard({
         </Button>
       </div>
     </Card>
+  );
+}
+
+function InsightProductAction({ kind }: Pick<CustomerInsightResponse, 'kind'>) {
+  const { data: session } = useSessionContext();
+  const store = session?.currentStore;
+  if (kind !== 'first_product_regulars' || !store?.canViewProducts || !store.canEditSocial)
+    return null;
+  return (
+    <Link
+      href="/social/posts/new?source=first-product-insight"
+      className="inline-block text-sm font-medium text-action hover:underline"
+    >
+      Draft a product post
+    </Link>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   type AskDaklyAnswer,
   type AssistantProductChange,
   type AssistantProductDraft,
+  type AssistantProductReview,
 } from '@dakly/contracts/assistant';
 import { ApiError } from '@dakly/ui/api-client';
 import { Button, buttonVariants } from '@dakly/ui/button';
@@ -17,6 +18,7 @@ import { Input } from '@dakly/ui/input';
 
 import { useAskDakly } from '../api/ask-dakly';
 import { askSuggestions, MAX_SUGGESTIONS } from '../ask-suggestions';
+import { SavedProductReview } from './saved-product-review';
 import { assistantDraftHref } from '@/lib/assistant-product-draft-link';
 import { handOffProductChange } from '@/lib/assistant-product-handoff';
 import { useSessionContext } from '@/lib/session-context';
@@ -27,7 +29,13 @@ type ProductProposalTurn =
   | { kind: 'change'; change: AssistantProductChange };
 export type Turn =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; sources: string[]; proposal?: ProductProposalTurn };
+  | {
+      role: 'assistant';
+      text: string;
+      sources: string[];
+      proposal?: ProductProposalTurn;
+      productReview?: AssistantProductReview;
+    };
 
 type AskDaklyPanelProps = {
   turns: Turn[];
@@ -329,6 +337,7 @@ function TurnView({
           {turn.proposal.kind === 'draft' ? 'Open the draft' : 'Open the review'}
         </Button>
       ) : null}
+      {turn.productReview && <SavedProductReview products={turn.productReview} />}
     </div>
   );
 }
