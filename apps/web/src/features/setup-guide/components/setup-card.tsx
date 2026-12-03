@@ -1,6 +1,7 @@
 'use client';
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 import type { SetupChecklistResponse } from '@dakly/contracts/setup-checklist';
@@ -61,7 +62,9 @@ function SetupSteps({
     connect_channel: store.canEditStoreSettings,
     add_products: store.canEditProducts,
   };
-  const nextIndex = steps.findIndex(({ id, done }) => !done && editable[id]);
+  const recommended = steps.find(({ id, done }) => !done && editable[id])?.id;
+  const [openStep, setOpenStep] = useState<keyof typeof setupStepCopy | null>();
+  const activeStep = openStep === undefined ? recommended : openStep;
 
   return (
     <div className="grid items-start gap-5 p-4 sm:p-5 @min-[680px]:grid-cols-[1.15fr_1fr]">
@@ -72,17 +75,23 @@ function SetupSteps({
             id={id}
             done={done}
             index={index}
-            isNext={index === nextIndex}
+            isNext={id === recommended}
+            open={id === activeStep}
+            onToggle={(open) =>
+              setOpenStep((current) =>
+                open ? id : (current ?? recommended) === id ? null : current,
+              )
+            }
             canEdit={editable[id]}
           />
         ))}
       </ol>
-      {nextIndex >= 0 && (
+      {activeStep && (
         <div
           aria-hidden="true"
           className="hidden min-h-56 flex-col justify-center gap-2 rounded-lg bg-linear-to-br from-surface-muted to-blue-100 p-6 @min-[680px]:flex"
         >
-          {setupStepCopy[steps[nextIndex]!.id].preview}
+          {setupStepCopy[activeStep].preview}
         </div>
       )}
     </div>
@@ -94,15 +103,18 @@ function SetupStepCard(props: {
   done: boolean;
   index: number;
   isNext: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
   canEdit: boolean;
 }) {
-  const { id, done, index, isNext, canEdit } = props;
+  const { id, done, index, isNext, open, onToggle, canEdit } = props;
   const copy = setupStepCopy[id];
   return (
     <li>
       <details
         name="dashboard-setup"
-        open={isNext}
+        open={open}
+        onToggle={(event) => onToggle(event.currentTarget.open)}
         className="group rounded-lg border border-border bg-surface open:border-blue-200"
       >
         <summary className="flex min-h-11 list-none items-center gap-3 rounded-lg p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
