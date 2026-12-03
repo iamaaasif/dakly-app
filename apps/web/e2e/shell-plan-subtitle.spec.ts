@@ -67,6 +67,11 @@ test('shows the verified shop plan beside its name at both widths', async ({
     await expect(otherChooser).toHaveValue(otherStoreId);
     await expect(page.getByText('Growth plan')).toHaveCount(0);
   } finally {
+    // Other specs share this session and expect the first shop to stay selected.
+    await context.request.post('/api/me/active-store', {
+      headers: { Origin: baseURL! },
+      data: { storeId },
+    });
     if (subscriptionId) {
       await database.pool.query('delete from subscriptions where id = $1', [subscriptionId]);
     }
