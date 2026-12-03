@@ -192,6 +192,8 @@ uses 12:30 and 20:30 daily. A queue slot must be at least 15 minutes away, and
 one account can use a slot once. Scheduling records `post.scheduled` for each
 target. Moving a scheduled post records `post.scheduled` again for the new time; the earlier publish job finds no target at its time and does nothing.
 
+When a shop chooses a time in the post wizard (DSN-20), the screen shows the next three open times for each selected account. `GET /posts/queue-slots` returns these times using the shop's time zone, weekly slots, the 15-minute minimum and existing reservations. An account with all weekly slots turned off has no suggestions.
+
 With Meta publishing configured, the worker queues a publish job for each target. Instagram waits for its media
 container to finish. A successful target stays published when another target
 fails. Each target gets three retries over 30 minutes and a Fix now notification
