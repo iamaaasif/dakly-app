@@ -1,11 +1,14 @@
 import type { ContactSource } from '@dakly/contracts/contacts';
 
-// The columns the Columns picker can turn on or off. Customer, Type, Orders, Spent and Last purchase always show.
+export const orderColumns = ['orders', 'spent', 'last_purchase'] as const;
+
+// Customer and Type always show.
 export const customerColumns = [
   'phone',
   'whatsapp',
   'email',
   'location',
+  ...orderColumns,
   'source',
   'tags',
   'consent',
@@ -17,6 +20,9 @@ export const customerColumnLabels: Record<CustomerColumn, string> = {
   whatsapp: 'WhatsApp',
   email: 'Email',
   location: 'Location',
+  orders: 'Orders',
+  spent: 'Spent',
+  last_purchase: 'Last purchase',
   source: 'Source',
   tags: 'Tags',
   consent: 'Consent',
@@ -27,6 +33,7 @@ export const defaultCustomerColumns: CustomerColumn[] = [
   'whatsapp',
   'email',
   'location',
+  ...orderColumns,
   'source',
   'tags',
 ];
