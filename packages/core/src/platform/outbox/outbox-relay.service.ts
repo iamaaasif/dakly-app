@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import type { JobsOptions, Queue } from 'bullmq';
 
+import { loadEnv } from '../config/env';
 import { AppError, PLATFORM_ERRORS } from '../errors/app-error';
 import { HandlesJob } from '../queue/job-handler';
 import { QUEUES, type QueueName, WORKER_QUEUES } from '../queue/queues';
@@ -29,6 +30,7 @@ type Subscriber = { queue: QueueName; name: string; retryBackoffMs?: number };
 @Injectable()
 export class OutboxRelayService implements OnModuleInit {
   private readonly logger = new Logger(OutboxRelayService.name);
+  private readonly contactTagReferences = loadEnv().OUTBOX_CONTACT_TAG_REFERENCES;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private readonly queues: Record<QueueName, Queue>;
 
@@ -91,7 +93,11 @@ export class OutboxRelayService implements OnModuleInit {
       for (const { queue, name, retryBackoffMs } of this.subscribers.get(type) ?? [])
         jobs[queue].push({
           name,
-          data: { id, storeId, type, payload, occurredAt },
+          // A claim snapshot can predate erasure. The tag subscriber reads current outbox data.
+          data:
+            this.contactTagReferences && type === 'contact.tag_added'
+              ? { id, storeId, type }
+              : { id, storeId, type, payload, occurredAt },
           opts: {
             ...subscriberJobOptions,
             jobId: `${id}-${name}`,

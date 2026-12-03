@@ -18,7 +18,7 @@ type ClaimedOutboxEvent = {
   attempts: number;
 };
 
-// The outbox is global: the app may only insert, and the relay reads and marks rows through
+// The outbox is global: direct app access is insert-only. Other operations use
 // SECURITY DEFINER functions.
 @Injectable()
 export class OutboxRepository {
@@ -37,12 +37,23 @@ export class OutboxRepository {
     );
   }
 
-  async redactPublishedContactTags(storeId: string, contactIds: string[]): Promise<void> {
+  async retireContactTags(storeId: string, contactIds: string[]): Promise<void> {
     await this.tenant.inTransaction(storeId, (tx) =>
       tx.execute(
         sql`select public.redact_published_contact_tags(${sql.param(contactIds)}::uuid[])`,
       ),
     );
+  }
+
+  async readContactTag(storeId: string, id: string) {
+    return this.tenant.forStore(storeId, async (tx) => {
+      const { rows } = await tx.execute<Pick<ClaimedOutboxEvent, 'payload' | 'occurredAt'>>(sql`
+        select
+          payload,
+          to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt"
+        from public.read_outbox_contact_tag(${id}::uuid)`);
+      return rows[0];
+    });
   }
 
   // One autocommit statement, so the claim's row locks end before the relay talks to Valkey.

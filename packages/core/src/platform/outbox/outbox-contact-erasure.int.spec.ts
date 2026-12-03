@@ -9,7 +9,7 @@ import { TenantDatabase } from '../database/tenant-database';
 import { OutboxRepository } from './outbox.repository';
 import { OutboxService } from './outbox.service';
 
-describe('published contact event erasure (Postgres)', () => {
+describe('contact tag event erasure (Postgres)', () => {
   const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const app = createDatabase(process.env.DATABASE_URL!);
   const tenant = new TenantDatabase(app.db);
@@ -72,19 +72,29 @@ describe('published contact event erasure (Postgres)', () => {
     ]);
   }
 
-  it('removes only the matching published tag and preserves event state on retry', async () => {
+  it('redacts the exact contact in published, claimed and parked rows and closes replay', async () => {
     const contactId = randomUUID();
     const payload = { contactId, tag };
     const target = await event(storeId, 'contact.tag_added', payload);
-    const controls = [
-      await event(storeId, 'contact.tag_added', { contactId: randomUUID(), tag }),
-      await event(otherStoreId, 'contact.tag_added', payload),
+    const pending = [
       await event(storeId, 'contact.tag_added', payload, false),
+      await event(storeId, 'contact.tag_added', payload, false),
+      await event(storeId, 'contact.tag_added', payload, false),
+    ];
+    await admin.pool.query('update outbox_events set attempts = 10 where id = $1', [pending[1]]);
+    await admin.pool.query(
+      'update outbox_events set claimed_at = null, attempts = 0 where id = $1',
+      [pending[2]],
+    );
+    const controls = [
+      await event(storeId, 'contact.tag_added', { contactId: randomUUID(), tag }, false),
+      await event(otherStoreId, 'contact.tag_added', payload, false),
       await event(storeId, 'message.postback_received', { contactId, postback: tag }),
       await event(storeId, 'contact.birthday', { contactId, day: '2026-11-20' }),
     ];
     const previous = await row(target);
     const untouched = await Promise.all(controls.map(row));
+    const pendingBefore = await Promise.all(pending.map(row));
 
     await app.pool.query('select public.redact_published_contact_tags($1::uuid[])', [[contactId]]);
     expect(await row(target)).toEqual(previous);
@@ -92,9 +102,24 @@ describe('published contact event erasure (Postgres)', () => {
     await transaction.run(storeId, () => publishErasure(contactId));
     expect(await row(target)).toEqual({ ...previous, payload: { contactId } });
     expect(await Promise.all(controls.map(row))).toEqual(untouched);
+    const retired = await Promise.all(pending.map(row));
+    expect(retired).toEqual(
+      pendingBefore.map((event) => ({
+        ...event,
+        payload: { contactId },
+        published_at: expect.any(Date),
+      })),
+    );
 
     await transaction.run(storeId, () => publishErasure(contactId));
     expect(await row(target)).toEqual({ ...previous, payload: { contactId } });
+    expect(await Promise.all(pending.map(row))).toEqual(retired);
+    await admin.pool.query(
+      'update outbox_events set attempts = 0, claimed_at = null where id = $1',
+      [pending[1]],
+    );
+    const claimed = await new OutboxRepository(app.db, tenant).claim(100);
+    expect(claimed.some(({ id }) => pending.includes(id))).toBe(false);
   });
 
   it('keeps a present contact’s tag and rolls redaction back with the erasure', async () => {
