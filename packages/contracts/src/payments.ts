@@ -21,6 +21,8 @@ export const connectNagadShopSchema = z.strictObject({
   nagadPublicKey: z.string().trim().min(1).max(6000),
 });
 export type ConnectNagadShop = z.infer<typeof connectNagadShopSchema>;
+export const replaceNagadShopSchema = connectNagadShopSchema.omit({ mode: true });
+export type ReplaceNagadShop = z.infer<typeof replaceNagadShopSchema>;
 export type NagadShopCredential = {
   id: string;
   mode: (typeof gatewayModes)[number];

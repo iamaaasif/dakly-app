@@ -1,8 +1,88 @@
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import type { AskDaklyAnswer } from '@dakly/contracts/assistant';
 
 test.use({ screenshot: 'off' });
+
+test('opens private history from the Ask Dakly panel', async ({ page, context, baseURL }) => {
+  const { token, storeIds } = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: string[];
+  };
+  await context.addCookies([
+    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const selected = await context.request.post('/api/me/active-store', {
+    data: { storeId: storeIds[0] },
+    headers: { Origin: baseURL! },
+  });
+  expect(selected.status()).toBe(204);
+  const { contextTag } = await (await context.request.get('/api/me/context')).json();
+  const headers = { 'x-session-context': contextTag };
+  const thread = '5e94c310-dd11-4a7f-bed1-1a2cd89ea300';
+  const createdAt = '2026-12-03T04:00:00.000Z';
+  await page.route('**/api/assistant/threads', (route) =>
+    route.fulfill({
+      headers,
+      json: {
+        items: [{ id: thread, title: 'গত মাসে কত বিক্রি হয়েছে?', createdAt }],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(`**/api/assistant/threads/${thread}`, (route) =>
+    route.fulfill({
+      headers,
+      json: {
+        items: [
+          {
+            id: 'question',
+            role: 'user',
+            text: 'গত মাসে কত বিক্রি হয়েছে?',
+            sources: [],
+            restricted: false,
+            createdAt,
+          },
+          {
+            id: 'answer',
+            role: 'assistant',
+            text: 'গত মাসে মোট ৳৩,৪২,৮০০ বিক্রি হয়েছে।',
+            sources: ['Orders, last 30 days'],
+            restricted: false,
+            createdAt,
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto('/dashboard?ask=open');
+  await page.getByRole('link', { name: 'Full view' }).click();
+  const history = page.getByRole('region', { name: 'Conversation history' });
+  await history.getByRole('button', { name: 'গত মাসে কত বিক্রি হয়েছে?' }).click();
+  await expect(page).toHaveURL(new RegExp(`thread=${thread}`));
+  await expect(page.getByText('গত মাসে মোট ৳৩,৪২,৮০০ বিক্রি হয়েছে।')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('From Orders, last 30 days')).toBeVisible();
+  const evidence = resolve(process.cwd(), 'e2e-artifacts/home-6');
+  await mkdir(evidence, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+    await page.screenshot({
+      path: resolve(evidence, `ask-dakly-history-${width}.png`),
+      animations: 'disabled',
+    });
+  }
+});
 
 test('asks Dakly AI from the header on the dashboard', async ({
   page,
