@@ -17,7 +17,10 @@ export const fileAbuseReportSchema = z.strictObject({
   description: supportReasonSchema,
 });
 
-const confirmedResolution = { reason: supportReasonSchema, confirmed: z.literal(true) };
+const confirmedResolution = {
+  reason: supportReasonSchema,
+  confirmed: z.literal(true, { error: 'Confirm the effect before saving' }),
+};
 
 export const resolveAbuseReportSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss'), reason: supportReasonSchema }),
