@@ -157,6 +157,7 @@ const waitSchema = z.discriminatedUnion('until', [
 const messageSchema = z.strictObject({
   text: z.string().trim().min(1).max(1024),
   messengerText: z.string().trim().min(1).max(640).optional(),
+  trackLinks: z.boolean().optional(),
   // WhatsApp allows 3 reply buttons of up to 20 characters.
   buttons: z
     .array(z.strictObject({ key: buttonKeySchema, label: z.string().trim().min(1).max(20) }))
