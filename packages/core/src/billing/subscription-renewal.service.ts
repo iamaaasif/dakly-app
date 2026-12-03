@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { addSubscriptionVat } from '@dakly/contracts/billing';
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
+import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 
 import { StaffAlertsService } from '../admin/staff-alerts.service';
 import { InvoicesService } from '../invoices/invoices.service';
@@ -20,6 +21,9 @@ import {
 } from './subscription-renewal';
 
 type Subscription = NonNullable<Awaited<ReturnType<BillingRepository['lockForRenewal']>>>;
+type PaidSubscription = NonNullable<
+  Awaited<ReturnType<PaymentsService['succeededSubscriptionPayment']>>
+>;
 type DunningEvent = Extract<
   DaklyEvent,
   { type: 'subscription.past_due' | 'subscription.read_only' }
@@ -89,31 +93,17 @@ export class SubscriptionRenewalService {
       // Recheck after the subscription lock in case another worker already applied it.
       const verified = await this.payments.succeededSubscriptionPayment(storeId, intentId);
       if (!verified || verified.invoiceId) return;
-      if (subscription.status === 'cancelled')
-        return verified.subscriptionTerms ? ({ stale: true } as const) : undefined;
-      const terms = nextPeriodTerms(subscription);
-      const dueAmountPoisha = addSubscriptionVat(terms.amountPoisha);
-      if (isStalePayment(subscription, verified, terms, dueAmountPoisha))
-        return { stale: true } as const;
-      if (verified.amountPoisha < dueAmountPoisha)
-        return {
-          stale: false,
-          paidPoisha: verified.amountPoisha,
-          duePoisha: dueAmountPoisha,
-        } as const;
-      const now = this.clock.now();
-      const start = subscription.currentPeriodEnd > now ? subscription.currentPeriodEnd : now;
-      await this.startNextPeriod({ storeId, subscription, start, now, intentId });
-      const invoiceId = await this.invoices.issuePaidSubscriptionInvoice(storeId, {
-        planId: terms.planId,
-        billingCycle: terms.billingCycle,
-        periodStart: start,
-        periodEnd: nextPeriodEnd(start, terms.billingCycle),
-        subtotalPoisha: terms.amountPoisha,
-        vatPoisha: dueAmountPoisha - terms.amountPoisha,
-        paymentGateway: verified.gateway,
-      });
-      await this.payments.linkSubscriptionInvoice(storeId, intentId, invoiceId);
+      const quoted = verified.subscriptionTerms;
+      if (quoted?.upgrade) {
+        return this.applyUpgrade({
+          storeId,
+          intentId,
+          subscription,
+          payment: verified,
+          terms: { ...quoted, upgrade: quoted.upgrade },
+        });
+      }
+      return this.applyRenewal(storeId, intentId, subscription, verified);
     });
     if (shortfall?.stale) {
       await this.alerts.notify(
@@ -123,6 +113,90 @@ export class SubscriptionRenewalService {
     } else if (shortfall) {
       await this.reportUnderpayment(storeId, intentId, shortfall);
     }
+  }
+
+  private async applyRenewal(
+    storeId: string,
+    intentId: string,
+    subscription: Subscription,
+    payment: PaidSubscription,
+  ) {
+    if (subscription.status === 'cancelled')
+      return payment.subscriptionTerms ? ({ stale: true } as const) : undefined;
+    const terms = nextPeriodTerms(subscription);
+    const dueAmountPoisha = addSubscriptionVat(terms.amountPoisha);
+    if (isStalePayment(subscription, payment, terms, dueAmountPoisha))
+      return { stale: true } as const;
+    if (payment.amountPoisha < dueAmountPoisha)
+      return {
+        stale: false,
+        paidPoisha: payment.amountPoisha,
+        duePoisha: dueAmountPoisha,
+      } as const;
+    const now = this.clock.now();
+    const start = subscription.currentPeriodEnd > now ? subscription.currentPeriodEnd : now;
+    await this.startNextPeriod({ storeId, subscription, start, now, intentId });
+    const invoiceId = await this.invoices.issuePaidSubscriptionInvoice(storeId, {
+      planId: terms.planId,
+      billingCycle: terms.billingCycle,
+      periodStart: start,
+      periodEnd: nextPeriodEnd(start, terms.billingCycle),
+      subtotalPoisha: terms.amountPoisha,
+      vatPoisha: dueAmountPoisha - terms.amountPoisha,
+      paymentGateway: payment.gateway,
+    });
+    await this.payments.linkSubscriptionInvoice(storeId, intentId, invoiceId);
+  }
+
+  private async applyUpgrade({
+    storeId,
+    intentId,
+    subscription,
+    payment,
+    terms,
+  }: {
+    storeId: string;
+    intentId: string;
+    subscription: Subscription;
+    payment: PaidSubscription;
+    terms: SubscriptionPaymentTerms & { upgrade: NonNullable<SubscriptionPaymentTerms['upgrade']> };
+  }) {
+    const { planId, billingCycle, upgrade } = terms;
+    const paidAt = payment.succeededAt;
+    if (
+      subscription.status === 'cancelled' ||
+      !paidAt ||
+      subscription.currentPeriodEnd <= paidAt ||
+      !matchesSubscriptionTerms(terms, subscription.currentPeriodEnd, {
+        planId,
+        billingCycle: subscription.billingCycle,
+      }) ||
+      subscription.planId !== upgrade.fromPlanId ||
+      addSubscriptionVat(upgrade.subtotalPoisha) !== payment.amountPoisha
+    ) {
+      await this.payments.flagSubscriptionUpgradeForReview(storeId, intentId);
+      return { stale: true } as const;
+    }
+    await this.repository.updateSubscription(storeId, {
+      planId,
+      currentPeriodPricePoisha: upgrade.pricePoisha,
+      ...(subscription.pendingPlan?.id === planId && { pendingPlanId: null }),
+      pendingPricePoisha: null,
+      priceChangeNotifiedAt: null,
+      priceChangeStartsAt: null,
+      lastPaymentIntentId: intentId,
+      updatedAt: this.clock.now(),
+    });
+    const invoiceId = await this.invoices.issuePaidSubscriptionInvoice(storeId, {
+      planId,
+      billingCycle,
+      periodStart: paidAt,
+      periodEnd: subscription.currentPeriodEnd,
+      subtotalPoisha: upgrade.subtotalPoisha,
+      vatPoisha: payment.amountPoisha - upgrade.subtotalPoisha,
+      paymentGateway: payment.gateway,
+    });
+    await this.payments.linkSubscriptionInvoice(storeId, intentId, invoiceId);
   }
 
   private async reportUnderpayment(
@@ -232,7 +306,7 @@ export class SubscriptionRenewalService {
 
 function isStalePayment(
   subscription: Subscription,
-  payment: NonNullable<Awaited<ReturnType<PaymentsService['succeededSubscriptionPayment']>>>,
+  payment: PaidSubscription,
   terms: ReturnType<typeof nextPeriodTerms>,
   dueAmountPoisha: number,
 ) {

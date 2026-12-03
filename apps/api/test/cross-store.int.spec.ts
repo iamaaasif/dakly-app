@@ -5461,6 +5461,32 @@ fixture('POST /billing/plan-change', async () => {
     await f.admin.pool.query('delete from plans where id=$1', [planId]);
   }
 });
+fixture('GET /billing/subscription-payment/upgrade-quote', async () => {
+  const { a, b } = await pair();
+  const targetId = randomUUID();
+  const url = `/billing/subscription-payment/upgrade-quote?planCode=${targetId}`;
+  await f.admin.pool.query(
+    `insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Isolation upgrade',10000000,100000000,'{}',true)`,
+    [targetId],
+  );
+  await f.admin.pool.query(
+    `update subscriptions set status='active', current_period_start=now()-interval '1 day',
+       current_period_end=now()+interval '1 day' where store_id=$1`,
+    [a.id],
+  );
+  await f.admin.pool.query("update subscriptions set status='past_due' where store_id=$1", [b.id]);
+  try {
+    expect((await success(a, 'GET', url, 200)).json()).toMatchObject({
+      periodEnd: expect.any(String),
+      amountPoisha: expect.any(Number),
+    });
+    await success(b, 'GET', url, 409);
+    expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+    await success(a, 'GET', `${url}&storeId=${b.id}`, 400);
+  } finally {
+    await f.admin.pool.query('delete from plans where id=$1', [targetId]);
+  }
+});
 fixture('POST /billing/subscription-payment', async () => {
   const { a, b } = await pair();
   const url = '/billing/subscription-payment';

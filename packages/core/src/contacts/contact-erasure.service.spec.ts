@@ -19,7 +19,12 @@ function service(found: boolean) {
   const audits: unknown[] = [];
   const instance = new ContactErasureService(
     {
-      erase: async () => ({ found, conversationIds: ['c1', 'c2'], attachmentKeys: ['k'] }),
+      erase: async () => ({
+        found,
+        conversationIds: ['c1', 'c2'],
+        attachmentKeys: ['k'],
+        incomingMessageIds: ['m'],
+      }),
       dueDeleted: async () => [{ storeId: 's', contactId: 'c' }],
     } as unknown as ContactErasureRepository,
     { run: (_store: string, work: () => Promise<unknown>) => work() } as StoreTransaction,
@@ -27,6 +32,7 @@ function service(found: boolean) {
     { publishAll: async (list: unknown[]) => void events.push(...list) } as OutboxService,
     { now: () => new Date('2026-11-21T00:00:00Z') } as Clock,
     { canEraseCustomers: (access: StoreAccess) => access.role === 'owner' } as TeamService,
+    { eraseCustomerNotices: async () => undefined },
   );
   return { instance, events, audits };
 }

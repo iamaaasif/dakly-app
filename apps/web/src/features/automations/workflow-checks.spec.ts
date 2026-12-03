@@ -5,7 +5,7 @@ import { type AutomationGraph, automationGraphSchema } from '@dakly/contracts/au
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
-import { checkWorkflow } from './workflow-checks';
+import { checkWorkflow, eventWaitSources } from './workflow-checks';
 import { appendStep, insertStep } from './workflow-graph-edit';
 
 const template: AutomationGraph = automationTemplates.welcome_new_subscriber.graph;
@@ -27,6 +27,45 @@ function reread(): AutomationGraph {
     },
   };
 }
+
+it('offers earlier chat sends for replies and only link-tracked sends for taps', () => {
+  const send = template.steps[template.firstStepKey];
+  if (send?.kind !== 'send') throw new Error('expected the template to start with a send');
+  const graph: AutomationGraph = {
+    ...template,
+    firstStepKey: 'chat',
+    steps: {
+      chat: {
+        ...send,
+        channels: ['messenger'],
+        message: { ...send.message, trackLinks: true },
+        next: 'untracked',
+      },
+      untracked: { ...send, channels: ['instagram'], next: 'approved' },
+      approved: {
+        ...send,
+        channels: ['whatsapp'],
+        message: {
+          ...send.message,
+          trackLinks: true,
+          whatsappTemplate: { templateId: '01de8f67-40bf-7f28-b263-1546332bf809', variables: [] },
+        },
+        next: 'sms',
+      },
+      sms: { ...send, channels: ['sms'], next: 'delay' },
+      delay: { kind: 'wait', wait: { until: 'duration', minutes: 90 }, next: 'later' },
+      later: { ...send, channels: ['instagram'], next: 'end' },
+      end: { kind: 'exit' },
+    },
+  };
+  const stepNumber = (key: string) => Object.keys(graph.steps).indexOf(key) + 1;
+  expect(eventWaitSources(graph, 'delay', stepNumber)).toEqual([
+    { key: 'chat', number: 1, event: 'replied' },
+    { key: 'chat', number: 1, event: 'tapped' },
+    { key: 'untracked', number: 2, event: 'replied' },
+    { key: 'approved', number: 3, event: 'replied' },
+  ]);
+});
 
 describe('checkWorkflow', () => {
   it.each(

@@ -15,7 +15,9 @@ import { Sheet } from '@dakly/ui/sheet';
 import { Textarea } from '@dakly/ui/textarea';
 
 import { channelLabels } from '../automation-labels';
+import type { EventWaitSource } from '../workflow-checks';
 import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workflow-library';
+import { WorkflowNoticeFields } from './workflow-notice-fields';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
 import { WorkflowTaskFields } from './workflow-task-fields';
@@ -25,6 +27,7 @@ import { smsAvailable } from '@/lib/messaging-channels';
 type Props = {
   step: AutomationStep;
   number: number;
+  eventSources?: EventWaitSource[];
   onChange: (step: AutomationStep) => void;
   onClose: () => void;
 };
@@ -148,22 +151,78 @@ function ChannelOrder({ step, onChange }: { step: SendStep; onChange: Props['onC
   );
 }
 
-function WaitFields({ step, onChange }: { step: WaitStep; onChange: Props['onChange'] }) {
-  const { wait } = step;
-  if (wait.until === 'duration')
-    return (
+function EventWaitFields({
+  wait,
+  sources,
+  onChange,
+}: {
+  wait: Extract<WaitStep['wait'], { until: 'duration' | 'event' }>;
+  sources: EventWaitSource[];
+  onChange: (wait: WaitStep['wait']) => void;
+}) {
+  const duration = wait.until === 'duration';
+  const minutes = duration ? wait.minutes : wait.timeoutMinutes;
+  const choice = duration ? 'duration' : `${wait.event}:${wait.stepKey}`;
+  function changeSource(value: string) {
+    if (value === 'duration') {
+      onChange({ until: 'duration', minutes });
+      return;
+    }
+    const source = sources.find(({ event, key }) => `${event}:${key}` === value);
+    if (source)
+      onChange({
+        until: 'event',
+        event: source.event,
+        stepKey: source.key,
+        timeoutMinutes: minutes,
+      });
+  }
+  return (
+    <>
+      {(sources.length > 0 || !duration) && (
+        <Field label="Continue after">
+          <Select value={choice} onValueChange={changeSource}>
+            <SelectTrigger aria-label="Continue after">
+              <SelectValue placeholder="Choose a message" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="duration">Time passes</SelectItem>
+              {sources.map(({ event, key, number }) => (
+                <SelectItem key={`${event}:${key}`} value={`${event}:${key}`}>
+                  {event === 'replied' ? 'Reply to step' : 'Tap link in step'} {number}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       <DelayFields
-        label="Wait for"
-        minutes={wait.minutes}
-        onChange={(minutes) => onChange({ ...step, wait: { until: 'duration', minutes } })}
+        label={duration ? 'Wait for' : 'Give up after'}
+        minutes={minutes}
+        onChange={(minutes) =>
+          onChange(duration ? { ...wait, minutes } : { ...wait, timeoutMinutes: minutes })
+        }
       />
-    );
-  if (wait.until === 'event')
+    </>
+  );
+}
+
+function WaitFields({
+  step,
+  eventSources,
+  onChange,
+}: {
+  step: WaitStep;
+  eventSources: EventWaitSource[];
+  onChange: Props['onChange'];
+}) {
+  const { wait } = step;
+  if (wait.until === 'duration' || wait.until === 'event')
     return (
-      <DelayFields
-        label="Give up after"
-        minutes={wait.timeoutMinutes}
-        onChange={(timeoutMinutes) => onChange({ ...step, wait: { ...wait, timeoutMinutes } })}
+      <EventWaitFields
+        wait={wait}
+        sources={eventSources}
+        onChange={(wait) => onChange({ ...step, wait })}
       />
     );
   if (wait.until === 'window_closing')
@@ -293,18 +352,30 @@ function ActionFields({
         onChange={(title) => onChange({ ...step, action: { action: 'create_task', title } })}
       />
     );
+  if (step.action.action === 'notify_team')
+    return (
+      <WorkflowNoticeFields
+        text={step.action.text}
+        onChange={(text) => onChange({ ...step, action: { action: 'notify_team', text } })}
+      />
+    );
   return null;
 }
 
-function stepFields({ step, onChange }: Pick<Props, 'step' | 'onChange'>) {
+function stepFields({
+  step,
+  onChange,
+  eventSources = [],
+}: Pick<Props, 'step' | 'onChange' | 'eventSources'>) {
   if (step.kind === 'send') return <SendFields step={step} onChange={onChange} />;
-  if (step.kind === 'wait') return <WaitFields step={step} onChange={onChange} />;
+  if (step.kind === 'wait')
+    return <WaitFields step={step} eventSources={eventSources} onChange={onChange} />;
   if (step.kind === 'action') return <ActionFields step={step} onChange={onChange} />;
   return null;
 }
 
-export function WorkflowStepPanel({ step, number, onChange, onClose }: Props) {
-  const fields = stepFields({ step, onChange });
+export function WorkflowStepPanel({ step, number, eventSources, onChange, onClose }: Props) {
+  const fields = stepFields({ step, eventSources, onChange });
   return (
     <Sheet
       open

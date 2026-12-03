@@ -1,4 +1,4 @@
-import { isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
+import { isChannelSendable, isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
 import { type AutomationGraph, nextStepKeys } from '@dakly/contracts/automations/graph';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
@@ -42,6 +42,33 @@ function shortestWait(graph: AutomationGraph, from: string, to: string) {
     return known.get(key)!;
   }
   return walk(from);
+}
+
+export type EventWaitSource = { key: string; number: number; event: 'replied' | 'tapped' };
+
+export function eventWaitSources(
+  graph: AutomationGraph,
+  waitKey: string,
+  stepNumber: StepNumber,
+): EventWaitSource[] {
+  return Object.entries(graph.steps)
+    .flatMap<EventWaitSource>(([key, step]) => {
+      const number = stepNumber(key);
+      if (step.kind !== 'send' || number < 1 || !Number.isFinite(shortestWait(graph, key, waitKey)))
+        return [];
+      const channels = step.channels.filter(
+        (channel) => channel !== 'sms' && isChannelSendable(channel),
+      );
+      if (channels.length === 0) return [];
+      const sources: EventWaitSource[] = [{ key, number, event: 'replied' }];
+      if (
+        step.message.trackLinks &&
+        channels.some((channel) => channel !== 'whatsapp' || !step.message.whatsappTemplate)
+      )
+        sources.push({ key, number, event: 'tapped' });
+      return sources;
+    })
+    .sort((left, right) => left.number - right.number);
 }
 
 function parentOf(graph: AutomationGraph, key: string) {

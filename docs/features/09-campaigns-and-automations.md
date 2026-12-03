@@ -511,6 +511,8 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** for an earlier chat send or **Tap link in step** for a send with plain-text link tracking enabled. Set **Give up after** to choose how long to wait for the event. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
+
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
 The Automations list shows each visible workflow with its status and the trigger, steps and channels from its published version or draft. All, Active, Disabled and Draft show shop-wide counts, and the URL holds the selected tab. Entered counts runs started in the last 30 days across versions. Revenue uses the shared attribution rollup for the last 30 shop-local dates. Members with `automations.edit` can change status, duplicate a draft from the saved settings or delete a workflow. The sidebar lists Automations under Marketing, after Campaigns, for members with `automations.view`.
@@ -582,9 +584,9 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 `{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
 
-### Waiting for a workflow reply (CAMP-14)
+### Waiting for a workflow reply or link tap (CAMP-14)
 
-A reply wait names an earlier send step and a timeout. A customer reply received during the wait moves the run on when the reply follows that send in the same conversation. The next sweep takes the run forward. If no reply matches before the timeout, the run continues when the timeout expires.
+An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
 
 ### Order fields in workflow text (ORD-4)
 
@@ -596,7 +598,7 @@ A workflow that starts from an order can write `{order_number}`, `{order_total}`
 
 Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
 
-The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution and can wake a run waiting for that send's tap. Using taps in a split, goal or exit still needs runner support.
 
 ### COD order confirmation template (ORD-4)
 
@@ -667,6 +669,8 @@ Customer spent and customer orders (CAMP-25) look at the buyer's whole history, 
 | `send_private_reply` | message, product card on or off                                 | Chats extension | Orders       |
 
 A **Create task** step (CAMP-14) adds an open follow-up to the customer's profile and the Follow-ups queue. Add it from **Flow actions** and edit the title in the step panel. The follow-up starts unassigned with no due date. The task and the completed step are saved together so a retried job creates only one follow-up.
+
+**Notify team** adds an Activity notification for active shop members who can view automations. Add the step from **Flow actions** and enter the message in the step panel. The card opens the workflow canvas. Each member gets one card per run and step, even if the same job is retried.
 
 Comment steps (CAMP-21) work only in a `comment_on_post` workflow, at most one of each, and the private reply must come before the public one on every path (Meta allows one private reply per comment, within 7 days). `reply_to_comment` posts one of 2 to 5 owner-written wordings; the run id picks the wording, so a retry repeats it and different people get different ones. The graph schema refuses a wording with a digit, a currency word or symbol, or a link, because a public reply never holds a price, phone number or address; the runner checks again before posting. `send_private_reply` sends the owner's text, and with the product card on it adds the product's name and price from the catalogue, only when the post shows one product that is in stock at one price; otherwise it sends the text alone, never a guessed price. The text itself may not name a price. A reply another reply already won, or one past Meta's window, is recorded as `skipped` and the run goes on; a reply Meta refused or did not confirm ends the run as failed and is never sent again. The run log outcomes are `replied_publicly`, `sent_dm` and `skipped`.
 
