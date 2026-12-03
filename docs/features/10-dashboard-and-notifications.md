@@ -271,6 +271,8 @@ How it runs (HOME-4 part 1):
 
 Saved new-product drafts can be reopened from the same private conversation by a member who still has Products edit access. Opening the draft fills the New product form without adding a product or using an AI credit.
 
+A saved bulk product proposal shows the price and stock values from the time Dakly prepared it. **View proposed changes** opens a read-only review from the caller’s private history while they still have Products edit access. It uses no AI credits and expires with the conversation after 90 days. Applying a saved proposal depends on the Products write guard for reviewed versions and stock.
+
 Web (HOME-4 part 2):
 
 1. The dark Ask Dakly AI button in the top bar (icon only on a phone) opens a panel on the right edge, full width on a phone. The panel is open when the `ask` search parameter is `open`, so a link can open it.

@@ -6,6 +6,7 @@ import { searchText } from './search-text';
 
 const MAX_QUESTION_LENGTH = 500;
 const MAX_HISTORY_TURNS = 6;
+export const MAX_ASSISTANT_PRODUCT_CHANGES = 50;
 
 export const askDaklyRequestSchema = z.strictObject({
   question: searchText.max(MAX_QUESTION_LENGTH),
@@ -38,6 +39,7 @@ export type AssistantSavedMessage = {
   sources: string[];
   restricted: boolean;
   productDraft?: AssistantProductDraft;
+  productReview?: AssistantProductReview;
   createdAt: string;
 };
 export type AssistantHistoryPage<T> = { items: T[]; nextCursor: string | null };
@@ -79,5 +81,33 @@ export type AssistantProductDraft = z.infer<typeof assistantProductDraftSchema>;
 // Products the shop matched by name, with the new values it worked out. The bulk edit review shows
 // old and new; nothing applies until the owner presses Apply.
 export type AssistantProductChange = { products: ProductResponse[]; rows: ProductBulkEditRow[] };
+
+const productReviewQuantity = z.number().int().nonnegative();
+const productReviewMoney = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+export const assistantProductReviewSchema = z
+  .array(
+    z
+      .strictObject({
+        productId: z.uuid(),
+        name: z.string().min(1).max(200),
+        version: z.number().int().nonnegative(),
+        price: z
+          .strictObject({ before: productReviewMoney, after: productReviewMoney.positive() })
+          .optional(),
+        stock: z
+          .strictObject({
+            variantId: z.uuid(),
+            before: productReviewQuantity,
+            after: productReviewQuantity,
+            reserved: productReviewQuantity,
+          })
+          .optional(),
+      })
+      .refine(({ price, stock }) => Boolean(price || stock)),
+  )
+  .min(1)
+  .max(MAX_ASSISTANT_PRODUCT_CHANGES);
+export type AssistantProductReview = z.infer<typeof assistantProductReviewSchema>;
 
 export const askDaklyOutputSchema = z.strictObject({ reply: z.string().trim().min(1).max(1500) });
