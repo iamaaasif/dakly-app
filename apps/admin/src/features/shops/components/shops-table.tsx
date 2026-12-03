@@ -5,13 +5,16 @@ import { formatMoney } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
+import { ShopAbuseFlag } from './shop-abuse-flag';
 import { ShopStatus } from './shop-status';
 import { formatDate } from '@/lib/format-date';
 
 const lastActive = (shop: AdminShopRow) =>
   shop.lastActiveAt ? formatDate(shop.lastActiveAt) : 'Never';
 
-export function ShopsTable({ rows }: { rows: AdminShopRow[] }) {
+type ShopsListProps = { rows: AdminShopRow[]; canReviewAbuse: boolean };
+
+export function ShopsTable({ rows, canReviewAbuse }: ShopsListProps) {
   return (
     <Table>
       <TableHeader>
@@ -19,6 +22,7 @@ export function ShopsTable({ rows }: { rows: AdminShopRow[] }) {
           {['Shop', 'Owner', 'Plan', 'Status', 'MRR', 'Signed up', 'Last active'].map((title) => (
             <TableHead key={title}>{title}</TableHead>
           ))}
+          {canReviewAbuse ? <TableHead>Abuse flags</TableHead> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -40,6 +44,11 @@ export function ShopsTable({ rows }: { rows: AdminShopRow[] }) {
             <TableCell>{formatMoney(shop.mrrPoisha)}</TableCell>
             <TableCell>{formatDate(shop.createdAt)}</TableCell>
             <TableCell>{lastActive(shop)}</TableCell>
+            {canReviewAbuse ? (
+              <TableCell>
+                <ShopAbuseFlag storeId={shop.storeId} count={shop.openAbuseReports} />
+              </TableCell>
+            ) : null}
           </TableRow>
         ))}
       </TableBody>
@@ -47,7 +56,7 @@ export function ShopsTable({ rows }: { rows: AdminShopRow[] }) {
   );
 }
 
-export function ShopCards({ rows }: { rows: AdminShopRow[] }) {
+export function ShopCards({ rows, canReviewAbuse }: ShopsListProps) {
   return (
     <ul className="space-y-3">
       {rows.map((shop) => (
@@ -63,6 +72,9 @@ export function ShopCards({ rows }: { rows: AdminShopRow[] }) {
             <p className="text-muted">
               {shop.ownerName ?? 'No owner'} {shop.ownerPhoneMasked}
             </p>
+            {canReviewAbuse ? (
+              <ShopAbuseFlag storeId={shop.storeId} count={shop.openAbuseReports} />
+            ) : null}
             <p className="text-muted">Last active: {lastActive(shop)}</p>
           </Card>
         </li>

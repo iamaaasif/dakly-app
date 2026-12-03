@@ -49,6 +49,7 @@ export type AdminShopRow = {
   mrrPoisha: number;
   createdAt: string;
   lastActiveAt: string | null;
+  openAbuseReports?: number;
 };
 export type AdminShopListResponse = { rows: AdminShopRow[]; cursor: string | null };
 
@@ -58,6 +59,7 @@ export type AdminShopDetail = {
   slug: string | null;
   status: AdminShopStatus;
   suspendedReason: string | null;
+  openAbuseReports?: number;
   extensions: (typeof extensions)[number][];
   createdAt: string;
   subscription: {

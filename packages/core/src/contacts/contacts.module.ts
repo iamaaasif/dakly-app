@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
+import { UsersModule } from '../auth/users.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -11,6 +12,9 @@ import { ContactErasureModule } from './contact-erasure.module';
 import { ContactExportRepository } from './contact-export.repository';
 import { ContactExportService } from './contact-export.service';
 import { ContactFollowUpQueueModule } from './contact-follow-up-queue.module';
+import { ContactFollowUpsController } from './contact-follow-ups.controller';
+import { ContactFollowUpsRepository } from './contact-follow-ups.repository';
+import { ContactFollowUpsService } from './contact-follow-ups.service';
 import { ContactIdentitiesRepository } from './contact-identities.repository';
 import { ContactIdentitiesService } from './contact-identities.service';
 import { ContactListRepository } from './contact-list.repository';
@@ -28,6 +32,7 @@ import { ContactsService } from './contacts.service';
 import { ImportContactsRepository } from './import-contacts.repository';
 import { KhataCustomersService } from './khata-customers.service';
 import { OrderContactsRepository } from './order-contacts.repository';
+import { VoiceContactModule } from './voice-contact.module';
 
 @Module({
   imports: [
@@ -37,9 +42,11 @@ import { OrderContactsRepository } from './order-contacts.repository';
     OutboxModule,
     TeamModule,
     ContactErasureModule,
+    UsersModule,
+    VoiceContactModule,
     ContactFollowUpQueueModule,
   ],
-  controllers: [ContactsController, ContactMatchSuggestionsController],
+  controllers: [ContactsController, ContactMatchSuggestionsController, ContactFollowUpsController],
   providers: [
     ContactClassificationService,
     ContactListRepository,
@@ -52,6 +59,8 @@ import { OrderContactsRepository } from './order-contacts.repository';
     KhataCustomersService,
     ContactExportService,
     ContactExportRepository,
+    ContactFollowUpsRepository,
+    ContactFollowUpsService,
     ContactsRepository,
     ContactRecipientsRepository,
     ContactIdentitiesRepository,
