@@ -6,7 +6,6 @@ import type { AdminPricing } from '@dakly/contracts/admin-pricing';
 import { PricingTables } from './pricing-tables';
 
 const pricing: AdminPricing = {
-  source: 'config_file',
   plans: [
     {
       code: 'growth',
@@ -17,6 +16,7 @@ const pricing: AdminPricing = {
       yearlyPricePoisha: 3_350_400,
       aiCredits: 2_000,
       limits: {},
+      retiredAt: null,
     },
   ],
   cycles: [{ cycle: 'quarterly', months: 3, discountPercent: 10 }],
@@ -31,6 +31,23 @@ const pricing: AdminPricing = {
 };
 
 describe('pricing tables', () => {
+  it('offers edit controls for live allowances and pack prices when editing is enabled', () => {
+    const html = renderToStaticMarkup(
+      <PricingTables
+        pricing={{
+          ...pricing,
+          plans: [
+            ...pricing.plans,
+            { ...pricing.plans[0]!, code: 'retired', name: 'Retired', retiredAt: '2026-12-03' },
+          ],
+        }}
+        onEdit={() => {}}
+      />,
+    );
+    expect(html).toContain('Edit AI credits for Growth');
+    expect(html).toContain('Edit price for 1,000 AI credits');
+    expect(html).not.toContain('Edit AI credits for Retired');
+  });
   it('shows plan credits, cycle discounts, credit weights, packs and the custom rate', () => {
     const html = renderToStaticMarkup(<PricingTables pricing={pricing} />);
     for (const text of [
@@ -43,5 +60,6 @@ describe('pricing tables', () => {
       'nagad',
     ])
       expect(html).toContain(text);
+    expect(html).not.toContain('<button');
   });
 });

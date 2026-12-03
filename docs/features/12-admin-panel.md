@@ -113,7 +113,11 @@ Support session checks and Owner request lists read current rows without explici
 - Changing a price never changes existing subscribers until their next renewal, and only if "Apply to existing" is ticked, which schedules a 30-day notice to each affected shop.
 - VAT rate and invoice details (Dakly's legal name, BIN, address) live here and are read by invoicing.
 
-Built so far (ADM-4, plans catalogue): the `/plans` screen lists every plan and lets super admins and finance edit name, monthly and yearly price, trial days, allowances and visibility. Analysts can read it. Each save needs a reason and a confirmation, writes `staff_audit_log` first in the same transaction, and keeps the allowance names the plan already has. Subscribers keep the price stored on their current period. Coupons, add-ons, unit prices, VAT, "Apply to existing" and the 30-day notice wait for PAY-7 and PAY-8.
+Built so far (ADM-4, plans catalogue): the `/plans` screen lists every plan and lets super admins and finance edit name, monthly and yearly price, trial days, allowances and visibility. Analysts can read it. Each save needs a reason and a confirmation, writes `staff_audit_log` first in the same transaction, and keeps the allowance names the plan already has. Subscribers keep the price stored on their current period. Coupons, add-ons, messaging prices, VAT, "Apply to existing" and the 30-day notice wait for PAY-7 and PAY-8.
+
+**ADM-15 pricing editor.** On `/pricing`, analysts can read the plan and AI credit pack catalogues. Finance and super admins can change a fixed pack price or a plan's AI credit allowance per billing period. Each save needs confirmation and a reason of 10 to 1000 characters. The transaction writes the previous and new values to `staff_audit_log` before saving the edit.
+
+Fixed pack prices are stored in poisha. The shop pack list and new quotes use the new price, while issued quotes retain the price they were issued with. A plan edit replaces only `ai_credits` and applies to shops on that plan in the current period. A full plan form opened before the allowance changed must be reopened before it can save. Retired plans stay read-only. The custom top-up rate, quote lifetime, VAT, weights and payment methods are shown for reference.
 
 #### Billing operations and reconciliation
 
