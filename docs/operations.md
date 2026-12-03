@@ -36,6 +36,8 @@ This starts the tag recorded before the current one. It does not undo migrations
 
 ## Restore and drill
 
+Follow the [backup restore rehearsal](operations/backup-restore-rehearsal.md) to prepare the disposable target and record evidence.
+
 ```bash
 ops/restore-postgres.sh latest postgres://...staging-restore-database
 ```
