@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { areaSearchResultSchema } from './delivery';
+
 export const MAX_CONTACT_ADDRESSES = 10;
 
 const addressFields = {
@@ -29,5 +31,6 @@ export const customerAddressSchema = z.strictObject({
   ...addressFields,
   isDefault: z.boolean(),
   createdAt: z.iso.datetime(),
+  area: areaSearchResultSchema.optional(),
 });
 export type CustomerAddressResponse = z.infer<typeof customerAddressSchema>;
