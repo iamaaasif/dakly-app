@@ -584,6 +584,10 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 `{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
 
+### Waiting for a workflow reply (CAMP-14)
+
+A reply wait names an earlier send step and a timeout. A customer reply received during the wait moves the run on when the reply follows that send in the same conversation. The next sweep takes the run forward. If no reply matches before the timeout, the run continues when the timeout expires.
+
 ### Order fields in workflow text (ORD-4)
 
 A workflow that starts from an order can write `{order_number}`, `{order_total}` and `{confirm_link}` in a send step's text. The graph is refused when another trigger uses them. The run keeps the order that started it (`trigger_order_id`). On the first send the runner reads the order, fills the fields, and counts SMS parts on the filled text with a stand-in link of the real length before it reserves credits. The filled text is kept on the send step (`rendered_text`), so a retry sends the same words even if the order is edited meanwhile.
