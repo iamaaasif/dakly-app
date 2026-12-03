@@ -1,13 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { AssistantProductChange, AssistantProductDraft } from '@dakly/contracts/assistant';
+import {
+  type AssistantProductChange,
+  type AssistantProductDraft,
+  MAX_ASSISTANT_PRODUCT_CHANGES,
+} from '@dakly/contracts/assistant';
 import { changeProductsTool, draftProductTool } from '@dakly/contracts/assistant-tools';
 import type { ProductBulkEditRow } from '@dakly/contracts/product-bulk-edits';
 import type { ProductResponse } from '@dakly/contracts/products';
 
 import { ProductsService } from '../products/products.service';
-
-export const MAX_MATCHED_PRODUCTS = 50;
 
 type PriceChange = NonNullable<(typeof changeProductsTool.input)['_output']['priceChange']>;
 type Skipped = { name: string; reason: 'SIZE_PRICES' | 'STOCK_NOT_COUNTED' | 'NO_CHANGE' };
@@ -41,11 +43,11 @@ export class AssistantProductToolsService {
     const { productName, priceChange, stock } = changeProductsTool.input.parse(raw);
     const { items } = await this.products.list(storeId, {
       search: productName,
-      limit: MAX_MATCHED_PRODUCTS + 1,
+      limit: MAX_ASSISTANT_PRODUCT_CHANGES + 1,
     });
     if (!items.length) return { result: { error: 'NO_PRODUCT_MATCHES' } };
-    if (items.length > MAX_MATCHED_PRODUCTS)
-      return { result: { error: 'TOO_MANY_PRODUCTS', max: MAX_MATCHED_PRODUCTS } };
+    if (items.length > MAX_ASSISTANT_PRODUCT_CHANGES)
+      return { result: { error: 'TOO_MANY_PRODUCTS', max: MAX_ASSISTANT_PRODUCT_CHANGES } };
 
     const rows: ProductBulkEditRow[] = [];
     const matched: ProductResponse[] = [];
