@@ -114,14 +114,14 @@ export class AutomationRunsService {
     const started = await this.repository.startWork(storeId, queued, now);
     if (!started) return undefined;
     const claim = { ...queued, claimedAt: started.claimedAt };
-    const run = { ...found, ...started };
+    const run = { ...found, ...started, runId: claim.runId };
     const result = await this.runStep(storeId, claim, run);
     if (!result) return undefined;
     // Every committed step starts the count of claims without progress again.
     const change = { attempts: 0, lastError: null, ...result.run };
     const isMoved = await this.transaction.run(storeId, async () => {
       if (!(await this.repository.moveRun(storeId, result.claim ?? claim, change))) return false;
-      const step = await this.actions.applyCustomerChanges(storeId, run, result, actor);
+      const step = await this.actions.applyChanges(storeId, run, result, actor);
       if (step) await this.repository.insertStep(storeId, claim.runId, run.contactId, step);
       if (result.stepChange)
         await this.repository.changeStep(storeId, claim.runId, claim.stepKey, result.stepChange);
