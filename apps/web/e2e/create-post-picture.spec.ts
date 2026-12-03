@@ -9,8 +9,8 @@ const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-12-pictu
 const sample = resolve(process.cwd(), '../../docs/design/evidence/soc-11-post-pictures');
 const productId = '44444444-4444-4444-8444-444444444444';
 
-async function capture(page: Page, name: string) {
-  await mkdir(evidence, { recursive: true });
+async function capture(page: Page, name: string, directory = evidence) {
+  await mkdir(directory, { recursive: true });
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
@@ -21,7 +21,7 @@ async function capture(page: Page, name: string) {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(0);
     await page.screenshot({
-      path: resolve(evidence, `${name}-${width}.png`),
+      path: resolve(directory, `${name}-${width}.png`),
       animations: 'disabled',
       fullPage: true,
     });
@@ -101,4 +101,38 @@ test('draws the post picture in a style and changes it by prompt', async ({
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({ style: 'sale', instructions: ['softer colours'] });
   await capture(page, 'picture-changed');
+  await checkPhotoTools(page, headers);
 });
+
+async function checkPhotoTools(page: Page, headers: Record<string, string>) {
+  await page.route('**/api/post-photo-tools', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ headers, json: { enabled: true } });
+    expect(route.request().postDataJSON()).toMatchObject({
+      shape: 'story',
+      removeBackground: true,
+      priceProductId: productId,
+    });
+    return route.fulfill({
+      headers,
+      json: {
+        id: '00000000-0000-4000-8000-000000000099',
+        url: '/test-pictures/edited.jpg',
+      },
+    });
+  });
+  await page.getByLabel('Photo file').setInputFiles(resolve(sample, 'case-1-result.jpg'));
+  const tools = page.getByRole('region', { name: 'Photo tools' });
+  await expect(tools).toBeVisible();
+  await tools.getByRole('combobox', { name: 'Size' }).click();
+  await page.getByRole('option', { name: 'Story' }).click();
+  await tools.getByRole('checkbox', { name: 'Remove background' }).check();
+  await tools.getByRole('checkbox', { name: 'Add product price' }).check();
+  await tools.getByRole('button', { name: 'Preview edits' }).click();
+  await expect(tools.getByRole('img', { name: 'Edited photo preview' })).toBeVisible();
+  await capture(page, 'photo-tools', resolve(process.cwd(), 'e2e-artifacts/soc-6-photo-tools'));
+  await tools.getByRole('button', { name: 'Use edited photo' }).click();
+  await expect(
+    page.getByRole('complementary', { name: 'Live preview' }).locator('img'),
+  ).toHaveAttribute('src', '/test-pictures/edited.jpg');
+}
