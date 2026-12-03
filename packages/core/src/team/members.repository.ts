@@ -95,7 +95,11 @@ export class MembersRepository {
         .where(
           and(
             eq(memberships.storeId, storeId),
-            inArray(memberships.status, ['active', 'invited']),
+            query.status
+              ? eq(memberships.status, query.status)
+              : inArray(memberships.status, ['active', 'invited']),
+            query.builtInRole ? eq(memberships.builtInRole, query.builtInRole) : undefined,
+            query.roleId ? eq(memberships.roleId, query.roleId) : undefined,
             query.cursor
               ? sql`(${memberships.createdAt}, ${memberships.id}) >
               (select created_at, id from memberships where store_id = ${storeId} and id = ${query.cursor})`
