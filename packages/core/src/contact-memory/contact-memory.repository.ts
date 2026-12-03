@@ -82,6 +82,17 @@ export class ContactMemoryRepository {
       const last = batch.at(-1);
       if (!last) return undefined;
       const since = latest(checkpoint?.at, clearedAt);
+      const eligible = batch.filter(({ at, sentAt }) => !clearedAt || (sentAt ?? at) > clearedAt);
+      const context =
+        checkpoint && eligible.some(({ at, sentAt }) => (sentAt ?? at) < checkpoint.at)
+          ? await readReplayContext(tx, {
+              storeId,
+              conversationId,
+              checkpoint,
+              clearedAt,
+              limit: memoryMessageLimit - eligible.length,
+            })
+          : [];
       return {
         contactId: conversation.contactId,
         contactVersion: stored?.version ?? 0,
@@ -90,11 +101,16 @@ export class ContactMemoryRepository {
         through: { messageId: last.id, at: last.at },
         memory: storedMemory(stored),
         summaryEditedByStaff: Boolean(stored?.editedAt),
-        messages: batch.map(({ id, at, body, mediaText }) => ({
-          id,
-          at,
-          text: [body, mediaText].filter(Boolean).join('\n'),
-        })),
+        messages: [...context, ...eligible]
+          .map(({ id, at, sentAt, body, mediaText }) => ({
+            id,
+            at: sentAt ?? at,
+            text: [body, mediaText].filter(Boolean).join('\n'),
+          }))
+          .sort(
+            (left, right) =>
+              left.at.getTime() - right.at.getTime() || left.id.localeCompare(right.id),
+          ),
         orders: await readOwnOrders(tx, storeId, conversation.contactId, since),
       };
     });
@@ -236,6 +252,7 @@ function readNewMessages(
     .select({
       id: messages.id,
       at: messages.createdAt,
+      sentAt: messages.sentAt,
       body: messages.body,
       mediaText: messages.mediaText,
     })
@@ -255,6 +272,51 @@ function readNewMessages(
     )
     .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(memoryMessageLimit);
+}
+
+// A late provider event needs its own fresh batch and some conversation context. Using the
+// receipt cursor keeps a long history from pushing the delayed message into a separate model call.
+function readReplayContext(
+  tx: Transaction,
+  {
+    storeId,
+    conversationId,
+    checkpoint,
+    clearedAt,
+    limit,
+  }: {
+    storeId: string;
+    conversationId: string;
+    checkpoint: Checkpoint;
+    clearedAt: Date | null;
+    limit: number;
+  },
+) {
+  return tx
+    .select({
+      id: messages.id,
+      at: messages.createdAt,
+      sentAt: messages.sentAt,
+      body: messages.body,
+      mediaText: messages.mediaText,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.storeId, storeId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.direction, 'in'),
+        eq(messages.authorType, 'customer'),
+        sql`${messages.kind} <> 'note'`,
+        sql`(${messages.createdAt}, ${messages.id}) <= (${checkpoint.at}, ${checkpoint.messageId})`,
+        clearedAt ? gt(messages.createdAt, clearedAt) : undefined,
+        clearedAt
+          ? sql`coalesce(${messages.sentAt}, ${messages.createdAt}) > ${clearedAt}`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(limit);
 }
 
 // Orders the customer placed as buyer. A delivery area counts only when they are the recipient.

@@ -9,9 +9,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 
+import { InboundMessagingRepository } from '../messaging/inbound-messaging.repository';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
+import { TenantDatabase } from '../platform/database/tenant-database';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { HOUR_MS } from '../platform/time';
 import { ContactMemoryModule } from './contact-memory.module';
@@ -208,6 +210,64 @@ it('learns a fact once and does not read the same messages again', async () => {
     storeId: shopRow.storeId,
     conversationId,
   });
+});
+
+it('rebuilds the covered conversation after an earlier provider message arrives late', async () => {
+  const shopRow = await shop();
+  const { storeId } = shopRow;
+  const contactId = await contact(storeId);
+  const conversationId = await conversation(shopRow, contactId);
+  for (let index = 0; index < 60; index += 1) {
+    await message(storeId, conversationId, `Earlier shopping question ${index}`, 4);
+  }
+  const existingId = await message(storeId, conversationId, 'M size lagbe', 3);
+  modelAnswers([{ kind: 'size', value: 'M', source: 'customer_message', sourceId: existingId }]);
+  await service().updateFromConversation(storeId, conversationId, false);
+  await service().updateFromConversation(storeId, conversationId, false);
+  const beforeLate = await checkpointOf(conversationId);
+
+  const lateId = await message(storeId, conversationId, 'আগের লালটা দেখান', 1);
+  const sentAt = new Date(now.getTime() - 4 * HOUR_MS);
+  await admin.pool.query('update messages set sent_at = $1 where id = $2', [sentAt, lateId]);
+  const inbound = new InboundMessagingRepository(app.get(TenantDatabase));
+  await inbound.advanceConversation(
+    storeId,
+    { conversationId, at: sentAt, expiry: now, preview: 'আগের লালটা দেখান' },
+    now,
+  );
+
+  expect(await checkpointOf(conversationId)).toMatchObject({
+    id: beforeLate.id,
+    version: beforeLate.version + 1,
+  });
+  await service().updateFromConversation(storeId, conversationId, false);
+  await service().updateFromConversation(storeId, conversationId, false);
+  const [call] = respond.mock.calls.slice(-1);
+  const input = JSON.stringify(call);
+  expect(input.indexOf('আগের লালটা দেখান')).toBeGreaterThan(-1);
+  expect(input.indexOf('M size lagbe')).toBeGreaterThan(input.indexOf('আগের লালটা দেখান'));
+  expect((await checkpointOf(conversationId)).id).toBe(lateId);
+  expect(respond).toHaveBeenCalledTimes(3);
+});
+
+it('advances past a delayed delivery sent before the memory was cleared', async () => {
+  const shopRow = await shop();
+  const { storeId } = shopRow;
+  const contactId = await contact(storeId);
+  const conversationId = await conversation(shopRow, contactId);
+  await message(storeId, conversationId, 'পুরনো ঠিকানা', 5);
+  await admin.pool.query(
+    'insert into contact_memories (contact_id, store_id, cleared_at) values ($1, $2, $3)',
+    [contactId, storeId, new Date(now.getTime() - 2 * HOUR_MS)],
+  );
+  const lateId = await message(storeId, conversationId, 'forgotten private address', 1);
+  const sentAt = new Date(now.getTime() - 3 * HOUR_MS);
+  await admin.pool.query('update messages set sent_at = $1 where id = $2', [sentAt, lateId]);
+
+  await service().updateFromConversation(storeId, conversationId, false);
+  expect((await checkpointOf(conversationId)).id).toBe(lateId);
+  expect(respond).not.toHaveBeenCalled();
+  expect(await service().dueConversations()).not.toContainEqual({ storeId, conversationId });
 });
 
 it('keeps each conversation checkpoint separate and does not repeat facts across channels', async () => {
