@@ -12,6 +12,8 @@
 
 Takes an order from a chat, the order link or a person, confirms it with the customer, and tracks it to delivery.
 
+The public order link page is outside release 1 scope. The implementation is kept for a later release.
+
 Courier integration (booking through courier APIs, automatic parcel status, COD reconciliation) is not in release 1 (D21). In release 1 the shop books the courier itself and records it in Dakly.
 
 ## Decisions that change the PRD
