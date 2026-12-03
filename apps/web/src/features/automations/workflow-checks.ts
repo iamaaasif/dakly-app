@@ -1,5 +1,9 @@
 import { isChannelSendable, isTriggerAvailable } from '@dakly/contracts/automations/catalogue';
-import { type AutomationGraph, nextStepKeys } from '@dakly/contracts/automations/graph';
+import {
+  type AutomationGraph,
+  type AutomationStep,
+  nextStepKeys,
+} from '@dakly/contracts/automations/graph';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
 import {
@@ -46,6 +50,19 @@ function shortestWait(graph: AutomationGraph, from: string, to: string) {
 
 export type EventWaitSource = { key: string; number: number; event: 'replied' | 'tapped' };
 
+export function tracksLinks(step: AutomationStep): boolean {
+  return (
+    step.kind === 'send' &&
+    step.message.trackLinks === true &&
+    step.channels.some(
+      (channel) =>
+        channel !== 'sms' &&
+        isChannelSendable(channel) &&
+        (channel !== 'whatsapp' || !step.message.whatsappTemplate),
+    )
+  );
+}
+
 export function eventWaitSources(
   graph: AutomationGraph,
   waitKey: string,
@@ -61,11 +78,7 @@ export function eventWaitSources(
       );
       if (channels.length === 0) return [];
       const sources: EventWaitSource[] = [{ key, number, event: 'replied' }];
-      if (
-        step.message.trackLinks &&
-        channels.some((channel) => channel !== 'whatsapp' || !step.message.whatsappTemplate)
-      )
-        sources.push({ key, number, event: 'tapped' });
+      if (tracksLinks(step)) sources.push({ key, number, event: 'tapped' });
       return sources;
     })
     .sort((left, right) => left.number - right.number);

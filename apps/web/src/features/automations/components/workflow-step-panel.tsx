@@ -15,6 +15,7 @@ import type { EventWaitSource } from '../workflow-checks';
 import { WorkflowNoticeFields } from './workflow-notice-fields';
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
+import { WorkflowSplitFields } from './workflow-split-fields';
 import { WorkflowTaskFields } from './workflow-task-fields';
 import { WaitFields } from './workflow-wait-fields';
 import { WhatsAppTemplateFields } from './workflow-whatsapp-template-fields';
@@ -211,6 +212,8 @@ function stepFields({
   if (step.kind === 'send') return <SendFields step={step} onChange={onChange} />;
   if (step.kind === 'wait')
     return <WaitFields step={step} eventSources={eventSources} onChange={onChange} />;
+  if (step.kind === 'condition')
+    return <WorkflowSplitFields step={step} eventSources={eventSources} onChange={onChange} />;
   if (step.kind === 'action') return <ActionFields step={step} onChange={onChange} />;
   return null;
 }

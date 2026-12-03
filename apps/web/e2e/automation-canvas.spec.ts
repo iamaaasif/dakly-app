@@ -485,6 +485,88 @@ test('configures a delay to continue after a tracked link tap', async ({
   }
 });
 
+test('edits and saves a tap split, goal and exit in the workflow canvas', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'consent_given', filters: [{ field: 'channel', channels: ['messenger'] }] },
+    goal: null,
+    steps: {
+      ...branching.steps,
+      welcome: {
+        kind: 'send',
+        category: 'marketing',
+        channels: ['messenger'],
+        message: {
+          text: 'নতুন কালেকশন দেখুন: https://shop.example.com/collection',
+          buttons: [],
+          trackLinks: true,
+        },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'pause',
+      },
+      split: {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'tag' }],
+        elseNext: 'reminder',
+      },
+      reminder: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Check collection link taps', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    const picker = page.getByRole('combobox', { name: 'Condition' });
+    await picker.click();
+    await page.getByRole('option', { name: 'Tapped the link in step 1' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-tap-rules');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'tap-split');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Workflow options' }).click();
+    await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Workflow settings' });
+    await settings.getByRole('button', { name: 'Set link tap goal' }).click();
+    await settings.getByRole('button', { name: 'Add link tap exit rule' }).click();
+    await screenshotBoth(page, evidence, 'tap-settings');
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: {
+        goal: { kind: 'tapped_link' },
+        exitConditions: [{ kind: 'got_tag', tag: 'vip' }, { kind: 'tapped_link' }],
+        steps: {
+          split: {
+            paths: [{ condition: { kind: 'tapped', stepKey: 'welcome' }, next: 'tag' }],
+            elseNext: 'reminder',
+          },
+        },
+      },
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    await expect(picker).toHaveText('Tapped the link in step 1');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('configures a delay before the Messenger window closes', async ({
   page,
   context,
