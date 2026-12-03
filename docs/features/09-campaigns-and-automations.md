@@ -610,9 +610,11 @@ A tap uses the send step in `workflow:<step row id>:<button key>` to find the ru
 
 Its exits are Order is confirmed and Order is cancelled. The runner checks the order before each step and again at send time. An order saved as confirmed exits before the first message, and an order confirmed or cancelled later gets no reminder. A confirmation message only goes out while the order is in To confirm. An order on hold ends the run with reason `order_not_awaiting_confirmation` before the send. If staff put it back in To confirm before the check, the next message can send.
 
-The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. The remaining templates need these sources.
+The shipped, first-order thanks and cancellation follow-up templates already use the order events from ORD-4. **Cross-sell after delivery** waits one day after staff mark an order delivered, then invites the buyer in Bangla to browse the shop website. It needs marketing consent and an open chat. The tracked link uses the website saved in Shop settings. A new order stops this follow-up, and the buyer can enter the workflow at most once every 30 days.
 
-- Delivery feedback and cross-sell need the workflow link field from CAMP-14. Their order events already exist.
+The remaining templates need these sources.
+
+- A link-based delivery review request needs a review destination. The order delivery event already exists.
 - Advance not paid needs a signal that an order's requested advance remains unpaid at its deadline. `payment.failed` reports a failed payment intent. `order_paid` runs on `order.cod_collected`.
 - Win back and reorder reminders need the daily `days_since_last_order` and `reorder_due` schedules. Welcome new lead needs `chat.lead_saved`.
 - Abandoned cart and checkout need store sync (Q13). Browse abandonment needs the tracking script.
@@ -690,6 +692,7 @@ Festival greetings are campaigns, not workflows (Asif, 16 Nov): a shop sends the
 | Order shipped                   | Order moved to With courier                        | SMS that the order is on its way; exit if the order is cancelled                                     | None         | Transactional    | Orders    |
 | Thank you after the first order | First order placed                                 | Wait 1 day; thank-you message; exit if the order is cancelled                                        | None         | Post-purchase    | Orders    |
 | Cancellation follow-up          | Order cancelled                                    | Wait 1 day; message asking whether you can help                                                      | Placed order | Post-purchase    | Orders    |
+| Cross-sell after delivery       | Order marked delivered                             | Wait 1 day and invite the buyer to browse the shop website                                           | Placed order | Post-purchase    | Orders    |
 | Comment to DM: price on request | Comment on a post with a price word                | Private reply with the product card; public reply from 3 wordings with no price                      | Placed order | Welcome          | Channels  |
 | Price question in chat          | Message on Messenger or Instagram asking price     | Tag asked_price; wait 3 hours; follow-up inside the window; exit if they reply                       | Placed order | Abandoned        | Channels  |
 | Order intent follow-up          | Message on Messenger or Instagram wanting to order | Tell the team; wait 1 hour; ask for name, phone and address; exit if they reply                      | Placed order | Abandoned        | Channels  |
