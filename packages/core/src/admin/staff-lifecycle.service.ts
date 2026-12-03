@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Clock } from '../platform/clock';
 import { StaffTransaction } from '../platform/database/staff-transaction';
 import { staffLifecycleError } from './staff-lifecycle.errors';
-import { StaffLifecycleRepository } from './staff-lifecycle.repository';
+import { StaffLifecycleRepository, type StaffAccount } from './staff-lifecycle.repository';
 import { isStaffSessionCurrent } from './staff-session-policy';
 
 @Injectable()
@@ -25,14 +25,7 @@ export class StaffLifecycleService {
       const actor = accounts.find((account) => account.id === id);
       const session = await this.repository.session(id, sessionId);
       const now = this.clock.now();
-      if (
-        actor?.role !== 'super_admin' ||
-        actor.status !== 'active' ||
-        !actor.enrolledAt ||
-        !actor.accessSubject ||
-        !session ||
-        !isStaffSessionCurrent(session, now)
-      )
+      if (!isActiveSuperAdmin(actor) || !session || !isStaffSessionCurrent(session, now))
         throw staffLifecycleError('STAFF_ACCOUNT_ACCESS_CHANGED');
 
       const target = accounts.find((account) => account.id === staffId);
@@ -44,7 +37,15 @@ export class StaffLifecycleService {
       )
         throw staffLifecycleError('STAFF_LAST_SUPER_ADMIN');
 
-      await this.repository.disable(id, target, reason, ip, now);
+      await this.repository.disable(id, target, { reason, ip, now });
     });
   }
+}
+
+function isActiveSuperAdmin(account: StaffAccount | undefined): boolean {
+  return (
+    account?.role === 'super_admin' &&
+    account.status === 'active' &&
+    Boolean(account.enrolledAt && account.accessSubject)
+  );
 }

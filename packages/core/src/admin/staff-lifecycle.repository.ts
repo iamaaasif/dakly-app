@@ -5,7 +5,7 @@ import { staffAuditLog, staffSessions, staffUsers } from '@dakly/db/schema/admin
 
 import { StaffDatabase } from '../platform/database/staff-database';
 
-type StaffAccount = Pick<
+export type StaffAccount = Pick<
   typeof staffUsers.$inferSelect,
   'id' | 'role' | 'status' | 'enrolledAt' | 'accessSubject'
 >;
@@ -68,7 +68,19 @@ export class StaffLifecycleRepository {
     });
   }
 
-  disable(actorId: string, target: StaffAccount, reason: string, ip: string, now: Date) {
+  disable(
+    actorId: string,
+    target: StaffAccount,
+    {
+      reason,
+      ip,
+      now,
+    }: {
+      reason: string;
+      ip: string;
+      now: Date;
+    },
+  ) {
     return this.database.inTransaction(actorId, async (tx) => {
       await tx.insert(staffAuditLog).values({
         staffUserId: actorId,
