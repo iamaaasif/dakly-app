@@ -149,15 +149,11 @@ export class AutomationRunsService {
         : undefined;
     const held = await this.holdRun(storeId, run, now);
     if (held) return started ? endWithUnknownOutcome(held) : held;
+    const runContext = { ...run, storeId, runId: claim.runId };
     const facts: RunFacts = {
-      ...run,
-      storeId,
-      runId: claim.runId,
+      ...runContext,
       tags: await this.contacts.findTags(storeId, run.contactId),
-      tappedStepKeys: await this.conditions.tappedLinkStepKeys(
-        { ...run, storeId, runId: claim.runId },
-        step,
-      ),
+      tappedStepKeys: await this.conditions.tappedLinkStepKeys(runContext, step),
       orderId: run.triggerOrderId,
       commentId: run.triggerCommentId,
     };
