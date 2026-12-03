@@ -26,7 +26,13 @@ function dependentStatements(storeId: string, contactId: string, chatList: SQL) 
     sql`update data_requests set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`update khata_rows set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`update khata_rows set matched_contact_id = null where store_id = ${storeId} and matched_contact_id = ${contactId}`,
-    sql`update sms_messages set contact_id = null where store_id = ${storeId} and contact_id = ${contactId}`,
+    // Keep delivery and cost history and clear the message and its recipient's phone.
+    sql`
+        update sms_messages set contact_id = null, phone = '', body = '',
+          subject_type = case when subject_type = 'contact' and subject_id = ${contactId} then null else subject_type end,
+          subject_id = case when subject_type = 'contact' and subject_id = ${contactId} then null else subject_id end
+        where store_id = ${storeId}
+          and (contact_id = ${contactId} or (subject_type = 'contact' and subject_id = ${contactId}))`,
     sql`
         update contact_merges set moved_rows = '[]'::jsonb, replaced_fields = '{}'::jsonb,
           after_state = '{}'::jsonb, undo_conflicts = '[]'::jsonb,
@@ -37,6 +43,11 @@ function dependentStatements(storeId: string, contactId: string, chatList: SQL) 
           and (kept_contact_id = ${contactId} or merged_contact_id = ${contactId})`,
     sql`delete from tasks where store_id = ${storeId} and (contact_id = ${contactId} or conversation_id in ${chatList})`,
     sql`delete from social_comments where store_id = ${storeId} and (contact_id = ${contactId} or conversation_id in ${chatList})`,
+    sql`
+        delete from social_comments c using contact_identities i
+        where c.store_id = ${storeId} and i.store_id = c.store_id and i.contact_id = ${contactId}
+          and c.contact_id is null and i.channel in ('messenger', 'instagram')
+          and c.channel_connection_id = i.channel_connection_id and c.author_external_id = i.external_id`,
     sql`delete from messages where store_id = ${storeId} and conversation_id in ${chatList}`,
     sql`delete from conversations where store_id = ${storeId} and contact_id = ${contactId}`,
     sql`delete from contacts where store_id = ${storeId} and id = ${contactId}`,
