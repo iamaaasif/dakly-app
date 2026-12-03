@@ -176,7 +176,6 @@ export class SalesAgentService {
     prepared = this.prepare(input),
     suggestion?: Suggestion,
   ): Promise<ComposedReply> {
-    const { storeId } = input;
     const signal = AbortSignal.timeout(REPLY_BUDGET_MS);
     const ready = await prepared;
     // The model's tool rounds add to the list, so a retry must not see the first try's results.
@@ -188,7 +187,7 @@ export class SalesAgentService {
     const mode = replyMode(input, ready, suggestion);
     let transcript = rejectedBlock(rejected) + mode.opening;
     for (let round = 1; round <= MAX_REPLY_ROUNDS; round += 1) {
-      const attempt = await this.ai.run(storeId, {
+      const attempt = await this.ai.run(input.storeId, {
         tier: 'reply',
         purpose: mode.purpose,
         prompt: mode.prompt,
@@ -200,7 +199,7 @@ export class SalesAgentService {
       });
       switch (attempt.kind) {
         case 'output':
-          return this.composedReply(storeId, results, history, attempt);
+          return this.composedReply(input.storeId, results, history, attempt);
         case 'failure':
           return unavailableReply(attempt.code);
       }
@@ -209,7 +208,7 @@ export class SalesAgentService {
       if ('handover' in outcome)
         return { kind: 'handover', reason: outcome.handover, summary: outcome.summary };
       if (outcome.payment)
-        return this.composedReply(storeId, [outcome.payment.entry], history, {
+        return this.composedReply(input.storeId, [outcome.payment.entry], history, {
           aiRunId: attempt.aiRunId,
           output: { reply: outcome.payment.text },
         });
