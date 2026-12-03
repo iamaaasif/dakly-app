@@ -689,6 +689,8 @@ Staff add dated follow-ups in the customer's Activity tab. Anyone who can view t
 
 The reminder worker checks due tasks every five minutes, catching up on the last seven days. An open task on a live customer creates one Smart notifications Activity card per assignee and due time. The assignee needs current Customers view access in an active shop. The card opens the customer's Activity. Unassigned tasks stay on the customer for manual follow-up.
 
+The Follow-ups link on All customers opens the shop’s open customer tasks by due date. Due today, Overdue and Upcoming follow the shop’s calendar, and Upcoming also lists tasks without a due date. Each row shows the customer and assignee and opens that customer’s Activity.
+
 **Follow-ups, design:**
 
 - A **Follow-ups list** (its own page, or a tab in Notifications "To do"): due today, overdue, upcoming; customer, reason, channel, who it's assigned to.
