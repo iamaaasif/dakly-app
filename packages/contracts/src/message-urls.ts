@@ -1,10 +1,13 @@
-type SmsUrl = { start: number; end: number; target: string };
+import { z } from 'zod';
+
+type MessageUrl = { start: number; end: number; target: string };
 
 const httpToken = /(?<!\S)([[(]?)https?:\/\/\S+/giu;
 const sentencePunctuation = /[.,!?;:।]+$/u;
+const messageUrl = z.url({ normalize: true });
 
-export function campaignSmsUrls(text: string): SmsUrl[] {
-  const urls: SmsUrl[] = [];
+export function messageUrls(text: string): MessageUrl[] {
+  const urls: MessageUrl[] = [];
   for (const match of text.matchAll(httpToken)) {
     const prefix = match[1] ?? '';
     const start = match.index + prefix.length;
@@ -14,20 +17,21 @@ export function campaignSmsUrls(text: string): SmsUrl[] {
       if (url.split(close).length <= url.split(open).length) break;
       url = url.slice(0, -1).replace(sentencePunctuation, '');
     }
-    if (URL.canParse(url)) urls.push({ start, end: start + url.length, target: new URL(url).href });
+    const parsed = messageUrl.safeParse(url);
+    if (parsed.success) urls.push({ start, end: start + url.length, target: parsed.data });
   }
   return urls;
 }
 
-export function replaceCampaignSmsUrls(
+export function replaceMessageUrls(
   text: string,
-  urls: SmsUrl[],
-  replacement: (index: number) => string,
+  urls: MessageUrl[],
+  replacement: (index: number, link: MessageUrl) => string,
 ): string {
   let body = '';
   let cursor = 0;
   for (const [index, url] of urls.entries()) {
-    body += text.slice(cursor, url.start) + replacement(index);
+    body += text.slice(cursor, url.start) + replacement(index, url);
     cursor = url.end;
   }
   return body + text.slice(cursor);
