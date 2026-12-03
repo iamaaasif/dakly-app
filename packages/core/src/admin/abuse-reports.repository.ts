@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { AbuseReportListQuery, FileAbuseReportInput } from '@dakly/contracts/abuse-reports';
 import type { Database } from '@dakly/db/client';
@@ -58,6 +58,14 @@ export class AbuseReportsRepository {
       )
       .orderBy(desc(abuseReports.createdAt), desc(abuseReports.id))
       .limit(limit + 1);
+  }
+
+  countOpenByShop(storeIds: string[]) {
+    return this.database
+      .select({ storeId: abuseReports.storeId, total: count() })
+      .from(abuseReports)
+      .where(and(eq(abuseReports.status, 'open'), inArray(abuseReports.storeId, storeIds)))
+      .groupBy(abuseReports.storeId);
   }
 
   async file(storeId: string, id: string, staffId: string, input: FileAbuseReportInput) {

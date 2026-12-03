@@ -5,6 +5,11 @@ const CUSTOMER_PROFILE_ERRORS = {
   CUSTOMER_PROFILE_NOT_FOUND: { status: 404, message: 'Customer not found' },
   CUSTOMER_ADDRESS_NOT_FOUND: { status: 404, message: 'Address not found' },
   CUSTOMER_ADDRESS_LIMIT: { status: 409, message: 'A customer can have at most 10 addresses' },
+  CUSTOMER_ADDRESS_MERGE_LIMIT: {
+    status: 409,
+    message:
+      'These customers have more than 10 saved addresses together. Remove some addresses before merging.',
+  },
   CUSTOMER_ADDRESS_AREA_UNKNOWN: { status: 400, message: 'Choose a thana or area from the list' },
 } as const satisfies ErrorCatalog;
 

@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
 import { StaffDatabase } from '../platform/database/staff-database';
 import { StaffTransaction } from '../platform/database/staff-transaction';
+import { TenantDatabase } from '../platform/database/tenant-database';
+import { AbuseReportsRepository } from './abuse-reports.repository';
 import { ShopsRepository } from './shops.repository';
 import { ShopsService } from './shops.service';
 
@@ -14,9 +16,10 @@ describe('admin shops list and detail', () => {
   const service = new ShopsService(
     new ShopsRepository(f.connection.db, staffDatabase),
     new StaffTransaction(staffDatabase),
+    new AbuseReportsRepository(f.connection.db, new TenantDatabase(f.connection.db)),
   );
   const staffId = randomUUID();
-  const staff = { id: staffId, sessionId: randomUUID() } as Parameters<ShopsService['detail']>[0];
+  const staff = { id: staffId, sessionId: randomUUID(), role: 'analyst', name: 'রিনা' } as const;
   const phone = `017${Math.floor(Math.random() * 1e8)
     .toString()
     .padStart(8, '0')}`;
@@ -44,7 +47,7 @@ describe('admin shops list and detail', () => {
   });
 
   it('finds a shop by owner phone with the phone masked', async () => {
-    const result = await service.list({ search: phone });
+    const result = await service.list({ search: phone }, 'analyst');
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
       storeId: f.a,
@@ -59,22 +62,59 @@ describe('admin shops list and detail', () => {
   });
 
   it('finds a shop by name, store id and Facebook page id, and filters by status', async () => {
-    expect((await service.list({ search: 'রিনার' })).rows.map((row) => row.storeId)).toContain(f.a);
-    expect((await service.list({ search: f.a })).rows.map((row) => row.storeId)).toEqual([f.a]);
-    expect((await service.list({ search: `page-${f.a}` })).rows.map((row) => row.storeId)).toEqual([
-      f.a,
-    ]);
-    expect((await service.list({ search: f.a, status: 'suspended' })).rows).toEqual([]);
+    expect(
+      (await service.list({ search: 'রিনার' }, 'analyst')).rows.map((row) => row.storeId),
+    ).toContain(f.a);
+    expect((await service.list({ search: f.a }, 'analyst')).rows.map((row) => row.storeId)).toEqual(
+      [f.a],
+    );
+    expect(
+      (await service.list({ search: `page-${f.a}` }, 'analyst')).rows.map((row) => row.storeId),
+    ).toEqual([f.a]);
+    expect((await service.list({ search: f.a, status: 'suspended' }, 'analyst')).rows).toEqual([]);
   });
 
   it('treats percent signs in a search as text', async () => {
-    expect((await service.list({ search: '%' })).rows).toEqual([]);
+    expect((await service.list({ search: '%' }, 'analyst')).rows).toEqual([]);
   });
 
   it('continues after the cursor without repeating the shop it names', async () => {
-    const newest = (await service.list({})).rows[0]!;
-    const next = await service.list({ cursor: `${newest.createdAt}|${newest.storeId}` });
+    const newest = (await service.list({}, 'analyst')).rows[0]!;
+    const next = await service.list({ cursor: `${newest.createdAt}|${newest.storeId}` }, 'analyst');
     expect(next.rows.map((row) => row.storeId)).not.toContain(newest.storeId);
+  });
+
+  it('returns only open counts for each shop to abuse reviewers', async () => {
+    await f.connection.pool.query(
+      `insert into abuse_reports(id,store_id,source,category,description,status)
+       values ($1,$4,'staff','spam','Repeated promotional sends','open'),
+              ($2,$4,'staff','spam','Old promotional sends','dismissed'),
+              ($3,$5,'provider','fraud','Provider flagged the account','open')`,
+      [randomUUID(), randomUUID(), randomUUID(), f.a, f.b],
+    );
+    try {
+      const reviewer = { ...staff, role: 'trust_safety' } as const;
+      expect((await service.list({ search: f.a }, reviewer.role)).rows[0]).toMatchObject({
+        openAbuseReports: 1,
+      });
+      expect(await service.detail(reviewer, f.b, '203.0.113.7')).toMatchObject({
+        openAbuseReports: 1,
+      });
+      expect(await service.detail(staff, f.a, '203.0.113.7')).not.toHaveProperty(
+        'openAbuseReports',
+      );
+      expect((await service.list({ search: f.a }, 'support')).rows[0]).not.toHaveProperty(
+        'openAbuseReports',
+      );
+    } finally {
+      await f.connection.pool.query('delete from abuse_reports where store_id in ($1, $2)', [
+        f.a,
+        f.b,
+      ]);
+      await f.connection.pool.query('delete from staff_audit_log where staff_user_id=$1', [
+        staffId,
+      ]);
+    }
   });
 
   it('returns detail with masked team phones and channels, and records the view', async () => {
