@@ -401,7 +401,7 @@ function orderChecks(
     ),
     check(
       'orders_recipient_required',
-      sql`${table.source} = 'khata_import' or (${table.recipientPhone} is not null and ${table.recipientAddress} is not null and ${table.recipientDistrict} is not null)`,
+      sql`${table.source} in ('khata_import', 'pos_csv') or (${table.recipientPhone} is not null and ${table.recipientAddress} is not null and ${table.recipientDistrict} is not null)`,
     ),
     check('orders_number', sql`${table.number} > 0`),
   ];
