@@ -11,6 +11,7 @@ import { ContactDeletionService } from './contact-deletion.service';
 import { ContactErasureModule } from './contact-erasure.module';
 import { ContactExportRepository } from './contact-export.repository';
 import { ContactExportService } from './contact-export.service';
+import { ContactFollowUpQueueModule } from './contact-follow-up-queue.module';
 import { ContactFollowUpsController } from './contact-follow-ups.controller';
 import { ContactFollowUpsRepository } from './contact-follow-ups.repository';
 import { ContactFollowUpsService } from './contact-follow-ups.service';
@@ -43,6 +44,7 @@ import { VoiceContactModule } from './voice-contact.module';
     ContactErasureModule,
     UsersModule,
     VoiceContactModule,
+    ContactFollowUpQueueModule,
   ],
   controllers: [ContactsController, ContactMatchSuggestionsController, ContactFollowUpsController],
   providers: [

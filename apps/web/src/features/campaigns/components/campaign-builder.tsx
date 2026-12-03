@@ -42,10 +42,12 @@ export function CampaignBuilder({
   campaign,
   startingSegmentId,
   startingPieceId,
+  startingSchedule,
 }: {
   campaign?: CampaignResponse;
   startingSegmentId?: string;
   startingPieceId?: string;
+  startingSchedule?: string;
 }) {
   const { data } = useSessionContext();
   const contextTag = data?.contextTag;
@@ -56,6 +58,7 @@ export function CampaignBuilder({
         key={contextTag}
         startingSegmentId={startingSegmentId}
         startingPieceId={startingPieceId}
+        startingSchedule={startingSchedule}
       />
     ) : null;
   const smsDraftUnavailable = unavailableSmsDraft(campaign);
@@ -100,9 +103,11 @@ const newCampaignSubtitle = 'AI campaign builder · nothing is sent until you ap
 function NewCampaignBuilder({
   startingSegmentId,
   startingPieceId,
+  startingSchedule,
 }: {
   startingSegmentId?: string;
   startingPieceId?: string;
+  startingSchedule?: string;
 }) {
   const [step, setStep] = useState<NewCampaignStep>('start');
   const detailsChannel = detailsChannels[step];
@@ -117,6 +122,7 @@ function NewCampaignBuilder({
           channel={detailsChannel}
           startingSegmentId={startingSegmentId}
           startingText={startingText.data}
+          startingSchedule={startingSchedule}
           onBack={() => setStep('channels')}
         />
       )}
@@ -125,6 +131,7 @@ function NewCampaignBuilder({
           pages={pages}
           startingSegmentId={startingSegmentId}
           startingText={startingText.data}
+          startingSchedule={startingSchedule}
           onBack={() => setStep('channels')}
         />
       )}
@@ -132,6 +139,12 @@ function NewCampaignBuilder({
         <>
           <CampaignPageHeader title="Choose campaign type" subtitle={newCampaignSubtitle} />
           {startingPieceId && <StartingTextNote failed={startingText.isError} />}
+          {startingSchedule && (
+            <p className="text-sm text-text-muted">
+              Suggested send time{' '}
+              <time dateTime={startingSchedule}>{formatDateTime(startingSchedule)}</time>
+            </p>
+          )}
           <CampaignChannelCards
             reach={reach.data}
             focusSms={step === 'channels'}
@@ -160,8 +173,15 @@ function StartingTextNote({ failed }: { failed: boolean }) {
 
 function useCampaignDetailsForm(
   channel: 'sms' | 'whatsapp',
-  startingSegmentId?: string,
-  startingText?: string,
+  {
+    startingSegmentId,
+    startingText,
+    startingSchedule,
+  }: {
+    startingSegmentId?: string;
+    startingText?: string;
+    startingSchedule?: string;
+  },
 ) {
   const save = useSaveCampaign();
   const router = useRouter();
@@ -181,7 +201,7 @@ function useCampaignDetailsForm(
           ...input,
           ...(startingSegmentId && { includeSegmentIds: [startingSegmentId] }),
           ...(channel === 'whatsapp'
-            ? { channel }
+            ? { channel, ...(startingSchedule && { scheduledFor: startingSchedule }) }
             : { channel, ...(startingText && { content: { text: startingText } }) }),
         },
       },
@@ -196,18 +216,20 @@ function CampaignDetailsForm({
   onBack,
   startingSegmentId,
   startingText,
+  startingSchedule,
 }: {
   channel: 'sms' | 'whatsapp';
   onBack: () => void;
   startingSegmentId?: string;
   startingText?: string;
+  startingSchedule?: string;
 }) {
   const formId = useId();
-  const { form, submit, save, opening } = useCampaignDetailsForm(
-    channel,
+  const { form, submit, save, opening } = useCampaignDetailsForm(channel, {
     startingSegmentId,
     startingText,
-  );
+    startingSchedule,
+  });
   const busy = save.isPending || opening;
   return (
     <>

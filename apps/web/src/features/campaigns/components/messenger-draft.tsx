@@ -25,12 +25,14 @@ export function MessengerDraft({
   campaign,
   startingSegmentId,
   startingText,
+  startingSchedule,
   onBack,
 }: {
   pages: ChannelConnection[];
   campaign?: CampaignResponse;
   startingSegmentId?: string;
   startingText?: string;
+  startingSchedule?: string;
   onBack?: () => void;
 }) {
   const { afterSave, approving, closeApproval } = useAfterSave();
@@ -38,6 +40,7 @@ export function MessengerDraft({
     onSaved: afterSave,
     startingSegmentId,
     startingText,
+    startingSchedule,
   });
   return (
     <FormProvider {...draft.form}>

@@ -9,12 +9,17 @@ import {
   type ConversationResponse,
   type MarkNotCustomerInput,
 } from '@dakly/contracts/chats';
-import { notCustomerReasons } from '@dakly/contracts/contacts';
+import {
+  notCustomerReasons,
+  setContactBlockedSchema,
+  type SetContactBlockedInput,
+} from '@dakly/contracts/contacts';
 import { Button } from '@dakly/ui/button';
 import { DropdownMenuItem } from '@dakly/ui/dropdown-menu';
 import { RowActionsMenu } from '@dakly/ui/row-actions-menu';
 
-import { useMarkNotCustomer } from '../api/conversation-actions';
+import { useChatContact } from '../api/chat-contact';
+import { useMarkNotCustomer, useSetChatContactBlocked } from '../api/conversation-actions';
 import { SessionDialog } from '@/components/session-dialog';
 import { formError } from '@/lib/form-error';
 import { useSessionContext } from '@/lib/session-context';
@@ -28,43 +33,157 @@ const reasonLabels: Record<MarkNotCustomerInput['reason'], string> = {
   other: 'Other',
 };
 
+type MoreAction = 'classify' | 'block' | 'unblock';
+
 export function ConversationMoreMenu({ conversation }: { conversation: ConversationResponse }) {
-  const [marking, setMarking] = useState(false);
-  const openAfterClose = useRef(false);
-  const store = useSessionContext().data?.currentStore;
-  const canMark = store?.canEditChats && conversation.contactKind !== 'not_customer';
-  const canView = store?.canViewCustomers;
+  const [action, setAction] = useState<MoreAction | null>(null);
+  const openAfterClose = useRef<MoreAction | null>(null);
+  const { canMark, canView, blockAction } = useMoreMenuAccess(conversation);
   if (!canMark && !canView) return null;
   return (
     <>
       <RowActionsMenu
         label="More chat actions"
         onCloseAutoFocus={() => {
-          if (!openAfterClose.current) return;
-          openAfterClose.current = false;
+          const next = openAfterClose.current;
+          if (!next) return;
+          openAfterClose.current = null;
           // Let the menu focus its trigger before the dialog takes focus.
-          setTimeout(() => setMarking(true), 0);
+          setTimeout(() => setAction(next), 0);
         }}
       >
-        {canMark ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              openAfterClose.current = true;
-            }}
-          >
-            Mark as not a customer
-          </DropdownMenuItem>
-        ) : null}
-        {canView ? (
-          <DropdownMenuItem asChild>
-            <Link href={`/customers/${conversation.contactId}`}>Open customer profile</Link>
-          </DropdownMenuItem>
-        ) : null}
+        <MoreMenuItems
+          contactId={conversation.contactId}
+          canMark={canMark}
+          canView={canView}
+          blockAction={blockAction}
+          choose={(next) => {
+            openAfterClose.current = next;
+          }}
+        />
       </RowActionsMenu>
-      {marking ? (
-        <MarkNotCustomerDialog id={conversation.id} close={() => setMarking(false)} />
+      {action === 'classify' ? (
+        <MarkNotCustomerDialog id={conversation.id} close={() => setAction(null)} />
+      ) : null}
+      {action && action !== 'classify' && blockAction ? (
+        <ContactBlockDialog
+          contactId={conversation.contactId}
+          action={action}
+          close={() => setAction(null)}
+        />
       ) : null}
     </>
+  );
+}
+
+function useMoreMenuAccess(conversation: ConversationResponse) {
+  const store = useSessionContext().data?.currentStore;
+  const contact = useChatContact(conversation.contactId);
+  return {
+    canMark: Boolean(store?.canEditChats && conversation.contactKind !== 'not_customer'),
+    canView: Boolean(store?.canViewCustomers),
+    blockAction: contactBlockAction(store?.canCreateCustomer, contact.data?.isBlocked),
+  };
+}
+
+function MoreMenuItems({
+  contactId,
+  canMark,
+  canView,
+  blockAction,
+  choose,
+}: {
+  contactId: string;
+  canMark: boolean;
+  canView: boolean;
+  blockAction: 'block' | 'unblock' | null;
+  choose: (action: MoreAction) => void;
+}) {
+  return (
+    <>
+      {canMark ? (
+        <DropdownMenuItem onSelect={() => choose('classify')}>
+          Mark as not a customer
+        </DropdownMenuItem>
+      ) : null}
+      {canView ? (
+        <DropdownMenuItem asChild>
+          <Link href={`/customers/${contactId}`}>Open customer profile</Link>
+        </DropdownMenuItem>
+      ) : null}
+      {blockAction ? (
+        <DropdownMenuItem onSelect={() => choose(blockAction)}>
+          {blockAction === 'block' ? 'Block' : 'Unblock'}
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  );
+}
+
+function contactBlockAction(
+  canEdit: boolean | undefined,
+  isBlocked: boolean | undefined,
+): 'block' | 'unblock' | null {
+  if (!canEdit || isBlocked === undefined) return null;
+  return isBlocked ? 'unblock' : 'block';
+}
+
+function ContactBlockDialog({
+  contactId,
+  action,
+  close,
+}: {
+  contactId: string;
+  action: 'block' | 'unblock';
+  close: () => void;
+}) {
+  const update = useSetChatContactBlocked(contactId);
+  const blocking = action === 'block';
+  const form = useForm<SetContactBlockedInput>({
+    resolver: zodResolver(setContactBlockedSchema),
+    defaultValues: { isBlocked: blocking },
+  });
+  const submit = form.handleSubmit(async (values) => {
+    try {
+      await update.mutateAsync(values);
+      close();
+    } catch (error) {
+      formError(error, form.setError);
+    }
+  });
+  const error = form.formState.errors.root;
+  return (
+    <SessionDialog
+      title={blocking ? 'Block contact?' : 'Unblock contact?'}
+      open
+      closeDisabled={update.isPending}
+      onClose={close}
+    >
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-text-muted">
+          {blocking
+            ? 'Dakly will stop sending messages to this contact.'
+            : 'Remove the block on this contact.'}
+        </p>
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error.message}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="secondary" onClick={close} disabled={update.isPending}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            loading={update.isPending}
+            variant={blocking ? 'danger' : 'primary'}
+          >
+            {blocking ? 'Block' : 'Unblock'}
+          </Button>
+        </div>
+      </form>
+    </SessionDialog>
   );
 }
 
