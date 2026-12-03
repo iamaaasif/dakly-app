@@ -153,6 +153,7 @@ export class ContactsService {
     if (!contact) throw contactError('CONTACT_NOT_FOUND');
     return {
       ...toContactResponse(contact, access.seeFullPhone),
+      isBlocked: contact.isBlocked,
       identities: await this.contactsRepository.findIdentities(storeId, id),
     };
   }

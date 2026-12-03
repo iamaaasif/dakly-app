@@ -381,6 +381,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);
+    await verifyMoreMenu(page, firstConversationId, contactIds[0]!);
   } finally {
     await database.pool.query('delete from ai_agent_settings where store_id = $1', [storeId]);
     await database.pool.query('delete from product_variants where store_id = $1', [storeId]);
@@ -395,6 +396,40 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await database.pool.end();
   }
 });
+
+async function verifyMoreMenu(page: Page, conversationId: string, contactId: string) {
+  await page.goto(`/chats?chat=${conversationId}`);
+  const button = page.getByRole('button', { name: 'More chat actions' });
+  const profile = page.getByRole('menuitem', { name: 'Open customer profile' });
+  const mark = page.getByRole('menuitem', { name: 'Mark as not a customer' });
+  const dialog = page.getByRole('dialog', { name: 'Mark as not a customer' });
+  const evidence = resolve('e2e-artifacts/chat-14-more-menu');
+  await mkdir(evidence, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await button.click();
+    await expect(profile).toHaveAttribute('href', `/customers/${contactId}`);
+    await expect(mark).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+    await page.screenshot({ path: resolve(evidence, `more-menu-${width}.png`) });
+    await mark.click();
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: resolve(evidence, `not-a-customer-${width}.png`) });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(button).toBeFocused();
+  }
+  await button.press('Enter');
+  await mark.click();
+  await dialog.getByRole('radio', { name: 'Courier' }).check();
+  await dialog.getByRole('button', { name: 'Mark as not a customer' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Contact marked as not a customer', { exact: true })).toBeVisible();
+}
 
 async function captureComposerScope(page: Page, chat: Locator, width: number) {
   const directory = resolve('e2e-artifacts/ord-6');

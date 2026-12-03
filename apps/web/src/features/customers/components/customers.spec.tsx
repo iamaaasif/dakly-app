@@ -778,6 +778,7 @@ describe('Customer profile', () => {
   }
   const detail: ContactDetailResponse = {
     ...rahima,
+    isBlocked: false,
     identities: [
       {
         id: 'identity',

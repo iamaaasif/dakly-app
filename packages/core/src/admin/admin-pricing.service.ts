@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { AdminPricing } from '@dakly/contracts/admin-pricing';
 import {
@@ -8,27 +8,38 @@ import {
   cycleDiscountPercent,
   cyclePricePoisha,
   monthsPerBillingCycle,
-  planCatalogue,
 } from '@dakly/contracts/plan-pricing';
 import { aiTopUpPricing } from '@dakly/contracts/pricing';
 
-// The one place the pricing page reads from. When pricing moves to the database, only this method
-// changes.
+import { AiCreditsService } from '../ai-credits/ai-credits.service';
+import { BillingService } from '../billing/billing.service';
+
 @Injectable()
 export class AdminPricingService {
-  read(): AdminPricing {
+  constructor(
+    @Inject(BillingService) private readonly billing: BillingService,
+    @Inject(AiCreditsService) private readonly credits: AiCreditsService,
+  ) {}
+
+  async read(): Promise<AdminPricing> {
+    const [catalogue, topUp] = await Promise.all([
+      this.billing.catalogue(),
+      this.credits.listPacks(),
+    ]);
     return {
-      source: 'config_file',
-      plans: planCatalogue.map((plan) => ({
-        code: plan.code,
-        name: plan.name,
-        trialDays: plan.trialDays,
-        monthlyPricePoisha: plan.monthlyPricePoisha,
-        quarterlyPricePoisha: cyclePricePoisha(plan.monthlyPricePoisha, 'quarterly'),
-        yearlyPricePoisha: cyclePricePoisha(plan.monthlyPricePoisha, 'yearly'),
-        aiCredits: plan.limits[aiCreditsLimit],
-        limits: { ...plan.limits },
-      })),
+      plans: catalogue
+        .filter((plan) => plan.kind === 'plan')
+        .map((plan) => ({
+          code: plan.code,
+          name: plan.name,
+          trialDays: plan.trialDays,
+          monthlyPricePoisha: plan.monthlyPricePoisha,
+          quarterlyPricePoisha: cyclePricePoisha(plan.monthlyPricePoisha, 'quarterly'),
+          yearlyPricePoisha: cyclePricePoisha(plan.monthlyPricePoisha, 'yearly'),
+          aiCredits: plan.limits[aiCreditsLimit] ?? 0,
+          limits: plan.limits,
+          retiredAt: plan.retiredAt,
+        })),
       cycles: billingCycleNames.map((cycle) => ({
         cycle,
         months: monthsPerBillingCycle[cycle],
@@ -36,7 +47,7 @@ export class AdminPricingService {
       })),
       creditWeights: Object.entries(aiCreditWeights).map(([unit, credits]) => ({ unit, credits })),
       aiTopUp: {
-        packs: aiTopUpPricing.packs.map((pack) => ({ ...pack })),
+        packs: topUp.packs,
         custom: { ...aiTopUpPricing.custom },
         vatRateBasisPoints: aiTopUpPricing.vatRateBasisPoints,
         quoteValidMinutes: aiTopUpPricing.quoteValidMinutes,

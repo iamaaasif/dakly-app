@@ -24,6 +24,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@dakly/db": "workspace:*",
     "@dakly/widget": "workspace:*",
     "@playwright/test": "1.58.2",
