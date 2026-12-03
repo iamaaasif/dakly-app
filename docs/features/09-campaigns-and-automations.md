@@ -473,7 +473,7 @@ Checked 13 Nov 2026; sources are in the market study. Confirm the SMS rules with
 | Messenger | Marketing Messages API not offered in Bangladesh. POST_PURCHASE_UPDATE, CONFIRMED_EVENT_UPDATE and ACCOUNT_UPDATE tags rejected since 27 Apr 2026. HUMAN_AGENT lets a person reply for 7 days.                                                                |
 | SMS       | Marketing goes on the aggregator's promotional route with its Do Not Call filter; codes and order updates on the masking route. A2P cannot receive replies. Bangla is the suggested default (70 characters a part).                                           |
 
-Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A wait can end "before the window closes".
+Window first: a send step tries a free-form message on the channel where the customer's window is still open, then a WhatsApp template, then SMS, in an order the owner can change. A Messenger closing wait reads the last inbound message when the run reaches the wait. It sets the next step for the chosen number of minutes before Dakly’s 23-hour send limit. With no Messenger route, or after that point has passed, the wait ends immediately. The next send still checks the current window and consent.
 
 ### Core send step
 

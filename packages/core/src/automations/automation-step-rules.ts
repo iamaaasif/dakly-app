@@ -17,7 +17,6 @@ import type {
   RunClaim,
   RunStepChange,
 } from './automation-runs.repository';
-import { wakeTime } from './automation-waits';
 
 // Step jobs that started on a claim and committed nothing: a job that keeps failing.
 const MAX_CLAIMS_WITHOUT_PROGRESS = 10;
@@ -132,22 +131,6 @@ function lateSend(
       step: { ...row, outcome: 'skipped', skipReason: 'no_credits' },
     };
   return { ...goOn(step.next, now), step: { ...row, outcome: 'late' } };
-}
-
-export function scheduleWait(
-  stepKey: string,
-  step: Extract<AutomationStep, { kind: 'wait' }>,
-  now: Date,
-  timeZone: string,
-): StepResult {
-  return {
-    run: {
-      status: 'waiting',
-      currentStepKey: step.next,
-      wakeAt: wakeTime(step.wait, now, timeZone),
-    },
-    step: { stepKey, kind: 'wait', outcome: 'scheduled' },
-  };
 }
 
 export function firstSendStop(

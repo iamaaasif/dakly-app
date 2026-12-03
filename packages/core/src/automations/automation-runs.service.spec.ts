@@ -500,6 +500,28 @@ describe('AutomationRunsService', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
+    ['an open window', '2026-11-15T19:00:00Z', '2026-11-16T17:00:00Z'],
+    ['a window past the lead time', '2026-11-15T06:30:00Z', '2026-11-16T05:00:00Z'],
+    ['a closed window', '2026-11-14T22:00:00Z', '2026-11-16T05:00:00Z'],
+  ])('schedules the Messenger closing wait for %s', async (_case, inbound, wakeAt) => {
+    chatRoutes.messenger = { lastInboundAt: new Date(inbound) };
+    chatRoutes.instagram = { lastInboundAt: new Date('2026-11-16T04:00:00Z') };
+
+    const next = await start({
+      kind: 'wait',
+      wait: { until: 'window_closing', minutesBefore: 60 },
+      next: 'end',
+    });
+
+    expect(next).toBeUndefined();
+    expect(repository.run).toMatchObject({
+      status: 'waiting',
+      currentStepKey: 'end',
+      wakeAt: new Date(wakeAt),
+    });
+  });
+
+  it.each([
     [{ until: 'duration', minutes: 90 }, '2026-11-16T06:30:00.000Z'],
     [
       { until: 'event', event: 'tapped', stepKey: 'first', timeoutMinutes: 60 },
