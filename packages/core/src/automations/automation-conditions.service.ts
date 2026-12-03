@@ -19,6 +19,7 @@ import {
   hasHappened,
   isChatChannel,
   MESSENGER_WINDOW_MS,
+  operationKey,
   type PathChoice,
   type RunFacts,
   type SendStep,
@@ -51,12 +52,34 @@ export class AutomationConditionsService {
     const needsOrder =
       goal?.kind === 'placed_order' || exitConditions.some((exit) => exit.kind === 'placed_order');
     const placedOrder = needsOrder && (await this.placedOrder(facts, at));
-    if (goal && hasHappened(goal, facts, order, placedOrder)) return 'goal';
-    if (exitConditions.some((exit) => hasHappened(exit, facts, order, placedOrder)))
-      return 'exit_condition';
+    const progress = { order, placedOrder, replied: await this.replyProgress(graph, facts) };
+    if (goal && hasHappened(goal, facts, progress)) return 'goal';
+    if (exitConditions.some((exit) => hasHappened(exit, facts, progress))) return 'exit_condition';
     for (const filter of workflowFilters)
       if (!(await this.holds(filter, facts, at))) return 'workflow_filter';
     return undefined;
+  }
+
+  private async replyProgress({ goal, exitConditions }: AutomationGraph, facts: RunFacts) {
+    if (goal?.kind !== 'replied' && !exitConditions.some(({ kind }) => kind === 'replied'))
+      return false;
+    const { storeId, contactId, runId, graph, triggerKey } = facts;
+    if (graph.trigger.key === 'message_received')
+      return (
+        !!triggerKey && this.messaging.hasInboundReplyAfterTrigger(storeId, contactId, triggerKey)
+      );
+    const sends = await this.repository.listSentSteps(storeId, runId);
+    for (const { stepKey } of sends) {
+      if (
+        await this.messaging.hasInboundReplyAfterOperation(
+          storeId,
+          contactId,
+          operationKey({ runId, stepKey }),
+        )
+      )
+        return true;
+    }
+    return false;
   }
 
   private async orderProgress(graph: AutomationGraph, { storeId, orderId }: RunFacts) {

@@ -485,6 +485,61 @@ test('configures a delay to continue after a tracked link tap', async ({
   }
 });
 
+test('saves a reply goal and exit for a message-triggered workflow', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'message_received', filters: [] },
+    goal: null,
+    exitConditions: [],
+    firstStepKey: 'pause',
+    steps: {
+      pause: { kind: 'wait', wait: { until: 'duration', minutes: 120 }, next: 'end' },
+      end: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Stop a follow-up when the customer replies', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const settings = page.getByRole('dialog', { name: 'Workflow settings' });
+  async function openSettings() {
+    await page.getByRole('button', { name: 'Workflow options' }).click();
+    await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
+  }
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await openSettings();
+    await settings.getByRole('button', { name: 'Set reply goal' }).click();
+    await settings.getByRole('button', { name: 'Add reply exit rule' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-reply-rules');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'reply-rules');
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: { goal: { kind: 'replied' }, exitConditions: [{ kind: 'replied' }] },
+    });
+    await page.reload();
+    await openSettings();
+    await expect(settings.getByRole('button', { name: 'Remove reply goal' })).toBeVisible();
+    await expect(settings.getByText('Customer replies', { exact: true })).toHaveCount(2);
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('edits and saves a tap split, goal and exit in the workflow canvas', async ({
   page,
   context,

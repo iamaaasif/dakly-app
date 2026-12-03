@@ -1,3 +1,4 @@
+import { isChannelSendable } from '@dakly/contracts/automations/catalogue';
 import { type AutomationGraph, MAX_EXIT_CONDITIONS } from '@dakly/contracts/automations/graph';
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
@@ -17,7 +18,7 @@ const exitLabels = {
   order_cancelled: 'Order is cancelled',
   got_tag: 'Customer receives a tag',
   tapped_link: 'Customer taps a tracked link',
-  replied: 'Customer replies (needs chat exits)',
+  replied: 'Customer replies',
 } satisfies Record<AutomationGraph['exitConditions'][number]['kind'], string>;
 
 const reEntryLabels = {
@@ -86,32 +87,38 @@ function ReEntry({ graph, onChange }: Pick<Props, 'graph' | 'onChange'>) {
   );
 }
 
-type LinkTracking = { hasTrackedLinks: boolean };
+type RuleSources = { hasTrackedLinks: boolean; hasChatReplies: boolean };
 type ExitConditions = AutomationGraph['exitConditions'];
 
 function GoalRule({
   graph,
   onChange,
   hasTrackedLinks,
-}: Pick<Props, 'graph' | 'onChange'> & LinkTracking) {
+  hasChatReplies,
+}: Pick<Props, 'graph' | 'onChange'> & RuleSources) {
   const { goal } = graph;
-  if (!hasTrackedLinks && goal?.kind !== 'tapped_link') return null;
+  const choices = [
+    { kind: 'tapped_link', label: 'link tap goal', available: hasTrackedLinks },
+    { kind: 'replied', label: 'reply goal', available: hasChatReplies },
+  ] as const;
+  const available = choices.filter(({ kind, available }) => available || goal?.kind === kind);
+  if (!available.length) return null;
+  const setGoal = goal ? 'Replace with' : 'Set';
   return (
     <div className="space-y-3">
       <h3 className="font-semibold">Goal</h3>
       {goal && <p className="text-sm">{exitLabels[goal.kind]}</p>}
-      {goal?.kind === 'tapped_link' ? (
-        <Button variant="secondary" onClick={() => onChange({ ...graph, goal: null })}>
-          Remove link tap goal
-        </Button>
-      ) : (
-        <Button
-          variant="secondary"
-          onClick={() => onChange({ ...graph, goal: { kind: 'tapped_link' } })}
-        >
-          {goal ? 'Replace with link tap goal' : 'Set link tap goal'}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {available.map(({ kind, label }) => (
+          <Button
+            key={kind}
+            variant="secondary"
+            onClick={() => onChange({ ...graph, goal: goal?.kind === kind ? null : { kind } })}
+          >
+            {goal?.kind === kind ? 'Remove' : setGoal} {label}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -119,8 +126,8 @@ function GoalRule({
 function ExitRules({
   graph,
   onChange,
-  hasTrackedLinks,
-}: Pick<Props, 'graph' | 'onChange'> & LinkTracking) {
+  ...sources
+}: Pick<Props, 'graph' | 'onChange'> & RuleSources) {
   const exits = graph.exitConditions;
   function setExits(next: typeof exits) {
     onChange({ ...graph, exitConditions: next });
@@ -157,7 +164,7 @@ function ExitRules({
           )}
         </div>
       ))}
-      <AddExitRules exits={exits} onChange={setExits} hasTrackedLinks={hasTrackedLinks} />
+      <AddExitRules exits={exits} onChange={setExits} {...sources} />
     </div>
   );
 }
@@ -166,7 +173,8 @@ function AddExitRules({
   exits,
   onChange,
   hasTrackedLinks,
-}: { exits: ExitConditions; onChange: (exits: ExitConditions) => void } & LinkTracking) {
+  hasChatReplies,
+}: { exits: ExitConditions; onChange: (exits: ExitConditions) => void } & RuleSources) {
   if (exits.length >= MAX_EXIT_CONDITIONS) return null;
   return (
     <div className="flex flex-wrap gap-2">
@@ -181,12 +189,27 @@ function AddExitRules({
           Add link tap exit rule
         </Button>
       )}
+      {hasChatReplies && !exits.some(({ kind }) => kind === 'replied') && (
+        <Button variant="secondary" onClick={() => onChange([...exits, { kind: 'replied' }])}>
+          Add reply exit rule
+        </Button>
+      )}
     </div>
   );
 }
 
 export function WorkflowSettingsSheet({ graph, onChange, onClose }: Props) {
-  const hasTrackedLinks = Object.values(graph.steps).some(tracksLinks);
+  const steps = Object.values(graph.steps);
+  const sources = {
+    hasTrackedLinks: steps.some(tracksLinks),
+    hasChatReplies:
+      graph.trigger.key === 'message_received' ||
+      steps.some(
+        (step) =>
+          step.kind === 'send' &&
+          step.channels.some((channel) => channel !== 'sms' && isChannelSendable(channel)),
+      ),
+  };
   return (
     <Sheet
       open
@@ -196,8 +219,8 @@ export function WorkflowSettingsSheet({ graph, onChange, onClose }: Props) {
     >
       <div className="space-y-6">
         <ReEntry graph={graph} onChange={onChange} />
-        <GoalRule graph={graph} onChange={onChange} hasTrackedLinks={hasTrackedLinks} />
-        <ExitRules graph={graph} onChange={onChange} hasTrackedLinks={hasTrackedLinks} />
+        <GoalRule graph={graph} onChange={onChange} {...sources} />
+        <ExitRules graph={graph} onChange={onChange} {...sources} />
       </div>
     </Sheet>
   );
