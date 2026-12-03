@@ -12,12 +12,8 @@ import { sessionContextKey } from '@/lib/session-context';
 
 const urlPush = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: urlPush }),
   useSearchParams: () => new URLSearchParams(),
-}));
-vi.mock('@/lib/use-url-query', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  useUrlRouter: () => ({ push: urlPush, replace: vi.fn() }),
 }));
 afterEach(() => {
   cleanup();
@@ -69,7 +65,11 @@ function serve(body: CustomerInsightsResponse, hideFails = false) {
   return paths;
 }
 
-function show(source: 'all' | 'store' = 'all', canEditAutomations = false) {
+function show(
+  source: 'all' | 'store' = 'all',
+  canEditAutomations = false,
+  view: 'top' | 'loyalty' = 'top',
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'actor', name: 'Actor' },
@@ -115,7 +115,7 @@ function show(source: 'all' | 'store' = 'all', canEditAutomations = false) {
   client.setQueryData(sessionContextKey, context);
   return render(
     <QueryClientProvider client={client}>
-      <CustomerInsightsScreen source={source} />
+      <CustomerInsightsScreen source={source} view={view} />
     </QueryClientProvider>,
   );
 }
@@ -184,7 +184,30 @@ describe('CustomerInsightsScreen', () => {
     serve(ready);
     show();
     await userEvent.click(await screen.findByRole('tab', { name: 'Store' }));
-    expect(urlPush).toHaveBeenCalledWith('?source=store');
+    expect(urlPush).toHaveBeenCalledWith('?source=store', { scroll: false });
+  });
+  it('shows only the selected insight group and preserves it when changing the source', async () => {
+    serve({
+      ...ready,
+      insights: [
+        ...ready.insights,
+        {
+          ...ready.insights[0]!,
+          id: 'f01e5730-be93-49a8-8dfe-31dce278f003',
+          kind: 'places',
+          figures: {
+            kind: 'places',
+            districts: [{ district: 'Dhaka', orders: 30, customers: 20, percentRepeat: 20 }],
+          },
+        },
+      ],
+    });
+    show('store', false, 'loyalty');
+    expect(await screen.findByRole('heading', { name: 'Loyalty steps' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Places' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Loyalty' }).getAttribute('aria-selected')).toBe('true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Facebook' }));
+    expect(urlPush).toHaveBeenLastCalledWith('?source=facebook&view=loyalty', { scroll: false });
   });
   it('explains the selected insight without requesting new data', async () => {
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {

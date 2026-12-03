@@ -97,6 +97,40 @@ test('shows the insight cards and hides one marked not useful', async ({
       .toBe(true);
     await page.screenshot({ path: resolve(evidence, `insights-${width}.png`), fullPage: true });
   }
+  await page.getByRole('tab', { name: 'Loyalty', exact: true }).click();
+  await expect(page).toHaveURL(/\?view=loyalty$/);
+  await expect(page.getByRole('heading', { name: 'Loyalty steps' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Places' })).toBeHidden();
+  const tabsEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-insight-tabs');
+  await mkdir(tabsEvidence, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('tab', { name: 'Places', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.screenshot({
+      path: resolve(tabsEvidence, `loyalty-tab-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await page.getByRole('tab', { name: 'Store', exact: true }).click();
+  await expect(page).toHaveURL(/\?source=store&view=loyalty$/);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Loyalty', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(/\?view=loyalty$/);
+  await expect(page.getByRole('tab', { name: 'Loyalty', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.goto('/customers/insights');
+
   const workflowEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-loyalty');
   await mkdir(workflowEvidence, { recursive: true });
   const followUp = page.getByRole('link', { name: 'Set up first-order follow-up' });

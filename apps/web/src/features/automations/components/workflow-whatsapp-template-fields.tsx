@@ -104,9 +104,7 @@ export function WhatsAppTemplateFields({
     onChange({
       ...step,
       message: {
-        text: step.message.text,
-        messengerText: step.message.messengerText,
-        buttons: step.message.buttons,
+        ...step.message,
         whatsappTemplate: next && {
           templateId: next.id,
           variables: Array.from({ length: variableCount(next.body) }, () => ''),
