@@ -18,6 +18,10 @@ services:
   worker:
     <<: *app
     image: ${DAKLY_REGISTRY}/dakly-worker:${DAKLY_TAG}
+    environment:
+      CLAMD_SOCKET_PATH: ${CLAMD_SOCKET_PATH:-/run/dakly-clamd/clamd.ctl}
+    volumes:
+      - ${DAKLY_CLAMD_SOCKET_DIR:-/run/clamav}:/run/dakly-clamd:ro
   web:
     <<: *app
     image: ${DAKLY_REGISTRY}/dakly-web:${DAKLY_TAG}

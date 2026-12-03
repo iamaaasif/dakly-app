@@ -163,6 +163,7 @@ function toResponse({ fileRejectReason, ...item }: KnowledgeListItem): Knowledge
 }
 
 const fileFailureReasons: Record<string, string> = {
+  knowledge_file_infected: 'This file did not pass the safety scan. Choose another file.',
   knowledge_file_scan_page_limit:
     'This PDF is a scan with more than 20 pages, which is too long for Dakly to read. Split it into shorter files and upload them again.',
   knowledge_file_scan_unreadable:
