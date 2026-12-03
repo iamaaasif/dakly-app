@@ -76,7 +76,7 @@ function wait(minutes: number, next: string): AutomationStep {
 export const automationTemplates = {
   welcome_new_subscriber: {
     name: 'Welcome new subscribers',
-    description: 'Thank new subscribers and follow up with your best sellers.',
+    description: 'Thank new subscribers and follow up with a link to your shop.',
     libraryGoal: 'convert_subscribers',
     category: 'welcome',
     needs: [],
@@ -95,12 +95,7 @@ export const automationTemplates = {
           'wait',
         ),
         wait: wait(2 * DAY, 'best_sellers'),
-        best_sellers: send(
-          'marketing',
-          ['messenger'],
-          'আমাদের সবচেয়ে বেশি বিক্রি হওয়া পণ্যগুলো দেখুন: {link}',
-          'end',
-        ),
+        best_sellers: send('marketing', ['messenger'], 'আমাদের দোকানের পণ্যগুলো দেখুন: {link}', 'end'),
         end,
       },
     },

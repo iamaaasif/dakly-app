@@ -183,6 +183,7 @@ describe('AutomationRunsService', () => {
   let duringPhoneRead: () => void;
   let finalQuietUntil: Date | undefined;
   let contactPhone: string;
+  let websiteUrl: string | null;
   let sent: OutgoingMessage[];
   let chatRoutes: Record<'messenger' | 'instagram', { lastInboundAt: Date } | undefined>;
   let savedLinks: NewTrackedLink[];
@@ -236,6 +237,7 @@ describe('AutomationRunsService', () => {
   }
 
   beforeEach(() => {
+    websiteUrl = null;
     placedOrder = false;
     reportJob.mockClear();
     vi.spyOn(env, 'loadEnv').mockReturnValue({
@@ -358,6 +360,7 @@ describe('AutomationRunsService', () => {
     const stores = {
       sendingSettings: async () => ({ timeZone: 'Asia/Dhaka' }),
       isSuspended: async () => false,
+      settings: async () => ({ websiteUrl }),
     };
     // Like the SMS driver: the same operation key sends nothing new.
     const messaging = {
@@ -491,6 +494,7 @@ describe('AutomationRunsService', () => {
         { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
         contacts as unknown as ContactsService,
         links as unknown as LinksService,
+        stores as unknown as StoresService,
       ),
       conditions,
       automations as unknown as AutomationsService,
@@ -921,6 +925,39 @@ describe('AutomationRunsService', () => {
       expect(chatSent).toEqual([expect.objectContaining({ content: text })]);
       expect(savedLinks).toEqual([]);
     });
+
+    it('fills the storefront field before tracking the shop’s link', async () => {
+      websiteUrl = 'https://shop.example.com/collections/new';
+      chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+      await start({
+        ...send,
+        channels: ['messenger'],
+        message: { ...send.message, text: 'নতুন কালেকশন দেখুন: {link}', trackLinks: true },
+      });
+
+      expect(chatSent).toEqual([
+        expect.objectContaining({ content: `নতুন কালেকশন দেখুন: ${redirectUrl}` }),
+      ]);
+      expect(savedLinks).toEqual([expect.objectContaining({ targetUrl: websiteUrl })]);
+    });
+
+    it.each([null, 'javascript:alert(1)'])(
+      'stops a message that needs an unavailable storefront (%s)',
+      async (unavailable) => {
+        websiteUrl = unavailable;
+        chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+        await start({
+          ...send,
+          channels: ['messenger'],
+          message: { ...send.message, text: 'নতুন কালেকশন দেখুন: {link}', trackLinks: true },
+        });
+
+        expect(chatSent).toEqual([]);
+        expect(savedLinks).toEqual([]);
+        expect(repository.run.status).toBe('failed');
+        expect(repository.steps).toEqual([expect.objectContaining({ outcome: 'failed' })]);
+      },
+    );
 
     it('skips an Instagram-only step as no_address when the contact never wrote there', async () => {
       chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };

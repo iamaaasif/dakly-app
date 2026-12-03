@@ -49,6 +49,7 @@ Module({
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
+const storefrontUrl = 'https://shop.example.com/collection';
 const otherStoreId = randomUUID();
 const ownerId = randomUUID();
 const HOUR = 60 * 60 * 1000;
@@ -246,7 +247,10 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     vi.stubEnv('META_OAUTH_REDIRECT_URI', 'http://localhost:3000/integrations/meta');
     vi.stubEnv('CODE_HASH_KEY', Buffer.alloc(32, 5).toString('base64'));
     resetEnvForTests();
-    await admin.pool.query("insert into stores(id,name) values($1,'রিনার দোকান')", [storeId]);
+    await admin.pool.query("insert into stores(id,name,website_url) values($1,'রিনার দোকান',$2)", [
+      storeId,
+      storefrontUrl,
+    ]);
     await admin.pool.query("insert into users(id,name,email) values($1,'রিনা',$2)", [
       ownerId,
       `${ownerId}@example.test`,
@@ -308,18 +312,18 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     }
   });
 
-  it('redirects the sent link and records its first tap against the exact workflow send', async () => {
-    const contactId = await shopper([{ pageId: pages.newer, psid: 'link', hoursAgo: 2 }]);
+  it.each(['literal', 'field'])('tracks workflow links from %s', async (source) => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: `link-${source}`, hoursAgo: 2 }]);
     const provider = vi
       .spyOn(FakeMetaChannelDriver.prototype, 'send')
-      .mockResolvedValue({ externalMessageId: 'tracked-workflow-send' });
+      .mockResolvedValue({ externalMessageId: `tracked-workflow-send-${source}` });
     const step = sendStep(['messenger']);
     if (step.kind !== 'send') throw new Error('Expected a send step');
-    const target = 'https://shop.example.com/collection';
+    const linkText = source === 'field' ? '{link}' : storefrontUrl;
     const runId = await dueRun(
       {
         ...step,
-        message: { text: `দেখুন: ${target}`, trackLinks: true, buttons: [] },
+        message: { text: `দেখুন: ${linkText}`, trackLinks: true, buttons: [] },
       },
       contactId,
     );
@@ -340,8 +344,8 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       app.get(LinksService).redirectUrl(link!.code),
     );
     const visitor = { ip: '198.51.100.31', userAgent: 'workflow-integration-fixture' };
-    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
-    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(target);
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(storefrontUrl);
+    await expect(app.get(LinksService).redirect(link!.code, visitor)).resolves.toBe(storefrontUrl);
     const { rows } = await admin.pool.query(
       `select payload from outbox_events where store_id=$1 and type='message.tapped'
        and payload->>'trackedLinkId'=$2`,
