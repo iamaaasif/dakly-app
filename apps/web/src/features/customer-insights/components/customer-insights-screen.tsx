@@ -18,6 +18,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
+import { InsightCampaignAction } from './insight-campaign-action';
 import { InsightFiguresList, insightTitles } from './insight-figures';
 import { InsightKpiCards } from './insight-kpi-cards';
 import { formatDateSmart, formatDayRange } from '@/lib/format-date';
@@ -123,6 +124,7 @@ function InsightCard({ insight, source }: { insight: CustomerInsightResponse; so
         </p>
       ) : null}
       <InsightFiguresList figures={insight.figures} />
+      <InsightCampaignAction insight={insight} />
       {hide.error ? (
         <p role="alert" className="text-sm text-danger">
           {hide.error.message}
