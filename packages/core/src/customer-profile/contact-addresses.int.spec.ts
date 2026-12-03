@@ -96,6 +96,24 @@ describe('Customer address book', () => {
     expect(list.filter((row) => row.isDefault)).toHaveLength(1);
   });
 
+  it('returns the saved area and its district for the order form', async () => {
+    const fresh = randomUUID();
+    await fixture.connection.pool.query(
+      "insert into contacts (id,store_id,name,source,kind) values ($1,$2,'Rina','manual','customer')",
+      [fresh, fixture.a],
+    );
+    const {
+      rows: [area],
+    } = await fixture.connection.pool.query<{ id: number; name: string }>(
+      "select id,name from bd_areas where kind='district' and name='Dhaka' limit 1",
+    );
+    if (!area) throw new Error('The Dhaka area fixture is required');
+    await addresses.add(fixture.a, fresh, access, { ...home, bdAreaId: area.id });
+    expect(await addresses.list(fixture.a, fresh, access)).toMatchObject([
+      { area: { id: area.id, name: 'Dhaka', districtId: area.id, districtName: 'Dhaka' } },
+    ]);
+  });
+
   it('refuses an unknown area, an eleventh address and another shop’s customer', async () => {
     await expect(
       addresses.add(fixture.a, contactId, access, {

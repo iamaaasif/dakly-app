@@ -185,13 +185,14 @@ const groups = [
       'GET /admin/plans',
       'POST /admin/plans',
       'PUT /admin/plans/:code',
+      'PUT /admin/plans/:code/ai-credits',
       'POST /admin/plans/:code/retire',
     ],
   },
   {
-    evidence: 'admin/admin-pricing.service.spec.ts',
-    boundary: 'staff read of the pricing config files, which hold no shop data',
-    routes: ['GET /admin/pricing'],
+    evidence: 'admin/plan-catalogue.int.spec.ts',
+    boundary: 'staff pricing catalogue and audited edits of global AI credit pack prices',
+    routes: ['GET /admin/pricing', 'PUT /admin/pricing/packs/:packId'],
   },
   {
     evidence: 'ai-rate/ai-rate.int.spec.ts',

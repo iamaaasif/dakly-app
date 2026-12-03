@@ -21,6 +21,7 @@ import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
+import { RateLimiter } from '@dakly/core/platform/cache/rate-limiter';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
 import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
@@ -750,6 +751,91 @@ fixture('POST /orders/:orderId/payment-links', async () => {
   expect(other.statusCode, other.body).toBe(409);
 });
 
+fixture('GET /l/pay/:code/quote', async () => {
+  const { a, b } = await pair();
+  const orderId = await order(a);
+  const credentialId = await paymentCredential(a);
+  const created = await success(a, 'POST', `/orders/${orderId}/payment-links`, 201, {
+    gateway: 'nagad',
+    credentialId,
+    kind: 'advance',
+    amountPoisha: 3000,
+  });
+  const link = created.json();
+  const code = new URL(link.url).pathname.split('/').at(-1)!;
+  const quoteUrl = (value: string) => `/l/pay/${value}/quote`;
+  expect(new URL(link.url).pathname).toMatch(/\/p\/[a-f0-9-]{36}$/);
+
+  const anonymous = await app.inject({ url: quoteUrl(code) });
+  expect(anonymous.statusCode, anonymous.body).toBe(200);
+  expect(anonymous.headers['cache-control']).toBe('no-store');
+  expect(anonymous.headers['referrer-policy']).toBe('no-referrer');
+  expect(anonymous.json()).toEqual({
+    amountPoisha: 3000,
+    expiresAt: link.expiresAt,
+    status: 'created',
+  });
+  const otherShop = await success(b, 'GET', `${quoteUrl(code)}?storeId=${b.id}`, 200);
+  expect(otherShop.json()).toEqual(anonymous.json());
+
+  const absent = await app.inject({ url: quoteUrl(randomUUID()) });
+  expect(absent.statusCode, absent.body).toBe(404);
+  expect(absent.json().error.code).toBe('PAYMENT_LINK_NOT_FOUND');
+  const publicId = await app.inject({ url: quoteUrl(link.id) });
+  expect(publicId.statusCode, publicId.body).toBe(400);
+  expect(publicId.json().error.code).toBe('VALIDATION_FAILED');
+  const malformed = await app.inject({ url: quoteUrl('not-a-uuid') });
+  expect(malformed.statusCode).toBe(400);
+
+  const merchantReference = randomUUID();
+  await f.admin.pool.query('update payment_intents set merchant_reference=$1 where id=$2', [
+    merchantReference,
+    link.id,
+  ]);
+  const merchant = await app.inject({ url: quoteUrl(merchantReference) });
+  expect(merchant.statusCode, merchant.body).toBe(404);
+  expect(merchant.json()).toEqual(absent.json());
+
+  const limiter = vi.spyOn(app.get(RateLimiter), 'consume');
+  try {
+    limiter.mockResolvedValueOnce({ allowed: false, retryAfter: 60 });
+    const limited = await app.inject({ url: quoteUrl(code) });
+    expect(limited.statusCode, limited.body).toBe(429);
+    expect(limited.json().error.code).toBe('PAYMENT_LINK_RATE_LIMITED');
+  } finally {
+    limiter.mockRestore();
+  }
+
+  await f.admin.pool.query('update payment_gateway_credentials set status=$1 where id=$2', [
+    'needs_attention',
+    credentialId,
+  ]);
+  const disabledAccount = await app.inject({ url: quoteUrl(code) });
+  expect(disabledAccount.statusCode, disabledAccount.body).toBe(404);
+  expect(disabledAccount.json()).toEqual(absent.json());
+  await f.admin.pool.query('update payment_gateway_credentials set status=$1 where id=$2', [
+    'connected',
+    credentialId,
+  ]);
+
+  await f.admin.pool.query('update payment_intents set expires_at=$1 where id=$2', [
+    new Date('2000-01-01T00:00:00Z'),
+    link.id,
+  ]);
+  const expired = await app.inject({ url: quoteUrl(code) });
+  expect(expired.statusCode, expired.body).toBe(404);
+  expect(expired.json()).toEqual(absent.json());
+  await f.admin.pool.query('update payment_intents set expires_at=$1 where id=$2', [
+    link.expiresAt,
+    link.id,
+  ]);
+
+  await success(a, 'POST', `/orders/${orderId}/payment-links/${link.id}/void`, 204);
+  const voided = await app.inject({ url: quoteUrl(code) });
+  expect(voided.statusCode, voided.body).toBe(404);
+  expect(voided.json()).toEqual(absent.json());
+});
+
 fixture('GET /orders/:orderId/payment-links', async () => {
   const { a, b } = await pair();
   const id = await order(a);
@@ -815,6 +901,52 @@ fixture('GET /contacts/:contactId', async () => {
   expect((await success(a, 'GET', `/contacts/${id}`, 200)).json().id).toBe(id);
   await hidden(b, 'GET', (value) => `/contacts/${value}`, id);
 });
+fixture('PATCH /contacts/:contactId/blocked', async () => {
+  const { a, b } = await pair();
+  const foreign = await contact(a);
+  const own = await contact(b);
+  const removed = await contact(b);
+  const url = (id: string) => `/contacts/${id}/blocked`;
+  const blocking = { isBlocked: true };
+  await success(b, 'DELETE', `/contacts/${removed}`, 204);
+  expect((await f.request(b.member, 'PATCH', url(own), blocking)).statusCode).toBe(403);
+  await hidden(b, 'PATCH', url, foreign, () => blocking);
+  await success(b, 'PATCH', url(own), 400, { ...blocking, storeId: a.id });
+  await success(b, 'PATCH', url(own), 400, { isBlocked: 'true' });
+  await success(b, 'PATCH', url(removed), 404, blocking);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  await Promise.all([
+    success(b, 'PATCH', url(own), 204, blocking),
+    success(b, 'PATCH', url(own), 204, blocking),
+  ]);
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(true);
+  expect((await success(a, 'GET', `/contacts/${foreign}`, 200)).json().isBlocked).toBe(false);
+  await success(b, 'PATCH', url(own), 204, { isBlocked: false });
+  expect((await success(b, 'GET', `/contacts/${own}`, 200)).json().isBlocked).toBe(false);
+
+  const audit = await f.admin.pool.query(
+    `select action, actor_user_id, "before", "after" from audit_log
+     where store_id=$1 and entity_id=$2 and action in ('contacts.blocked', 'contacts.unblocked')
+     order by action`,
+    [b.id, own],
+  );
+  expect(audit.rows).toEqual([
+    {
+      action: 'contacts.blocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'unblocked' },
+      after: { state: 'blocked' },
+    },
+    {
+      action: 'contacts.unblocked',
+      actor_user_id: b.owner.id,
+      before: { state: 'blocked' },
+      after: { state: 'unblocked' },
+    },
+  ]);
+});
+
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';

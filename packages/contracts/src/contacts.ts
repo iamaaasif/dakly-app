@@ -139,6 +139,9 @@ export const createContactSchema = z.object({
   notes: z.string().trim().min(1).max(2000).optional(),
 });
 
+export const setContactBlockedSchema = z.strictObject({ isBlocked: z.boolean() });
+export type SetContactBlockedInput = z.infer<typeof setContactBlockedSchema>;
+
 export const updateContactSchema = z
   .strictObject({
     name: contactName.optional(),
@@ -374,7 +377,10 @@ export type ContactIdentityResponse = {
   lastPageUrl: string | null;
 };
 
-export type ContactDetailResponse = ContactResponse & { identities: ContactIdentityResponse[] };
+export type ContactDetailResponse = ContactResponse & {
+  identities: ContactIdentityResponse[];
+  isBlocked: boolean;
+};
 // `total` counts everything the filters match, not just this page.
 export type ContactListResponse = {
   items: ContactListItemResponse[];

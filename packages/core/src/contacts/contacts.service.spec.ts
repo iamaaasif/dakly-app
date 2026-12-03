@@ -134,7 +134,7 @@ describe('ContactsService', () => {
     repository.findById.mockImplementation(async (storeId: string, id: string) => {
       const row = saved.get(id);
       return row?.storeId === storeId
-        ? { ...contact, name: row.name, phone: row.phone, kind: row.kind }
+        ? { ...contact, name: row.name, phone: row.phone, kind: row.kind, isBlocked: false }
         : undefined;
     });
 
@@ -155,6 +155,7 @@ describe('ContactsService', () => {
     });
     expect(await service.getById(STORE_ID, contact.id, { seeFullPhone: true })).toEqual({
       ...result,
+      isBlocked: false,
       identities: [],
     });
   });

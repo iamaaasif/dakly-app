@@ -5,9 +5,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import type {
   CreatePlanInput,
   RetirePlanInput,
+  UpdatePlanAiCreditsInput,
   UpdatePlanInput,
 } from '@dakly/contracts/admin-plans';
 import { planLimitsSchema } from '@dakly/contracts/billing';
+import { aiCreditsLimit } from '@dakly/contracts/plan-pricing';
 import type { Database } from '@dakly/db/client';
 import { staffAuditLog } from '@dakly/db/schema/admin';
 import { coupons, plans, subscriptions } from '@dakly/db/schema/billing';
@@ -69,6 +71,27 @@ type NewSubscription = Pick<
   | 'currentPeriodEnd'
 >;
 
+function planValuesForUpdate(
+  change: UpdatePlanInput | UpdatePlanAiCreditsInput,
+  previousLimits: Plan['limits'],
+) {
+  if ('aiCredits' in change)
+    return { limits: { ...previousLimits, [aiCreditsLimit]: change.aiCredits } };
+  if (
+    change.expectedAiCredits !== undefined &&
+    change.expectedAiCredits !== (previousLimits[aiCreditsLimit] ?? null)
+  )
+    throw billingError('PLAN_ALLOWANCE_CHANGED');
+  return {
+    name: change.name,
+    trialDays: change.trialDays,
+    monthlyPricePoisha: change.monthlyPricePoisha,
+    yearlyPricePoisha: change.yearlyPricePoisha,
+    limits: change.limits,
+    isPublic: change.isPublic,
+  };
+}
+
 @Injectable()
 export class BillingRepository {
   constructor(
@@ -100,19 +123,27 @@ export class BillingRepository {
     auditId: string;
     staffUserId: string;
     code: string;
-    change: UpdatePlanInput;
+    change: UpdatePlanInput | UpdatePlanAiCreditsInput;
     ip: string;
     now: Date;
   }): Promise<Plan & { updatedAt: Date }> {
     const { change } = input;
     return this.staff.forStaff(input.staffUserId, async (tx) => {
       const [current] = await tx
-        .select({ id: plans.id, limits: plans.limits, retiredAt: plans.retiredAt })
+        .select({
+          id: plans.id,
+          kind: plans.kind,
+          limits: plans.limits,
+          retiredAt: plans.retiredAt,
+        })
         .from(plans)
         .where(eq(plans.code, input.code))
         .for('update');
-      if (!current) throw billingError('PLAN_NOT_FOUND');
+      if (!current || ('aiCredits' in change && current.kind !== 'plan'))
+        throw billingError('PLAN_NOT_FOUND');
       if (current.retiredAt) throw billingError('PLAN_RETIRED');
+      const previousLimits = planLimitsSchema.parse(current.limits);
+      const values = planValuesForUpdate(change, previousLimits);
       await tx.insert(staffAuditLog).values({
         id: input.auditId,
         staffUserId: input.staffUserId,
@@ -120,29 +151,12 @@ export class BillingRepository {
         targetType: 'plan',
         targetId: current.id,
         reason: change.reason,
-        actionDetails: {
-          code: input.code,
-          name: change.name,
-          trialDays: change.trialDays,
-          monthlyPricePoisha: change.monthlyPricePoisha,
-          yearlyPricePoisha: change.yearlyPricePoisha,
-          limits: change.limits,
-          previousLimits: planLimitsSchema.parse(current.limits),
-          isPublic: change.isPublic,
-        },
+        actionDetails: { code: input.code, ...values, previousLimits },
         ip: input.ip,
       });
       const [row] = await tx
         .update(plans)
-        .set({
-          name: change.name,
-          trialDays: change.trialDays,
-          monthlyPricePoisha: change.monthlyPricePoisha,
-          yearlyPricePoisha: change.yearlyPricePoisha,
-          limits: change.limits,
-          isPublic: change.isPublic,
-          updatedAt: input.now,
-        })
+        .set({ ...values, updatedAt: input.now })
         .where(eq(plans.id, current.id))
         .returning({ ...planColumns, updatedAt: plans.updatedAt });
       if (!row) throw billingError('PLAN_NOT_FOUND');

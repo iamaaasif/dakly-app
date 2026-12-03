@@ -139,6 +139,13 @@ export const paymentCallbackSchema = z.strictObject({
 
 export const orderPaymentLinkKinds = ['advance', 'full'] as const;
 
+export const orderPaymentLinkCodeSchema = z.uuidv4();
+export type CustomerPaymentQuote = {
+  amountPoisha: number;
+  expiresAt: string;
+  status: 'created' | 'pending';
+};
+
 // An advance defaults to the delivery charge. The amount of a full payment is the unpaid rest of
 // the order, so only an advance can name an amount.
 export const createOrderPaymentLinkSchema = z

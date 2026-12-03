@@ -78,10 +78,13 @@ export const contactColumns = {
 export class ContactsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
-  async findById(storeId: string, id: string): Promise<Contact | undefined> {
+  async findById(
+    storeId: string,
+    id: string,
+  ): Promise<(Contact & { isBlocked: boolean }) | undefined> {
     const rows = await this.database.forStore(storeId, (tx) =>
       tx
-        .select(contactColumns)
+        .select({ ...contactColumns, isBlocked: contacts.isBlocked })
         .from(contacts)
         .where(and(eq(contacts.storeId, storeId), eq(contacts.id, id), isNull(contacts.deletedAt)))
         .limit(1),
@@ -175,6 +178,24 @@ export class ContactsRepository {
             eq(contacts.id, id),
             isNull(contacts.deletedAt),
             ne(contacts.kind, 'not_customer'),
+          ),
+        )
+        .returning({ id: contacts.id }),
+    );
+    return changed !== undefined;
+  }
+
+  async setBlocked(storeId: string, contactId: string, isBlocked: boolean): Promise<boolean> {
+    const [changed] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contacts)
+        .set({ isBlocked })
+        .where(
+          and(
+            eq(contacts.storeId, storeId),
+            eq(contacts.id, contactId),
+            isNull(contacts.deletedAt),
+            ne(contacts.isBlocked, isBlocked),
           ),
         )
         .returning({ id: contacts.id }),
