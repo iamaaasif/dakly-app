@@ -22,7 +22,7 @@ import { NotificationStreamService } from '@dakly/core/notifications/notificatio
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
 import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
 import { CUSTOMER_PAYMENT_BOT_CHECK } from '@dakly/core/payments/customer-nagad-checkout.service';
-import { PAYMENT_DRIVERS } from '@dakly/core/payments/payment-drivers';
+import { type buildPaymentDrivers, PAYMENT_DRIVERS } from '@dakly/core/payments/payment-drivers';
 import { PaymentsService } from '@dakly/core/payments/payments.service';
 import { RateLimiter } from '@dakly/core/platform/cache/rate-limiter';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
@@ -39,8 +39,6 @@ import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
 import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
-import type { BotCheckDriver } from '@dakly/providers/bot-check/bot-check-driver';
-import type { PaymentDriver } from '@dakly/providers/payment/payment-driver';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -889,9 +887,11 @@ for (const path of ['p', 'pay']) {
     const link = await customerNagadLink(shop, sandbox ? 'sandbox' : 'live');
     const url = `/l/${path}/${link.code}`;
     const nagad = app
-      .get<PaymentDriver[]>(PAYMENT_DRIVERS)
+      .get<ReturnType<typeof buildPaymentDrivers>>(PAYMENT_DRIVERS)
       .find(({ gateway }) => gateway === 'nagad')!;
-    const bot = app.get<BotCheckDriver>(CUSTOMER_PAYMENT_BOT_CHECK);
+    const bot = app.get<{ verify(token: string, ip: string): Promise<boolean> }>(
+      CUSTOMER_PAYMENT_BOT_CHECK,
+    );
     const check = vi.spyOn(bot, 'verify').mockImplementation(async (token) => token === 'checked');
     const redirectUrl = 'https://nagad.example.test/checkout';
     const start = vi.spyOn(nagad, 'createPayment').mockResolvedValue({
