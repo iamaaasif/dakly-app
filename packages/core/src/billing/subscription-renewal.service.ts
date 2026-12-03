@@ -13,6 +13,7 @@ import { BillingRepository } from './billing.repository';
 import {
   DUNNING_DAYS,
   dunningStepAt,
+  matchesSubscriptionTerms,
   nextPeriodEnd,
   nextPeriodTerms,
 } from './subscription-renewal';
@@ -46,7 +47,7 @@ export class SubscriptionRenewalService {
       if (!isRenewing || subscription.currentPeriodEnd > now) return;
       if (subscription.isCancellationScheduled)
         return this.repository.updateSubscription(storeId, { status: 'cancelled', updatedAt: now });
-      if (this.terms(subscription).amountPoisha === 0)
+      if (nextPeriodTerms(subscription).amountPoisha === 0)
         return this.startNextPeriod({
           storeId,
           subscription,
@@ -79,14 +80,21 @@ export class SubscriptionRenewalService {
     const shortfall = await this.transaction.run(storeId, async () => {
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription || subscription.lastPaymentIntentId === intentId) return;
-      if (subscription.status === 'cancelled') return;
       // Recheck after the subscription lock in case another worker already applied it.
       const verified = await this.payments.succeededSubscriptionPayment(storeId, intentId);
       if (!verified || verified.invoiceId) return;
-      const terms = this.terms(subscription);
+      if (subscription.status === 'cancelled')
+        return verified.subscriptionTerms ? ({ stale: true } as const) : undefined;
+      const terms = nextPeriodTerms(subscription);
       const dueAmountPoisha = addSubscriptionVat(terms.amountPoisha);
+      if (isStalePayment(subscription, verified, terms, dueAmountPoisha))
+        return { stale: true } as const;
       if (verified.amountPoisha < dueAmountPoisha)
-        return { paidPoisha: verified.amountPoisha, duePoisha: dueAmountPoisha };
+        return {
+          stale: false,
+          paidPoisha: verified.amountPoisha,
+          duePoisha: dueAmountPoisha,
+        } as const;
       const now = this.clock.now();
       const start = subscription.currentPeriodEnd > now ? subscription.currentPeriodEnd : now;
       await this.startNextPeriod({ storeId, subscription, start, now, intentId });
@@ -101,7 +109,14 @@ export class SubscriptionRenewalService {
       });
       await this.payments.linkSubscriptionInvoice(storeId, intentId, invoiceId);
     });
-    if (shortfall) await this.reportUnderpayment(storeId, intentId, shortfall);
+    if (shortfall?.stale) {
+      await this.alerts.notify(
+        `subscription-stale-${intentId}`,
+        `A paid plan checkout no longer matches the subscription. Store ${storeId}, payment ${intentId}. Settle it by hand.`,
+      );
+    } else if (shortfall) {
+      await this.reportUnderpayment(storeId, intentId, shortfall);
+    }
   }
 
   private async reportUnderpayment(
@@ -156,7 +171,7 @@ export class SubscriptionRenewalService {
     now: Date;
     intentId?: string;
   }) {
-    const { planId, billingCycle, pricePoisha, hasPendingChange } = this.terms(subscription);
+    const { planId, billingCycle, pricePoisha, hasPendingChange } = nextPeriodTerms(subscription);
     await this.repository.updateSubscription(storeId, {
       status: 'active',
       planId,
@@ -187,14 +202,21 @@ export class SubscriptionRenewalService {
     });
   }
 
-  private terms(subscription: Subscription) {
-    return nextPeriodTerms({
-      ...subscription,
-      coupon: subscription.coupon?.kind ? subscription.coupon : null,
-    });
-  }
-
   private publish(event: Extract<DaklyEvent, { type: `subscription.${string}` }>) {
     return this.outbox.publish(event);
   }
+}
+
+function isStalePayment(
+  subscription: Subscription,
+  payment: NonNullable<Awaited<ReturnType<PaymentsService['succeededSubscriptionPayment']>>>,
+  terms: ReturnType<typeof nextPeriodTerms>,
+  dueAmountPoisha: number,
+) {
+  return (
+    payment.subscriptionTerms &&
+    (subscription.isCancellationScheduled ||
+      !matchesSubscriptionTerms(payment.subscriptionTerms, subscription.currentPeriodEnd, terms) ||
+      payment.amountPoisha !== dueAmountPoisha)
+  );
 }

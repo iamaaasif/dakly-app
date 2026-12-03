@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte, sum } from 'drizzle-orm';
 
 import { aiRuns } from '@dakly/db/schema/ai';
 
@@ -19,6 +19,16 @@ export class AiRunsRepository {
         .where(and(eq(aiRuns.storeId, storeId), eq(aiRuns.id, id))),
     );
     return row;
+  }
+
+  async spentSince(storeId: string, since: Date): Promise<number> {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ cost: sum(aiRuns.costMicroUsd) })
+        .from(aiRuns)
+        .where(and(eq(aiRuns.storeId, storeId), gte(aiRuns.createdAt, since))),
+    );
+    return Number(row?.cost ?? 0);
   }
 
   async insert(storeId: string, run: AiRun): Promise<string> {

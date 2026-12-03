@@ -443,6 +443,25 @@ it('refuses queued inbox replies when Chats is disabled and sends core transacti
   }
 });
 
+it('fails queued replies and transactional messages when the store is suspended', async () => {
+  const reply = await queuedReply();
+  const transactional = await queuedReply({ kind: 'system' }, 'transactional');
+  const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+  await f.connection.pool.query("update stores set status='suspended' where id=$1", [f.a]);
+  try {
+    for (const { messageId } of [reply, transactional]) {
+      await dispatch.sendQueuedMessage(f.a, messageId);
+      expect(await f.row('messages', messageId)).toMatchObject({
+        status: 'failed',
+        error_code: 'store_inactive',
+      });
+    }
+    expect(provider).not.toHaveBeenCalled();
+  } finally {
+    await f.connection.pool.query("update stores set status='active' where id=$1", [f.a]);
+  }
+});
+
 it('refuses an older marketing intent without making a provider attempt', async () => {
   const { messageId } = await queuedReply();
   await f.connection.pool.query("update messages set send_category = 'marketing' where id = $1", [

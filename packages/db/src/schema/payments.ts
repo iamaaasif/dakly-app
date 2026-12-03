@@ -26,6 +26,7 @@ import {
   paymentReviewReasons,
   refundStatuses,
   settlementLineStatuses,
+  type SubscriptionPaymentTerms,
 } from '@dakly/contracts/payments';
 
 import { staffUsers } from './admin';
@@ -91,6 +92,8 @@ export const paymentIntents = pgTable(
     shortCode: text('short_code'),
     allowedPaymentMethods: text('allowed_payment_methods').array(),
     gatewayPaymentId: text('gateway_payment_id'),
+    redirectUrl: text('redirect_url'),
+    subscriptionTerms: jsonb('subscription_terms').$type<SubscriptionPaymentTerms>(),
     gatewayTransactionId: text('gateway_transaction_id'),
     status: text('status', { enum: paymentIntentStatuses }).notNull().default('created'),
     reviewReason: text('review_reason', { enum: paymentReviewReasons }),
