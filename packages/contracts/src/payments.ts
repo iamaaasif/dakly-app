@@ -109,8 +109,17 @@ export const createPaymentIntentSchema = z.discriminatedUnion('flow', [
 export const startSubscriptionPaymentSchema = z.strictObject({
   gateway: paymentGatewaySchema,
   upgradePlanCode: changePlanSchema.shape.planCode.optional(),
+  maximumAmountPoisha: z.int().positive().optional(),
 });
 export type StartSubscriptionPayment = z.infer<typeof startSubscriptionPaymentSchema>;
+export const subscriptionUpgradeQuoteSchema = changePlanSchema.pick({ planCode: true });
+export type SubscriptionUpgradeQuote = {
+  periodEnd: string;
+  remainingPricePoisha: number;
+  unusedCreditPoisha: number;
+  vatPoisha: number;
+  amountPoisha: number;
+};
 export type SubscriptionPaymentCheckout = { redirectUrl: string };
 export type SubscriptionPaymentTerms = {
   periodEnd: string;

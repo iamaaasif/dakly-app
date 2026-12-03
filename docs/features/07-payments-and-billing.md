@@ -451,7 +451,7 @@ Owners of past-due and read-only shops can start Nagad checkout from the billing
 
 `SubscriptionRenewalService` in `packages/core/src/billing/` moves a store's one subscription through its periods. A job sweeps due stores every day at 10:00 Asia/Dhaka and queues one `renew-subscription` job per store.
 
-The subscription payment endpoint also accepts `upgradePlanCode` for an active period. It charges the remaining-time share of the price difference for the current cycle, then adds VAT. Both plan prices use the period's coupon. Nagad verification starts the upgrade and issues an invoice for the difference. The next renewal date and any scheduled downgrade stay in place. If the paid checkout no longer matches its quoted period, it goes to staff review. The shop plan screen still needs the upgrade checkout action.
+The subscription payment endpoint also accepts `upgradePlanCode` for an active period. It charges the remaining-time share of the price difference for the current cycle, then adds VAT. Both plan prices use the period's coupon. Nagad verification starts the upgrade and issues an invoice for the difference. The next renewal date and any scheduled downgrade stay in place. If the paid checkout no longer matches its quoted period, it goes to staff review. The plan screen shows the remaining price, unused credit, VAT and amount due before sending the owner to Nagad. The amount charged cannot exceed the shown quote.
 
 A verified subscription payment is linked to its issued invoice in the renewal transaction. A later retry of the same payment finds that invoice and leaves the current period alone.
 

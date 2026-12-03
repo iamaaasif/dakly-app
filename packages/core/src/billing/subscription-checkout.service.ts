@@ -5,6 +5,7 @@ import type {
   StartSubscriptionPayment,
   SubscriptionPaymentCheckout,
   SubscriptionPaymentTerms,
+  SubscriptionUpgradeQuote,
 } from '@dakly/contracts/payments';
 
 import { BillingPaymentStartService } from '../payments/billing-payment-start.service';
@@ -37,10 +38,35 @@ export class SubscriptionCheckoutService {
     @Inject(SUBSCRIPTION_CHECKOUT_ORIGIN) private readonly webOrigin: string,
   ) {}
 
+  previewUpgrade(storeId: string, planCode: string): Promise<SubscriptionUpgradeQuote> {
+    return this.transaction.run(storeId, async () => {
+      const subscription = await this.repository.lockForRenewal(storeId);
+      if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
+      const now = this.clock.now();
+      const current = await this.upgradeQuote(storeId, subscription, planCode, now);
+      const existing = await this.payments.subscriptionCheckout(storeId, now);
+      if (!existing) {
+        if (!current.amountPoisha) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
+        return current.preview;
+      }
+      existingRedirect(existing, current);
+      const original = await this.upgradeQuote(storeId, subscription, planCode, existing.createdAt);
+      const subtotalPoisha =
+        existing.subscriptionTerms?.upgrade?.subtotalPoisha ??
+        original.terms.upgrade.subtotalPoisha;
+      return {
+        ...original.preview,
+        unusedCreditPoisha: original.preview.remainingPricePoisha - subtotalPoisha,
+        amountPoisha: existing.amountPoisha,
+        vatPoisha: existing.amountPoisha - subtotalPoisha,
+      };
+    });
+  }
+
   async start(
     storeId: string,
     userId: string,
-    { gateway, upgradePlanCode }: StartSubscriptionPayment,
+    { gateway, upgradePlanCode, maximumAmountPoisha }: StartSubscriptionPayment,
   ): Promise<SubscriptionPaymentCheckout> {
     this.payments.requireAvailableGateway(gateway);
     const reservation = await this.transaction.run(storeId, async () => {
@@ -51,8 +77,14 @@ export class SubscriptionCheckoutService {
         ? await this.upgradeQuote(storeId, subscription, upgradePlanCode, now)
         : renewalQuote(subscription, now);
       const existing = await this.payments.subscriptionCheckout(storeId, now);
-      if (existing)
-        return { kind: 'redirect', redirectUrl: existingRedirect(existing, quote) } as const;
+      const redirectUrl = existing ? existingRedirect(existing, quote) : undefined;
+      if (
+        maximumAmountPoisha !== undefined &&
+        (existing?.amountPoisha ?? quote.amountPoisha) > maximumAmountPoisha
+      )
+        throw billingError('SUBSCRIPTION_UPGRADE_QUOTE_CHANGED');
+      if (redirectUrl) return { kind: 'redirect', redirectUrl } as const;
+      if (!quote.amountPoisha) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
       const intent = await this.payments.create(
         storeId,
         {
@@ -101,9 +133,22 @@ export class SubscriptionCheckoutService {
       currentPeriodEnd,
       now,
     );
-    if (subtotalPoisha === 0) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
+    const amountPoisha = addSubscriptionVat(subtotalPoisha);
+    const remainingPricePoisha = remainingPriceDifference(
+      targetCharge,
+      currentPeriodStart,
+      currentPeriodEnd,
+      now,
+    );
     return {
-      amountPoisha: addSubscriptionVat(subtotalPoisha),
+      amountPoisha,
+      preview: {
+        periodEnd: currentPeriodEnd.toISOString(),
+        remainingPricePoisha,
+        unusedCreditPoisha: remainingPricePoisha - subtotalPoisha,
+        vatPoisha: amountPoisha - subtotalPoisha,
+        amountPoisha,
+      },
       expiresAt: new Date(Math.min(currentPeriodEnd.getTime(), now.getTime() + 15 * MINUTE_MS)),
       terms: {
         periodEnd: currentPeriodEnd.toISOString(),

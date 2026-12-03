@@ -273,6 +273,7 @@ export class BillingRepository {
           pendingBillingCycle: subscriptions.pendingBillingCycle,
           planCode: plans.code,
           planName: plans.name,
+          catalogueMonthlyPricePoisha: plans.monthlyPricePoisha,
           limits: plans.limits,
           status: subscriptions.status,
           billingCycle: subscriptions.billingCycle,

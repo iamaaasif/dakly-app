@@ -116,6 +116,30 @@ describe('SubscriptionCheckoutService', () => {
     );
   });
 
+  it('previews the upgrade without creating an intent and honours the confirmed amount', async () => {
+    const { service, create, lockForRenewal } = checkout();
+    lockForRenewal.mockResolvedValue({
+      ...(await lockForRenewal()),
+      status: 'active',
+      currentPeriodStart: new Date('2026-11-18T03:00:00Z'),
+      currentPeriodEnd: new Date('2026-12-18T03:00:00Z'),
+    });
+    await expect(service.previewUpgrade('store', 'growth')).resolves.toMatchObject({
+      remainingPricePoisha: 174_500,
+      unusedCreditPoisha: 74_500,
+      vatPoisha: 15_000,
+      amountPoisha: 115_000,
+    });
+    await expect(
+      service.start('store', 'owner', {
+        gateway: 'nagad',
+        upgradePlanCode: 'growth',
+        maximumAmountPoisha: 100_000,
+      }),
+    ).rejects.toMatchObject({ code: 'SUBSCRIPTION_UPGRADE_QUOTE_CHANGED' });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('uses the period coupon even when it ends before upgrade checkout', async () => {
     const { service, create, lockForRenewal } = checkout();
     lockForRenewal.mockResolvedValueOnce({
@@ -159,6 +183,50 @@ describe('SubscriptionCheckoutService', () => {
     await expect(
       service.start('store', 'owner', { gateway: 'nagad', upgradePlanCode: 'growth' }),
     ).resolves.toEqual({ redirectUrl });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a matching checkout payable when a fresh prorated amount rounds to zero', async () => {
+    const { service, create, find, lockForRenewal } = checkout();
+    const deadline = new Date(now.getTime() + 1);
+    lockForRenewal.mockResolvedValue({
+      ...(await lockForRenewal()),
+      status: 'active',
+      currentPeriodStart: new Date('2026-11-03T03:00:00Z'),
+      currentPeriodEnd: deadline,
+    });
+    type Intent = NonNullable<Awaited<ReturnType<PaymentsService['subscriptionCheckout']>>>;
+    const pending = {
+      status: 'pending',
+      redirectUrl,
+      amountPoisha: 15,
+      createdAt: new Date(now.getTime() - 5 * 60_000),
+      subscriptionTerms: {
+        periodEnd: deadline.toISOString(),
+        planId: 'growth',
+        billingCycle: 'monthly',
+        upgrade: { fromPlanId: 'starter', pricePoisha: 349_000, subtotalPoisha: 13 },
+      },
+    } as Intent;
+    find.mockResolvedValue(pending);
+    await expect(service.previewUpgrade('store', 'growth')).resolves.toMatchObject({
+      amountPoisha: 15,
+    });
+    await expect(
+      service.start('store', 'owner', {
+        gateway: 'nagad',
+        upgradePlanCode: 'growth',
+        maximumAmountPoisha: 15,
+      }),
+    ).resolves.toEqual({ redirectUrl });
+    find.mockResolvedValueOnce({ ...pending, status: 'created', amountPoisha: 500 });
+    await expect(
+      service.start('store', 'owner', {
+        gateway: 'nagad',
+        upgradePlanCode: 'growth',
+        maximumAmountPoisha: 15,
+      }),
+    ).rejects.toMatchObject({ code: 'SUBSCRIPTION_PAYMENT_PENDING' });
     expect(create).not.toHaveBeenCalled();
   });
 
