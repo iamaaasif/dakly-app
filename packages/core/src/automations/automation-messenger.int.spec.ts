@@ -522,6 +522,29 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     });
   });
 
+  it.each([
+    ['সুমি আক্তার', '{first_name}, নতুন কালেকশন এসেছে', 'সুমি, নতুন কালেকশন এসেছে'],
+    [null, '{first_name}, নতুন কালেকশন এসেছে', 'বন্ধু, নতুন কালেকশন এসেছে'],
+    [null, 'Hi {first_name}, our new collection is here', 'Hi there, our new collection is here'],
+    ['https://example.test/', 'Hi {first_name}', 'Hi there'],
+  ])('fills the first name in a chat message for %s', async (name, text, expected) => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'first-name', hoursAgo: 2 }]);
+    await admin.pool.query('update contacts set name=$2 where id=$1', [contactId, name]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'first-name-message' });
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const runId = await dueRun(
+      { ...step, message: { ...step.message, messengerText: text } },
+      contactId,
+    );
+
+    await runStep(runId);
+
+    expect(provider.mock.lastCall?.[1].text).toBe(expected);
+  });
+
   it('ends a queued automation without sending when the shop is suspended', async () => {
     const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-held', hoursAgo: 2 }]);
     const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
