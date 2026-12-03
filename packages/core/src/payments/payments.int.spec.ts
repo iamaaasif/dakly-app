@@ -240,7 +240,12 @@ async function processReceipt(payload: string, key = signingKey, signed = payloa
   await verifier.process(job.webhookEventId, false);
 }
 
-async function shopCredential(storeId: string, key: string, mode: 'live' | 'sandbox' = 'live') {
+async function shopCredential(
+  storeId: string,
+  key: string,
+  mode: 'live' | 'sandbox' = 'live',
+  gateway: 'bkash' | 'nagad' = 'bkash',
+) {
   const protectedKey = encryption.encrypt(
     { owner: 'store', storeId, purpose: 'payment-gateway-credentials' },
     Buffer.from(key),
@@ -250,7 +255,7 @@ async function shopCredential(storeId: string, key: string, mode: 'live' | 'sand
     .values({
       ...protectedKey,
       storeId,
-      gateway: 'bkash',
+      gateway,
       mode,
       accountLabel: 'Shop merchant',
     })
@@ -536,11 +541,11 @@ describe('Payment intents (Postgres)', () => {
     }
   });
 
-  it('uses the shop credential and refuses to use it from another store', async () => {
-    const credentialId = await shopCredential(storeA, 'first-shop-merchant', 'sandbox');
+  it('keeps verifying started Nagad payments with their retired shop credentials', async () => {
+    const credentialId = await shopCredential(storeA, 'first-shop-merchant', 'sandbox', 'nagad');
     const input = {
       flow: 'shop',
-      gateway: 'bkash',
+      gateway: 'nagad',
       purpose: 'order_advance',
       credentialId,
       amountPoisha: 12000,
@@ -551,9 +556,17 @@ describe('Payment intents (Postgres)', () => {
     });
     const intent = await payments.create(storeA, input);
     await payments.redirected(storeA, intent.id, intent.merchantReference);
+    await admin.db
+      .update(paymentGatewayCredentials)
+      .set({ status: 'disconnected' })
+      .where(eq(paymentGatewayCredentials.id, credentialId));
+    await expect(payments.create(storeA, input)).rejects.toMatchObject({
+      code: 'PAYMENT_CREDENTIAL_UNAVAILABLE',
+    });
     const shopGateway = new PaymentGatewayService(payments, repository, clock, encryption, [
       {
         ...driver,
+        gateway: 'nagad',
         async getStatus(gatewayPaymentId, merchant) {
           if (
             merchant.flow !== 'shop' ||

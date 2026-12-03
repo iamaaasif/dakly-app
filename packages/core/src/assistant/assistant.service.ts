@@ -20,6 +20,8 @@ import { askDaklyV3 } from './prompts/ask-dakly.v3';
 
 const MAX_ROUNDS = 4;
 const ASK_BUDGET_MS = 20_000;
+const publicOrderLink =
+  /\border\s+link\b|অর্ডার\s*(?:লিংক|লিঙ্ক)|\/(?:l\/o\/|public\/order-link\/)/iu;
 const sourceLabels: Record<string, string> = {
   get_sales: 'Orders',
   get_sales_today: 'Orders',
@@ -53,6 +55,7 @@ export class AssistantService {
     storeId: string,
     access: StoreAccess,
     { question, history }: AskDaklyRequest,
+    onSources?: (sources: string[]) => void,
   ): Promise<AskDaklyAnswer> {
     const llmTools = this.tools.llmTools(access);
     if (!llmTools.length) return { kind: 'cannot_answer', text: CANNOT_ANSWER };
@@ -81,7 +84,11 @@ export class AssistantService {
       });
       if (attempt.kind === 'failure') return this.failed(attempt.code);
       if (attempt.kind === 'output')
-        return this.answer(storeId, attempt.output.reply, results, proposals.at(-1));
+        return this.answer(storeId, attempt.output.reply, {
+          results,
+          proposal: proposals.at(-1),
+          onSources,
+        });
       const answered: ToolResult[] = [];
       for (const call of attempt.toolCalls) {
         const refused = refuseWriteAfterData(call, [...results, ...answered]);
@@ -97,11 +104,19 @@ export class AssistantService {
   private async answer(
     storeId: string,
     reply: string,
-    results: ToolResult[],
-    proposal: ProductProposal | undefined,
+    {
+      results,
+      proposal,
+      onSources,
+    }: {
+      results: ToolResult[];
+      proposal: ProductProposal | undefined;
+      onSources?: (sources: string[]) => void;
+    },
   ): Promise<AskDaklyAnswer> {
     const found = results.filter(({ result }) => !('error' in result));
     if (
+      publicOrderLink.test(reply) ||
       !numbersAreFromTools(
         reply,
         found.map(({ result }) => result),
@@ -109,6 +124,8 @@ export class AssistantService {
     )
       return this.unanswered(storeId);
     if (!found.length) return { kind: 'cannot_answer', text: reply };
+    const sources = sourcesOf(found);
+    onSources?.(sources);
     const creditsLeft = await this.usage.remaining(storeId, 'ai_ask');
     if (proposal?.kind === 'draft')
       return { kind: 'product_draft', text: reply, draft: proposal.draft, creditsLeft };
@@ -117,7 +134,7 @@ export class AssistantService {
     return {
       kind: 'answer',
       text: reply,
-      sources: sourcesOf(found),
+      sources,
       creditsLeft,
     };
   }

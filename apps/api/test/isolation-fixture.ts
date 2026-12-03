@@ -293,6 +293,7 @@ export class IsolationFixture {
       'usage_events',
       'ai_runs',
       'content_pieces',
+      'assistant_messages',
       'notifications',
       'store_daily_metrics',
       'outbox_events',
