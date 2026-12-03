@@ -12,6 +12,7 @@ import { stores } from '@dakly/db/schema/stores';
 import { memberships, roles } from '@dakly/db/schema/team';
 
 import { ContactsModule } from '../contacts/contacts.module';
+import { OrdersModule } from '../orders/orders.module';
 import { DatabaseModule } from '../platform/database/database.module';
 import { DATABASE_CONNECTION } from '../platform/database/database.tokens';
 import { TenantDatabase } from '../platform/database/tenant-database';
@@ -19,6 +20,7 @@ import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { registerSessionCookies } from '../platform/http/session-cookie';
 import { Public } from '../platform/tenancy/access.decorators';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
+import { StoresModule } from '../stores/stores.module';
 import { TeamService } from '../team/team.service';
 import { SessionsModule } from './sessions.module';
 import { SessionsRepository } from './sessions.repository';
@@ -54,7 +56,7 @@ Post('write')(
 CurrentUser()(PublicController.prototype, 'user', 0);
 class TestModule {}
 Module({
-  imports: [DatabaseModule, SessionsModule, ContactsModule],
+  imports: [DatabaseModule, SessionsModule, ContactsModule, StoresModule, OrdersModule],
   controllers: [PublicController],
 })(TestModule);
 
@@ -155,6 +157,7 @@ describe('Session boundary over Fastify and Postgres', () => {
     await admin.db
       .delete(memberships)
       .where(sql`${memberships.storeId} in (${storeId}, ${otherStoreId})`);
+    await admin.db.execute(sql`delete from audit_log where actor_user_id = ${userId}`);
     await admin.db.delete(users).where(eq(users.id, userId));
     await admin.db.delete(roles).where(eq(roles.storeId, storeId));
     await admin.db
@@ -528,6 +531,47 @@ describe('Session boundary over Fastify and Postgres', () => {
         .where(eq(memberships.storeId, storeId));
     }
   });
+  it('lets a suspended shop owner start a session, see the reason and export customers and orders', async () => {
+    const reason = 'Sending patterns need review';
+    await admin.db
+      .update(memberships)
+      .set({ builtInRole: 'owner' })
+      .where(eq(memberships.storeId, storeId));
+    await admin.db
+      .update(stores)
+      .set({ status: 'suspended', suspendedReason: reason })
+      .where(eq(stores.id, storeId));
+    try {
+      const created = await service.create(userId, { isRemembered: false });
+      await service.setActiveStore(userId, created.session.id, storeId);
+      const headers = { cookie: `dakly_session=${created.token}` };
+      const context = await app.inject({ url: '/me/context', headers });
+      expect(context.statusCode).toBe(200);
+      expect(context.json().currentStore).toMatchObject({ storeId, canExportCustomers: true });
+      const suspension = await app.inject({ url: '/store/closure', headers });
+      expect(suspension.json()).toEqual({
+        status: 'suspended',
+        deleteAfter: null,
+        suspendedReason: reason,
+      });
+      for (const url of ['/contacts/export', '/orders/export?format=xlsx']) {
+        const exported = await app.inject({ url, headers });
+        expect(exported.statusCode).toBe(200);
+        expect(exported.headers['content-type']).toContain('spreadsheetml.sheet');
+        expect(exported.rawPayload.subarray(0, 2).toString()).toBe('PK');
+      }
+    } finally {
+      await admin.db
+        .update(stores)
+        .set({ status: 'active', suspendedReason: null })
+        .where(eq(stores.id, storeId));
+      await admin.db
+        .update(memberships)
+        .set({ builtInRole: 'support_agent' })
+        .where(eq(memberships.storeId, storeId));
+    }
+  });
+
   it('changes the shell context tag after a same-store permission change', async () => {
     const headers = { cookie: cookie() };
     const initial = (await app.inject({ url: '/me/context', headers })).json();

@@ -224,6 +224,15 @@ export class OutboundMessagingRepository {
     return updated !== undefined;
   }
 
+  async releaseAttempt(storeId: string, messageId: string) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(messages)
+        .set({ errorCode: null })
+        .where(and(queuedMessage(storeId, messageId), eq(messages.errorCode, SEND_UNCONFIRMED))),
+    );
+  }
+
   async finish(
     storeId: string,
     messageId: string,

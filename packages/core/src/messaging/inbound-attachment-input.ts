@@ -1,3 +1,4 @@
+import type { channelConnectionKinds } from '@dakly/contracts/channels';
 import type { MessageAttachment, messageAttachmentKinds } from '@dakly/contracts/chats';
 
 export type InboundAttachmentInput = {
@@ -35,3 +36,27 @@ export function inboundPreview(input: InboundAttachmentInput): string {
     ? input.content.slice(0, 160)
     : attachmentPreviews[inboundAttachments(input)[0]!.kind];
 }
+
+export type InboundMessageInput = InboundAttachmentInput & {
+  kind: (typeof channelConnectionKinds)[number];
+  externalAccountId: string;
+  externalSenderId: string;
+  externalMessageId: string;
+  // The Meta ad or post the customer came from, when the message carried one.
+  referral?: {
+    adId: string | null;
+    postId: string | null;
+    title: string | null;
+    photoUrl: string | null;
+  } | null;
+  sentAt: Date;
+  receivedAt: Date;
+};
+
+export type PostbackInput = Omit<
+  InboundMessageInput,
+  'externalMessageId' | 'content' | 'attachments' | 'referral' | 'kind'
+> & {
+  kind: 'facebook_page' | 'instagram';
+  payload: string;
+};

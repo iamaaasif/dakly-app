@@ -56,6 +56,11 @@ const orderCountFilter = {
   count: z.number().int().min(0).max(100_000),
 };
 
+export const automationTagFilterSchema = z.strictObject({
+  field: z.literal('tag'),
+  tag: tagSchema,
+});
+
 const triggerFilterSchema = z.discriminatedUnion('field', [
   z.strictObject({
     field: z.literal('channel'),
@@ -78,7 +83,7 @@ const triggerFilterSchema = z.discriminatedUnion('field', [
     field: z.literal('consent_source'),
     sources: z.array(z.enum(consentSources)).min(1),
   }),
-  z.strictObject({ field: z.literal('tag'), tag: tagSchema }),
+  automationTagFilterSchema,
   z.strictObject({ field: z.literal('segment'), segmentId: z.uuid() }),
   z.strictObject({ field: z.literal('lifecycle_stage'), stage: z.enum(lifecycleStages) }),
   z.strictObject({ field: z.literal('order_total'), ...amountFilter }),

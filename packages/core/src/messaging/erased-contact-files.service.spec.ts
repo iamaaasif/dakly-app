@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib';
+
 import { describe, expect, it } from 'vitest';
 
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
@@ -6,11 +8,37 @@ import { ErasedContactFilesService } from './erased-contact-files.service';
 
 const store = 'store-1';
 
-function service(archive: string[]) {
+function service(archive: string[], archivedFiles = new Map<string, string[]>(), failKey?: string) {
   const deleted: string[] = [];
   const pages = [archive.slice(0, 1), archive.slice(1)];
+  const objects = new Map(
+    archive.map((key) => [
+      key,
+      gzipSync(
+        `${JSON.stringify({
+          attachments: (archivedFiles.get(key) ?? []).map((objectKey) => ({ objectKey })),
+        })}\n`,
+      ),
+    ]),
+  );
   const storage = {
-    deleteObject: async (key: string) => void deleted.push(key),
+    deleteObject: async (key: string) => {
+      if (key === failKey) {
+        failKey = undefined;
+        throw new Error('Storage unavailable');
+      }
+      objects.delete(key);
+      deleted.push(key);
+    },
+    getObjectMetadata: async (key: string) => {
+      const bytes = objects.get(key);
+      return bytes ? { sizeBytes: bytes.length } : null;
+    },
+    readBytes: async (key: string, maxBytes: number) => {
+      const bytes = objects.get(key);
+      if (!bytes) return { kind: 'missing' };
+      return bytes.length > maxBytes ? { kind: 'too_large' } : { kind: 'found', bytes };
+    },
     listObjects: async (_prefix: string, token?: string) => {
       const index = token ? 1 : 0;
       return {
@@ -41,5 +69,35 @@ describe('ErasedContactFilesService', () => {
     const { instance, deleted } = service([]);
     await instance.deleteFiles(store, [], ['stores/other-store/files/photo.jpg', 'x.jpg']);
     expect(deleted).toEqual([]);
+  });
+
+  it('deletes attachments listed in the erased chat archives', async () => {
+    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
+    const otherArchive = `stores/${store}/archive/messages/2026-01/chat-b.jsonl.gz`;
+    const photo = `stores/${store}/files/archived-photo.jpg`;
+    const { instance, deleted } = service(
+      [archive, otherArchive],
+      new Map([
+        [archive, [photo, 'stores/another-store/files/photo.jpg']],
+        [otherArchive, [`stores/${store}/files/other-chat.jpg`]],
+      ]),
+    );
+
+    await instance.deleteFiles(store, ['chat-a'], []);
+
+    expect(deleted).toEqual([photo, archive]);
+  });
+
+  it('can retry an attachment deletion using the retained archive', async () => {
+    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
+    const photo = `stores/${store}/files/archived-photo.jpg`;
+    const { instance, deleted } = service([archive], new Map([[archive, [photo]]]), photo);
+
+    await expect(instance.deleteFiles(store, ['chat-a'], [])).rejects.toThrow(
+      'Storage unavailable',
+    );
+    await instance.deleteFiles(store, ['chat-a'], []);
+
+    expect(deleted).toEqual([photo, archive]);
   });
 });

@@ -15,9 +15,12 @@ export const billingGatewayChoices = [
 
 export const cycleLabels = { monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
 
-export function useCanChangeBilling(status?: PlanOverview['status']) {
+export function useIsBillingOwner() {
   const { data } = useSessionContext();
   // Both billing edits and ownership transfer are owner-only in team/permissions.
-  const isOwner = data?.currentStore?.canTransferOwnership === true;
-  return isOwner && status !== 'cancelled' && status !== 'read_only';
+  return data?.currentStore?.canTransferOwnership === true;
+}
+
+export function useCanChangeBilling(status?: PlanOverview['status']) {
+  return useIsBillingOwner() && status !== 'cancelled' && status !== 'read_only';
 }

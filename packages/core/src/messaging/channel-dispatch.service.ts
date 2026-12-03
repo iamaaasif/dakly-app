@@ -120,11 +120,15 @@ export class ChannelDispatchService {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     if (await this.deliverToVisitor(storeId, messageId)) return;
     const pending = await this.prepareChannelDispatch(storeId, messageId);
-    if (pending)
-      await this.submit(storeId, pending, {
-        imageUrl: this.imageUrl(pending),
-        card: this.outboundCard(pending),
-      });
+    if (!pending) return;
+    if (await this.stores.isSuspended(storeId)) {
+      await this.failed(storeId, pending, 'store_inactive');
+      return;
+    }
+    await this.submit(storeId, pending, {
+      imageUrl: this.imageUrl(pending),
+      card: this.outboundCard(pending),
+    });
   }
 
   // A website visitor has no vendor to send through: a saved reply is a delivered reply, and the
@@ -139,6 +143,7 @@ export class ChannelDispatchService {
         await this.recordChannelOutcome(storeId, message, errorCode);
         return { isWebsite: true };
       };
+      if (await this.stores.isSuspended(storeId)) return refuse('store_inactive');
       if (!identityId || !category || body === null) return refuse('send_intent_missing');
       const refusal = await this.visitorRefusal(storeId, category);
       if (refusal) return refuse(refusal);
@@ -213,11 +218,16 @@ export class ChannelDispatchService {
     storeId: string,
     messageId: string,
     content: CampaignMessageContent,
+    retryOnSuspension: boolean,
   ): Promise<CampaignSendResult> {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     const pending = await this.prepareCampaignDispatch(storeId, messageId);
     // Nothing was prepared: the message was already attempted, so its outcome is not known here.
-    return pending ? this.submit(storeId, pending, content) : { status: 'unconfirmed' };
+    if (!pending) return { status: 'unconfirmed' };
+    if (!(await this.stores.isSuspended(storeId))) return this.submit(storeId, pending, content);
+    if (!retryOnSuspension) return this.failed(storeId, pending, 'store_inactive');
+    await this.outbound.releaseAttempt(storeId, pending.id);
+    return { status: 'failed', errorCode: 'store_inactive' };
   }
 
   private async submit(

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { AutomationGraph } from '@dakly/contracts/automations/graph';
+import { type AutomationGraph, automationGraphSchema } from '@dakly/contracts/automations/graph';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 
 import { WorkflowTriggerPanel } from './workflow-trigger-panel';
@@ -118,6 +118,33 @@ describe('trigger picker', () => {
     render(<Host start={automationTemplates.order_intent_follow_up.graph} seen={seen} />);
     await pick('Comment on a post');
     expect(seen.mock.calls.at(-1)![0].trigger.key).toBe('comment_on_post');
+  });
+
+  it('requires a tag before switching and keeps a valid graph when the tag is edited', async () => {
+    const seen = vi.fn();
+    render(<Host start={automationTemplates.order_intent_follow_up.graph} seen={seen} />);
+
+    await pick('Tag added');
+    fireEvent.click(screen.getByRole('button', { name: 'Change trigger' }));
+    expect(await screen.findByText('Enter a tag of 1 to 50 characters.')).toBeTruthy();
+    expect(seen).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Tag'), { target: { value: '  নতুন  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change trigger' }));
+    const apply = await screen.findByRole('button', { name: 'Apply tag' });
+    const tag = screen.getByRole('textbox', { name: 'Tag' });
+    expect(tag).toHaveProperty('value', 'নতুন');
+    expect(seen.mock.calls.at(-1)![0].trigger).toEqual({
+      key: 'tag_added',
+      filters: [{ field: 'tag', tag: 'নতুন' }],
+    });
+
+    fireEvent.change(tag, { target: { value: 'returning' } });
+    fireEvent.click(apply);
+    await waitFor(() => {
+      const graph = automationGraphSchema.parse(seen.mock.calls.at(-1)![0]);
+      expect(graph.trigger.filters).toEqual([{ field: 'tag', tag: 'returning' }]);
+    });
   });
 
   it('asks before it removes comment replies, and keeps the trigger if declined', async () => {

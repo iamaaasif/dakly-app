@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DaklyEvent } from '@dakly/contracts/events/dakly-event';
+import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 
 import type { StaffAlertsService } from '../admin/staff-alerts.service';
 import type { InvoicesService } from '../invoices/invoices.service';
@@ -38,7 +39,11 @@ const base: Row = {
 function setup(
   row: Partial<Row>,
   now: Date,
-  payment?: { amountPoisha: number; invoiceId?: string },
+  payment?: {
+    amountPoisha: number;
+    invoiceId?: string;
+    subscriptionTerms?: SubscriptionPaymentTerms;
+  },
 ) {
   const updates: SubscriptionUpdate[] = [];
   const events: DaklyEvent[] = [];
@@ -173,6 +178,11 @@ describe('SubscriptionRenewalService.applyPayment', () => {
       now,
       {
         amountPoisha: 401350,
+        subscriptionTerms: {
+          periodEnd: due.toISOString(),
+          planId: 'growth',
+          billingCycle: 'monthly',
+        },
       },
     );
     await service.applyPayment('store-id', 'intent-id');
@@ -189,6 +199,21 @@ describe('SubscriptionRenewalService.applyPayment', () => {
       expect.objectContaining({ subtotalPoisha: 349000, vatPoisha: 52350, planId: 'growth' }),
     ]);
     expect(linked).toEqual([{ intentId: 'intent-id', invoiceId: 'issued-invoice' }]);
+  });
+
+  it('raises a staff alert when a paid checkout belongs to an earlier period', async () => {
+    const { service, updates, invoices, alerts } = setup({}, due, {
+      amountPoisha: 401350,
+      subscriptionTerms: {
+        periodEnd: new Date(due.getTime() - day).toISOString(),
+        planId: 'growth',
+        billingCycle: 'monthly',
+      },
+    });
+    await service.applyPayment('store-id', 'older-intent');
+    expect(updates).toEqual([]);
+    expect(invoices).toEqual([]);
+    expect(alerts[0]?.id).toBe('subscription-stale-older-intent');
   });
 
   it('keeps the period start on the due date when the plan is paid early', async () => {

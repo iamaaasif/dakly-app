@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { CloseStoreInput, StoreClosureResponse } from '@dakly/contracts/stores';
+import type {
+  CloseStoreInput,
+  StoreAvailabilityResponse,
+  StoreClosureResponse,
+} from '@dakly/contracts/stores';
 
 import { settingsKeys } from './settings-keys';
 import { downloadExport } from '@/lib/download-export';
@@ -15,7 +19,7 @@ export function useStoreClosure() {
     queryKey: closureKey(contextTag),
     enabled: Boolean(contextTag),
     retry: false,
-    queryFn: ({ signal }) => request<StoreClosureResponse>('/store/closure', { signal }),
+    queryFn: ({ signal }) => request<StoreAvailabilityResponse>('/store/closure', { signal }),
   });
 }
 
