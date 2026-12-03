@@ -83,16 +83,13 @@ export class ContactMemoryRepository {
       if (!last) return undefined;
       const since = latest(checkpoint?.at, clearedAt);
       const eligible = batch.filter(({ at, sentAt }) => !clearedAt || (sentAt ?? at) > clearedAt);
-      const context =
-        checkpoint && eligible.some(({ at, sentAt }) => (sentAt ?? at) < checkpoint.at)
-          ? await readReplayContext(tx, {
-              storeId,
-              conversationId,
-              checkpoint,
-              clearedAt,
-              limit: memoryMessageLimit - eligible.length,
-            })
-          : [];
+      const context = await readReplayContext(tx, {
+        storeId,
+        conversationId,
+        checkpoint,
+        clearedAt,
+        batch: eligible,
+      });
       return {
         contactId: conversation.contactId,
         contactVersion: stored?.version ?? 0,
@@ -276,22 +273,25 @@ function readNewMessages(
 
 // A late provider event needs its own fresh batch and some conversation context. Using the
 // receipt cursor keeps a long history from pushing the delayed message into a separate model call.
-function readReplayContext(
+async function readReplayContext(
   tx: Transaction,
   {
     storeId,
     conversationId,
     checkpoint,
     clearedAt,
-    limit,
+    batch,
   }: {
     storeId: string;
     conversationId: string;
-    checkpoint: Checkpoint;
+    checkpoint: Checkpoint | null;
     clearedAt: Date | null;
-    limit: number;
+    batch: Awaited<ReturnType<typeof readNewMessages>>;
   },
 ) {
+  const limit = memoryMessageLimit - batch.length;
+  if (!checkpoint || !limit || !batch.some(({ at, sentAt }) => (sentAt ?? at) < checkpoint.at))
+    return [];
   return tx
     .select({
       id: messages.id,
