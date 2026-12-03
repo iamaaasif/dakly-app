@@ -310,6 +310,18 @@ export class MessagingService {
     };
   }
 
+  hasInboundReplyAfterOutbound(
+    storeId: string,
+    conversationId: string,
+    outboundProviderMessageId: string,
+  ): Promise<boolean> {
+    return this.inbound.hasInboundReplyAfterOutbound(
+      storeId,
+      conversationId,
+      outboundProviderMessageId,
+    );
+  }
+
   hasStaffReplySince(storeId: string, contactId: string, since: Date) {
     return this.inbound.hasStaffReplySince(storeId, contactId, since);
   }

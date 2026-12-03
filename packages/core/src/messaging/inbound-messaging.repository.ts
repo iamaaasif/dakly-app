@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { MessageAttachment } from '@dakly/contracts/chats';
 import { conversations, messages } from '@dakly/db/schema/chats';
@@ -246,6 +247,44 @@ export class InboundMessagingRepository {
         .limit(1),
     );
     return row;
+  }
+
+  async hasInboundReplyAfterOutbound(
+    storeId: string,
+    conversationId: string,
+    outboundProviderMessageId: string,
+  ): Promise<boolean> {
+    const reply = alias(messages, 'reply');
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.storeId, storeId),
+            eq(messages.conversationId, conversationId),
+            eq(messages.direction, 'out'),
+            eq(messages.externalId, outboundProviderMessageId),
+            exists(
+              tx
+                .select({ id: reply.id })
+                .from(reply)
+                .where(
+                  and(
+                    eq(reply.storeId, messages.storeId),
+                    eq(reply.conversationId, messages.conversationId),
+                    eq(reply.direction, 'in'),
+                    eq(reply.authorType, 'customer'),
+                    eq(reply.status, 'received'),
+                    gt(reply.sentAt, messages.sentAt),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .limit(1),
+    );
+    return row !== undefined;
   }
 
   async hasStaffReplySince(storeId: string, contactId: string, since: Date) {
