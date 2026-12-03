@@ -77,7 +77,7 @@ async function connect(id: string, shop = storeId, kind = 'facebook_page') {
   );
 }
 
-// A consented contact who wrote to `pageId` `hoursAgo` hours before the mocked now.
+// A contact who wrote to `pageId` `hoursAgo` hours before the mocked now.
 async function shopper(
   writes: {
     pageId: string;
@@ -86,13 +86,14 @@ async function shopper(
     channel?: 'messenger' | 'instagram';
   }[],
   shop = storeId,
+  hasConsent = true,
 ) {
   const contactId = randomUUID();
   await admin.pool.query(
     "insert into contacts(id,store_id,name,phone,source,kind) values($1,$2,'সুমি আক্তার',$3,'messenger','customer')",
     [contactId, shop, `0171${Math.floor(Math.random() * 1e7)}`.padEnd(11, '0')],
   );
-  for (const channel of ['messenger', 'instagram', 'sms'])
+  for (const channel of hasConsent ? ['messenger', 'instagram', 'sms'] : [])
     await admin.pool.query(
       "insert into consents(id,store_id,contact_id,channel,status,source) values(gen_random_uuid(),$1,$2,$3,'granted','checkout')",
       [shop, contactId, channel],
@@ -362,6 +363,45 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       },
     ]);
   });
+
+  it.each([true, false])(
+    'sends the cross-sell link only with marketing consent (%s)',
+    async (consent) => {
+      expect(automationTemplates).toHaveProperty('cross_sell_after_delivery');
+      const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+        externalMessageId: `cross-sell-${consent}`,
+      });
+      const contactId = await shopper(
+        [{ pageId: pages.newer, psid: 'cross-sell', hoursAgo: 2 }],
+        storeId,
+        consent,
+      );
+      const recipe = automationTemplates.cross_sell_after_delivery.graph;
+      const runId = await dueRun(recipe.steps.recommend!, contactId);
+      await runStep(runId);
+      const result = await outcome(runId);
+      if (!consent) {
+        expect(provider).not.toHaveBeenCalled();
+        expect(result.steps).toEqual([expect.objectContaining({ outcome: 'skipped' })]);
+        return;
+      }
+      expect(result.steps).toEqual([
+        expect.objectContaining({ outcome: 'sent', channel: 'messenger' }),
+      ]);
+      const {
+        rows: [link],
+      } = await admin.pool.query<{ code: string; target_url: string }>(
+        `select l.code, l.target_url from tracked_links l
+       join automation_run_steps s on s.store_id=l.store_id and s.id=l.source_id
+       where s.run_id=$1 and l.contact_id=$2 and l.source_type='automation'`,
+        [runId, contactId],
+      );
+      expect(link?.target_url).toBe(storefrontUrl);
+      expect(provider.mock.lastCall?.[1].text).toContain(
+        app.get(LinksService).redirectUrl(link!.code),
+      );
+    },
+  );
 
   it.each([
     {
