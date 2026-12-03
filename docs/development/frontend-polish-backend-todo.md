@@ -56,8 +56,8 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Screen: Settings, Figma frames 128:23511 and 128:24403.
 - Missing: The account’s store list lacks plan, website, creation time and access role. Creating another store is also unavailable for an existing owner. The profile still needs an avatar upload flow.
 - Why: Members can identify the right shop and keep the account information their team sees up to date.
-- Expected API: Add role, plan, websiteUrl and createdAt to GET /me/stores where the membership permits disclosure. Define authorized creation of an additional store separately from onboarding. Define an authorized avatar upload flow. The website and display name APIs are available through PATCH /store (ACC-20) and PATCH /me (ACC-22).
-- Workaround in the UI: Members can switch among existing stores and use the verified email and phone flows. Profile identity shows the saved values. The website and display name controls need to be connected to the merged endpoints.
+- Expected API: Add role, plan, websiteUrl and createdAt to GET /me/stores where the membership permits disclosure. Define authorized creation of an additional store separately from onboarding. Define an authorized avatar upload flow.
+- Workaround in the UI: Members can switch among existing stores and use the verified email and phone flows. The profile displays initials while avatar uploads are pending.
 
 ### Notification preferences by event and channel
 
@@ -80,8 +80,8 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Screen: Dashboard/Home and Team and permissions, Figma frames 219:488, 142:48890 and 142:53640.
 - Missing: The dashboard cannot show the oldest waiting chat or today's AI reply count and share. The team API does not support cross-page member search or member counts by role.
 - Why: Owners can judge how long a queue has been waiting and find colleagues without paging through results.
-- Expected API: Add the oldest waiting timestamp and an authorized daily AI reply summary to GET /dashboard. Add search to GET /members and a membership count to GET /roles when the corresponding team view or edit permission allows it. ACC-21 added the role and status filters to GET /members.
-- Workaround in the UI: Dashboard presents live queue and sales totals. Team filters the loaded member list. The merged API filters can be connected for pagination across matching members.
+- Expected API: Add the oldest waiting timestamp and an authorized daily AI reply summary to GET /dashboard. Add search to GET /members and a membership count to GET /roles when the corresponding team view or edit permission allows it.
+- Workaround in the UI: Dashboard presents live queue and sales totals. Team search applies to the loaded member list.
 
 ### Security and billing design differences
 

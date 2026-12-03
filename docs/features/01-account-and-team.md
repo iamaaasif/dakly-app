@@ -1066,7 +1066,7 @@ verified-email recipients can sign in and accept immediately. Account Security n
 
 ## Account display name (ACC-22)
 
-`PATCH /me` accepts a display name of 1 to 120 characters from the signed-in account. The API trims surrounding whitespace, rejects control characters, and returns the same profile fields as `GET /me`. The account can update its own name without an active shop. The next `GET /me/context` returns the new name.
+`PATCH /me` accepts a display name of 1 to 120 characters from the signed-in account. The API trims surrounding whitespace, rejects control characters, and returns the same profile fields as `GET /me`. The account can update its own name without an active shop. The next `GET /me/context` returns the new name. Settings → My profile opens the Edit name form.
 
 ## Store settings and account Security web screens (ACC-8, final slice)
 
@@ -1210,6 +1210,6 @@ The daily maintenance run has a `purge closed stores` step. `due_store_purges` l
 
 ## Team and Settings design
 
-Team and permissions groups members and roles in separate tabs. Member search and filters apply to the loaded page. Existing invitation, permission, and ownership rules apply.
+Team and permissions groups members and roles in separate tabs. Role and status filters apply before paging, and the address keeps the selected filters. Use Load more roles to reach later custom roles. Member search applies to the loaded page. Existing invitation, permission, and ownership rules apply.
 
 Settings groups store access, profile, account security, notifications, extensions, plans and invoices. The Stores tab uses the existing shop switch flow and permission checks. Store settings continues to open the current shop's details.
