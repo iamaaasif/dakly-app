@@ -17,6 +17,7 @@ import { complaintGoldenCases } from '../golden-set.complaints';
 import { declineQuestionGoldenCases } from '../golden-set.decline-question';
 import { fileKnowledgeGoldenCases } from '../golden-set.file-knowledge';
 import { greetingGoldenCases } from '../golden-set.greetings';
+import { laterLeadGoldenCases } from '../golden-set.later-leads';
 import { longChatGoldenCases } from '../golden-set.long-chats';
 import { memoryGoldenCases } from '../golden-set.memory';
 import { negotiationGoldenCases } from '../golden-set.negotiation';
@@ -121,6 +122,7 @@ function selectedCases() {
     ...unclearGoldenCases,
     ...chatMemoryGoldenCases,
     ...longChatGoldenCases,
+    ...laterLeadGoldenCases,
     ...adContextGoldenCases,
     ...ownerSettingsGoldenCases,
     ...addOnGoldenCases,

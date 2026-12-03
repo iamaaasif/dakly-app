@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { DeliveryModule } from '../delivery/delivery.module';
+import { SystemMessagesModule } from '../messaging/system-messages.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -60,6 +61,7 @@ import { OrdersService } from './orders.service';
     PriceOffersModule,
     ProductsModule,
     StoresModule,
+    SystemMessagesModule,
   ],
   controllers: [
     OrderExportController,

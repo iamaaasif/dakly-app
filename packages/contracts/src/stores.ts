@@ -100,6 +100,7 @@ export const websiteUrlSchema = z
   .trim()
   .max(300)
   .regex(/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i)
+  .refine((value) => !/\p{Cc}/u.test(value), 'Enter a valid website URL')
   .transform((value) => (/^https?:\/\//i.test(value) ? value : `https://${value}`));
 
 export const createStoreSchema = z.strictObject({
@@ -131,6 +132,7 @@ export const changeStoreSettingsSchema = z
     name: createStoreSchema.shape.name.optional(),
     legalName: z.string().trim().min(1).max(200).nullable().optional(),
     businessType: createStoreSchema.shape.businessType.nullable().optional(),
+    websiteUrl: websiteUrlSchema.nullable().optional(),
     phone: bdMobileSchema.nullable().optional(),
     email: z.email().max(254).nullable().optional(),
     address: z.string().trim().min(1).max(1000).nullable().optional(),

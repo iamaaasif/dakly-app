@@ -796,9 +796,11 @@ Live Google sign-in remains a staging check until an OAuth client is supplied.
 
 ## Store settings and extensions (ACC-6)
 
+`PATCH /store` accepts `websiteUrl` from members with edit access to store settings. The API adds `https://` when the scheme is missing. Send `null` to clear the website, or omit the field to retain it. Reads return the saved value in `GET /store`.
+
 `GET /store` reads the session's active store with `storeSettings.view`.
 `PATCH /store` requires `storeSettings.edit` and accepts `name`, `legalName`,
-`businessType`, `phone`, `email`, `address`, `district`, `vatBin` and
+`businessType`, `websiteUrl`, `phone`, `email`, `address`, `district`, `vatBin` and
 `tradeLicenceNumber`. Both return `StoreSettingsResponse`, which adds these
 settings to the existing store identity and extension fields. Signup's
 `StoreResponse` stays unchanged.
@@ -1001,6 +1003,10 @@ to sign in again. The recovery receipt explains that its reference and completio
 key must be kept safely before leaving; neither is saved in browser storage.
 Authenticated `/security` combines account management and security history in the final ACC-8 slice below.
 
+## Team member filters (ACC-21)
+
+`GET /members` accepts `status` (`active` or `invited`) and one optional role filter, either `builtInRole` or the custom role's `roleId`. The API combines filters before paging in the session's active store. A caller can reuse a returned cursor with the same filters. The seat total still applies to the whole shop.
+
 ## Team web screens (ACC-8, second slice)
 
 `/team?tab=members|roles` checks current Team View on every server page render,
@@ -1053,6 +1059,10 @@ Email invitations require the exact currently verified email. An optional email
 entered during mobile signup does not prove mailbox ownership. The screen directs
 such recipients to account Security, then to reopen the original notice; existing
 verified-email recipients can sign in and accept immediately. Account Security now provides add/verify/change-email management through fresh proof and a separate mailbox code. The same account can then reopen the original invitation notice and explicitly accept it. Typed contact matching never merges identities.
+
+## Account display name (ACC-22)
+
+`PATCH /me` accepts a display name of 1 to 120 characters from the signed-in account. The API trims surrounding whitespace, rejects control characters, and returns the same profile fields as `GET /me`. The account can update its own name without an active shop. The next `GET /me/context` returns the new name.
 
 ## Store settings and account Security web screens (ACC-8, final slice)
 

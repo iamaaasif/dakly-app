@@ -7,10 +7,6 @@ onlyBuiltDependencies:
 # New package versions wait 3 days (in minutes) before install, so a hijacked
 # release is usually caught and pulled before it reaches us. See ADR 0004.
 minimumReleaseAge: 4320
-# Exception for the cross-spawn fix to advisory GHSA-ghv9-86vm-4v8m, which fails pnpm audit;
-# remove after 2 December 2026, when the version is past the 3-day wait anyway.
-minimumReleaseAgeExclude:
-  - cross-spawn@7.1.2
 overrides:
   cross-spawn@7: 7.1.2
 # The cookie plugin augments Fastify types but declares Fastify only as a dev dependency.

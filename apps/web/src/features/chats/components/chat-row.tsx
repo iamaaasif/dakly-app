@@ -122,8 +122,16 @@ function ResponderBadge({ responder }: { responder: ConversationResponse['respon
   );
 }
 
+function laterLeadBadge(conversation: ConversationResponse) {
+  return conversation.contactKind === 'lead' || conversation.laterLead ? (
+    <Badge key="lead" variant="success" size="sm" className="max-w-full truncate">
+      {conversation.laterLead ? `Lead saved · ${conversation.laterLead.productName}` : 'Lead saved'}
+    </Badge>
+  ) : null;
+}
+
 function ChatRowBadges({ conversation }: { conversation: ConversationResponse }) {
-  const { status, handoverReason, responder, contactKind, assigneeUserId } = conversation;
+  const { status, handoverReason, responder, assigneeUserId } = conversation;
   const waiting = waitingState(conversation, new Date());
   const chips = [
     waiting === 'no_reply' ? (
@@ -137,11 +145,7 @@ function ChatRowBadges({ conversation }: { conversation: ConversationResponse })
       </Badge>
     ) : null,
     responder === 'human' ? null : <ResponderBadge key="responder" responder={responder} />,
-    contactKind === 'lead' ? (
-      <Badge key="lead" variant="success" size="sm">
-        Lead saved
-      </Badge>
-    ) : null,
+    laterLeadBadge(conversation),
   ].filter(Boolean);
   return (
     <>

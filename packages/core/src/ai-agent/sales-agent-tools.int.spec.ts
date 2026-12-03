@@ -175,9 +175,13 @@ async function toolResult(...args: Parameters<SalesAgentToolsService['run']>) {
 const run = (storeId: string, contactId: string, name: string, args: object) =>
   toolResult({ storeId, contactId }, name, JSON.stringify(args));
 
-const runInChat = (storeId: string, contactId: string, name: string, args: object) =>
+const runInChat = async (storeId: string, contactId: string, name: string, args: object) =>
   toolResult(
-    { storeId, contactId, chat: { conversationId: randomUUID(), channel: 'messenger' } },
+    {
+      storeId,
+      contactId,
+      chat: { conversationId: await conversation(storeId, contactId), channel: 'messenger' },
+    },
     name,
     JSON.stringify(args),
   );
@@ -399,7 +403,10 @@ it('takes an order in a chat, prices it in code and waits for the customer to sa
   const scope = {
     storeId,
     contactId: buyer,
-    chat: { conversationId: randomUUID(), channel: 'instagram' as const },
+    chat: {
+      conversationId: await conversation(storeId, buyer, 'instagram'),
+      channel: 'instagram' as const,
+    },
   };
   const args = JSON.stringify(draft(variantId));
 
@@ -417,6 +424,11 @@ it('takes an order in a chat, prices it in code and waits for the customer to sa
     [storeId],
   );
   expect(rows).toEqual([{ source: 'instagram', created_by_type: 'ai', buyer_contact_id: buyer }]);
+  const lines = await admin.pool.query(
+    "select author_type, body from messages where store_id = $1 and conversation_id = $2 and kind = 'system'",
+    [storeId, scope.chat.conversationId],
+  );
+  expect(lines.rows).toEqual([{ author_type: 'system', body: 'Order created' }]);
 
   const { orderNumber } = drafted as { orderNumber: number };
   expect(await run(storeId, buyer, 'confirm_order', { orderNumber })).toEqual({
@@ -471,7 +483,10 @@ it('names add-ons after a confirmed order only when the owner turned them on', a
     [storeId, ordered],
   );
   const buyer = await contact(storeId);
-  const chat = { conversationId: randomUUID(), channel: 'messenger' as const };
+  const chat = {
+    conversationId: await conversation(storeId, buyer),
+    channel: 'messenger' as const,
+  };
   const place = async (address: string, suggestAddOns: boolean) => {
     const scope = { storeId, contactId: buyer, chat, suggestAddOns };
     const drafted = (await toolResult(
@@ -570,16 +585,20 @@ it('does not confirm another customer order or an order of a customer who must p
 });
 
 // The waiting list keeps the conversation the customer asked in, so it must exist.
-async function conversation(storeId: string, contactId: string) {
+async function conversation(
+  storeId: string,
+  contactId: string,
+  channel: 'messenger' | 'instagram' = 'messenger',
+) {
   const connectionId = randomUUID();
   const id = randomUUID();
   await admin.pool.query(
-    "insert into channel_connections (id, store_id, kind, external_account_id, display_name) values ($1::uuid, $2, 'facebook_page', $1::text, 'Tool test')",
-    [connectionId, storeId],
+    "insert into channel_connections (id, store_id, kind, external_account_id, display_name) values ($1::uuid, $2, $3, $1::text, 'Tool test')",
+    [connectionId, storeId, channel === 'messenger' ? 'facebook_page' : 'instagram'],
   );
   await admin.pool.query(
-    "insert into conversations (id, store_id, contact_id, channel_connection_id, channel) values ($1, $2, $3, $4, 'messenger')",
-    [id, storeId, contactId, connectionId],
+    'insert into conversations (id, store_id, contact_id, channel_connection_id, channel) values ($1, $2, $3, $4, $5)',
+    [id, storeId, contactId, connectionId, channel],
   );
   return id;
 }
@@ -918,9 +937,11 @@ it('puts a customer on the restock list once, only for a sold-out size, only in 
     [storeId, soldOut],
   );
   expect(rows).toHaveLength(1);
-  expect(await runInChat(await shop(), buyer, 'join_restock_list', { variantId: soldOut })).toEqual(
-    { error: 'PRODUCT_VARIANT_NOT_FOUND' },
-  );
+  const otherStoreId = await shop();
+  const otherBuyer = await contact(otherStoreId);
+  expect(
+    await runInChat(otherStoreId, otherBuyer, 'join_restock_list', { variantId: soldOut }),
+  ).toEqual({ error: 'PRODUCT_VARIANT_NOT_FOUND' });
 });
 
 it('limits search and product reads to the ad’s products, and reads their price and stock now', async () => {

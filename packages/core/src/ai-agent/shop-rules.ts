@@ -24,6 +24,7 @@ export type ShopRules = {
   takeOrders: AgentAbilities['takeOrders'];
   confirmOrders: AgentAbilities['confirmOrders'];
   suggestAddOns: AgentAbilities['suggestAddOns'];
+  followUp: AgentAbilities['followUp'];
 };
 
 export const defaultShopRules: ShopRules = {
@@ -34,6 +35,7 @@ export const defaultShopRules: ShopRules = {
   takeOrders: defaultAgentAbilities.takeOrders,
   confirmOrders: defaultAgentAbilities.confirmOrders,
   suggestAddOns: defaultAgentAbilities.suggestAddOns,
+  followUp: defaultAgentAbilities.followUp,
 };
 
 // Older saves can hold keys the screen no longer has; they are dropped, not an error.
@@ -58,6 +60,7 @@ export function shopRulesFrom(settings: {
     takeOrders: abilities.takeOrders ?? defaultShopRules.takeOrders,
     confirmOrders: abilities.confirmOrders ?? defaultShopRules.confirmOrders,
     suggestAddOns: abilities.suggestAddOns ?? defaultShopRules.suggestAddOns,
+    followUp: abilities.followUp ?? defaultShopRules.followUp,
   };
 }
 

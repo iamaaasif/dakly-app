@@ -64,6 +64,7 @@ describe('API route access rules', () => {
         'StaffAuthController.enroll',
         'StaffAuthController.session',
         'SessionsController.me',
+        'SessionsController.changeProfile',
         'SessionsController.devices',
         'SessionsController.revoke',
         'SessionsController.revokeOthers',

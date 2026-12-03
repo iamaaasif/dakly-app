@@ -41,6 +41,7 @@ let close: () => Promise<void>;
 // Stand-ins for the payments feature, which has its own tests. They read and write the same
 // intent rows; invoices and the ledger are the real ones.
 const payments = {
+  requireAvailableGateway: PaymentsService.prototype.requireAvailableGateway,
   async create(storeId: string, input: { amountPoisha: number; expiresAt: Date }) {
     const [intent] = await database.forStore(storeId, (tx) =>
       tx
@@ -224,7 +225,7 @@ describe('starting an AI credit purchase', () => {
     const quote = await credits.quote(storeA, { packId: pack.id });
     await expect(
       credits.startPurchase(storeA, { quoteId: quote.quoteId, gateway: 'bkash' }),
-    ).rejects.toMatchObject({ code: 'AI_TOP_UP_GATEWAY_UNAVAILABLE' });
+    ).rejects.toMatchObject({ code: 'PAYMENT_GATEWAY_COMING_SOON' });
   });
 
   it('refuses an expired quote', async () => {

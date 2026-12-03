@@ -48,7 +48,7 @@ export function SettingsWorkspace({
   localTabs?: boolean;
 }) {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 md:px-8 lg:px-12">
+    <main className="mx-auto w-full max-w-7xl space-y-4 overflow-x-clip px-4 py-6 md:px-8 lg:px-12">
       <PageHeader
         title="Settings"
         description="Your account, security, billing and store details."

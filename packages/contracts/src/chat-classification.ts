@@ -7,6 +7,7 @@ export const chatClassificationSchema = z.strictObject({
   language: z.enum(['bn', 'banglish', 'en']),
   sentiment: z.enum(['positive', 'neutral', 'negative', 'angry']),
   asksForPerson: z.boolean(),
+  laterProduct: z.string().nullable(),
   confidence: z.enum(['high', 'low']),
   handover: z.enum(handoverReasons).exclude(['ai_unavailable', 'allowance_used']).nullable(),
 });

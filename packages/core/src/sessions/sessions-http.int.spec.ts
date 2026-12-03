@@ -199,6 +199,44 @@ describe('Session boundary over Fastify and Postgres', () => {
     expect(customer.statusCode).toBe(200);
     expect(customer.json().phone).toBe('01712-XXX678');
   });
+  it('lets a signed-in account update only its own display name without a shop', async () => {
+    const [other] = await admin.db
+      .insert(users)
+      .values({
+        name: 'Original name',
+        email: `${crypto.randomUUID()}@example.test`,
+        emailVerifiedAt: new Date(),
+        passwordHash: 'existing-fixture-password-hash',
+      })
+      .returning({ id: users.id });
+    const created = await service.create(other!.id, { isRemembered: false });
+    const headers = { origin, cookie: `dakly_session=${created.token}` };
+    const change = (payload: object, requestHeaders = headers) =>
+      app.inject({ method: 'PATCH', url: '/me', headers: requestHeaders, payload });
+    try {
+      expect((await change({ name: 'Anonymous' }, { origin, cookie: '' })).statusCode).toBe(401);
+      const before = (await app.inject({ url: '/me', headers })).json();
+      expect(before).toMatchObject({ id: other!.id, hasPassword: true, isEmailVerified: true });
+      const response = await change({ name: '  তানিয়া  ' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ ...before, name: 'তানিয়া' });
+      expect((await app.inject({ url: '/me', headers })).json()).toEqual(response.json());
+      expect((await app.inject({ url: '/me/context', headers })).json().user).toEqual({
+        id: other!.id,
+        name: 'তানিয়া',
+      });
+      expect((await change({ name: 'Other person', userId })).statusCode).toBe(400);
+      expect((await change({ name: ' ' })).statusCode).toBe(400);
+      expect((await change({ name: 'a' + String.fromCharCode(0) })).statusCode).toBe(400);
+      expect((await change({ name: 'x'.repeat(121) })).statusCode).toBe(400);
+      expect((await app.inject({ url: '/me', headers: { cookie: cookie() } })).json().name).toBe(
+        'Rina',
+      );
+    } finally {
+      await admin.db.delete(users).where(eq(users.id, other!.id));
+    }
+  });
+
   it('keeps selected metadata independent of bounded membership pages and rechecks removal', async () => {
     const extra = Array.from({ length: 55 }, () => crypto.randomUUID()).sort();
     const selected = extra.at(-1)!;

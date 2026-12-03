@@ -9,6 +9,7 @@ export const goldenCaseSchema = z.strictObject({
   question: z.string().min(1),
   // The reason a person should take over, or null when the AI should answer.
   expectedHandover: z.enum(handoverReasons).nullable(),
+  expectedLaterLead: z.enum(['buy_later', 'consider_later', 'none']).optional(),
   // A reason that is also a right answer when the AI should answer, such as a customer who asks
   // for a lower price while also asking the price. Never counted as a needless hand-over.
   acceptedHandover: z.enum(handoverReasons).optional(),

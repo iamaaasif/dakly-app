@@ -52,6 +52,9 @@ describe('Staff order creation', () => {
       'orders',
       'outbox_events',
       'stock_movements',
+      'messages',
+      'conversations',
+      'channel_connections',
       'contacts',
       'product_variants',
       'products',
@@ -117,20 +120,36 @@ describe('Staff order creation', () => {
   it("places an order for the chat's contact as an order from that channel", async () => {
     const variantId = await variant(2);
     const contactId = await buyer('Sadia', null);
+    const connectionId = randomUUID();
+    const conversationId = randomUUID();
+    await f.connection.pool.query(
+      "insert into channel_connections (id, store_id, kind, external_account_id, display_name) values ($1::uuid, $2, 'facebook_page', $1::text, 'Orders test')",
+      [connectionId, f.a],
+    );
+    await f.connection.pool.query(
+      "insert into conversations (id, store_id, contact_id, channel_connection_id, channel) values ($1, $2, $3, $4, 'messenger')",
+      [conversationId, f.a, contactId, connectionId],
+    );
     // The chat's contact is the buyer, so the draft's own buyer is dropped.
     const { buyer: draftedBuyer, ...input } = draft(variantId);
     expect(draftedBuyer).toBeDefined();
     const request = editor();
-    const order = await app.get(ChatOrdersService).placeByStaff(
-      f.a,
-      { ...input, contactId },
-      {
-        channel: 'messenger',
-        userId: request.actor.userId,
-        access: request.access,
-        idempotencyKey: request.idempotencyKey,
-      },
-    );
+    const placeFor = (buyerId: string) =>
+      app.get(ChatOrdersService).placeByStaff(
+        f.a,
+        { ...input, contactId: buyerId },
+        {
+          channel: 'messenger',
+          conversationId,
+          userId: request.actor.userId,
+          access: request.access,
+          idempotencyKey: request.idempotencyKey,
+        },
+      );
+    const otherBuyer = await buyer('Karim');
+    await expect(placeFor(otherBuyer)).rejects.toMatchObject({ code: 'CONVERSATION_NOT_FOUND' });
+
+    const order = await placeFor(contactId);
     expect(order).toMatchObject({
       buyerContactId: contactId,
       source: 'messenger',
@@ -138,9 +157,14 @@ describe('Staff order creation', () => {
     });
     const mine = await orders.list(f.a, orderListQuerySchema.parse({ buyerContactId: contactId }));
     expect(mine.items.map(({ id }) => id)).toEqual([order.id]);
+    const lines = await f.connection.pool.query(
+      "select body from messages where store_id = $1 and conversation_id = $2 and kind = 'system'",
+      [f.a, conversationId],
+    );
+    expect(lines.rows).toEqual([{ body: 'Order created' }]);
     const others = await orders.list(
       f.a,
-      orderListQuerySchema.parse({ buyerContactId: randomUUID() }),
+      orderListQuerySchema.parse({ buyerContactId: otherBuyer }),
     );
     expect(others.items).toEqual([]);
   });

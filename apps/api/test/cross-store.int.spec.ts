@@ -598,7 +598,7 @@ async function paymentCredential(shop: Shop) {
   const id = randomUUID();
   await f.admin.pool.query(
     `insert into payment_gateway_credentials (id,store_id,gateway,mode,account_label,ciphertext,key_version)
-     values ($1,$2,'bkash','live','Shop merchant','\\x00',1)`,
+     values ($1,$2,'nagad','live','Shop merchant','\\x00',1)`,
     [id, shop.id],
   );
   return id;
@@ -610,7 +610,7 @@ fixture('POST /orders/:orderId/payment-links', async () => {
   const own = await order(b);
   const credentialId = await paymentCredential(b);
   const url = (id: string) => `/orders/${id}/payment-links`;
-  const input = { gateway: 'bkash', credentialId, kind: 'advance', amountPoisha: 3000 };
+  const input = { gateway: 'nagad', credentialId, kind: 'advance', amountPoisha: 3000 };
   const before = await f.row('orders', foreign);
   expect((await success(b, 'POST', url(own), 201, input)).json()).toMatchObject({
     amountPoisha: 3000,
@@ -631,7 +631,7 @@ fixture('GET /orders/:orderId/payment-links', async () => {
   const id = await order(a);
   const credentialId = await paymentCredential(a);
   await success(a, 'POST', `/orders/${id}/payment-links`, 201, {
-    gateway: 'bkash',
+    gateway: 'nagad',
     credentialId,
     kind: 'full',
   });
@@ -649,7 +649,7 @@ fixture('POST /orders/:orderId/payment-links/:intentId/void', async () => {
   const make = async (shop: Shop, orderId: string, credentialId: string) =>
     (
       await success(shop, 'POST', `/orders/${orderId}/payment-links`, 201, {
-        gateway: 'bkash',
+        gateway: 'nagad',
         credentialId,
         kind: 'full',
       })
@@ -2106,6 +2106,7 @@ fixture('POST /ai-agent/test', async () => {
         asksForPerson: false,
         confidence: 'high',
         handover: null,
+        laterProduct: null,
       },
       model: 'fake',
       responseId: randomUUID(),
@@ -4635,6 +4636,45 @@ fixture('GET /notifications', async () => {
     expect(ids).not.toContain(foreign);
   }
 });
+fixture('POST /notifications/seen', async () => {
+  const { a, b } = await pair();
+  const first = await notification(a);
+  const second = await notification(a);
+  const done = await notification(a);
+  const snoozed = await notification(a);
+  const snoozeUntil = new Date(Date.now() + 3_600_000).toISOString();
+  await success(a, 'POST', `/notifications/${done}/done`, 204);
+  await success(a, 'POST', `/notifications/${snoozed}/snooze`, 204, { until: snoozeUntil });
+
+  // The same account can have new notifications in two stores.
+  await f.admin.pool.query(
+    "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'support_agent','active')",
+    [b.id, a.owner.id],
+  );
+  await notification(b);
+  const unread = async (storeId: string, userId: string) =>
+    (
+      await f.admin.pool.query<{ id: string }>(
+        "select id from notifications where store_id=$1 and user_id=$2 and status='new' order by id",
+        [storeId, userId],
+      )
+    ).rows;
+  const otherMember = await unread(a.id, a.member.id);
+  const otherStore = await unread(b.id, a.owner.id);
+  expect(otherMember).toHaveLength(4);
+  expect(otherStore).toHaveLength(1);
+  await success(a, 'POST', '/notifications/seen', 204);
+  await success(a, 'POST', '/notifications/seen', 204);
+  for (const id of [first, second])
+    expect(await f.row('notifications', id)).toMatchObject({ status: 'seen' });
+  expect(await f.row('notifications', done)).toMatchObject({ status: 'done' });
+  const remainingSnoozed = await success(a, 'GET', '/notifications?status=snoozed', 200);
+  expect(remainingSnoozed.json().items).toMatchObject([
+    { id: snoozed, status: 'snoozed', snoozedUntil: snoozeUntil },
+  ]);
+  expect(await unread(a.id, a.member.id)).toEqual(otherMember);
+  expect(await unread(b.id, a.owner.id)).toEqual(otherStore);
+});
 for (const [action, status] of [
   ['seen', 'seen'],
   ['done', 'done'],
@@ -6332,6 +6372,33 @@ for (const [path, status] of [
   });
 }
 
+fixture('PATCH /conversations/:conversationId/not-a-customer', async () => {
+  const { a, b } = await pair();
+  await enableChats(a);
+  await enableChats(b);
+  const own = await seedConversation(b);
+  const foreign = await seedConversation(a);
+  const url = (id: string) => `/conversations/${id}/not-a-customer`;
+  const input = { reason: 'supplier' };
+
+  const marked = await success(b, 'PATCH', url(own), 200, input);
+  expect(marked.json()).toMatchObject({ id: own, contactKind: 'not_customer' });
+  const { contact_id: ownContact } = await f.row('conversations', own);
+  expect(await f.row('contacts', ownContact)).toMatchObject({ not_customer_reason: 'supplier' });
+
+  await success(b, 'PATCH', url(own), 200, input);
+  await success(b, 'PATCH', url(own), 400, { reason: 'unknown' });
+  await hidden(b, 'PATCH', url, foreign, () => input);
+  const { contact_id: otherContact } = await f.row('conversations', foreign);
+  expect(await f.row('contacts', otherContact)).toMatchObject({ not_customer_reason: null });
+  const thread = await success(b, 'GET', `/conversations/${own}/messages`, 200);
+  expect(thread.json().items).toMatchObject([
+    { kind: 'system', authorType: 'system', body: 'Contact marked as not a customer' },
+  ]);
+  const otherThread = await success(a, 'GET', `/conversations/${foreign}/messages`, 200);
+  expect(otherThread.json().items).toEqual([]);
+});
+
 fixture('POST /conversations/:conversationId/orders', async () => {
   const { a, b } = await pair();
   await enableChats(b);
@@ -6360,6 +6427,10 @@ fixture('POST /conversations/:conversationId/orders', async () => {
   const { contact_id: contactId } = await f.row('conversations', own);
   expect(placed.json()).toMatchObject({ buyerContactId: contactId, source: 'messenger' });
   expect((await place(own, ownVariant, key)).json()).toEqual(placed.json());
+  const thread = await success(b, 'GET', `/conversations/${own}/messages`, 200);
+  expect(thread.json().items).toMatchObject([
+    { kind: 'system', authorType: 'system', body: 'Order created' },
+  ]);
   expect(
     (await f.admin.pool.query('select 1 from orders where store_id = $1', [a.id])).rowCount,
   ).toBe(0);

@@ -24,6 +24,7 @@ import {
   conversationStatuses,
   handoverReasons,
   chatIntents,
+  type LaterLeadEvidence,
   leadTemperatures,
   messageAuthorTypes,
   messageDirections,
@@ -71,6 +72,9 @@ export const conversations = pgTable(
     aiResumesAt: timestamptz('ai_resumes_at'),
     intentTag: text('intent_tag', { enum: chatIntents }),
     leadTemperature: text('lead_temperature', { enum: leadTemperatures }),
+    laterLead: jsonb('later_lead').$type<LaterLeadEvidence>(),
+    laterLeadDueAt: timestamptz('later_lead_due_at'),
+    laterLeadFinishedAt: timestamptz('later_lead_finished_at'),
     // Q7: Inquiry is a chat flag, not an order stage, until Asif decides.
     hasBuyingInterest: boolean('has_buying_interest').notNull().default(false),
     lastInboundAt: timestamptz('last_inbound_at'),
@@ -130,6 +134,13 @@ export const conversations = pgTable(
     index('conversations_ai_resumes_at_idx')
       .on(table.aiResumesAt)
       .where(sql`${table.aiResumesAt} is not null`),
+    index('conversations_due_later_lead_idx')
+      .on(table.laterLeadDueAt, table.id)
+      .where(sql`${table.laterLeadDueAt} is not null and ${table.laterLeadFinishedAt} is null`),
+    check(
+      'conversations_later_lead_schedule',
+      sql`(${table.laterLead} is null) = (${table.laterLeadDueAt} is null)`,
+    ),
     check(
       'conversations_memory_checkpoint',
       sql`(${table.memoryBuiltThroughMessageId} is null) = (${table.memoryBuiltThroughMessageAt} is null)`,

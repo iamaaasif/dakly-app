@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
-test.use({ screenshot: 'off' });
+test.use({ screenshot: 'off', deviceScaleFactor: 1 });
 
 const people = [
   ['Sadia Islam', 'messenger', 'ai', 'open', 'Price koto? Mirpur e delivery charge koto?', 3],
@@ -115,6 +115,11 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
       );
     }
     await database.pool.query(
+      `insert into messages (id, store_id, conversation_id, direction, author_type, kind, body, status)
+       values ($1, $2, $3, 'out', 'system', 'system', 'Order created', 'received')`,
+      [randomUUID(), storeId, firstConversationId],
+    );
+    await database.pool.query(
       'insert into ai_agent_settings (store_id, is_auto_reply_on) values ($1, true)',
       [storeId],
     );
@@ -131,6 +136,20 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
         'insert into product_variants(id, store_id, product_id, title, on_hand) values ($1, $2, $3, $4, $5)',
         [randomUUID(), storeId, productId, title, onHand],
       );
+    await database.pool.query(
+      `update conversations c
+       set later_lead = jsonb_build_object(
+         'productId', $3::uuid, 'productName', 'Women''s Kurti',
+         'messageId', m.id, 'receivedAt', m.created_at, 'language', 'banglish'
+       ), last_inbound_at = m.created_at,
+          later_lead_due_at = m.created_at + interval '22 hours', lead_temperature = 'warm'
+       from lateral (
+         select id, created_at from messages
+         where store_id = $1 and conversation_id = $2 and direction = 'in'
+         order by created_at desc, id desc limit 1
+       ) m where c.store_id = $1 and c.id = $2`,
+      [storeId, firstConversationId, productId],
+    );
     await context.addCookies([
       {
         name: 'dakly_session',
@@ -161,6 +180,27 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await expect(page.getByRole('link', { name: /^Unassigned\s*3$/ })).toBeVisible();
     await expect(page.getByText('Sadia Islam')).toBeVisible();
     await capture(page, 'all');
+    const leadBadge = page
+      .getByRole('region', { name: 'Chat list' })
+      .getByRole('link', { name: /Sadia Islam/ })
+      .getByText("Lead saved · Women's Kurti", { exact: true });
+    const leadEvidence = resolve('e2e-artifacts/ai-25-later-leads');
+    await mkdir(leadEvidence, { recursive: true });
+    for (const [width, height] of [
+      [1440, 900],
+      [360, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(leadBadge).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      await page.screenshot({
+        path: resolve(leadEvidence, `lead-saved-${width}.png`),
+        animations: 'disabled',
+      });
+    }
+    await page.setViewportSize({ width: 1600, height: 900 });
 
     await page.getByRole('link', { name: /^Snoozed/ }).click();
     await expect(page).toHaveURL(/state=snoozed/);
@@ -211,6 +251,23 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await inboxToggle.click();
     await expect(inboxToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('navigation', { name: 'Chat folders' })).toBeVisible();
+    const quoteHistory = chat.getByRole('region', { name: 'Message history' });
+    await expect(quoteHistory.getByText('Order created')).toBeVisible();
+    await quoteHistory.getByRole('button', { name: 'Quote customer message' }).last().click();
+    await expect(replyBox).toHaveValue(
+      '> Price koto? Mirpur e delivery charge koto?\n\nUnsent reply',
+    );
+    const quoteEvidence = resolve('e2e-artifacts/chat-11');
+    await mkdir(quoteEvidence, { recursive: true });
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(replyBox).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      await page.screenshot({ path: resolve(quoteEvidence, `quote-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1600, height: 900 });
     await replyBox.clear();
     await capture(page, 'thread');
     await expect(page.getByText('Dakly AI is handling this chat')).toBeVisible();

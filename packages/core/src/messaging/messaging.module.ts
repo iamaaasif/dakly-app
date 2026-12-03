@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 
+import { BillingModule } from '../billing/billing.module';
 import { MetaAuthorizationModule } from '../channels/meta-authorization.module';
 import { ConsentsModule } from '../consents/consents.module';
 import { ContactsModule } from '../contacts/contacts.module';
+import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
@@ -11,11 +13,14 @@ import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
 import { VisitorStreamModule } from '../visitor-stream/visitor-stream.module';
+import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
 import { ChannelDispatchService } from './channel-dispatch.service';
 import { ChannelReceiptsRepository } from './channel-receipts.repository';
 import { ChannelReceiptsService } from './channel-receipts.service';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { InboundRemovalService } from './inbound-removal.service';
+import { LaterLeadDispatchService } from './later-lead-dispatch.service';
+import { LaterLeadsRepository } from './later-leads.repository';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import { OwnerAppMessagesRepository } from './owner-app-messages.repository';
@@ -28,7 +33,9 @@ import { WhatsAppChatService } from './whatsapp-chat.service';
 
 @Module({
   imports: [
+    BillingModule,
     ContactsModule,
+    KillSwitchesModule,
     ConsentsModule,
     ClockModule,
     OutboxModule,
@@ -39,12 +46,15 @@ import { WhatsAppChatService } from './whatsapp-chat.service';
     SmsModule,
     SmsSendersModule,
     VisitorStreamModule,
+    WhatsAppTemplatesModule,
   ],
   providers: [
     MessagingService,
     WhatsAppChatService,
     InboundRemovalService,
     ChannelDispatchService,
+    LaterLeadDispatchService,
+    LaterLeadsRepository,
     InboundMessagingRepository,
     OutboundMessagingRepository,
     ChannelReceiptsRepository,
@@ -57,6 +67,7 @@ import { WhatsAppChatService } from './whatsapp-chat.service';
     WebsiteVisitorSignalsService,
   ],
   exports: [
+    LaterLeadsRepository,
     MessagingService,
     WhatsAppChatService,
     InboundRemovalService,

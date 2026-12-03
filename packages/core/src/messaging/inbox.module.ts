@@ -12,6 +12,7 @@ import { SendingModule } from '../sending/sending.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
+import { ConversationClassificationService } from './conversation-classification.service';
 import { ConversationIntentRepository } from './conversation-intent.repository';
 import { ConversationIntentService } from './conversation-intent.service';
 import { ConversationOrdersService } from './conversation-orders.service';
@@ -20,12 +21,14 @@ import { InboxShownProductsRepository } from './inbox-shown-products.repository'
 import { InboxController } from './inbox.controller';
 import { InboxRepository } from './inbox.repository';
 import { InboxService } from './inbox.service';
+import { LaterLeadsService } from './later-leads.service';
 import { MessagingModule } from './messaging.module';
 import { OrderInquiriesController } from './order-inquiries.controller';
 import { OrderInquiriesRepository } from './order-inquiries.repository';
 import { OrderInquiriesService } from './order-inquiries.service';
 import { OrderTabCountsService } from './order-tab-counts.service';
 import { StaffReplyRepository } from './staff-reply.repository';
+import { SystemMessagesModule } from './system-messages.module';
 
 @Module({
   imports: [
@@ -39,17 +42,20 @@ import { StaffReplyRepository } from './staff-reply.repository';
     ProductsModule,
     SendingModule,
     StoresModule,
+    SystemMessagesModule,
     TeamModule,
     UsersModule,
     WhatsAppTemplatesModule,
   ],
   controllers: [InboxController, OrderInquiriesController],
   providers: [
+    ConversationClassificationService,
     ConversationIntentRepository,
     ConversationIntentService,
     InboxRepository,
     InboxShownProductsRepository,
     InboxService,
+    LaterLeadsService,
     ConversationReplyService,
     ConversationOrdersService,
     OrderInquiriesRepository,
@@ -57,6 +63,12 @@ import { StaffReplyRepository } from './staff-reply.repository';
     OrderTabCountsService,
     StaffReplyRepository,
   ],
-  exports: [ConversationIntentService, ConversationReplyService, InboxRepository, InboxService],
+  exports: [
+    ConversationIntentService,
+    ConversationReplyService,
+    InboxRepository,
+    InboxService,
+    LaterLeadsService,
+  ],
 })
 export class InboxModule {}
