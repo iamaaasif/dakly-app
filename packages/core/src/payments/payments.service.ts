@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import { releaseOnePaymentGateways, type CreatePaymentIntent } from '@dakly/contracts/payments';
+import {
+  releaseOnePaymentGateways,
+  type CreatePaymentIntent,
+  type SubscriptionPaymentTerms,
+} from '@dakly/contracts/payments';
 import type {
   PaymentCallback,
   PaymentGateway,
@@ -40,7 +44,12 @@ export class PaymentsService {
       throw new AppError('PAYMENT_GATEWAY_COMING_SOON', PAYMENT_ERRORS.PAYMENT_GATEWAY_COMING_SOON);
   }
 
-  async create(storeId: string, input: CreatePaymentIntent, createdByUserId?: string) {
+  async create(
+    storeId: string,
+    input: CreatePaymentIntent,
+    createdByUserId?: string,
+    subscriptionTerms?: SubscriptionPaymentTerms,
+  ) {
     if (input.purpose === 'sms_pack') requireSmsAvailable();
     return this.transaction.run(storeId, async () => {
       const now = this.clock.now();
@@ -61,6 +70,7 @@ export class PaymentsService {
         shortCode: input.flow === 'shop' ? randomUUID() : null,
         isSandbox: credential?.mode === 'sandbox',
         createdByUserId,
+        subscriptionTerms,
         nextCheckAt: input.expiresAt,
         createdAt: now,
         updatedAt: now,
@@ -76,6 +86,18 @@ export class PaymentsService {
     });
   }
 
+  subscriptionCheckout(storeId: string, now: Date) {
+    return this.repository.subscriptionCheckout(storeId, now);
+  }
+
+  abandonSubscriptionCheckout(storeId: string, intentId: string) {
+    return this.transaction.run(storeId, async () => {
+      const intent = await this.lockIntent(storeId, intentId);
+      if (intent.purpose !== 'subscription' || intent.status !== 'created') return;
+      await this.transition(storeId, intent, { status: 'cancelled' }, { now: this.clock.now() });
+    });
+  }
+
   // Billing reads a plan payment only through this: the amount Dakly verified, never a request.
   async succeededSubscriptionPayment(storeId: string, intentId: string) {
     const intent = await this.repository.find(storeId, intentId);
@@ -85,7 +107,12 @@ export class PaymentsService {
       intent.status === 'succeeded' &&
       !intent.isSandbox;
     return isPaid
-      ? { amountPoisha: intent.amountPoisha, gateway: intent.gateway, invoiceId: intent.invoiceId }
+      ? {
+          amountPoisha: intent.amountPoisha,
+          gateway: intent.gateway,
+          invoiceId: intent.invoiceId,
+          subscriptionTerms: intent.subscriptionTerms,
+        }
       : undefined;
   }
 
@@ -111,7 +138,7 @@ export class PaymentsService {
     return intent?.flow === 'billing' ? intent.status : undefined;
   }
 
-  redirected(storeId: string, intentId: string, gatewayPaymentId: string) {
+  redirected(storeId: string, intentId: string, gatewayPaymentId: string, redirectUrl?: string) {
     return this.transaction.run(storeId, async () => {
       const intent = await this.lockIntent(storeId, intentId);
       if (intent.status !== 'created') return;
@@ -123,6 +150,7 @@ export class PaymentsService {
         {
           status: 'pending',
           gatewayPaymentId,
+          redirectUrl,
           nextCheckAt: new Date(Math.min(now.getTime() + MINUTE_MS, intent.expiresAt.getTime())),
         },
         { now, kind: 'redirected' },

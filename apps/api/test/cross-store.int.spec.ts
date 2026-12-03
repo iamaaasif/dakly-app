@@ -20,6 +20,7 @@ import { DeliveryService } from '@dakly/core/delivery/delivery.service';
 import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
+import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
 import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
@@ -4902,6 +4903,36 @@ fixture('POST /billing/plan-change', async () => {
       a.id,
     ]);
     await f.admin.pool.query('delete from plans where id=$1', [planId]);
+  }
+});
+fixture('POST /billing/subscription-payment', async () => {
+  const { a, b } = await pair();
+  const url = '/billing/subscription-payment';
+  await f.admin.pool.query(
+    `update subscriptions
+        set status='past_due', current_period_price_poisha=10000,
+            current_period_start=now()-interval '1 month', current_period_end=now()-interval '1 day'
+      where store_id=$1`,
+    [a.id],
+  );
+  const gateway = { gateway: 'nagad' };
+  const redirectUrl = 'https://nagad.test/subscription';
+  const start = vi
+    .spyOn(app.get(BillingPaymentStartService), 'start')
+    .mockResolvedValue(redirectUrl);
+  try {
+    await success(b, 'POST', url, 409, gateway);
+    expect((await f.request(a.member, 'POST', url, gateway)).statusCode).toBe(403);
+    await success(a, 'POST', url, 400, { ...gateway, storeId: b.id });
+    expect((await success(a, 'POST', url, 200, gateway)).json()).toEqual({ redirectUrl });
+    const { rows } = await f.admin.pool.query(
+      `select store_id, amount_poisha::text, gateway from payment_intents
+         where store_id=any($1::uuid[]) and purpose='subscription'`,
+      [[a.id, b.id]],
+    );
+    expect(rows).toEqual([{ store_id: a.id, amount_poisha: '11500', gateway: 'nagad' }]);
+  } finally {
+    start.mockRestore();
   }
 });
 const chosenPreferences = {
