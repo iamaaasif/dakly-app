@@ -126,6 +126,26 @@ it('stores a duplicate only once and makes one contact and conversation for conc
   ]);
 });
 
+it('invalidates an in-flight memory version once for a delayed earlier message', async () => {
+  const storeId = await store(['chats']);
+  const account = await connection(storeId);
+  const service = app.get(MessagingService);
+  expect(await service.receiveInboundMessage(storeId, inbound(account, 'memory-newer'))).toBe(
+    'stored',
+  );
+  const older = {
+    ...inbound(account, 'memory-delayed'),
+    sentAt: new Date(sentAt.getTime() - MINUTE_MS / 2),
+  };
+  expect(await service.receiveInboundMessage(storeId, older)).toBe('stored');
+  expect(await service.receiveInboundMessage(storeId, older)).toBe('duplicate');
+  const { rows } = await admin.pool.query(
+    'select memory_version from conversations where store_id = $1',
+    [storeId],
+  );
+  expect(rows).toEqual([{ memory_version: 1 }]);
+});
+
 it('queues an outbound reply once per store and operation key with Chats off', async () => {
   const storeId = await store();
   const account = await connection(storeId);
