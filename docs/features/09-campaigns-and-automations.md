@@ -511,6 +511,8 @@ The workflow canvas (`/automations/<id>/canvas`, CAMP-6 part 1) draws the saved 
 
 Limits: 50 steps a workflow, 90 days of waiting on any path, 5 exit conditions, 10 condition paths plus Else, 4 random paths, 100 workflows a store; warn when more than 10 active workflows share a trigger.
 
+In the canvas, a delay after a chat send offers that send in **Continue after**. Choose **Reply to step** and set **Give up after** to keep a timeout. **Time passes** changes it back to a timed delay. The picker lists earlier Messenger, Instagram and WhatsApp send steps that can lead to this delay.
+
 Publish is blocked when a path has no end or loops, a send step has no reachable channel or approved template of the right category, a split on tapped or replied has less than 2 hours of wait before it, or the trigger's source is missing. It warns on offers over 20% off (Review before sending turns on), a marketing send right after the trigger, and a schedule the frequency cap will mostly block.
 
 The Automations list shows each visible workflow with its status and the trigger, steps and channels from its published version or draft. All, Active, Disabled and Draft show shop-wide counts, and the URL holds the selected tab. Entered counts runs started in the last 30 days across versions. Revenue uses the shared attribution rollup for the last 30 shop-local dates. Members with `automations.edit` can change status, duplicate a draft from the saved settings or delete a workflow. The sidebar lists Automations under Marketing, after Campaigns, for members with `automations.view`.
