@@ -24,9 +24,11 @@ import {
 } from '@dakly/contracts/content';
 import {
   contentWriteRequestSchema,
+  weeklyPlanIdSchema,
   type ContentCredits,
   type ContentWriteInput,
   type ContentWriteResult,
+  type SharedWeeklyPlan,
   type WeeklyPlan,
 } from '@dakly/contracts/content-writing';
 import type { StoreAccess } from '@dakly/contracts/team';
@@ -96,9 +98,27 @@ export class ContentPiecesController {
   @RequirePermission('social.edit')
   weeklyPlan(
     @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
     @CurrentAccess() access: StoreAccess,
   ): Promise<WeeklyPlan> {
-    return this.weeklyPlans.plan(storeId, access);
+    return this.weeklyPlans.plan(storeId, userId, access);
+  }
+
+  @Get('weekly-plan/shared')
+  @RequirePermission('social.view')
+  async sharedWeeklyPlan(@CurrentStore() storeId: string): Promise<SharedWeeklyPlan> {
+    return { plan: await this.weeklyPlans.latestShared(storeId) };
+  }
+
+  @Post('weekly-plan/:planId/approve')
+  @HttpCode(200)
+  @RequirePermission('social.edit')
+  approveWeeklyPlan(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('planId', new ZodValidationPipe(weeklyPlanIdSchema)) planId: string,
+  ): Promise<WeeklyPlan> {
+    return this.weeklyPlans.approve(storeId, userId, planId);
   }
 
   @Patch(':contentPieceId')

@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type {
   BrandProfile,
   ContentPieceListQuery,
   UpdateContentPieceInput,
 } from '@dakly/contracts/content';
-import { brandProfiles, contentPieces } from '@dakly/db/schema/social';
+import type { WeeklyPlan } from '@dakly/contracts/content-writing';
+import { brandProfiles, contentPieces, contentWeeklyPlans } from '@dakly/db/schema/social';
 
 import { TenantDatabase } from '../platform/database/tenant-database';
 
@@ -33,9 +34,63 @@ const pieceFields = {
   updatedAt: contentPieces.updatedAt,
 };
 
+const planFields = {
+  id: contentWeeklyPlans.id,
+  aiRunId: contentWeeklyPlans.aiRunId,
+  items: contentWeeklyPlans.items,
+  approvedAt: contentWeeklyPlans.approvedAt,
+};
+
 @Injectable()
 export class ContentRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  async saveWeeklyPlan(
+    storeId: string,
+    userId: string,
+    plan: Pick<WeeklyPlan, 'aiRunId' | 'items'>,
+  ) {
+    const [saved] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .insert(contentWeeklyPlans)
+        .values({ storeId, createdByUserId: userId, ...plan })
+        .returning(planFields),
+    );
+    return saved;
+  }
+
+  async approveWeeklyPlan(storeId: string, userId: string, planId: string, now: Date) {
+    const [approved] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(contentWeeklyPlans)
+        .set({
+          approvedAt: sql`coalesce(${contentWeeklyPlans.approvedAt}, ${now.toISOString()}::timestamptz)`,
+        })
+        .where(
+          and(
+            eq(contentWeeklyPlans.storeId, storeId),
+            eq(contentWeeklyPlans.createdByUserId, userId),
+            eq(contentWeeklyPlans.id, planId),
+          ),
+        )
+        .returning(planFields),
+    );
+    return approved;
+  }
+
+  async latestSharedPlan(storeId: string) {
+    const [approved] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select(planFields)
+        .from(contentWeeklyPlans)
+        .where(
+          and(eq(contentWeeklyPlans.storeId, storeId), isNotNull(contentWeeklyPlans.approvedAt)),
+        )
+        .orderBy(desc(contentWeeklyPlans.approvedAt), desc(contentWeeklyPlans.id))
+        .limit(1),
+    );
+    return approved;
+  }
 
   async findBrandProfile(storeId: string) {
     const [profile] = await this.database.forStore(storeId, (tx) =>
