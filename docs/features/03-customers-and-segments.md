@@ -677,6 +677,8 @@ Bugs in the mock: a segment "View" says "Showing 2 of 186" but "Page 1 of 208", 
 
 **Why it's needed.** The customer profile lets the owner set a follow-up (Call, WhatsApp or SMS; tomorrow, in 3 days, in 1 week), but nothing shows those follow-ups afterwards. The customer list has checkboxes on every row but no actions for the selected customers.
 
+The reminder worker checks due tasks every five minutes, catching up on the last seven days. An open task on a live customer creates one Smart notifications Activity card per assignee and due time. The assignee needs current Customers view access in an active shop. The card opens the customer's Activity. Unassigned tasks stay on the customer for manual follow-up.
+
 **Follow-ups, design:**
 
 - A **Follow-ups list** (its own page, or a tab in Notifications "To do"): due today, overdue, upcoming; customer, reason, channel, who it's assigned to.
