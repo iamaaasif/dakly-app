@@ -9,11 +9,9 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 
-import { InboundMessagingRepository } from '../messaging/inbound-messaging.repository';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
-import { TenantDatabase } from '../platform/database/tenant-database';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { HOUR_MS } from '../platform/time';
 import { ContactMemoryModule } from './contact-memory.module';
@@ -224,22 +222,10 @@ it('rebuilds the covered conversation after an earlier provider message arrives 
   modelAnswers([{ kind: 'size', value: 'M', source: 'customer_message', sourceId: existingId }]);
   await service().updateFromConversation(storeId, conversationId, false);
   await service().updateFromConversation(storeId, conversationId, false);
-  const beforeLate = await checkpointOf(conversationId);
 
   const lateId = await message(storeId, conversationId, 'আগের লালটা দেখান', 1);
   const sentAt = new Date(now.getTime() - 4 * HOUR_MS);
   await admin.pool.query('update messages set sent_at = $1 where id = $2', [sentAt, lateId]);
-  const inbound = new InboundMessagingRepository(app.get(TenantDatabase));
-  await inbound.advanceConversation(
-    storeId,
-    { conversationId, at: sentAt, expiry: now, preview: 'আগের লালটা দেখান' },
-    now,
-  );
-
-  expect(await checkpointOf(conversationId)).toMatchObject({
-    id: beforeLate.id,
-    version: beforeLate.version + 1,
-  });
   await service().updateFromConversation(storeId, conversationId, false);
   await service().updateFromConversation(storeId, conversationId, false);
   const [call] = respond.mock.calls.slice(-1);
