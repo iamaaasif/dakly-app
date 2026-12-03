@@ -485,6 +485,77 @@ test('configures a delay to continue after a tracked link tap', async ({
   }
 });
 
+test('saves a split on a reply after the selected chat send', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'consent_given', filters: [{ field: 'channel', channels: ['messenger'] }] },
+    steps: {
+      ...branching.steps,
+      welcome: {
+        kind: 'send',
+        category: 'transactional',
+        channels: ['messenger'],
+        message: { text: 'কীভাবে সাহায্য করতে পারি?', buttons: [] },
+        ifNotReachable: 'skip',
+        reviewBeforeSending: false,
+        next: 'pause',
+      },
+      split: {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'tag' }],
+        elseNext: 'reminder',
+      },
+      tag: { kind: 'action', action: { action: 'add_tag', tag: 'replied' }, next: 'end' },
+      reminder: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Check for a welcome reply', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    const picker = page.getByRole('combobox', { name: 'Condition' });
+    await picker.click();
+    await page.getByRole('option', { name: 'Replied after step 1' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-reply-split');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'reply-split');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: {
+        steps: {
+          split: {
+            paths: [
+              { condition: { kind: 'replied', stepKey: 'welcome', buttonKeys: [] }, next: 'tag' },
+            ],
+            elseNext: 'reminder',
+          },
+        },
+      },
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 3' }).click();
+    await expect(picker).toHaveText('Replied after step 1');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('saves a reply goal and exit for a message-triggered workflow', async ({
   page,
   context,

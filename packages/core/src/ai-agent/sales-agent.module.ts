@@ -8,6 +8,7 @@ import { ContactsModule } from '../contacts/contacts.module';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { InboxModule } from '../messaging/inbox.module';
 import { OrdersModule } from '../orders/orders.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { ClockModule } from '../platform/clock.module';
 import { PriceOffersModule } from '../price-offers/price-offers.module';
 import { ProductSearchModule } from '../product-search/product-search.module';
@@ -27,6 +28,7 @@ import { SalesAgentService } from './sales-agent.service';
     InboxModule,
     KnowledgeSearchModule,
     OrdersModule,
+    PaymentsModule,
     PriceOffersModule,
     ProductSearchModule,
     ProductsModule,

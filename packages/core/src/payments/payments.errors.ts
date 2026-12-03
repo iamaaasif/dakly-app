@@ -50,5 +50,22 @@ export const PAYMENT_ERRORS = {
     status: 409,
     message: 'The gateway call for this refund may still be running. Try again in a few minutes',
   },
+  REFUND_REQUEST_CONFLICT: {
+    status: 409,
+    message: 'This refund has already been recorded with different details',
+  },
+  SHOP_PAYMENT_NOT_REFUNDABLE: {
+    status: 409,
+    message: 'Only a verified shop Nagad payment can be refunded here',
+  },
+  SHOP_REFUND_DETAILS_INVALID: {
+    status: 400,
+    message: 'Enter a refund reason and the Nagad refund reference',
+  },
+  SHOP_REFUND_AMOUNT_INVALID: { status: 400, message: 'Enter a positive refund amount' },
+  SHOP_REFUND_TWO_FACTOR_REQUIRED: {
+    status: 403,
+    message: "The owner's two-step confirmation is required",
+  },
   REFUND_REJECTED: { status: 409, message: 'The gateway refused the refund' },
 } as const;

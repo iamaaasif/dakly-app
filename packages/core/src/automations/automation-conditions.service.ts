@@ -202,8 +202,20 @@ export class AutomationConditionsService {
       case 'placed_order':
         return this.placedOrder(facts, at);
       case 'replied':
-        return false;
+        return this.hasReply(facts, condition);
     }
+  }
+
+  private hasReply(
+    { storeId, contactId, runId }: RunFacts,
+    { stepKey, buttonKeys }: Extract<Condition, { kind: 'replied' }>,
+  ) {
+    if (buttonKeys.length > 0) return false;
+    return this.messaging.hasInboundReplyAfterOperation(
+      storeId,
+      contactId,
+      operationKey({ runId, stepKey }),
+    );
   }
 }
 
