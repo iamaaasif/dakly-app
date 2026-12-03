@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
@@ -11,6 +12,7 @@ import { ToastProvider } from '@dakly/ui/toast';
 
 import { chatScreenQuerySchema } from '../chat-filters';
 import { ChatsScreen } from './chats-screen';
+import { ConversationMoreMenu } from './conversation-more-menu';
 import { ShellNavigationCollapse } from '@/components/shell-navigation-collapse';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -115,6 +117,13 @@ function sidebarResponse(path: string) {
 let setNavigationCollapsed = vi.fn();
 
 function show(query = defaults, access: Partial<SessionContext['currentStore']> = {}) {
+  return renderWithChatSession(<ChatsScreen query={query} />, access);
+}
+
+function renderWithChatSession(
+  view: ReactNode,
+  access: Partial<SessionContext['currentStore']> = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'member', name: 'Member' },
@@ -159,7 +168,7 @@ function show(query = defaults, access: Partial<SessionContext['currentStore']> 
     hasMemberships: true,
   };
   client.setQueryData(sessionContextKey, context);
-  return render(<ChatsScreen query={query} />, {
+  return render(view, {
     wrapper: ({ children }) => (
       <ShellNavigationCollapse value={setNavigationCollapsed}>
         <QueryClientProvider client={client}>
@@ -739,6 +748,8 @@ describe('Conversation actions', () => {
           ],
           verified,
         );
+      if (path === `/api/contacts/${sadia.contactId}`)
+        return Response.json({ kind: sadia.contactKind, phone: null }, verified);
       if (path.startsWith(`/api/conversations/${chatId}/messages`))
         return Response.json({ items: [], nextCursor: null }, verified);
       if (path.startsWith(`/api/conversations/${chatId}`))
@@ -847,12 +858,51 @@ describe('Conversation actions', () => {
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
+  it('marks the contact as not a customer from the conversation menu', async () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    respondToActions({});
+    renderWithChatSession(<ConversationMoreMenu conversation={sadia} />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More chat actions' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mark as not a customer' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mark as not a customer' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Courier' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as not a customer' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      method: 'PATCH',
+      path: `/api/conversations/${chatId}/not-a-customer`,
+      body: { reason: 'courier' },
+    });
+    await waitFor(() => expect(dialog.isConnected).toBe(false));
+  });
+
+  it('links to the customer profile for a member who can read customers and chats', async () => {
+    respondToActions({});
+    show(chatScreenQuerySchema.parse({ chat: chatId }), {
+      canEditChats: false,
+      canViewCustomers: true,
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    expect(
+      (await screen.findByRole('menuitem', { name: 'Open customer profile' })).getAttribute('href'),
+    ).toBe(`/customers/${sadia.contactId}`);
+    expect(screen.queryByRole('menuitem', { name: 'Mark as not a customer' })).toBeNull();
+  });
+
   it('shows no actions to a member who can only read chats', async () => {
     respondToActions({});
     show(chatScreenQuerySchema.parse({ chat: chatId }), { canEditChats: false });
     expect(await screen.findByText('Dakly AI is handling this chat')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Take over' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More chat actions' })).toBeNull();
   });
 });
 
