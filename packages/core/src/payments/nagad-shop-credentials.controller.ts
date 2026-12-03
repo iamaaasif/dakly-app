@@ -1,6 +1,11 @@
-import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 
-import { connectNagadShopSchema, type ConnectNagadShop } from '@dakly/contracts/payments';
+import {
+  connectNagadShopSchema,
+  replaceNagadShopSchema,
+  type ConnectNagadShop,
+  type ReplaceNagadShop,
+} from '@dakly/contracts/payments';
 
 import { RequirePermission } from '../platform/tenancy/access.decorators';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
@@ -28,5 +33,16 @@ export class NagadShopCredentialsController {
     @Body(new ZodValidationPipe(connectNagadShopSchema)) input: ConnectNagadShop,
   ) {
     return this.accounts.connect(storeId, userId, input);
+  }
+
+  @Post(':credentialId/replace')
+  @RequirePermission('billing.edit')
+  replace(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('credentialId', ParseUUIDPipe) credentialId: string,
+    @Body(new ZodValidationPipe(replaceNagadShopSchema)) input: ReplaceNagadShop,
+  ) {
+    return this.accounts.replace(storeId, userId, credentialId, input);
   }
 }
