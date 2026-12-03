@@ -8,9 +8,16 @@ import { useSocialAccounts } from '../api/get-social-accounts';
 import { useSavePost } from '../api/save-post';
 import { scheduleOf } from './post-editor/post-editor-types';
 import { PostWizard } from './post-wizard/post-wizard';
+import { startingBrief } from './post-wizard/use-brief';
 import { SocialHubLoading } from './social-hub-loading';
 
-export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
+export function CreatePostScreen({
+  pieceId,
+  fromProductInsight = false,
+}: {
+  pieceId: string | null;
+  fromProductInsight?: boolean;
+}) {
   const accounts = useSocialAccounts();
   const piece = useContentPiece(pieceId);
   const save = useSavePost();
@@ -27,10 +34,16 @@ export function CreatePostScreen({ pieceId }: { pieceId: string | null }) {
       </main>
     );
   if (!accounts.data || (pieceId && !piece.data)) return <SocialHubLoading />;
+  const insightDraft = fromProductInsight
+    ? { brief: { ...startingBrief, postType: 'announcement', discountPercent: null } as const }
+    : undefined;
+  const initial = piece.data
+    ? { caption: piece.data.body, isAiWritten: piece.data.isAiWritten }
+    : insightDraft;
   return (
     <PostWizard
       accounts={accounts.data}
-      initial={piece.data && { caption: piece.data.body, isAiWritten: piece.data.isAiWritten }}
+      initial={initial}
       backHref="/social/posts"
       pending={save.isPending}
       error={save.error?.message}
