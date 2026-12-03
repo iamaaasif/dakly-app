@@ -17,4 +17,5 @@ export type ToolScope = {
   adProductIds?: readonly string[];
   // The owner's Suggest add-ons switch; confirming an order then returns what goes with it.
   suggestAddOns?: boolean;
+  paymentLinkAuthorized?: boolean;
 };

@@ -29,7 +29,9 @@ import { conversationBlocks, windowConversation } from './conversation-window';
 import { withoutAttacks } from './decline-with-question';
 import { shorten } from './message-shortening';
 import type { OfferQuote } from './offer-lower-price';
-import { customerConfirms } from './order-confirmation';
+import { isUnconfirmed } from './order-confirmation';
+import { paymentLinkAuthorized } from './payment-link-authorization';
+import { paymentLinkReply } from './payment-link-reply';
 import { photoNotOpenedBlock } from './reply-burst';
 import { checkReplyFacts, type FactCheckFailure } from './reply-fact-check';
 import { replyMode, type Suggestion } from './reply-mode';
@@ -45,8 +47,6 @@ const HISTORY_LENGTH = 20;
 const REPLY_HISTORY_LENGTH = 300;
 const PHOTO_QUERY_LENGTH = 1000;
 const CARD_TOOL = 'send_product_card';
-const DRAFT_TOOL = 'draft_order';
-const CONFIRM_TOOL = 'confirm_order';
 
 type Reason = (typeof handoverReasons)[number];
 type ToolResult = { tool: string; result: object; quote?: OfferQuote };
@@ -173,12 +173,12 @@ export class SalesAgentService {
   private async composeOnce(
     input: ComposeInput,
     rejected?: { failure: FactCheckFailure; reply: string },
-    prepared?: Promise<PreparedReply>,
+    prepared = this.prepare(input),
     suggestion?: Suggestion,
   ): Promise<ComposedReply> {
     const { storeId } = input;
     const signal = AbortSignal.timeout(REPLY_BUDGET_MS);
-    const ready = await (prepared ?? this.prepare(input));
+    const ready = await prepared;
     // The model's tool rounds add to the list, so a retry must not see the first try's results.
     const results = [...ready.results];
     const { scoped, ad, inChat, history, deliveryZones } = ready;
@@ -198,15 +198,21 @@ export class SalesAgentService {
         signal,
         subject: input.chat && { type: 'conversation', id: input.chat.conversationId },
       });
-      if (attempt.kind === 'failure')
-        return attempt.code === 'AI_STORE_BUSY'
-          ? { kind: 'busy' }
-          : { kind: 'handover', reason: 'ai_unavailable' };
-      if (attempt.kind === 'output') return this.composedReply(storeId, results, history, attempt);
+      switch (attempt.kind) {
+        case 'output':
+          return this.composedReply(storeId, results, history, attempt);
+        case 'failure':
+          return unavailableReply(attempt.code);
+      }
       const calls = attempt.toolCalls.filter(({ name }) => mode.allows(name));
       const outcome = await this.answerToolCalls(scoped, calls, results);
       if ('handover' in outcome)
         return { kind: 'handover', reason: outcome.handover, summary: outcome.summary };
+      if (outcome.payment)
+        return this.composedReply(storeId, [outcome.payment.entry], history, {
+          aiRunId: attempt.aiRunId,
+          output: { reply: outcome.payment.text },
+        });
       transcript += `\n<tool_results untrusted="true" round="${round}">${JSON.stringify(outcome.answered)}</tool_results>`;
     }
     return { kind: 'handover', reason: 'out_of_scope' };
@@ -292,7 +298,11 @@ export class SalesAgentService {
     calls: readonly { name: string; argumentsJson: string }[],
     results: ToolResult[],
   ): Promise<
-    { handover: Reason; summary?: string } | { answered: { name: string; result: object }[] }
+    | { handover: Reason; summary?: string }
+    | {
+        answered: { name: string; result: object }[];
+        payment?: { entry: ToolResult; text: string };
+      }
   > {
     const answered: { name: string; result: object }[] = [];
     for (const call of calls) {
@@ -303,14 +313,29 @@ export class SalesAgentService {
         (isUnconfirmed(call, input.customerTexts, results)
           ? { result: { error: 'CONFIRMATION_NOT_GIVEN' } }
           : await this.tools.run(
-              { ...input, suggestAddOns: input.rules.suggestAddOns },
+              {
+                ...input,
+                suggestAddOns: input.rules.suggestAddOns,
+                paymentLinkAuthorized: paymentLinkAuthorized(
+                  call,
+                  input.customerTexts.at(-1),
+                  results,
+                ),
+              },
               call.name,
               call.argumentsJson,
             ));
       const handover = toolHandover(call.name, result);
       if (handover) return handover;
-      results.push({ tool: call.name, result, quote });
+      const entry = { tool: call.name, result, quote };
+      results.push(entry);
       answered.push({ name: call.name, result });
+      const text = paymentLinkReply(
+        entry,
+        input.rules.replyLanguage,
+        input.customerTexts.slice(-1),
+      );
+      if (text) return { answered, payment: { entry, text } };
     }
     return { answered };
   }
@@ -421,13 +446,8 @@ function photoQuery(texts: string[]): string | undefined {
     : undefined;
 }
 
-// An order is confirmed only on the customer's own yes, and never in the turn that drafted it.
-function isUnconfirmed(
-  call: { name: string; argumentsJson: string },
-  customerTexts: readonly string[],
-  results: readonly ToolResult[],
-) {
-  if (call.name !== CONFIRM_TOOL) return false;
-  if (!customerConfirms(customerTexts)) return true;
-  return results.some(({ tool, result }) => tool === DRAFT_TOOL && 'orderNumber' in result);
+function unavailableReply(code: string): ComposedReply {
+  return code === 'AI_STORE_BUSY'
+    ? { kind: 'busy' }
+    : { kind: 'handover', reason: 'ai_unavailable' };
 }

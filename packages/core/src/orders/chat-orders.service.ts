@@ -167,6 +167,14 @@ export class ChatOrdersService {
     return order;
   }
 
+  async deliveryAdvanceOrderId(storeId: string, contactId: string, number: number) {
+    const order = await this.buyerOrders.find(storeId, contactId, number);
+    if (!order) throw orderError('ORDER_NOT_FOUND');
+    const detail = await this.orders.getById(storeId, order.id, access);
+    if (detail.returnRisk !== 'high') throw orderError('ORDER_NOT_PAYABLE');
+    return order.id;
+  }
+
   // A customer with a high return risk pays the delivery charge first, so a person confirms that
   // order after recording the advance.
   async confirm(storeId: string, contactId: string, number: number): Promise<OrderDetail> {
