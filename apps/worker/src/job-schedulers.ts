@@ -19,6 +19,7 @@ import { RECONCILE_META_PAGE_SUBSCRIPTIONS } from '@dakly/core/channels/jobs/rec
 import { RECOVER_WEBHOOK_EVENTS } from '@dakly/core/channels/jobs/recover-webhook-events.job';
 import { QUEUE_CONVERSATION_MEMORIES } from '@dakly/core/contact-memory/jobs/queue-conversation-memories.job';
 import { ERASE_DELETED_CONTACTS } from '@dakly/core/contacts/jobs/erase-deleted-contacts.job';
+import { REMIND_DUE_CONTACT_FOLLOW_UPS } from '@dakly/core/contacts/jobs/remind-due-contact-follow-ups.job';
 import { SWEEP_CONTACT_STATS } from '@dakly/core/contacts/jobs/sweep-contact-stats.job';
 import { SWEEP_CUSTOMER_INSIGHTS } from '@dakly/core/contacts/jobs/sweep-customer-insights.job';
 import { FAIL_STUCK_IMPORTS } from '@dakly/core/imports/jobs/fail-stuck-imports.job';
@@ -69,6 +70,7 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),
       scheduleJob(this.transactional, RELAY_OUTBOX, RELAY_OUTBOX_INTERVAL_MS),
       scheduleJob(this.transactional, WAKE_SNOOZED_NOTIFICATIONS),
+      scheduleJob(this.transactional, REMIND_DUE_CONTACT_FOLLOW_UPS, 5 * MINUTE_MS),
       scheduleJob(this.transactional, ESCALATE_UNOPENED_FIX_NOW, MINUTE_MS),
       scheduleJob(this.transactional, RECOVER_WEBHOOK_EVENTS, MINUTE_MS),
       scheduleJob(this.bulk, STAFF_AUDIT_MAINTENANCE),
