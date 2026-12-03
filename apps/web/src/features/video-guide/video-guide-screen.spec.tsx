@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { VideoGuideScreen } from './video-guide-screen';
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+});
 
 afterEach(cleanup);
 
@@ -19,7 +28,7 @@ it('opens a lesson and moves to the next lesson in its topic', async () => {
   );
   await user.click(within(panel).getByRole('button', { name: 'Next lesson' }));
   expect(screen.getByRole('dialog', { name: 'Add your business details' })).toBeTruthy();
-  await user.keyboard('{Escape}');
+  fireEvent(panel, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(first);
 });

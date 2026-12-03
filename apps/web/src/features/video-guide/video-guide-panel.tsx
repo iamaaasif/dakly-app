@@ -19,22 +19,32 @@ type VideoGuidePanelProps = {
 export function VideoGuidePanel({ lesson, onClose, onPrevious, onNext }: VideoGuidePanelProps) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = panel.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
 
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
   }, [lesson.key]);
 
+  function closeLesson() {
+    panel.current?.close();
+    onClose();
+  }
+
   return (
-    <aside
-      role="dialog"
+    <dialog
+      ref={panel}
       aria-labelledby={titleId}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
+      onCancel={(event) => {
+        event.preventDefault();
+        closeLesson();
       }}
-      className="motion-enter fixed inset-x-3 bottom-3 z-30 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-lg border border-text-secondary bg-brand-dark p-4 text-on-primary shadow-overlay sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-full sm:max-w-xl sm:p-5"
+      className="motion-enter fixed inset-x-3 top-auto bottom-3 m-0 max-h-[calc(100dvh-1.5rem)] max-w-none overflow-y-auto rounded-lg border border-text-secondary bg-brand-dark p-4 text-on-primary shadow-overlay backdrop:bg-transparent sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-full sm:max-w-xl sm:p-5"
     >
       <LessonMedia key={lesson.key} video={lesson.video} />
       <div className="relative mt-4 space-y-1 pr-12">
@@ -50,7 +60,7 @@ export function VideoGuidePanel({ lesson, onClose, onPrevious, onNext }: VideoGu
         <Button
           variant="secondary"
           aria-label="Close lesson"
-          onClick={onClose}
+          onClick={closeLesson}
           className="absolute top-0 right-0 border-on-primary/25 bg-brand-dark px-2 text-on-primary hover:bg-text-secondary"
         >
           <X aria-hidden="true" size={16} strokeWidth={1.75} />
@@ -65,7 +75,7 @@ export function VideoGuidePanel({ lesson, onClose, onPrevious, onNext }: VideoGu
         ))}
       </ol>
       <LessonActions action={lesson.action} onPrevious={onPrevious} onNext={onNext} />
-    </aside>
+    </dialog>
   );
 }
 

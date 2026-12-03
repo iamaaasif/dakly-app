@@ -34,6 +34,7 @@ test('opens a guide lesson and keeps the catalog usable at phone and desktop wid
     const lesson = page.getByRole('button', { name: /Connect your Facebook Page/ });
     await lesson.click();
     const panel = page.getByRole('dialog', { name: 'Connect your Facebook Page' });
+    await expect(page.locator('dialog:modal')).toHaveCount(1);
     await expect(panel.getByRole('link', { name: 'Open Integrations' })).toHaveAttribute(
       'href',
       '/integrations',
