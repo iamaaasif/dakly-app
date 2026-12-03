@@ -13,6 +13,7 @@ import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WhatsAppTemplatesModule } from '../whatsapp-templates/whatsapp-templates.module';
 import { ConversationClassificationService } from './conversation-classification.service';
+import { ConversationHandoverService } from './conversation-handover.service';
 import { ConversationIntentRepository } from './conversation-intent.repository';
 import { ConversationIntentService } from './conversation-intent.service';
 import { ConversationOrdersService } from './conversation-orders.service';
@@ -29,6 +30,7 @@ import { OrderInquiriesService } from './order-inquiries.service';
 import { OrderTabCountsService } from './order-tab-counts.service';
 import { StaffReplyRepository } from './staff-reply.repository';
 import { SystemMessagesModule } from './system-messages.module';
+import { WorkflowChatRepository } from './workflow-chat.repository';
 
 @Module({
   imports: [
@@ -50,6 +52,7 @@ import { SystemMessagesModule } from './system-messages.module';
   controllers: [InboxController, OrderInquiriesController],
   providers: [
     ConversationClassificationService,
+    ConversationHandoverService,
     ConversationIntentRepository,
     ConversationIntentService,
     InboxRepository,
@@ -62,6 +65,7 @@ import { SystemMessagesModule } from './system-messages.module';
     OrderInquiriesService,
     OrderTabCountsService,
     StaffReplyRepository,
+    WorkflowChatRepository,
   ],
   exports: [
     ConversationIntentService,

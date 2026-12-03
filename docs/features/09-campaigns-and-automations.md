@@ -559,7 +559,7 @@ In CAMP-5, the `wake-due-runs` job on the `workflow` queue runs every minute in 
 
 - Before every other step the goal (`goal`), the exit conditions (`exit_condition`) and the workflow filters (`workflow_filter`) are checked, in that order.
 - `wait` sets `wake_at` and moves the run to the next step: a duration, or a time of day or weekday in the store's time zone. Quiet hours do not apply to waits. A wait for a reply or tap lasts its timeout, and a wait for the Messenger window ends at once, until CHAT-2 brings replies and windows.
-- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count. The historical read for a replied condition uses the prior send's operation key and checks for a later customer message in that send's conversation.
+- The CAMP-14 reply lookup matches the workflow step's provider message ID to the saved send in the shop and conversation from the inbound event. It checks the customer's message time against the send time. When the caller passes the inbound event's message ID, only that reply can qualify. Replies from a different Page or replies sent before or at the same time as the workflow message do not count. The historical read for a replied condition uses the prior send's operation key and checks for a later customer message in that send's conversation. Reply goals and exits on message-triggered runs can use the saved inbound trigger message instead. The customer must have sent it and Dakly must have received it after the trigger message in the same conversation.
 - `random_split` picks its path from a hash of the run id and step key, so a retry takes the same path. The step row's `outcome` is `path_1` to `path_4`.
 - `exit` ends the run as `done`.
 
@@ -592,9 +592,11 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approved WhatsApp template value. Dakly reads the name saved on the first delivered line of the customer’s most recent delivery. A partial delivery contributes only items the customer received. If the customer has no delivered product name the message can use, the step fails before dispatch.
 
-### Waiting for a workflow reply or link tap (CAMP-14)
+### Workflow reply and link tap rules (CAMP-14)
 
 An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
+
+A condition split can check **Replied after step** for an earlier chat send. When the split runs, it looks up that run's exact send and checks for a saved customer message sent later in the same conversation. Button-specific splits still need a workflow button event source.
 
 ### Order fields in workflow text (ORD-4)
 
@@ -685,6 +687,8 @@ Customer spent and customer orders (CAMP-25) look at the buyer's whole history, 
 A **Create task** step (CAMP-14) adds an open follow-up to the customer's profile and the Follow-ups queue. Add it from **Flow actions** and edit the title in the step panel. The follow-up starts unassigned with no due date. The task and the completed step are saved together so a retried job creates only one follow-up.
 
 **Notify team** adds an Activity notification for active shop members who can view automations. Add the step from **Flow actions** and enter the message in the step panel. The card opens the workflow canvas. Each member gets one card per run and step, even if the same job is retried.
+
+The Inbox handover for **Hand to a person** uses the triggering customer message or a supplied active chat. Without either, it proceeds only when the contact has exactly one open or needs-you chat. The Inbox checks that Chats is still enabled before handing the chat to staff and adding one internal workflow line. A repeat leaves the existing handover in place. Runner wiring follows in a separate change.
 
 Comment steps (CAMP-21) work only in a `comment_on_post` workflow, at most one of each, and the private reply must come before the public one on every path (Meta allows one private reply per comment, within 7 days). `reply_to_comment` posts one of 2 to 5 owner-written wordings; the run id picks the wording, so a retry repeats it and different people get different ones. The graph schema refuses a wording with a digit, a currency word or symbol, or a link, because a public reply never holds a price, phone number or address; the runner checks again before posting. `send_private_reply` sends the owner's text, and with the product card on it adds the product's name and price from the catalogue, only when the post shows one product that is in stock at one price; otherwise it sends the text alone, never a guessed price. The text itself may not name a price. A reply another reply already won, or one past Meta's window, is recorded as `skipped` and the run goes on; a reply Meta refused or did not confirm ends the run as failed and is never sent again. The run log outcomes are `replied_publicly`, `sent_dm` and `skipped`.
 

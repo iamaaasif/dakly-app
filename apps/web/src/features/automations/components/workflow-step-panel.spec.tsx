@@ -29,9 +29,9 @@ function open(step: AutomationStep, eventSources?: EventWaitSource[]) {
 }
 
 describe('WorkflowStepPanel', () => {
-  it('offers earlier tracked messages as split conditions', () => {
+  it('offers earlier chat replies and only tracked messages for link-tap splits', () => {
     Element.prototype.scrollIntoView = vi.fn();
-    open(
+    const onChange = open(
       {
         kind: 'condition',
         paths: [{ condition: { kind: 'placed_order' }, next: 'yes' }],
@@ -43,8 +43,15 @@ describe('WorkflowStepPanel', () => {
       ],
     );
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Condition' }), { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { name: 'Replied after step 1' })).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Tapped the link in step 2' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'Tapped the link in step 1' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'Replied after step 1' }));
+    expect(onChange).toHaveBeenCalledWith({
+      kind: 'condition',
+      paths: [{ condition: { kind: 'replied', stepKey: 'intro', buttonKeys: [] }, next: 'yes' }],
+      elseNext: 'no',
+    });
   });
 
   it('changes a message', () => {
