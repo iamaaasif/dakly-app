@@ -9,8 +9,8 @@ test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/dsn-20-post-wizard');
 
-async function capture(page: Page, name: string, scrollTo?: Locator) {
-  await mkdir(evidence, { recursive: true });
+async function capture(page: Page, name: string, scrollTo?: Locator, directory = evidence) {
+  await mkdir(directory, { recursive: true });
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
@@ -22,7 +22,7 @@ async function capture(page: Page, name: string, scrollTo?: Locator) {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(0);
     await page.screenshot({
-      path: resolve(evidence, `${name}-${width}.png`),
+      path: resolve(directory, `${name}-${width}.png`),
       animations: 'disabled',
     });
   }
@@ -131,7 +131,12 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByRole('radio', { name: /Choose a time/ }).check();
     const upcoming = page.getByRole('region', { name: 'Next open times' });
     await expect(upcoming.locator('time')).toHaveCount(3);
-    await capture(page, 'step-4-next-open-times', upcoming);
+    await capture(
+      page,
+      'step-4-next-open-times',
+      upcoming,
+      resolve(process.cwd(), 'e2e-artifacts/dsn-20'),
+    );
     await page.getByLabel('Schedule date').fill('2027-03-06');
     await page.getByLabel('Schedule time').fill('20:30');
     await capture(page, 'step-4-publish-schedule');
