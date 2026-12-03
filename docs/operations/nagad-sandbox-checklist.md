@@ -18,3 +18,8 @@ Use a disposable shop on a sandbox deployment with its own database and queue an
 For a local run without credentials, use a disposable database and queue. Set `NAGAD_BILLING_MODE=fake` on the API and worker. Starting a billing payment returns directly to the supplied callback URL. The verifier can settle the simulated payment across processes without a Nagad request. Production rejects fake mode. Shop merchant settings select their own environment.
 
 Sandbox confirmation owed. Record the test date and result for each step once the merchant account is available.
+
+## Shop payment links
+
+- In the shop’s merchant panel, register the callback URL shown in Shop payments. Verify that the panel allows the checkout to return the browser to `<SHORT_LINK_BASE_URL>/pay/<short code>?return=1` when that URL has a different HTTPS origin or a dynamic path. Confirm the provider notification separately at `<web-origin>/api/webhooks/payments/nagad`.
+- After the browser returns, reconcile the displayed status with server verification. A return carrying a success status must stay pending until Dakly verifies Nagad’s payment reference and amount.

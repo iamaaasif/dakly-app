@@ -90,7 +90,7 @@ export class RefundsRepository {
     return rows;
   }
 
-  billingPayments(storeId: string) {
+  billingPayments(storeId: string, paymentIntentId?: string) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -108,6 +108,7 @@ export class RefundsRepository {
           and(
             eq(paymentIntents.storeId, storeId),
             eq(paymentIntents.flow, 'billing'),
+            paymentIntentId ? eq(paymentIntents.id, paymentIntentId) : undefined,
             inArray(paymentIntents.status, [...refundableStatuses, 'refunded']),
           ),
         )

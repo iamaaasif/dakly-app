@@ -48,6 +48,7 @@ import { ReconciliationController } from './reconciliation.controller';
 import { AdminRefundController } from './refund.controller';
 import { AdminRefundService } from './refund.service';
 import { RiskyActionConfirmation } from './risky-action-confirmation';
+import { AdminSettlementService } from './settlement.service';
 import { ShopsController } from './shops.controller';
 import { ShopsRepository } from './shops.repository';
 import { ShopsService } from './shops.service';
@@ -155,6 +156,7 @@ import { WalletCreditService } from './wallet-credit.service';
     BreakGlassService,
     WalletCreditService,
     AdminRefundService,
+    AdminSettlementService,
     DataRequestAdminService,
     StoreReopenService,
     StoreSuspensionService,

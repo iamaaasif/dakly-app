@@ -183,7 +183,7 @@ Used for flow A (cards) and flow B (cards). City Bank's e-commerce acquiring run
 #### Reconciliation
 
 - A job runs at 1, 5, 15 and 60 minutes after an intent goes `pending`, and then every 6 hours for 3 days, calling the gateway's query or status API. This catches customers who paid but closed the page before the callback.
-- Every night, Dakly imports or fetches each gateway's settlement report for Dakly's own merchant accounts (flow A) and matches by trxID and amount. Unmatched lines go to the admin panel's Reconciliation queue (tab 11).
+- The nightly job matches settlement lines loaded for Dakly's own merchant accounts (flow A) by gateway, trxID and verified gross amount. Unmatched lines go to the admin Reconciliation queue. The job starts from rows already loaded in `gateway_settlement_lines`. Production report loading still needs a feed.
 - For flow B, Dakly does not reconcile settlements (that money is the shop's), but it shows the shop a CSV export they can match against their own gateway statement.
 
 ### Business rules
@@ -421,7 +421,10 @@ also creates an in-app notice.
 Nightly reconciliation matches loaded settlement lines for Dakly billing by
 gateway, transaction id and verified gross amount. A match updates the line and
 the intent together. Unmatched lines remain available for staff review. Shop and
-sandbox payments are excluded from this settlement match.
+sandbox payments are excluded. A staff match uses a verified live payment on the
+same gateway for the same gross amount. The queue also shows payments still
+waiting for settlement 72 hours after success and opens the standard staff
+refund flow from a matched settlement line.
 
 ### bKash driver (PAY-3)
 
@@ -441,9 +444,9 @@ Staff with `orders.edit` make a link for an order with `POST /orders/:orderId/pa
 - The amount comes from the order, never from the caller's own total. A full payment asks for what is still unpaid. An advance asks for the delivery charge unless staff name an amount; it is refused when it is zero or above what is still unpaid.
 - Making a link moves a cash-on-delivery order to "waiting for advance" (`advance_requested`) and voids the shop's older unpaid links for that order, so one amount is open at a time (PAY-R7). Only to-confirm and to-pack orders that are not synced from another system can take a link.
 - When a payment is verified, the `payment.succeeded` event runs a job that sets the order's received money to verified minus refunded across the order's live intents. Running it twice changes nothing. Sandbox payments never count. A fully paid order is `paid`, a partly paid one `advance_paid`, and an order cancelled meanwhile shows `refund_due`. If more than the order total arrives, the order keeps the total and the extra stays visible on the payment for a refund (PAY-R9).
-- The link address is `SHORT_LINK_BASE_URL/p/<short code>`. A short code is a random UUID. `GET /l/pay/:code/quote` returns the amount in poisha, expiry and status for an open Nagad order payment. The exact short code selects the store and payment. Merchant references cannot open a quote. Closed and missing links give the same response. The quote response is not cached, and the API limits requests per IP. The public page, Turnstile at checkout and refunds follow in the next PAY-6 parts.
+- New links use `SHORT_LINK_BASE_URL/pay/<short code>`. Earlier `/p` links open the same Bangla page. The exact short code selects the store and payment. The customer completes Turnstile and pays the stored amount on Nagad’s hosted checkout. The page reports success only after server verification. IP and checkout-attempt limits apply. `GET /l/pay/:code/quote` returns only the amount in poisha, expiry and open status. The public page has no design and follows order confirmation.
 
-Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns the callback URL and each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. In Settings › Shop payments, owners can connect a live or sandbox account and copy the URL for Nagad callbacks. Saved keys are cleared from the form and the account list shows its mode and status. Owners can replace credentials with `POST /payment-gateways/nagad/:credentialId/replace`. The replacement keeps the mode and has a new credential ID. Started checkouts verify with the original encrypted credentials. New links use the replacement. Owners need to recreate links whose checkout has yet to start. A replacement control and sandbox verification are owed.
+Shop Nagad accounts (PAY-6): owners can save a live or sandbox account with `POST /payment-gateways/nagad`. Dakly checks key format and encrypts the merchant ID and keys for that store. `GET /payment-gateways/nagad` returns the callback URL and each account's ID, mode and status. Saving a second account in the same mode is refused so an existing intent keeps its original credentials. A successful save writes an audit entry. In Settings › Shop payments, owners can connect a live or sandbox account and copy the URL for Nagad callbacks. Saved keys are cleared from the form and the account list shows its mode and status. Owners can replace credentials with `POST /payment-gateways/nagad/:credentialId/replace`. The replacement keeps the mode and has a new credential ID. Started checkouts verify with the original encrypted credentials. New links use the replacement. Owners need to recreate links whose checkout has yet to start. In Shop payments, the owner can use Replace keys beside each connected or needs-attention account. The dialog keeps the existing mode, starts with blank fields and asks the owner to recreate links whose checkout has yet to start. Sandbox verification is owed.
 
 ### Subscription renewal (PAY-7)
 

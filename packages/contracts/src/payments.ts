@@ -140,6 +140,10 @@ export const paymentCallbackSchema = z.strictObject({
 export const orderPaymentLinkKinds = ['advance', 'full'] as const;
 
 export const orderPaymentLinkCodeSchema = z.uuidv4();
+export const startCustomerPaymentSchema = z.strictObject({
+  botCheckToken: z.string().min(1).max(2048),
+});
+export type StartCustomerPayment = z.infer<typeof startCustomerPaymentSchema>;
 export type CustomerPaymentQuote = {
   amountPoisha: number;
   expiresAt: string;

@@ -16,9 +16,11 @@ import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { SupportAuditService } from './support-audit.service';
+import { supportError } from './support.errors';
 import { SupportService } from './support.service';
 
 type Staff = StaffIdentity & { sessionId: string };
+type RefundSource = { settlementLineId?: string };
 
 // One finance or super admin staff member refunds without a second approver (D28). The audit row
 // is committed with the reservation, before the gateway is called.
@@ -32,10 +34,14 @@ export class AdminRefundService {
     @Inject(AiCreditsService) private readonly aiCredits: AiCreditsService,
   ) {}
 
-  payments(staff: Staff, storeId: string): Promise<RefundablePaymentsResponse> {
+  payments(
+    staff: Staff,
+    storeId: string,
+    paymentIntentId?: string,
+  ): Promise<RefundablePaymentsResponse> {
     return this.transaction.run(storeId, async () => {
       await this.support.authorizeRefund(storeId, staff);
-      const payments = await this.refunds.billingPayments(storeId);
+      const payments = await this.refunds.billingPayments(storeId, paymentIntentId);
       const topUps = await this.aiCredits.refundStatusByIntent(
         storeId,
         payments.map((payment) => payment.id),
@@ -52,20 +58,27 @@ export class AdminRefundService {
   async refund(
     staff: Staff,
     storeId: string,
-    input: RefundRequest,
+    input: RefundRequest & RefundSource,
     ip: string,
   ): Promise<RefundResponse> {
     const reserved = await this.transaction.runLocked(storeId, async () => {
       await this.support.authorizeRefund(storeId, staff);
       const replay = await this.refunds.findByKey(storeId, input.idempotencyKey);
-      if (replay) return { refund: replay, isNew: false };
+      if (replay) {
+        assertReplaySource(replay, input);
+        return { refund: replay, isNew: false };
+      }
       await this.audit.record(storeId, {
         id: input.idempotencyKey,
         actor: { kind: 'staff', staffUserId: staff.id },
         action: 'refund.issued',
         reason: input.reason,
         ip,
-        details: { paymentIntentId: input.paymentIntentId, amountPoisha: input.amountPoisha },
+        details: {
+          paymentIntentId: input.paymentIntentId,
+          amountPoisha: input.amountPoisha,
+          ...(input.settlementLineId ? { settlementLineId: input.settlementLineId } : {}),
+        },
         entityType: 'refund',
       });
       // Taking the credits back and reserving the money commit together, or neither does.
@@ -124,13 +137,16 @@ export class AdminRefundService {
   recordManually(
     staff: Staff,
     storeId: string,
-    input: RecordRefundRequest,
+    input: RecordRefundRequest & RefundSource,
     ip: string,
   ): Promise<RefundResponse> {
     return this.transaction.runLocked(storeId, async () => {
       await this.support.authorizeRefund(storeId, staff);
       const replay = await this.refunds.findByKey(storeId, input.idempotencyKey);
-      if (replay) return toResponse(replay);
+      if (replay) {
+        assertReplaySource(replay, input);
+        return toResponse(replay);
+      }
       await this.audit.record(storeId, {
         id: input.idempotencyKey,
         actor: { kind: 'staff', staffUserId: staff.id },
@@ -141,6 +157,7 @@ export class AdminRefundService {
           paymentIntentId: input.paymentIntentId,
           amountPoisha: input.amountPoisha,
           gatewayReference: input.gatewayReference,
+          ...(input.settlementLineId ? { settlementLineId: input.settlementLineId } : {}),
         },
         entityType: 'refund',
       });
@@ -183,4 +200,12 @@ export class AdminRefundService {
       return settled;
     });
   }
+}
+
+function assertReplaySource(
+  replay: { paymentIntentId: string },
+  input: RefundRequest & RefundSource,
+) {
+  if (input.settlementLineId && replay.paymentIntentId !== input.paymentIntentId)
+    throw supportError('REFUND_KEY_CONFLICT');
 }

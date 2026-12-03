@@ -33,6 +33,13 @@ describe('private Ask Dakly history', () => {
       request: AskDaklyRequest,
     ): Promise<AskDaklyAnswer> => {
       recorded.push(request);
+      if (request.question === 'নতুন জামদানি যোগ করুন')
+        return {
+          kind: 'product_draft',
+          text: 'জামদানি যোগ করার খসড়া তৈরি আছে।',
+          draft: { name: 'জামদানি', pricePoisha: 120000, options: [] },
+          creditsLeft: 3,
+        };
       return request.question === 'Ar ki janen?'
         ? { kind: 'cannot_answer', text: 'I can’t answer that yet.' }
         : { kind: 'answer', text: 'মোট ২টি অর্ডার।', sources: ['Orders, today'], creditsLeft: 4 };
@@ -143,5 +150,26 @@ describe('private Ask Dakly history', () => {
       [olderThread, cutoffThread],
     );
     expect(rows).toEqual([{ thread_id: cutoffThread }]);
+  });
+
+  it('keeps the saved product draft private and hides it when product edit access is removed', async () => {
+    const member = {
+      userId: fixture.userA,
+      access: { ...reader, areas: { products: 'edit' as const } },
+    };
+    const { threadId } = await service.ask(fixture.a, member, {
+      question: 'নতুন জামদানি যোগ করুন',
+      history: [],
+    });
+    expect(
+      (await service.messages(fixture.a, member, threadId, { limit: 20 })).items.at(-1),
+    ).toMatchObject({ productDraft: { name: 'জামদানি', pricePoisha: 120000, options: [] } });
+    await expect(
+      service.messages(fixture.a, { ...member, userId: fixture.userB }, threadId, { limit: 20 }),
+    ).rejects.toMatchObject({ code: 'ASK_THREAD_NOT_FOUND' });
+    const readOnly = { ...member, access: { ...reader, areas: { products: 'view' as const } } };
+    expect(
+      (await service.messages(fixture.a, readOnly, threadId, { limit: 20 })).items.at(-1),
+    ).not.toHaveProperty('productDraft');
   });
 });
