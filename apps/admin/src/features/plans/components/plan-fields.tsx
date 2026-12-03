@@ -61,7 +61,10 @@ export function PlanFields({ form, id }: Props) {
               checked={field.value === true}
               onCheckedChange={(checked) => field.onChange(checked === true ? true : undefined)}
             />
-            <span>New sign-ups and renewals use these values. Shops mid-period keep theirs.</span>
+            <span>
+              New sign-ups and renewals use the new price. Allowance changes apply to shops already
+              on this plan.
+            </span>
           </label>
         )}
       />

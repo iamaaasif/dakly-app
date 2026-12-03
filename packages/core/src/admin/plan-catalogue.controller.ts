@@ -3,11 +3,13 @@ import { Body, Controller, Get, Inject, Param, Post, Put, Req } from '@nestjs/co
 import {
   createPlanSchema,
   retirePlanSchema,
+  updatePlanAiCreditsSchema,
   updatePlanSchema,
   type AdminPlan,
   type AdminPlansResponse,
   type CreatePlanInput,
   type RetirePlanInput,
+  type UpdatePlanAiCreditsInput,
   type UpdatePlanInput,
 } from '@dakly/contracts/admin-plans';
 
@@ -34,6 +36,22 @@ export class PlanCatalogueController {
     @Req() request: StaffRequest,
     @Param('code') code: string,
     @Body(new ZodValidationPipe(updatePlanSchema)) change: UpdatePlanInput,
+  ): Promise<AdminPlan> {
+    return this.billing.updatePlan({
+      auditId: newId(),
+      staffUserId: request.staff.id,
+      code,
+      change,
+      ip: request.ip,
+    });
+  }
+
+  @Put(':code/ai-credits')
+  @StaffAccess(true, planEditRoles)
+  updateAiCredits(
+    @Req() request: StaffRequest,
+    @Param('code') code: string,
+    @Body(new ZodValidationPipe(updatePlanAiCreditsSchema)) change: UpdatePlanAiCreditsInput,
   ): Promise<AdminPlan> {
     return this.billing.updatePlan({
       auditId: newId(),

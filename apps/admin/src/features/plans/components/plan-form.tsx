@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
 import type { AdminPlan } from '@dakly/contracts/admin-plans';
+import { aiCreditsLimit } from '@dakly/contracts/plan-pricing';
 import { Button } from '@dakly/ui/button';
 
 import { useUpdatePlan } from '../api/plans';
@@ -19,6 +20,7 @@ export function PlanForm({ plan, onDone }: { plan: AdminPlan; onDone: () => void
       monthlyPricePoisha: plan.monthlyPricePoisha / POISHA_PER_TAKA,
       yearlyPricePoisha: plan.yearlyPricePoisha / POISHA_PER_TAKA,
       limits: plan.limits,
+      expectedAiCredits: plan.limits[aiCreditsLimit] ?? null,
       isPublic: plan.isPublic,
       reason: '',
     },
