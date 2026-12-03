@@ -39,6 +39,14 @@ export type BulkEditRecord = {
   undoUntil: Date;
   undoneAt: Date | null;
 };
+const variantColumns = {
+  id: productVariants.id,
+  productId: productVariants.productId,
+  costPoisha: productVariants.costPoisha,
+  priceOverridePoisha: productVariants.priceOverridePoisha,
+  onHand: productVariants.onHand,
+  reserved: productVariants.reserved,
+};
 const recordColumns = {
   id: productBulkEdits.id,
   changes: productBulkEdits.changes,
@@ -82,17 +90,7 @@ export class ProductBulkEditsRepository {
         .for('no key update');
       if (!locked.length) return [];
       const lockedIds = locked.map((product) => product.id);
-      const selectVariants = () =>
-        tx
-          .select({
-            id: productVariants.id,
-            productId: productVariants.productId,
-            costPoisha: productVariants.costPoisha,
-            priceOverridePoisha: productVariants.priceOverridePoisha,
-            onHand: productVariants.onHand,
-            reserved: productVariants.reserved,
-          })
-          .from(productVariants);
+      const selectVariants = () => tx.select(variantColumns).from(productVariants);
       const activeShopVariants = and(
         eq(productVariants.storeId, storeId),
         ne(productVariants.status, 'archived'),
