@@ -14,6 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { WeeklyPlanItem } from '@dakly/contracts/content-writing';
 import {
   type PostBrief,
   contentKinds,
@@ -97,6 +98,29 @@ export const contentPieces = pgTable(
     check('content_pieces_language', isOneOf(table.language, contentLanguages)),
     check('content_pieces_body_length', sql`char_length(${table.body}) between 1 and 20000`),
     check('content_pieces_ai_provenance', sql`${table.aiRunId} is null or ${table.isAiWritten}`),
+  ],
+);
+
+export const contentWeeklyPlans = pgTable(
+  'content_weekly_plans',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id, { onDelete: 'cascade' }),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    aiRunId: uuid('ai_run_id').notNull(),
+    items: jsonb('items').$type<WeeklyPlanItem[]>().notNull(),
+    approvedAt: timestamptz('approved_at'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('content_weekly_plans_shared_idx')
+      .on(table.storeId, table.approvedAt.desc(), table.id.desc())
+      .where(sql`${table.approvedAt} is not null`),
+    index('content_weekly_plans_creator_idx').on(table.createdByUserId),
   ],
 );
 
