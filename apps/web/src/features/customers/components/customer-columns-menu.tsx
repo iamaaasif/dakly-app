@@ -9,7 +9,12 @@ import {
   DropdownMenuTrigger,
 } from '@dakly/ui/dropdown-menu';
 
-import { type CustomerColumn, customerColumnLabels, customerColumns } from '../customer-columns';
+import {
+  type CustomerColumn,
+  customerColumnLabels,
+  customerColumns,
+  orderColumns,
+} from '../customer-columns';
 import type { ListHref } from '../customers-query';
 import { useUrlRouter } from '@/lib/use-url-query';
 
@@ -21,6 +26,9 @@ type CustomerColumnsMenuProps = {
 
 export function CustomerColumnsMenu({ query, columns, hrefFor }: CustomerColumnsMenuProps) {
   const router = useUrlRouter();
+  const options = query.hasOrdered
+    ? customerColumns
+    : customerColumns.filter((column) => !orderColumns.some((order) => order === column));
   const choose = (column: CustomerColumn, on: boolean) => {
     const chosen = customerColumns.filter((each) =>
       each === column ? on : columns.includes(each),
@@ -36,7 +44,7 @@ export function CustomerColumnsMenu({ query, columns, hrefFor }: CustomerColumns
         <Columns3 aria-hidden="true" size={18} strokeWidth={1.75} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52 p-2">
-        {customerColumns.map((column) => (
+        {options.map((column) => (
           <DropdownMenuCheckboxItem
             key={column}
             checked={columns.includes(column)}

@@ -294,6 +294,26 @@ export class RefundsRepository {
     );
   }
 
+  async subscriptionRefundInvoice(storeId: string, paymentIntentId: string) {
+    const [intent] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({
+          invoiceId: paymentIntents.invoiceId,
+          refundedPoisha: paymentIntents.refundedPoisha,
+        })
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.storeId, storeId),
+            eq(paymentIntents.id, paymentIntentId),
+            eq(paymentIntents.flow, 'billing'),
+            eq(paymentIntents.purpose, 'subscription'),
+          ),
+        ),
+    );
+    return intent;
+  }
+
   async paymentForRefund(storeId: string, refund: Refund) {
     const [intent] = await this.database.forStore(storeId, (tx) =>
       tx

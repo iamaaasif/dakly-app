@@ -23,6 +23,7 @@ import { invoiceError } from './invoices.errors';
 import { InvoicesRepository } from './invoices.repository';
 
 type Row = Awaited<ReturnType<InvoicesRepository['list']>>[number];
+type IssuedInvoice = NonNullable<Awaited<ReturnType<InvoicesRepository['find']>>>;
 
 const linesSchema = z.array(z.strictObject({ name: z.string(), amountPoisha: z.number() }));
 
@@ -90,24 +91,58 @@ export class InvoicesService {
   async issueCreditNote(storeId: string, creditedInvoiceId: string): Promise<string> {
     const original = await this.repository.find(storeId, creditedInvoiceId);
     if (!original) throw invoiceError('INVOICE_NOT_FOUND');
-    const now = this.clock.now();
-    const financialYear = financialYearOf(now);
-    const sequence = await this.repository.nextSequence(storeId, financialYear);
     const id = randomUUID();
-    await this.repository.insert(storeId, {
+    await this.insertCreditNote(storeId, original, {
       id,
-      number: invoiceNumber(financialYear, sequence),
-      financialYear,
-      kind: 'credit_note',
-      creditedInvoiceId,
       lines: linesSchema
         .parse(original.lines)
         .map((line) => ({ ...line, name: `Refund of ${line.name}` })),
-      billTo: original.billTo as InvoiceBillTo,
       subtotalPoisha: original.subtotalPoisha,
-      vatRateBasisPoints: original.vatRateBasisPoints,
       vatPoisha: original.vatPoisha,
-      totalPoisha: original.totalPoisha,
+    });
+    return id;
+  }
+
+  // The recorded refund and its note share the refund ID for retries. The payment lock
+  // serializes partial refunds before their credits and VAT are split.
+  async issueSubscriptionRefundNote(
+    storeId: string,
+    refund: { refundId: string; invoiceId: string; amountPoisha: number; refundedPoisha: number },
+  ): Promise<void> {
+    if (await this.repository.find(storeId, refund.refundId)) return;
+    const original = await this.repository.find(storeId, refund.invoiceId);
+    if (!original) throw invoiceError('INVOICE_NOT_FOUND');
+    const before = Math.min(original.totalPoisha, refund.refundedPoisha - refund.amountPoisha);
+    const after = Math.min(original.totalPoisha, refund.refundedPoisha);
+    const totalPoisha = after - before;
+    if (totalPoisha <= 0) return;
+    const vatPoisha = creditedVat(original, after) - creditedVat(original, before);
+    const subtotalPoisha = totalPoisha - vatPoisha;
+    await this.insertCreditNote(storeId, original, {
+      id: refund.refundId,
+      lines: [{ name: `Refund of invoice ${original.number}`, amountPoisha: subtotalPoisha }],
+      subtotalPoisha,
+      vatPoisha,
+    });
+  }
+
+  private async insertCreditNote(
+    storeId: string,
+    original: IssuedInvoice,
+    credit: { id: string; lines: InvoiceLine[]; subtotalPoisha: number; vatPoisha: number },
+  ) {
+    const now = this.clock.now();
+    const financialYear = financialYearOf(now);
+    const sequence = await this.repository.nextSequence(storeId, financialYear);
+    await this.repository.insert(storeId, {
+      ...credit,
+      number: invoiceNumber(financialYear, sequence),
+      financialYear,
+      kind: 'credit_note',
+      creditedInvoiceId: original.id,
+      billTo: original.billTo as InvoiceBillTo,
+      vatRateBasisPoints: original.vatRateBasisPoints,
+      totalPoisha: credit.subtotalPoisha + credit.vatPoisha,
       status: 'paid',
       issuedAt: now,
       paidAt: now,
@@ -117,7 +152,6 @@ export class InvoicesService {
       paymentReference: original.paymentReference,
       purchaseKind: original.purchaseKind,
     });
-    return id;
   }
 
   private async issuePaid(
@@ -201,4 +235,10 @@ function toSummary(row: Row): InvoiceSummary {
     paymentReference: row.paymentReference,
     purchaseKind: row.purchaseKind,
   };
+}
+
+function creditedVat(original: IssuedInvoice, amountPoisha: number): number {
+  // Round the cumulative VAT so the last partial refund credits the original VAT exactly.
+  const gross = BigInt(original.totalPoisha);
+  return Number((BigInt(amountPoisha) * BigInt(original.vatPoisha) + gross / 2n) / gross);
 }
