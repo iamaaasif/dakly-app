@@ -89,7 +89,7 @@ export class PaymentsRepository {
   async subscriptionCheckout(storeId: string, now: Date) {
     const [intent] = await this.database.forStore(storeId, (tx) =>
       tx
-        .select(intentColumns)
+        .select({ ...intentColumns, createdAt: paymentIntents.createdAt })
         .from(paymentIntents)
         .where(
           and(

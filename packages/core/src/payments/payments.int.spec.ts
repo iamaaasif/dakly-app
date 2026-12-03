@@ -5,7 +5,7 @@ import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Queue } from 'bullmq';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
@@ -296,6 +296,49 @@ describe('Payment intents (Postgres)', () => {
     await expect(payments.subscriptionCheckout(storeB, expiresAt)).resolves.toBeUndefined();
   });
 
+  it('keeps a paid stale upgrade in review and releases its subscription checkout', async () => {
+    const expiresAt = new Date(now.getTime() + 60_000);
+    const intent = await payments.create(
+      storeA,
+      {
+        flow: 'billing',
+        purpose: 'subscription',
+        gateway: 'nagad',
+        amountPoisha: 12000,
+        expiresAt,
+      },
+      undefined,
+      {
+        planId: 'growth',
+        billingCycle: 'monthly',
+        periodEnd: expiresAt.toISOString(),
+        upgrade: { fromPlanId: 'starter', pricePoisha: 149_000, subtotalPoisha: 10_435 },
+      },
+    );
+    await payments.redirected(storeA, intent.id, 'stale-upgrade');
+    await payments.applyStatus(storeA, intent.id, paid(intent.merchantReference), now);
+    await expect(payments.succeededSubscriptionPayment(storeA, intent.id)).resolves.toMatchObject({
+      succeededAt: now,
+    });
+    await expect(payments.subscriptionCheckout(storeA, now)).resolves.toMatchObject({
+      id: intent.id,
+    });
+
+    await expect(
+      payments.flagSubscriptionUpgradeForReview(storeB, intent.id),
+    ).rejects.toMatchObject({ code: 'PAYMENT_INTENT_NOT_FOUND' });
+    await expect(payments.subscriptionCheckout(storeA, now)).resolves.toMatchObject({
+      id: intent.id,
+    });
+    await payments.flagSubscriptionUpgradeForReview(storeA, intent.id);
+    await payments.flagSubscriptionUpgradeForReview(storeA, intent.id);
+    await expect(repository.find(storeA, intent.id)).resolves.toMatchObject({
+      status: 'needs_review',
+      succeededAt: now,
+    });
+    await expect(payments.subscriptionCheckout(storeA, expiresAt)).resolves.toBeUndefined();
+  });
+
   it('writes one callback event when the same delivery races itself', async () => {
     const intent = await pendingIntent();
     const original = JSON.stringify(intent.merchantReference);
@@ -330,7 +373,12 @@ describe('Payment intents (Postgres)', () => {
     const published = await admin.db
       .select({ type: outboxEvents.type })
       .from(outboxEvents)
-      .where(eq(outboxEvents.storeId, storeA));
+      .where(
+        and(
+          eq(outboxEvents.storeId, storeA),
+          sql`${outboxEvents.payload}->>'paymentIntentId' = ${intent.id}`,
+        ),
+      );
     expect(published.map(({ type }) => type).sort()).toEqual([
       'payment.succeeded',
       'payment.verification_requested',

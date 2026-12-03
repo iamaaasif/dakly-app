@@ -1,7 +1,9 @@
-import { Body, Controller, HttpCode, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
 
 import {
   startSubscriptionPaymentSchema,
+  subscriptionUpgradeQuoteSchema,
+  type SubscriptionUpgradeQuote,
   type StartSubscriptionPayment,
   type SubscriptionPaymentCheckout,
 } from '@dakly/contracts/payments';
@@ -17,6 +19,15 @@ export class SubscriptionCheckoutController {
   constructor(
     @Inject(SubscriptionCheckoutService) private readonly checkout: SubscriptionCheckoutService,
   ) {}
+
+  @Get('subscription-payment/upgrade-quote')
+  @RequirePermission('billing.edit')
+  previewUpgrade(
+    @CurrentStore() storeId: string,
+    @Query(new ZodValidationPipe(subscriptionUpgradeQuoteSchema)) input: { planCode: string },
+  ): Promise<SubscriptionUpgradeQuote> {
+    return this.checkout.previewUpgrade(storeId, input.planCode);
+  }
 
   @Post('subscription-payment')
   @HttpCode(200)

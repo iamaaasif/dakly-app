@@ -20,6 +20,7 @@ const overview: PlanOverview = {
   billingCycle: 'monthly',
   pendingBillingCycle: null,
   pricePoisha: 349_000,
+  catalogueMonthlyPricePoisha: 349_000,
   vatRateBasisPoints: 1500,
   nextBillPoisha: 401_350,
   trialEndsAt: null,
@@ -61,12 +62,22 @@ const plans: PlansResponse = {
       trialDays: 14,
       limits: { customers: 10_000, ai_credits: 500 },
     },
+    {
+      code: 'pro',
+      name: 'Pro',
+      monthlyPricePoisha: 799_000,
+      quarterlyPricePoisha: 2_157_300,
+      yearlyPricePoisha: 7_990_000,
+      trialDays: 14,
+      limits: { customers: 20_000 },
+    },
   ],
 };
 
 function show(
   record: (path: string, method: string, body?: string) => void = () => undefined,
   view = 'overview',
+  baseOverview = overview,
 ) {
   vi.stubGlobal(
     'fetch',
@@ -76,6 +87,14 @@ function show(
         '/plans': plans,
         '/invoices': { invoices: [], nextCursor: null },
         '/ai-credit-packs': { packs: [], custom: null, gateways: [], vatRateBasisPoints: 0 },
+        '/subscription-payment': { redirectUrl: '#nagad' },
+        '/subscription-payment/upgrade-quote': {
+          periodEnd: overview.periodEnd,
+          remainingPricePoisha: 160_000,
+          unusedCreditPoisha: 70_000,
+          vatPoisha: 13_500,
+          amountPoisha: 103_500,
+        },
         '/plan-change': {
           pendingPlanCode: null,
           pendingBillingCycle:
@@ -86,7 +105,7 @@ function show(
       };
       const payload =
         Object.entries(responses).find(([suffix]) => path.split('?')[0]?.endsWith(suffix))?.[1] ??
-        overview;
+        baseOverview;
       return Response.json(payload, {
         headers: { 'x-session-context': 'verified' },
       });
@@ -159,6 +178,27 @@ describe('Plan and usage', () => {
     show(undefined, 'plans');
     expect(await screen.findByRole('button', { name: 'Downgrade to Free' })).toBeTruthy();
     expect(screen.getByText('500 AI credits a month')).toBeTruthy();
+  });
+
+  it('shows the server quote and sends the confirmed upgrade to Nagad', async () => {
+    const sent: unknown[] = [];
+    show(
+      (path, method, body) => {
+        if (path.endsWith('/subscription-payment') && method === 'POST' && body)
+          sent.push(JSON.parse(body));
+      },
+      'plans',
+      { ...overview, planCode: 'retired-growth' },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }));
+    const dialog = screen.getByRole('dialog', { name: 'Upgrade to Pro' });
+    expect(await within(dialog).findByText('Due today')).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: /Pay.*1,035/ }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { gateway: 'nagad', upgradePlanCode: 'pro', maximumAmountPoisha: 103_500 },
+      ]),
+    );
   });
 
   it('uses live cycle prices and schedules a quarterly plan change', async () => {

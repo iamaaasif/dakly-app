@@ -3,6 +3,7 @@ import type { SubscriptionPaymentTerms } from '@dakly/contracts/payments';
 import { cyclePricePoisha, monthsPerBillingCycle } from '@dakly/contracts/plan-pricing';
 
 import { DAY_MS } from '../platform/time';
+import { billingError } from './billing.errors';
 
 type Cycle = (typeof billingCycles)[number];
 type CyclePrices = { monthlyPricePoisha: number };
@@ -10,6 +11,17 @@ type CyclePrices = { monthlyPricePoisha: number };
 // The one place a cycle turns into a catalogue price; the discounts live in plan-pricing.ts.
 export function priceForCycle(plan: CyclePrices, cycle: Cycle): number {
   return cyclePricePoisha(plan.monthlyPricePoisha, cycle);
+}
+
+// A paid plan with a zero price for a cycle means staff have not set that price yet.
+export function offeredPrice(plan: Parameters<typeof priceForCycle>[0], cycle: Cycle) {
+  const price = priceForCycle(plan, cycle);
+  if (price === 0 && plan.monthlyPricePoisha > 0) throw billingError('CYCLE_NOT_OFFERED');
+  return price;
+}
+
+export function isOffered(plan: { kind: string; isPublic: boolean; retiredAt: Date | null }) {
+  return plan.kind === 'plan' && plan.isPublic && plan.retiredAt === null;
 }
 
 // Days after the due date. The first three are retries, the last starts read-only mode (PAY-R15).
