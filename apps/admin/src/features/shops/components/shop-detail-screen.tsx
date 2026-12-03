@@ -15,6 +15,7 @@ import { formatDate } from '@/lib/format-date';
 type Props = {
   storeId: string;
   tab?: string;
+  billing: ReactNode;
   credits: ReactNode;
   refunds: ReactNode;
   reopen: ReactNode;
@@ -25,6 +26,7 @@ type Props = {
 export function ShopDetailScreen({
   storeId,
   tab,
+  billing,
   credits,
   refunds,
   reopen,
@@ -66,7 +68,7 @@ export function ShopDetailScreen({
             <ShopSuspensionBanner reason={shop.suspendedReason} />
           ) : null}
           {shop.status === 'closing' ? reopen : null}
-          <ShopDetailTabs {...{ shop, tab, credits, refunds, dangerAccess }} />
+          <ShopDetailTabs {...{ shop, tab, billing, credits, refunds, dangerAccess }} />
         </>
       ) : null}
     </main>
