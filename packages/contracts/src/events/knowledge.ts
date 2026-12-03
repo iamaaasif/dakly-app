@@ -6,3 +6,7 @@ export const knowledgeIndexRequestedEventSchema = z.strictObject({
   occurredAt: z.iso.datetime(),
   payload: z.strictObject({ knowledgeItemId: z.uuid() }),
 });
+
+export const knowledgeIndexSucceededEventSchema = knowledgeIndexRequestedEventSchema.extend({
+  type: z.literal('knowledge.index_succeeded'),
+});

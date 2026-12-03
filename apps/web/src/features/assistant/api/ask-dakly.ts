@@ -7,7 +7,12 @@ import type {
   AssistantSavedMessage,
   AssistantThread,
 } from '@dakly/contracts/assistant';
+import type {
+  ApplyProductBulkEditInput,
+  ProductBulkEditResponse,
+} from '@dakly/contracts/product-bulk-edits';
 
+import { productsKeys } from '@/lib/product-query-keys';
 import { useStoreRequest } from '@/lib/store-request';
 
 export function useAskDakly() {
@@ -19,6 +24,17 @@ export function useAskDakly() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['assistant-history', contextTag] });
     },
+  });
+}
+
+export function useApplySavedProductReview() {
+  const { request } = useStoreRequest();
+  const client = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (body: ApplyProductBulkEditInput) =>
+      request<ProductBulkEditResponse>('/products/bulk-edits', { method: 'POST', body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: productsKeys.all }),
   });
 }
 

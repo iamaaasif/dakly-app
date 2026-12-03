@@ -12,8 +12,11 @@ import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-s
 
 import { OwnerIsolationFixture } from '../../../test/owner-isolation-fixture';
 import { newId } from '../../platform/database/new-id';
+import { StoreTransaction } from '../../platform/database/store-transaction';
 import { TenantDatabase } from '../../platform/database/tenant-database';
 import { UploadSafetyService } from '../../platform/file-storage/upload-safety.service';
+import { OutboxRepository } from '../../platform/outbox/outbox.repository';
+import { OutboxService } from '../../platform/outbox/outbox.service';
 import type { AiService } from '../ai.service';
 import { IndexKnowledgeJob } from './jobs/index-knowledge.job';
 import { KnowledgeIndexService } from './knowledge-index.service';
@@ -27,7 +30,10 @@ const noPages = {} as WebPageFetcher;
 describe('KnowledgeRepository', () => {
   const fixture = new OwnerIsolationFixture();
   const app = createDatabase(process.env.DATABASE_URL!);
-  const repository = new KnowledgeRepository(new TenantDatabase(app.db));
+  const tenant = new TenantDatabase(app.db);
+  const repository = new KnowledgeRepository(tenant);
+  const transaction = new StoreTransaction(tenant);
+  const outbox = new OutboxService(new OutboxRepository(app.db, tenant), transaction);
   const now = new Date('2026-11-18T15:00:00Z');
 
   beforeAll(async () => fixture.setup());
@@ -40,6 +46,10 @@ describe('KnowledgeRepository', () => {
     await fixture.connection.pool.query('delete from files where store_id=any($1::uuid[])', [
       [fixture.a, fixture.b],
     ]);
+    await fixture.connection.pool.query(
+      'delete from outbox_events where store_id=any($1::uuid[])',
+      [[fixture.a, fixture.b]],
+    );
     await fixture.close();
   });
 
@@ -87,6 +97,11 @@ describe('KnowledgeRepository', () => {
 
     await runIndex(indexer, item);
     expect(await chunksFor(item.id)).toEqual(chunks);
+    const events = await fixture.connection.pool.query(
+      "select payload from outbox_events where store_id = $1 and type = 'knowledge.index_succeeded' and payload->>'knowledgeItemId' = $2",
+      [fixture.a, item.id],
+    );
+    expect(events.rows).toEqual([{ payload: { knowledgeItemId: item.id } }]);
   });
 
   it.each([
@@ -146,7 +161,16 @@ describe('KnowledgeRepository', () => {
       },
     } as AiService;
     const job = new IndexKnowledgeJob(
-      new KnowledgeIndexService(repository, storage, ai, noPages, safeUploads),
+      new KnowledgeIndexService(
+        repository,
+        storage,
+        ai,
+        noPages,
+        safeUploads,
+        transaction,
+        outbox,
+        { now: () => now },
+      ),
     );
     const event = {
       id: newId(),
@@ -269,7 +293,16 @@ describe('KnowledgeRepository', () => {
       },
     } as unknown as AiService;
     await runIndex(
-      new KnowledgeIndexService(repository, {} as FileStorageDriver, ai, noPages, safeUploads),
+      new KnowledgeIndexService(
+        repository,
+        {} as FileStorageDriver,
+        ai,
+        noPages,
+        safeUploads,
+        transaction,
+        outbox,
+        { now: () => now },
+      ),
       item,
     );
     expect(embedded).toEqual([['Showroom kothay?\nHouse 12.\nKeywords: dokan']]);
@@ -316,6 +349,9 @@ describe('KnowledgeRepository', () => {
       {} as AiService,
       noPages,
       safeUploads,
+      transaction,
+      outbox,
+      { now: () => now },
     );
     await runIndex(indexer, item);
     await expectRejected(item, 'knowledge_file_size_limit');
@@ -384,6 +420,9 @@ describe('KnowledgeRepository', () => {
       ai,
       noPages,
       new UploadSafetyService(new FakeMalwareScanDriver(verdict)),
+      transaction,
+      outbox,
+      { now: () => now },
     );
   }
 

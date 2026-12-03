@@ -6,6 +6,10 @@ import type { AiPracticeService } from '../ai-agent/ai-practice.service';
 import { AppError } from '../platform/errors/app-error';
 import type { StoresService } from '../stores/stores.service';
 import { GoldenEvalService } from './golden-eval.service';
+import {
+  fileKnowledgeGoldenCases,
+  fileKnowledgeRecordedOutcomes,
+} from './golden-set.file-knowledge';
 import { activeGoldenCases, allRecordedOutcomes } from './golden-set.sample';
 
 // Built here because a test may not import another feature's error file.
@@ -23,7 +27,9 @@ vi.mock('../platform/config/env', () => ({ loadEnv: () => env }));
 
 const answerFrom = (outcomes: typeof allRecordedOutcomes) => {
   const ask = vi.fn(async (_storeId: string, question: string) => {
-    const golden = activeGoldenCases.find((item) => item.question === question)!;
+    const golden = [...activeGoldenCases, ...fileKnowledgeGoldenCases].find(
+      (item) => item.question === question,
+    )!;
     return outcomes[golden.id]!;
   });
   return { askForEvaluation: ask } as unknown as AiPracticeService;
@@ -60,6 +66,44 @@ describe('GoldenEvalService.runNightly', () => {
     const service = new GoldenEvalService(practice, alerts, runs, stores);
     await expect(service.runNightly()).resolves.toBeUndefined();
     expect(practice.askForEvaluation).not.toHaveBeenCalled();
+  });
+
+  it('reruns the guarded eval with file cases after a knowledge change in its configured shop', async () => {
+    const practice = answerFrom({ ...allRecordedOutcomes, ...fileKnowledgeRecordedOutcomes });
+    const service = new GoldenEvalService(practice, alerts, runs, stores);
+    await expect(service.runAfterKnowledgeChange(env.AI_EVAL_STORE_ID!)).resolves.toMatchObject({
+      passed: true,
+    });
+    expect(withDailyEvalLimit).toHaveBeenCalledExactlyOnceWith(
+      env.AI_EVAL_STORE_ID,
+      env.AI_DAILY_STORE_COST_CEILING_MICRO_USD,
+      expect.any(Function),
+    );
+    for (const { question } of fileKnowledgeGoldenCases) {
+      expect(practice.askForEvaluation).toHaveBeenCalledWith(env.AI_EVAL_STORE_ID, question, false);
+    }
+  });
+
+  it('fails a post-index run that hands over an ordinary stock question', async () => {
+    const stockCaseId = 'file-reindexed-stock-banglish';
+    const practice = answerFrom({
+      ...allRecordedOutcomes,
+      ...fileKnowledgeRecordedOutcomes,
+      [stockCaseId]: { kind: 'handover', reason: 'other' },
+    });
+    const service = new GoldenEvalService(practice, alerts, runs, stores);
+    await expect(service.runAfterKnowledgeChange(env.AI_EVAL_STORE_ID!)).resolves.toMatchObject({
+      passed: false,
+    });
+    expect(notify.mock.calls[0]?.[1]).toContain(`Unneeded buyer hand-overs: ${stockCaseId}`);
+  });
+
+  it('does not run a queued knowledge eval after the eval shop changes', async () => {
+    const practice = answerFrom(allRecordedOutcomes);
+    const service = new GoldenEvalService(practice, alerts, runs, stores);
+    await expect(service.runAfterKnowledgeChange('another-shop')).resolves.toBeUndefined();
+    expect(practice.askForEvaluation).not.toHaveBeenCalled();
+    expect(withDailyEvalLimit).not.toHaveBeenCalled();
   });
 
   it('returns a passing report without an alert', async () => {
