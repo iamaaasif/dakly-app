@@ -292,6 +292,32 @@ it('fails the message and tells the owner when the provider rejects the credenti
   expect(notices.rows).toContainEqual({ type: 'channel.needs_reconnect', user_id: f.userA });
 });
 
+it.each(['staff_reply', 'transactional'] as const)(
+  'discards queued %s messages during closure and on retry after recovery',
+  async (category) => {
+    const { messageId } = await queuedReply({ kind: 'system' }, category);
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const { pool } = f.connection;
+    await pool.query(
+      "update stores set status = 'closing', delete_after = now() + interval '30 days' where id = $1",
+      [f.a],
+    );
+    try {
+      await dispatch.sendQueuedMessage(f.a, messageId);
+      expect(await f.row('messages', messageId)).toMatchObject({
+        status: 'failed',
+        error_code: 'store_inactive',
+      });
+    } finally {
+      await pool.query("update stores set status = 'active', delete_after = null where id = $1", [
+        f.a,
+      ]);
+    }
+    await dispatch.sendQueuedMessage(f.a, messageId);
+    expect(provider).not.toHaveBeenCalled();
+  },
+);
+
 it('checks the reply window again at dispatch', async () => {
   const { messageId } = await queuedReply();
   vi.mocked(app.get(Clock).now).mockReturnValue(new Date(now.getTime() + DAY_MS));
