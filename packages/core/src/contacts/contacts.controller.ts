@@ -33,6 +33,8 @@ import {
   contactExportQuerySchema,
   contactListQuerySchema,
   createContactSchema,
+  type SetContactBlockedInput,
+  setContactBlockedSchema,
   updateContactSchema,
 } from '@dakly/contracts/contacts';
 import type { StoreAccess } from '@dakly/contracts/team';
@@ -42,6 +44,7 @@ import { CurrentAccess } from '../platform/tenancy/current-access.decorator';
 import { CurrentStore } from '../platform/tenancy/current-store.decorator';
 import { CurrentUser } from '../platform/tenancy/current-user.decorator';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
+import { ContactClassificationService } from './contact-classification.service';
 import { ContactErasureService } from './contact-erasure.service';
 import { ContactExportService } from './contact-export.service';
 import { ContactListService } from './contact-list.service';
@@ -71,6 +74,8 @@ export class ContactsController {
     @Inject(ContactExportService) private readonly exports: ContactExportService,
     @Inject(ContactTagsService) private readonly tags: ContactTagsService,
     @Inject(ContactErasureService) private readonly erasureService: ContactErasureService,
+    @Inject(ContactClassificationService)
+    private readonly classification: ContactClassificationService,
   ) {}
 
   @Post()
@@ -193,6 +198,22 @@ export class ContactsController {
       access,
       actor: { kind: 'user', userId },
     });
+  }
+
+  @Patch(':contactId/blocked')
+  @RequirePermission('customers.edit')
+  @HttpCode(204)
+  setBlocked(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Body(new ZodValidationPipe(setContactBlockedSchema)) input: SetContactBlockedInput,
+  ): Promise<void> {
+    return this.classification.setBlocked(
+      storeId,
+      { contactId, ...input },
+      { kind: 'user', userId },
+    );
   }
 
   @Post(':contactId/erase')

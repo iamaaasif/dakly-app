@@ -38,6 +38,8 @@ const SOURCES: Record<InsightSource, readonly string[] | null> = {
   store: ['order_link', 'manual', 'pos_csv', 'khata_import'],
 };
 
+const CAMPAIGN_PREPARATION_MS = 60 * 60 * 1000;
+
 const CARD_ORDER: readonly InsightKind[] = [
   'first_product_regulars',
   'due_to_reorder',
@@ -76,8 +78,19 @@ export class CustomerInsightsService {
         builtAt: row.builtAt.toISOString(),
       }))
       .sort((a, b) => CARD_ORDER.indexOf(a.kind) - CARD_ORDER.indexOf(b.kind));
+    const bestTime = insights.find(({ figures }) => figures.kind === 'best_time')?.figures;
+    const bestSlot = bestTime?.kind === 'best_time' ? bestTime.topSlots[0] : undefined;
+    const suggestedCampaignTime =
+      bestSlot &&
+      (await this.repository.nextCampaignTime(storeId, {
+        weekday: bestSlot.weekday,
+        hour: bestSlot.hour,
+        timeZone: window.timeZone,
+        earliest: new Date(this.clock.now().getTime() + CAMPAIGN_PREPARATION_MS),
+      }));
     return {
       source,
+      suggestedCampaignTime,
       periodStart: window.periodStart,
       periodEnd: window.periodEnd,
       ordersInPeriod,
@@ -138,7 +151,7 @@ export class CustomerInsightsService {
     await this.repository.saveSentences(storeId, insightId, { fact, tip }, result.aiRunId);
   }
 
-  private async window(storeId: string, source: InsightSource): Promise<InsightWindow> {
+  async window(storeId: string, source: InsightSource): Promise<InsightWindow> {
     const timeZone = await this.stores.timeZone(storeId);
     const now = this.clock.now();
     const periodEnd = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);

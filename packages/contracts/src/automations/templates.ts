@@ -1,5 +1,6 @@
 import { releaseOneMessagingChannels } from '../channels';
 import { type AutomationPrerequisite } from './catalogue';
+import { firstOrderFollowUp } from './first-order-follow-up';
 import {
   type AutomationChannel,
   type AutomationGraph,
@@ -264,6 +265,7 @@ export const automationTemplates = {
       },
     },
   },
+  first_order_follow_up: firstOrderFollowUp,
   cancellation_follow_up: {
     name: 'Cancellation follow-up',
     description: 'Ask a customer whose order was cancelled whether you can help.',

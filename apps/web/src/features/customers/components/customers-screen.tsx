@@ -1,5 +1,6 @@
 'use client';
 import { Users } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { formatCount } from '@dakly/contracts/money';
@@ -48,12 +49,12 @@ export function CustomersScreen(initial: CustomersScreenState) {
             : undefined
         }
         actions={
-          <UrlLink
+          <Link
             href="/customers/insights"
             className="text-sm font-medium text-action hover:underline"
           >
             Customer insights
-          </UrlLink>
+          </Link>
         }
       />
       <TableCard className="motion-enter">
