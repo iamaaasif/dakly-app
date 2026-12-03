@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type {
+  PostingSlot,
   PostingSlotsResponse,
   RecommendedPostingSlots,
   SavePostingSlotsInput,
@@ -13,8 +14,12 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
+import { nextPostingSlot } from './next-posting-slot';
 import { recommendPostingSlots } from './recommended-posting-times';
 import { socialError } from './social.errors';
+import { SocialRepository } from './social.repository';
+
+const OPEN_TIMES_COUNT = 3;
 
 type PostingConnection = Awaited<
   ReturnType<ChannelConnectionsService['postingConnections']>
@@ -29,6 +34,7 @@ export class PostingSlotsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(OrderReportingService) private readonly orders: OrderReportingService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(SocialRepository) private readonly repository: SocialRepository,
   ) {}
 
   async postingSlots(storeId: string, channelConnectionId: string): Promise<PostingSlotsResponse> {
@@ -71,10 +77,37 @@ export class PostingSlotsService {
   ): Promise<PostingSlotsResponse> {
     if (!connection || connection.status === 'disconnected')
       throw socialError('POST_CONNECTION_NOT_FOUND');
+    const timeZone = await this.stores.timeZone(storeId);
+    const slots = connection.postingSlots ?? recommendPostingSlots([]).slots;
     return {
       channelConnectionId: connection.id,
-      timeZone: await this.stores.timeZone(storeId),
-      slots: connection.postingSlots ?? recommendPostingSlots([]).slots,
+      timeZone,
+      slots,
+      nextOpenTimes: await this.nextOpenTimes(storeId, connection.id, slots, timeZone),
     };
+  }
+
+  private async nextOpenTimes(
+    storeId: string,
+    channelConnectionId: string,
+    slots: PostingSlot[],
+    timeZone: string,
+  ): Promise<string[]> {
+    if (!slots.length) return [];
+    const now = this.clock.now();
+    const reservations = await this.repository.reservedTimes(storeId, [channelConnectionId], {
+      from: new Date(now.getTime() - DAY_MS),
+    });
+    const unavailable = new Set(
+      reservations.flatMap(({ scheduledFor }) => (scheduledFor ? [scheduledFor.getTime()] : [])),
+    );
+    const openTimes: string[] = [];
+    while (openTimes.length < OPEN_TIMES_COUNT) {
+      const next = nextPostingSlot(slots, now, timeZone, unavailable);
+      if (!next) break;
+      openTimes.push(next.toISOString());
+      unavailable.add(next.getTime());
+    }
+    return openTimes;
   }
 }
