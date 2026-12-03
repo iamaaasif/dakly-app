@@ -1,5 +1,6 @@
 import { releaseOneMessagingChannels } from '../channels';
 import { type AutomationPrerequisite } from './catalogue';
+import { deliveryFeedback } from './delivery-feedback';
 import { firstOrderFollowUp } from './first-order-follow-up';
 import {
   type AutomationChannel,
@@ -235,6 +236,7 @@ export const automationTemplates = {
       },
     },
   },
+  delivery_feedback: deliveryFeedback,
   thank_you_first_order: {
     name: 'Thank you after the first order',
     description: 'Thank a new customer the day after their first order.',

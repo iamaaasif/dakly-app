@@ -134,3 +134,44 @@ test('filters the template library and copies a ready workflow into a draft', as
     await db.pool.end();
   }
 });
+
+test('copies the delivery feedback template into a draft', async ({ context, page, baseURL }) => {
+  const { token } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  await context.addCookies([
+    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  const { contextTag } = await (await context.request.get('/api/me/context')).json();
+  const headers = { Origin: baseURL!, 'X-Session-Context': contextTag };
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  let id: string | undefined;
+  try {
+    await page.goto('/automations/new?type=post_purchase');
+    const card = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'Delivery feedback', exact: true }) });
+    await expect(card).toBeVisible();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/ord-4-delivery-feedback');
+    await mkdir(evidence, { recursive: true });
+    for (const [width, height] of [
+      [1440, 900],
+      [360, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await card.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(evidence, `delivery-feedback-${width}.png`) });
+    }
+    await card.getByRole('button', { name: 'Use workflow Delivery feedback' }).click();
+    await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}\/canvas$/);
+    id = new URL(page.url()).pathname.split('/')[2];
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      templateKey: 'delivery_feedback',
+      status: 'draft',
+      graph: automationTemplates.delivery_feedback.graph,
+    });
+  } finally {
+    if (id) await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
