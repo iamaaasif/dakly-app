@@ -2793,6 +2793,64 @@ fixture('GET /imports/:importId', async () => {
   });
   await hidden(b, 'GET', (value) => `/imports/${value}`, id);
 });
+const posMapping = { mapping: { reference: 0, soldAt: 1, total: 2, phone: 3 } };
+
+async function posImport(shop: Shop) {
+  const body = new TextEncoder().encode('Ref,Date,Total,Phone\nR-1,2026-11-01,225.50,01712345678');
+  const issued = (
+    await success(shop, 'POST', '/pos-imports', 201, { sizeBytes: body.byteLength })
+  ).json();
+  expect(
+    (
+      await fetch(issued.uploadUrl, {
+        method: 'PUT',
+        body,
+        headers: { 'Content-Type': 'text/csv' },
+      })
+    ).status,
+  ).toBe(200);
+  return issued.importId as string;
+}
+
+fixture('POST /pos-imports', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  expect(await f.row('imports', id)).toMatchObject({ store_id: a.id, kind: 'pos_csv' });
+  expect((await f.request(b.member, 'POST', '/pos-imports', { sizeBytes: 120 })).statusCode).toBe(
+    403,
+  );
+});
+
+fixture('POST /pos-imports/:importId/preview', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}/preview`;
+  expect((await success(a, 'POST', url(id), 200, posMapping)).json()).toMatchObject({
+    counts: { new: 1 },
+  });
+  await hidden(b, 'POST', url, id, () => posMapping);
+  await hidden(a, 'POST', url, await customerImport(a), () => posMapping);
+});
+
+fixture('POST /pos-imports/:importId/start', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}/start`;
+  await hidden(b, 'POST', url, id, () => posMapping);
+  expect((await success(a, 'POST', url(id), 202, posMapping)).json()).toMatchObject({
+    id,
+    status: 'importing',
+  });
+});
+
+fixture('GET /pos-imports/:importId', async () => {
+  const { a, b } = await pair();
+  const id = await posImport(a);
+  const url = (value: string) => `/pos-imports/${value}`;
+  expect((await success(a, 'GET', url(id), 200)).json()).toMatchObject({ id, status: 'uploaded' });
+  await hidden(b, 'GET', url, id);
+});
+
 async function productImport(shop: Shop) {
   const result = await success(shop, 'POST', '/product-imports', 201, { sizeBytes: 120 });
   expect(result.json().uploadUrl).toContain(`/imports/${shop.id}/`);

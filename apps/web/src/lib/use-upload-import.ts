@@ -6,7 +6,7 @@ import { ApiError } from '@dakly/ui/api-client';
 import { useStoreRequest } from './store-request';
 
 // The file goes straight to storage; the API only sees its size.
-export function useUploadImport(path: '/imports' | '/product-imports') {
+export function useUploadImport(path: '/imports' | '/product-imports' | '/pos-imports') {
   const { request } = useStoreRequest();
   return useMutation({
     mutationFn: async (file: File) => {

@@ -7,14 +7,19 @@ import { HandlesEvent } from '../../platform/outbox/handles-event';
 import type { JobHandler } from '../../platform/queue/job-handler';
 import { QUEUES } from '../../platform/queue/queues';
 import { ImportsService } from '../imports.service';
+import { PosImportsService } from '../pos-imports.service';
 
-// A finished import is left alone, and a rerun finds the contacts it already added.
+// Customer and POS CSV imports share an event. Each runner only claims its own import kind.
 @HandlesEvent('import.started', { queue: QUEUES.bulk })
 export class RunContactImport implements JobHandler {
-  constructor(@Inject(ImportsService) private readonly importsService: ImportsService) {}
+  constructor(
+    @Inject(ImportsService) private readonly importsService: ImportsService,
+    @Inject(PosImportsService) private readonly posImports: PosImportsService,
+  ) {}
 
   async handle(data: unknown) {
     const { storeId, payload } = importStartedEventSchema.extend({ id: z.uuid() }).parse(data);
     await this.importsService.runCustomerImport(storeId, payload.importId);
+    await this.posImports.run(storeId, payload.importId);
   }
 }

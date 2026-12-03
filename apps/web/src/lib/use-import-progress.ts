@@ -14,7 +14,7 @@ export function isImportFinished(status: ImportStatus) {
 export function useImportProgress(
   importId: string,
   source: {
-    path: '/imports' | '/product-imports';
+    path: '/imports' | '/product-imports' | '/pos-imports';
     queryKey: (tag: string | undefined) => readonly unknown[];
   },
 ) {
