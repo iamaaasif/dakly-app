@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
 
 import type { ProductBulkEditChange } from '@dakly/contracts/product-bulk-edits';
 import { productBulkEdits, products, productVariants } from '@dakly/db/schema/products';
@@ -11,9 +11,11 @@ export type BulkEditVariant = {
   costPoisha: number | null;
   priceOverridePoisha: number | null;
   onHand: number;
+  reserved: number;
 };
 export type BulkEditProduct = {
   id: string;
+  version: number;
   pricePoisha: number;
   compareAtPricePoisha: number | null;
   categoryId: string | null;
@@ -37,6 +39,14 @@ export type BulkEditRecord = {
   undoUntil: Date;
   undoneAt: Date | null;
 };
+const variantColumns = {
+  id: productVariants.id,
+  productId: productVariants.productId,
+  costPoisha: productVariants.costPoisha,
+  priceOverridePoisha: productVariants.priceOverridePoisha,
+  onHand: productVariants.onHand,
+  reserved: productVariants.reserved,
+};
 const recordColumns = {
   id: productBulkEdits.id,
   changes: productBulkEdits.changes,
@@ -51,11 +61,16 @@ export class ProductBulkEditsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
   // Products are locked in id order so two bulk edits on the same rows cannot deadlock.
-  async lockProducts(storeId: string, productIds: string[]): Promise<BulkEditProduct[]> {
+  async lockProducts(
+    storeId: string,
+    productIds: string[],
+    guardedStockProductIds: string[] = [],
+  ): Promise<BulkEditProduct[]> {
     const rows = await this.database.forStore(storeId, async (tx) => {
       const locked = await tx
         .select({
           id: products.id,
+          version: products.version,
           pricePoisha: products.pricePoisha,
           compareAtPricePoisha: products.compareAtPricePoisha,
           categoryId: products.categoryId,
@@ -73,27 +88,27 @@ export class ProductBulkEditsRepository {
         )
         .orderBy(products.id)
         .for('no key update');
-      const variants = locked.length
-        ? await tx
-            .select({
-              id: productVariants.id,
-              productId: productVariants.productId,
-              costPoisha: productVariants.costPoisha,
-              priceOverridePoisha: productVariants.priceOverridePoisha,
-              onHand: productVariants.onHand,
-            })
-            .from(productVariants)
-            .where(
-              and(
-                eq(productVariants.storeId, storeId),
-                inArray(
-                  productVariants.productId,
-                  locked.map((product) => product.id),
-                ),
-                ne(productVariants.status, 'archived'),
-              ),
-            )
-        : [];
+      if (!locked.length) return [];
+      const lockedIds = locked.map((product) => product.id);
+      const selectVariants = () => tx.select(variantColumns).from(productVariants);
+      const activeShopVariants = and(
+        eq(productVariants.storeId, storeId),
+        ne(productVariants.status, 'archived'),
+        inArray(productVariants.productId, lockedIds),
+      );
+      const variants = await selectVariants().where(
+        and(activeShopVariants, notInArray(productVariants.productId, guardedStockProductIds)),
+      );
+      if (guardedStockProductIds.length) {
+        // Stock movements can update a variant without taking the product lock.
+        const guarded = await selectVariants()
+          .where(
+            and(activeShopVariants, inArray(productVariants.productId, guardedStockProductIds)),
+          )
+          .orderBy(productVariants.id)
+          .for('no key update');
+        variants.push(...guarded);
+      }
       return locked.map((product) => ({
         ...product,
         status: product.status as 'active' | 'hidden',
