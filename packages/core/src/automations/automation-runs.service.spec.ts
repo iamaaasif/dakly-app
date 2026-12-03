@@ -15,6 +15,7 @@ import type {
   PreparedSms,
 } from '../messaging/messaging.service';
 import type { NotificationsService, NotifyInput } from '../notifications/notifications.service';
+import type { BuyerOrdersService } from '../orders/buyer-orders.service';
 import type { OrderConfirmationService } from '../orders/order-confirmation.service';
 import type { OrderReportingService } from '../orders/order-reporting.service';
 import type { Clock } from '../platform/clock';
@@ -172,6 +173,7 @@ describe('AutomationRunsService', () => {
   let repository: FakeRunsRepository;
   let tags: string[];
   let segmentMembers: string[];
+  let placedOrder: boolean;
   let clockNow: Date;
   let databaseNow: Date | undefined;
   let decision: SendDecision;
@@ -234,6 +236,7 @@ describe('AutomationRunsService', () => {
   }
 
   beforeEach(() => {
+    placedOrder = false;
     reportJob.mockClear();
     vi.spyOn(env, 'loadEnv').mockReturnValue({
       CODE_HASH_KEY: Buffer.alloc(32, 5).toString('base64'),
@@ -454,6 +457,7 @@ describe('AutomationRunsService', () => {
       contacts as unknown as ContactsService,
       orders,
       repository as unknown as AutomationRunsRepository,
+      { hasPlacedOrder: async () => placedOrder } as BuyerOrdersService,
     );
     service = new AutomationRunsService(
       repository as unknown as AutomationRunsRepository,
@@ -663,8 +667,8 @@ describe('AutomationRunsService', () => {
       expect(await start(reachable)).toMatchObject({ stepKey: 'yes' });
     });
 
-    it('never holds a reply or an order, which cannot happen yet', async () => {
-      const notYet: AutomationStep = {
+    it('chooses the order path only when the customer placed an order', async () => {
+      const condition: AutomationStep = {
         kind: 'condition',
         paths: [
           { condition: { kind: 'replied', stepKey: 'first', buttonKeys: [] }, next: 'yes' },
@@ -672,7 +676,9 @@ describe('AutomationRunsService', () => {
         ],
         elseNext: 'end',
       };
-      expect(await start(notYet)).toMatchObject({ stepKey: 'end' });
+      expect(await start(condition)).toMatchObject({ stepKey: 'end' });
+      placedOrder = true;
+      expect(await start(condition)).toMatchObject({ stepKey: 'no' });
     });
 
     it('exits on the goal before an exit condition, then on a failing workflow filter', async () => {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gt, lte, ne } from 'drizzle-orm';
 
 import { orderItems, orders } from '@dakly/db/schema/orders';
 
@@ -49,6 +49,39 @@ export class BuyerOrdersRepository {
         ),
     );
     return order;
+  }
+
+  async hasPlacedOrder(
+    storeId: string,
+    {
+      contactId,
+      after,
+      through,
+      triggerOrderId,
+    }: {
+      contactId: string;
+      after: Date;
+      through: Date;
+      triggerOrderId: string | null;
+    },
+  ): Promise<boolean> {
+    const rows = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            eq(orders.buyerContactId, contactId),
+            gt(orders.createdAt, after),
+            lte(orders.createdAt, through),
+            ne(orders.stage, 'cancelled'),
+            triggerOrderId ? ne(orders.id, triggerOrderId) : undefined,
+          ),
+        )
+        .limit(1),
+    );
+    return rows.length > 0;
   }
 
   items(storeId: string, orderId: string) {
