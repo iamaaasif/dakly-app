@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EmailService } from '../email/email.service';
 import { jobLogBindings, runWithJobContext } from '../platform/logging/job-context';
 import { requestLoggingOptions } from '../platform/logging/request-logging';
-import { SmsService } from '../sms/sms.service';
 
 describe('Job logging context', () => {
   const lines: string[] = [];
@@ -36,14 +35,19 @@ describe('Job logging context', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const sms = new SmsService({
+    const delayedEmail = new EmailService({
       send: async () => {
         await gate;
-        return { providerMessageId: 'private-provider' };
       },
     });
     const email = new EmailService({ send: async () => undefined });
-    const first = runWithJobContext(() => sms.send({ to: '01712345678', text: 'private-code' }));
+    const first = runWithJobContext(() =>
+      delayedEmail.send({
+        to: 'other@example.test',
+        subject: 'private-subject',
+        text: 'private-code',
+      }),
+    );
     await runWithJobContext(() =>
       email.send({ to: 'private@example.test', subject: 'private-subject', text: 'private-token' }),
     );
@@ -53,13 +57,10 @@ describe('Job logging context', () => {
       .map((line) => JSON.parse(line))
       .filter((record) => record.event === 'metric');
     expect(records).toHaveLength(2);
-    expect(records.map((record) => record.metric).sort()).toEqual([
-      'email_delivery',
-      'sms_delivery',
-    ]);
+    expect(records.map((record) => record.metric)).toEqual(['email_delivery', 'email_delivery']);
     expect(records.every((record) => /^[a-f0-9-]{36}$/.test(record.jobId))).toBe(true);
     expect(new Set(records.map((record) => record.jobId)).size).toBe(2);
-    expect(lines.join('')).not.toMatch(/private-|01712345678|private@example/);
+    expect(lines.join('')).not.toMatch(/private-|other@example|private@example/);
     expect(jobLogBindings()).toEqual({});
     new Logger('Outside').log('Outside job');
     expect(JSON.parse(lines.at(-1)!)).not.toHaveProperty('jobId');

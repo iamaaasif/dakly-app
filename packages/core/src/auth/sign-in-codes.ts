@@ -10,7 +10,7 @@ import { ValkeyClient } from '../platform/cache/valkey-client';
 import { loadEnv } from '../platform/config/env';
 import { hashCode } from '../platform/crypto/code-hash';
 import { MINUTE_MS } from '../platform/time';
-import { SmsService } from '../sms/sms.service';
+import { requireSmsAvailable, SmsService } from '../sms/sms.service';
 import { authKey } from './auth-key';
 import { authError } from './auth.errors';
 import { SignInFailures, type SignInSubject } from './sign-in-failures';
@@ -68,6 +68,7 @@ export class SignInCodes {
   ) {}
 
   async send({ subject, purpose, ip, registration, proof }: CodeRequest): Promise<void> {
+    if (!subject.email) requireSmsAvailable();
     await this.failures.assertAllowed(subject, ip);
     if (await this.client.connection.exists(authKey('resend', subject.target)))
       throw authError('AUTH_RATE_LIMITED');

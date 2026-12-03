@@ -8,6 +8,10 @@
 | Code      | `packages/core/src/channels/`, `packages/providers/src/channel/{messenger,instagram,whatsapp}/`, `apps/web/src/features/integrations/` |
 | Tasks     | CHN-1 to CHN-6, CHN-8                                                                                                                  |
 
+## Release 1: SMS (D51)
+
+Release 1 keeps sender ID records and the SMS driver. The API refuses new sender requests and SMS tests with `SMS_COMING_SOON`.
+
 ## Purpose
 
 Connects a shop's Facebook Page, Instagram professional account and WhatsApp number to Dakly, and receives their messages, comments and delivery receipts safely and quickly.

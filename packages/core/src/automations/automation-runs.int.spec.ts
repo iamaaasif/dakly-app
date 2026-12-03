@@ -9,6 +9,7 @@ import type { Job, Queue } from 'bullmq';
 import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 import { createDatabase } from '@dakly/db/client';
 import { FakeSmsDriver } from '@dakly/providers/sms/fake-sms-driver';
@@ -788,6 +789,10 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     }
 
     beforeAll(() => {
+      const includes = releaseOneMessagingChannels.includes.bind(releaseOneMessagingChannels);
+      vi.spyOn(releaseOneMessagingChannels, 'includes').mockImplementation(
+        (channel) => channel === 'sms' || includes(channel),
+      );
       vi.spyOn(MailpitSmsDriver.prototype, 'send').mockImplementation((message) =>
         sms.send(message),
       );

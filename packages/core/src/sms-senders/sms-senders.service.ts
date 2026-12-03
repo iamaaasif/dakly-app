@@ -13,7 +13,7 @@ import type {
 import { UsersService } from '../auth/users.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
 import { Clock } from '../platform/clock';
-import { SmsService } from '../sms/sms.service';
+import { requireSmsAvailable, SmsService } from '../sms/sms.service';
 import { smsSenderError } from './sms-senders.errors';
 import { type SmsSender, SmsSendersRepository } from './sms-senders.repository';
 
@@ -38,6 +38,7 @@ export class SmsSendersService {
     input: RequestSmsSenderIdInput,
     actor: { kind: 'user'; userId: string },
   ): Promise<SmsSenderIdResponse> {
+    requireSmsAvailable();
     const documentIds = [input.tradeLicenceFileId, input.nidFileId];
     // Each document is a different file the store confirmed for this purpose.
     if (
@@ -80,6 +81,7 @@ export class SmsSendersService {
 
   // Goes only to the member's own verified phone, so a test cannot reach a customer.
   async sendTest(storeId: string, smsSenderIdId: string, userId: string): Promise<void> {
+    requireSmsAvailable();
     const sender = await this.repository.findById(storeId, smsSenderIdId);
     if (!sender) throw smsSenderError('SMS_SENDER_ID_NOT_FOUND');
     if (sender.status !== 'approved') throw smsSenderError('SMS_SENDER_ID_NOT_APPROVED');

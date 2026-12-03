@@ -46,7 +46,7 @@ async function withSentCampaign(
       `insert into campaigns(id,store_id,name,channel,channel_connection_id,goal,content,status,
          started_at,finished_at,recipients_count,sent_count,delivered_count,read_count,tapped_count,
          failed_count,counts_at,actual_cost_poisha)
-       values($1,$2,'Puja winback',$3,$4,'win_back','{"text":"Come back this week."}','sent',
+       values($1,$2,'Puja winback',$3,$4,'win_back',$7,'sent',
          now() - interval '10 days', now() - interval '10 days',3,3,2,$5,1,1,now(),$6)`,
       [
         campaignId,
@@ -55,6 +55,9 @@ async function withSentCampaign(
         isMessenger ? pageId : null,
         isMessenger ? 1 : 0,
         isMessenger ? 50000 : 0,
+        isMessenger
+          ? { text: 'Come back this week.', imageUrl: null, buttons: [] }
+          : { text: 'Come back this week.' },
       ],
     );
     const people = [
@@ -138,7 +141,7 @@ async function capture(
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('reads a sent SMS campaign: no cost, failures, customers and copy actions', async ({
+test('reads a historical SMS campaign and refuses to duplicate it', async ({
   page,
   context,
   baseURL,
@@ -156,8 +159,11 @@ test('reads a sent SMS campaign: no cost, failures, customers and copy actions',
     await expect(page).toHaveURL(/outcome=failed/);
     await capture(page, 'sms-results');
     await page.getByRole('button', { name: 'Duplicate' }).click();
-    await expect(page).toHaveURL(/\/campaigns\/(?!new)[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { name: 'Campaign results' })).toBeHidden();
+    await expect(
+      page.getByRole('region', { name: /^Notifications/ }).getByText('SMS is coming soon.'),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/outcome=failed/);
+    await expect(page.getByRole('heading', { name: 'Campaign results' })).toBeVisible();
   });
 });
 
@@ -176,6 +182,9 @@ test('reads a sent Messenger campaign: cost, return, orders and resend', async (
     await expect(page.getByRole('link', { name: 'মিতা' })).toBeVisible();
     await expect(page.getByText(/৳1,250 · /)).toBeVisible();
     await capture(page, 'messenger-results');
+    await page.getByRole('button', { name: 'Duplicate' }).click();
+    await expect(page).toHaveURL(/\/campaigns\/(?!new)[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
   });
 });
 

@@ -16,6 +16,7 @@ import { SlackAlertDriver } from '@dakly/providers/staff-alert/slack/slack-alert
 import { AuditService } from '../audit/audit.service';
 import { AuthModule } from '../auth/auth.module';
 import { ContactsService } from '../contacts/contacts.service';
+import { EmailService } from '../email/email.service';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { Clock } from '../platform/clock';
 import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
@@ -58,7 +59,7 @@ const staffIds: string[] = [];
 let app: NestFastifyApplication;
 let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
 let now = new Date();
-const sms: string[] = [];
+const emails: { to: string; text: string }[] = [];
 const adminOrigin = 'http://localhost:3010';
 const shopOrigin = 'http://localhost:3000';
 const digest = (token: string) => createHash('sha256').update(token).digest();
@@ -72,13 +73,14 @@ async function fixture(role = 'support') {
   storeIds.push(storeId);
   const phone = `017${randomInt(10000000, 99999999)}`;
   const email = `${staffId}@example.test`;
+  const ownerEmail = `${userId}@example.test`;
   await database.pool.query(
     'insert into staff_users(id,email,name,role,access_subject,enrolled_at) values($1::uuid,$2,$3,$4,$1::text,$5)',
     [staffId, email, 'Rina', role, now],
   );
   await database.pool.query(
-    'insert into users(id,name,phone,phone_verified_at) values($1,$2,$3,$4)',
-    [userId, 'Owner', phone, now],
+    'insert into users(id,name,phone,phone_verified_at,email,email_verified_at) values($1,$2,$3,$4,$5,$4)',
+    [userId, 'Owner', phone, now, ownerEmail],
   );
   await database.pool.query('insert into stores(id,name) values($1,$2)', [storeId, 'Support shop']);
   await database.pool.query(
@@ -112,6 +114,7 @@ async function fixture(role = 'support') {
     storeId,
     sessionId,
     phone,
+    ownerEmail,
     staffCookie: `dakly_staff=${staffCookie}`,
     ownerCookie: `${SESSION_COOKIE}=${token}`,
     assertion,
@@ -151,10 +154,11 @@ async function request(f: Fixture, access = 'write', durationMinutes = 30) {
   });
   expect(response.statusCode, response.body).toBe(201);
   expect(response.json().codeSent).toBe(true);
+  expect(emails.at(-1)?.to).toBe(f.ownerEmail);
   return response.json().id as string;
 }
 async function approve(f: Fixture, id: string) {
-  const code = sms.at(-1)!.match(/\b\d{6}\b/)![0];
+  const code = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
   const approved = await shop(f, `/support-access/${id}/approve`, { code });
   expect(approved.statusCode, approved.body).toBe(201);
   return code;
@@ -284,10 +288,10 @@ beforeAll(async () => {
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   vi.spyOn(Clock.prototype, 'now').mockImplementation(() => now);
-  vi.spyOn(SmsService.prototype, 'send').mockImplementation(async (message) => {
-    sms.push(message.text);
-    return { providerMessageId: 'test-sms' };
+  vi.spyOn(EmailService.prototype, 'send').mockImplementation(async (message) => {
+    emails.push(message);
   });
+  vi.spyOn(SmsService.prototype, 'send').mockResolvedValue({ providerMessageId: 'test-sms' });
 });
 afterEach(() => {
   now = new Date();
@@ -329,6 +333,47 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 describe('Owner-approved support through Fastify and app-role PostgreSQL', () => {
+  it('emails the approval code to an owner with only a verified email', async () => {
+    const f = await fixture();
+    await database.pool.query('update users set phone=null, phone_verified_at=null where id=$1', [
+      f.userId,
+    ]);
+    const id = await request(f);
+    await approve(f, id);
+    expect(SmsService.prototype.send).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'unverified'] as const)(
+    'leaves a request pending without sending when the owner email is %s',
+    async (state) => {
+      const f = await fixture();
+      await database.pool.query('update users set email=$2, email_verified_at=null where id=$1', [
+        f.userId,
+        state === 'missing' ? null : f.ownerEmail,
+      ]);
+      const deliveries = emails.length;
+      const response = await admin(f, '/admin/support', {
+        targetId: f.storeId,
+        reason: 'Investigate customer issue',
+        access: 'read',
+        scopes: ['customers'],
+        durationMinutes: 30,
+      });
+      expect(response.statusCode, response.body).toBe(201);
+      const { id, codeSent } = response.json();
+      expect(codeSent).toBe(false);
+      const resend = await shop(f, `/support-access/${id}/code`, {});
+      expect(resend.statusCode, resend.body).toBe(409);
+      expect(resend.json().error.code).toBe('SUPPORT_EMAIL_REQUIRED');
+      expect(
+        (await database.pool.query('select status from support_grants where id=$1', [id])).rows[0]
+          .status,
+      ).toBe('requested');
+      expect(emails).toHaveLength(deliveries);
+      expect(SmsService.prototype.send).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(['stores', 'staff_users', 'staff_sessions', 'support_sessions'])(
     'answers GET /support/session while %s has a row lock',
     async (table) => {
@@ -599,7 +644,7 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
     }
   });
 
-  it('requires current Owner/session and request-bound one-use SMS proof, truthfully attributes consent', async () => {
+  it('requires current Owner/session and request-bound one-use email proof, truthfully attributes consent', async () => {
     const f = await fixture();
     const id = await request(f);
     const other = await fixture();
@@ -771,7 +816,7 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
     ).toBe(400);
     const g = await fixture();
     const pending = await request(g);
-    const code = sms.at(-1)!.match(/\b\d{6}\b/)![0];
+    const code = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
     const results = await Promise.all([
       shop(g, `/support-access/${pending}/approve`, { code }),
       shop(g, `/support-access/${pending}/deny`, {}),
@@ -805,7 +850,7 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
   it('rejects codes for another request, expired codes, and proof reused after audit rollback', async () => {
     const f = await fixture();
     const id = await request(f);
-    const code = sms.at(-1)!.match(/\b\d{6}\b/)![0];
+    const code = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
     const second = await admin(f, '/admin/support', {
       targetId: f.storeId,
       reason: 'Another customer support issue',
@@ -829,23 +874,23 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
     ).toBe('requested');
     const expired = await fixture();
     const pending = await request(expired);
-    const expiredCode = sms.at(-1)!.match(/\b\d{6}\b/)![0];
-    const identity = await database.pool.query('select phone_verified_at from users where id=$1', [
+    const expiredCode = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
+    const identity = await database.pool.query('select email_verified_at from users where id=$1', [
       expired.userId,
     ]);
     const binding = JSON.stringify([
       expired.storeId,
       pending,
       expired.userId,
-      expired.phone,
-      identity.rows[0].phone_verified_at.toISOString(),
+      expired.ownerEmail,
+      identity.rows[0].email_verified_at.toISOString(),
       'write',
       ['customers'],
       30,
     ]);
     const key =
       'auth:code:support_approval:' +
-      digest(JSON.stringify([expired.phone, binding])).toString('hex');
+      digest(JSON.stringify([expired.ownerEmail, binding])).toString('hex');
     const redis = app.get(ValkeyClient).connection;
     expect(await redis.exists(key)).toBe(1);
     await redis.pexpire(key, 1);
@@ -1032,7 +1077,7 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
   it('does not overwrite a requested grant ended by disable while approval waits for the staff lock', async () => {
     const f = await fixture();
     const id = await request(f);
-    const code = sms.at(-1)!.match(/\b\d{6}\b/)![0];
+    const code = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
     const holder = await database.pool.connect();
     try {
       await holder.query('begin');
@@ -1110,7 +1155,11 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
     await approve(f, first);
     const firstSession = await open(f, first);
     const other = await fixture();
-    const second = await request({ ...f, storeId: other.storeId }, 'write', 120);
+    const second = await request(
+      { ...f, storeId: other.storeId, ownerEmail: other.ownerEmail },
+      'write',
+      120,
+    );
     await approve(other, second);
     const secondSession = await open(f, second);
     now = new Date(now.getTime() + 60000);
@@ -1172,7 +1221,7 @@ describe('Owner-approved support through Fastify and app-role PostgreSQL', () =>
     for (const failure of ['revoked', 'ineligible'] as const) {
       const g = await fixture();
       const pending = await request(g);
-      const code = sms.at(-1)!.match(/\b\d{6}\b/)![0];
+      const code = emails.at(-1)!.text.match(/\b\d{6}\b/)![0];
       if (failure === 'revoked')
         await database.pool.query('update sessions set revoked_at=now() where id=$1', [
           g.sessionId,

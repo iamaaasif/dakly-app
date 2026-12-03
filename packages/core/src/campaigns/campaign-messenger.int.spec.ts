@@ -189,13 +189,13 @@ describe('Messenger campaigns (Postgres)', () => {
       actor,
     );
     expect(changed.channelConnectionId).toBe(pages.second);
-    const sms = await service.create(
-      storeId,
-      createCampaignSchema.parse({ name: 'এসএমএস', channel: 'sms' }),
-      actor,
+    const smsId = randomUUID();
+    await admin.pool.query(
+      "insert into campaigns(id,store_id,name,channel,content) values($1,$2,'এসএমএস','sms','{}')",
+      [smsId, storeId],
     );
     await expect(
-      service.changeDraft(storeId, sms.id, { channelConnectionId: pages.first }, actor),
+      service.changeDraft(storeId, smsId, { channelConnectionId: pages.first }, actor),
     ).rejects.toMatchObject({ code: 'CAMPAIGN_CHANGE_NOT_FOR_CHANNEL' });
   });
 

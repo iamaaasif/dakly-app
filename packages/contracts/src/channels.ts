@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+export const releaseOneMessagingChannels: readonly (
+  'messenger' | 'instagram' | 'whatsapp' | 'email' | 'sms'
+)[] = ['messenger', 'instagram', 'whatsapp', 'email'];
+
 export const channelConnectionKinds = [
   'facebook_page',
   'instagram',

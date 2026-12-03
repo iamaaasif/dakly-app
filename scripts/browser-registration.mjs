@@ -1,19 +1,19 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 export function browserRegistration(database, mailpitUrl) {
   const marker = randomUUID();
-  const phone = `019${randomInt(10000000, 99999999)}`;
+  const email = `registration-${marker}@browser.test`;
   const planId = randomUUID();
   const planCode = `browser-${marker}`;
   const name = `Browser account ${marker}`;
   let owned = false;
   return {
-    browser: { phone, name, planCode },
+    browser: { email, name, planCode },
     async seed() {
-      const found = await database.pool.query('select id from users where phone=$1', [phone]);
+      const found = await database.pool.query('select id from users where email=$1', [email]);
       if (found.rowCount) throw new Error('Registration fixture contact is already in use');
       const previous = await fetch(
-        `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:${phone}@sms.test`)}&limit=1`,
+        `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}&limit=1`,
         { signal: AbortSignal.timeout(5000) },
       );
       if (!previous.ok || (await previous.json()).messages.length)
@@ -26,8 +26,8 @@ export function browserRegistration(database, mailpitUrl) {
     },
     async close() {
       if (!owned) return;
-      const account = await database.pool.query('select id from users where phone=$1 and name=$2', [
-        phone,
+      const account = await database.pool.query('select id from users where email=$1 and name=$2', [
+        email,
         name,
       ]);
       const ids = account.rows.map((row) => row.id);
@@ -54,7 +54,7 @@ export function browserRegistration(database, mailpitUrl) {
       );
       await database.pool.query('delete from users where id=any($1::uuid[])', [ids]);
       await database.pool.query('delete from plans where id=$1', [planId]);
-      await deleteMessages(mailpitUrl, `${phone}@sms.test`);
+      await deleteMessages(mailpitUrl, email);
       const remaining = await database.pool.query(
         'select id from users where id=any($1::uuid[]) union all select id from stores where id=any($2::uuid[]) union all select id from plans where id=$3',
         [ids, stores, planId],

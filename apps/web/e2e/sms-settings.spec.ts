@@ -8,7 +8,7 @@ import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
-const evidence = resolve(process.cwd(), '../../docs/design/evidence/chn-7-sms-settings');
+const evidence = resolve('e2e-artifacts/sms-release');
 const rulesEvidence = resolve(process.cwd(), '../../docs/design/evidence/chn-10-sms-rules');
 
 async function capture(page: Page, name: string, directory = evidence) {
@@ -35,7 +35,7 @@ async function capture(page: Page, name: string, directory = evidence) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('requests a sender name with a trade licence and an NID, and shows its status', async ({
+test('refuses a new SMS sender and shows the status of a saved one', async ({
   page,
   context,
   baseURL,
@@ -83,8 +83,29 @@ test('requests a sender name with a trade licence and an NID, and shows its stat
     await dialog.getByRole('checkbox').check();
     await capture(page, 'request-filled');
 
+    const refusal = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/sms-sender-ids') && response.request().method() === 'POST',
+    );
     await dialog.getByRole('button', { name: 'Send request' }).click();
-    await expect(dialog).toBeHidden();
+    const response = await refusal;
+    expect(response.status()).toBe(409);
+    expect((await response.json()).error.code).toBe('SMS_COMING_SOON');
+    await expect(dialog.getByText('SMS is coming soon.')).toBeVisible();
+    expect(
+      (await database.pool.query('select id from sms_sender_ids where store_id=$1', [storeId]))
+        .rowCount,
+    ).toBe(0);
+
+    await database.pool.query(
+      `insert into sms_sender_ids (id, store_id, sender_name, trade_licence_file_id, nid_file_id)
+       select $2, $1, 'Dhaka Wear', licence.id, nid.id
+       from files licence cross join files nid
+       where licence.store_id = $1 and licence.content_type = 'application/pdf'
+         and nid.store_id = $1 and nid.content_type = 'image/png'`,
+      [storeId, randomUUID()],
+    );
+    await page.reload();
     await expect(page.getByText('Requested', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Request a sender name' })).toBeDisabled();
     await capture(page, 'requested');

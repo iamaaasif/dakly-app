@@ -41,6 +41,14 @@ import { ResumeCampaignsOnWalletCredited } from './jobs/resume-campaigns-on-wall
 import { SEND_CAMPAIGN_BATCH, SendCampaignBatchJob } from './jobs/send-campaign-batch.job';
 import { StartDueCampaignsJob } from './jobs/start-due-campaigns.job';
 
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    releaseOneMessagingChannels: [...channels.releaseOneMessagingChannels, 'sms'],
+  };
+});
+
 class TestModule {}
 Module({
   imports: [

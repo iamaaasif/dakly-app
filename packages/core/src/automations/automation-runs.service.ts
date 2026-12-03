@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { ContactsService } from '../contacts/contacts.service';
@@ -42,6 +43,7 @@ import {
   isLateSend,
   messageBody,
   runRandomSplit,
+  requiresSendReview,
   scheduleWait,
   sendLateness,
   shouldPrepareSender,
@@ -190,7 +192,7 @@ export class AutomationRunsService {
         return runRandomSplit(claim.runId, stepKey, step, now);
       case 'send':
         // The run waits with no wake time until a person approves or cancels it.
-        if (step.reviewBeforeSending && facts.reviewApprovedStepKey !== stepKey)
+        if (requiresSendReview(step, facts.reviewApprovedStepKey === stepKey))
           return { run: { status: 'waiting', wakeAt: null, heldForReviewAt: now } };
         return this.startSend(claim, step, facts);
       case 'action':
@@ -209,7 +211,9 @@ export class AutomationRunsService {
   private async startSend(claim: RunClaim, step: SendStep, facts: RunFacts) {
     const checkedAt = await this.repository.schedulerTime(facts.storeId);
     const shouldPrepare =
-      step.channels.includes('sms') && !(await this.readLateGateResult(facts, checkedAt));
+      releaseOneMessagingChannels.includes('sms') &&
+      step.channels.includes('sms') &&
+      !(await this.readLateGateResult(facts, checkedAt));
     const prepared = shouldPrepare ? await this.smsDelivery.prepare(facts) : undefined;
     const preparedPhone = shouldPrepare ? (prepared?.to ?? null) : undefined;
     const planned = await this.authorizeFirstSend(claim, step, facts, preparedPhone);
@@ -287,7 +291,10 @@ export class AutomationRunsService {
     if (late) return late;
     if (firstTriedAt.getTime() - claim.claimedAt.getTime() >= WORKFLOW_LEASE_MS)
       return { decision: { action: 'defer', until: facts.wakeAt ?? firstTriedAt } };
-    if (decision.action !== 'send') return { decision };
+    if (decision.action !== 'send') {
+      await this.orderText.notifyUnreachableConfirmation(facts, decision);
+      return { decision };
+    }
     if (checked.channel !== 'sms')
       return this.messengerSend.reserve(
         { storeId, claim, contactId, orderId: facts.orderId, step, channel: checked.channel },
@@ -307,7 +314,7 @@ export class AutomationRunsService {
     { storeId, contactId }: RunFacts,
     step: SendStep,
   ): Promise<boolean | undefined> {
-    if (step.channels.includes('sms'))
+    if (releaseOneMessagingChannels.includes('sms') && step.channels.includes('sms'))
       await this.wallets.lockForReservation(storeId, 'sms_credits');
     // Entry locks the contact before the workflow, so use the same order for dispatch.
     const contactExists = await this.sendPolicy.lockForDispatch(storeId, contactId);

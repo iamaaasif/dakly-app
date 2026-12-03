@@ -24,7 +24,7 @@ export function ApprovalCode({
         action.mutate({ id: grant.id, action: 'approve', code: input.code }),
       )}
     >
-      <label htmlFor={`code-${grant.id}`}>SMS approval code</label>
+      <label htmlFor={`code-${grant.id}`}>Email approval code</label>
       <Input
         id={`code-${grant.id}`}
         autoComplete="one-time-code"

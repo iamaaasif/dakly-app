@@ -10,7 +10,6 @@ type Fixture = {
   storeId: string;
   ownerId: string;
   emailUserId: string;
-  phone: string;
   email: string;
   token: string;
   accountToken: string;
@@ -159,10 +158,7 @@ async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; se
   await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible();
   await pictures(page, 'security-profile');
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
-  await page.getByRole('button', { name: 'Use a verification code instead' }).click();
-  await page.getByRole('button', { name: 'Send proof code' }).click();
-  const proof = await messageText(fixture.phone, /\b\d{6}\b/, seen);
-  await privateInput(page, 'proofCode', proof.match(/\b\d{6}\b/)![0]);
+  await privateInput(page, 'currentPassword', fixture.password);
   await page.getByRole('button', { name: 'Send email verification code' }).click();
   await expect(page.getByLabel('Email verification code', { exact: true })).toBeVisible();
   const email = await messageText(fixture.email, /\b\d{6}\b/, seen);
@@ -253,7 +249,7 @@ async function totp(page: Page, fixture: Fixture) {
 }
 async function passwordSignIn(page: Page, fixture: Fixture) {
   await expect(page.getByRole('heading', { name: 'Log in to Dakly', exact: true })).toBeVisible();
-  await privateInput(page, 'identifier', fixture.phone);
+  await privateInput(page, 'identifier', fixture.email);
   await privateInput(page, 'password', fixture.password);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByLabel('Authenticator or backup code', { exact: true })).toBeVisible();

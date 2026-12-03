@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -5,6 +6,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
+
+import { seedMessengerPage } from './campaign-fixtures';
 
 async function captureCampaignList(page: Page, screen = 'list') {
   const evidence = process.env.CAMP4_LIST_SCREENSHOT_DIR;
@@ -34,6 +37,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
   const [storeId, otherStoreId] = fixture.storeIds;
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const ids: string[] = [];
+  const pageId = randomUUID();
   await context.addCookies([
     { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
   ]);
@@ -50,8 +54,13 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     const response = await post('/campaigns', {
       name,
       goal: 'win_back',
-      channel: 'sms',
-      content: { text: 'Come back this week for our Puja collection.' },
+      channel: 'messenger',
+      channelConnectionId: pageId,
+      content: {
+        text: 'Come back this week for our Puja collection.',
+        imageUrl: null,
+        buttons: [],
+      },
     });
     expect(response.status()).toBe(201);
     const campaign: CampaignResponse = await response.json();
@@ -61,6 +70,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
 
   try {
     expect((await post('/me/active-store', { storeId })).status()).toBe(204);
+    await seedMessengerPage(database.pool, storeId, pageId);
     const draft = await create('Winter Kurti collection');
     const sent = await create('Puja winback');
     await database.pool.query(
@@ -100,7 +110,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
       'Revenue',
       'Actions',
     ]);
-    await expect(page.getByRole('row', { name: /Puja winback/ })).toContainText('SMS');
+    await expect(page.getByRole('row', { name: /Puja winback/ })).toContainText('Messenger');
     await expect(
       page.getByRole('row', { name: /Puja winback/ }).getByText('-', { exact: true }),
     ).toHaveCount(2);
@@ -158,8 +168,8 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     await page.getByRole('tab', { name: /^Sent/ }).click();
     await expect(page).toHaveURL(/status=sent/);
     await expect(status).toHaveText('Sent');
-    await choose(channel, 'SMS');
-    await expect(page).toHaveURL(/channel=sms/);
+    await choose(channel, 'Facebook Messenger');
+    await expect(page).toHaveURL(/channel=messenger/);
     await page.getByRole('tab', { name: /^All/ }).click();
     await expect(page).not.toHaveURL(/status=/);
     // An old link with a date range opens the list without it, since the screen has no control for it.
@@ -244,6 +254,10 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
         [fixture.storeIds, ids],
       );
     } finally {
+      await database.pool.query('delete from channel_connections where store_id=$1 and id=$2', [
+        storeId,
+        pageId,
+      ]);
       await database.pool.end();
     }
   }

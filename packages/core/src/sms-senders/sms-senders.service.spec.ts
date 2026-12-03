@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { SmsMessage } from '@dakly/providers/sms/sms-driver';
 
@@ -8,6 +8,12 @@ import type { Clock } from '../platform/clock';
 import type { SmsService } from '../sms/sms.service';
 import type { SmsSender, SmsSenderDecision, SmsSendersRepository } from './sms-senders.repository';
 import { SmsSendersService } from './sms-senders.service';
+
+// Exercise the retained SMS path with the channel enabled in this suite.
+vi.mock('@dakly/contracts/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dakly/contracts/channels')>()),
+  releaseOneMessagingChannels: ['messenger', 'instagram', 'whatsapp', 'email', 'sms'],
+}));
 
 const storeId = '01890000-0000-7000-8000-0000000000a1';
 const otherStoreId = '01890000-0000-7000-8000-0000000000b2';

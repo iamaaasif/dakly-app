@@ -40,15 +40,14 @@ describe('automationGraphSchema', () => {
     expect(automationGraphSchema.parse(template.graph)).toEqual(template.graph);
   });
 
-  it('uses Messenger buttons with an SMS link fallback in both COD confirmation steps', () => {
+  it('uses Messenger buttons in both COD confirmation steps', () => {
     const { steps } = automationTemplates.cod_order_confirmation.graph;
     for (const step of [steps.ask, steps.remind]) {
       expect(step).toMatchObject({
-        channels: ['messenger', 'sms'],
+        channels: ['messenger'],
         category: 'transactional',
         message: {
-          text: expect.stringContaining('{confirm_link}'),
-          messengerText: expect.stringContaining('{order_number}'),
+          text: expect.stringContaining('{order_number}'),
           buttons: [
             { key: 'confirm', label: 'Confirm order' },
             { key: 'cancel', label: 'Cancel order' },

@@ -76,29 +76,33 @@ describe('TOTP account security over Fastify', () => {
     });
   const token = () =>
     new TOTP({ secret: Secret.fromBase32(secret) }).generate({ timestamp: now.getTime() });
-  const seed = async (enabled = true, accountSecret = secret) => {
+  const seed = async (enabled = true, accountSecret = secret, emailOnly = false) => {
     const id = randomUUID();
     ids.push(id);
     const phone = `017${randomInt(10000000, 99999999)}`;
+    const email = `${id}@example.test`;
     const envelope = new EnvelopeEncryption(loadEnv().encryption).encrypt(
       { owner: 'user', userId: id, purpose: 'totp' },
       Buffer.from(accountSecret),
     );
     await admin.pool.query(
-      'insert into users(id,name,phone,phone_verified_at,password_hash,totp_secret_ciphertext,totp_key_version,totp_enabled_at) values($1,$2,$3,$4,$5,$6,$7,$8)',
+      'insert into users(id,name,phone,phone_verified_at,password_hash,totp_secret_ciphertext,totp_key_version,totp_enabled_at,email,email_verified_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [
         id,
         'রিনা',
-        phone,
-        now,
+        emailOnly ? null : phone,
+        emailOnly ? null : now,
         await hash(password),
         envelope.ciphertext,
         envelope.keyVersion,
         enabled ? now : null,
+        email,
+        now,
       ],
     );
-    return { id, phone };
+    return { id, phone, email };
   };
+  const seedEmailAccount = (enabled = true) => seed(enabled, secret, true);
   beforeAll(async () => {
     vi.spyOn(MailpitSmsDriver.prototype, 'send').mockImplementation(async (message) => {
       messages.push(message);
@@ -194,14 +198,14 @@ describe('TOTP account security over Fastify', () => {
     messages
       .findLast((message) => message.to === to && /Your Dakly code/.test(message.text))!
       .text.match(/\b\d{6}\b/)![0];
-  const recovery = async (user: { id: string; phone: string }) => {
+  const recovery = async (user: { email: string }) => {
     expect(
-      (await request('/auth/totp/recovery/code', { phone: user.phone, method: 'phone' }))
+      (await request('/auth/totp/recovery/code', { email: user.email, method: 'email' }))
         .statusCode,
     ).toBe(204);
     const started = await request('/auth/totp/recovery', {
-      phone: user.phone,
-      phoneCode: codeFor(user.phone),
+      email: user.email,
+      emailCode: codeFor(user.email),
       password,
     });
     expect(started.statusCode, started.body).toBe(202);
@@ -210,7 +214,7 @@ describe('TOTP account security over Fastify', () => {
     await deliverNotices();
     return { ...body, eligibleAt: (await eligibleAt(body.recoveryId))?.toISOString() ?? null };
   };
-  it.each(['phone', 'email', 'google-linked', 'google-link', 'google-mailbox'])(
+  it.each(['email', 'google-linked', 'google-link', 'google-mailbox'])(
     'requires TOTP after %s first-factor verification',
     async (method) => {
       const user = await seed();
@@ -221,14 +225,7 @@ describe('TOTP account security over Fastify', () => {
         [user.id, email, now, method === 'google-linked' ? subject : null],
       );
       let first;
-      if (method === 'phone') {
-        await request('/auth/code', { purpose: 'sign_in', phone: user.phone });
-        first = await request('/auth/code/verify', {
-          purpose: 'sign_in',
-          phone: user.phone,
-          code: codeFor(email),
-        });
-      } else if (method === 'email') {
+      if (method === 'email') {
         await request('/auth/email/code', { email });
         first = await request('/auth/email/code/verify', { email, code: codeFor(email) });
       } else {
@@ -337,6 +334,18 @@ describe('TOTP account security over Fastify', () => {
         .rows,
     ).toHaveLength(0);
   });
+  it('refuses two-factor recovery codes for the verified phone without sending SMS', async () => {
+    const user = await seed();
+    const sms = vi.mocked(MailpitSmsDriver.prototype.send);
+    const delivered = sms.mock.calls.length;
+    const response = await request('/auth/totp/recovery/code', {
+      phone: user.phone,
+      method: 'phone',
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('SMS_COMING_SOON');
+    expect(sms).toHaveBeenCalledTimes(delivered);
+  });
   it('recovers a Google-only account with its verified email and no mobile', async () => {
     const user = await seed();
     const email = `${randomUUID()}@example.test`;
@@ -372,7 +381,7 @@ describe('TOTP account security over Fastify', () => {
     );
   });
   it('waits seven days after notices, removes TOTP without a session, and rejects reuse', async () => {
-    const user = await seed();
+    const user = await seedEmailAccount();
     const started = await recovery(user);
     expect(started.eligibleAt).not.toBeNull();
     const payload = { recoveryId: started.recoveryId, token: started.completionToken };
@@ -392,9 +401,9 @@ describe('TOTP account security over Fastify', () => {
     now = previous;
   });
   it('cancels recovery on a completed TOTP sign-in', async () => {
-    const user = await seed();
+    const user = await seedEmailAccount();
     const started = await recovery(user);
-    const first = await request('/auth/password', { identifier: user.phone, password });
+    const first = await request('/auth/password', { identifier: user.email, password });
     expect(
       (await request('/auth/totp', { challengeId: first.json().challengeId, code: token() }))
         .statusCode,
@@ -416,18 +425,18 @@ describe('TOTP account security over Fastify', () => {
     ).toBe(400);
   });
   it('keeps recovery ineligible when a notice fails and opens a full window after retry', async () => {
-    const user = await seed();
+    const user = await seedEmailAccount();
     expect(
-      (await request('/auth/totp/recovery/code', { phone: user.phone, method: 'phone' }))
+      (await request('/auth/totp/recovery/code', { email: user.email, method: 'email' }))
         .statusCode,
     ).toBe(204);
     await deliverNotices();
     const failure = vi
-      .spyOn(MailpitSmsDriver.prototype, 'send')
+      .spyOn(SmtpEmailDriver.prototype, 'send')
       .mockRejectedValueOnce(new Error('unavailable'));
     const started = await request('/auth/totp/recovery', {
-      phone: user.phone,
-      phoneCode: codeFor(user.phone),
+      email: user.email,
+      emailCode: codeFor(user.email),
       password,
     });
     expect(started.statusCode).toBe(202);
@@ -683,10 +692,10 @@ describe('TOTP account security over Fastify', () => {
   );
 
   it('accepts a cancellation link token but never uses it to complete recovery', async () => {
-    const user = await seed();
+    const user = await seedEmailAccount();
     const started = await recovery(user);
     const notice = messages.findLast(
-      (message) => message.to === user.phone && message.text.includes('cancelToken='),
+      (message) => message.to === user.email && message.text.includes('cancelToken='),
     )!;
     const cancelToken = notice.text.match(/cancelToken=([A-Za-z0-9_-]+)/)![1];
     expect(cancelToken).not.toBe(started.completionToken);
@@ -717,9 +726,9 @@ describe('TOTP account security over Fastify', () => {
   it.each(['removal', 'transfer'] as const)(
     'uses current Owner recipients after %s commits while recovery waits',
     async (change) => {
-      const user = await seed(),
-        oldOwner = await seed(),
-        newOwner = await seed();
+      const user = await seedEmailAccount(),
+        oldOwner = await seedEmailAccount(),
+        newOwner = await seedEmailAccount();
       const storeId = randomUUID();
       await admin.pool.query('insert into stores(id,name) values($1,$2)', [
         storeId,
@@ -729,7 +738,7 @@ describe('TOTP account security over Fastify', () => {
         "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'owner','active'),(gen_random_uuid(),$1,$3,'admin','active'),(gen_random_uuid(),$1,$4,'admin','active')",
         [storeId, oldOwner.id, user.id, newOwner.id],
       );
-      await request('/auth/totp/recovery/code', { phone: user.phone, method: 'phone' });
+      await request('/auth/totp/recovery/code', { email: user.email, method: 'email' });
       const connection = await admin.pool.connect();
       let pending: ReturnType<typeof request> | undefined;
       try {
@@ -739,8 +748,8 @@ describe('TOTP account security over Fastify', () => {
         } = await connection.query('select pg_backend_pid() as pid');
         await connection.query('select id from stores where id=$1 for no key update', [storeId]);
         pending = request('/auth/totp/recovery', {
-          phone: user.phone,
-          phoneCode: codeFor(user.phone),
+          email: user.email,
+          emailCode: codeFor(user.email),
           password,
         }).then((response) => response);
         await expect
@@ -779,7 +788,7 @@ describe('TOTP account security over Fastify', () => {
           .filter((message) => message.text.includes(`recoveryId=${result.json().recoveryId}`))
           .map((message) => message.to);
         expect(recipients.sort()).toEqual(
-          (change === 'removal' ? [user.phone] : [user.phone, newOwner.phone]).sort(),
+          (change === 'removal' ? [user.email] : [user.email, newOwner.email]).sort(),
         );
         expect((await eligibleAt(result.json().recoveryId))!.getTime()).toBeGreaterThanOrEqual(
           now.getTime() + 7 * 86400000,
@@ -795,7 +804,7 @@ describe('TOTP account security over Fastify', () => {
   );
 
   it('rejects recovery completion after credential state changes', async () => {
-    const user = await seed();
+    const user = await seedEmailAccount();
     const started = await recovery(user);
     await app.get(SessionsService).revokeAll(user.id, '192.0.2.1');
     const previous = now;
@@ -812,8 +821,8 @@ describe('TOTP account security over Fastify', () => {
     ).not.toBeNull();
   });
   it('rejects owner enumeration overflow before any recovery mutation', async () => {
-    const user = await seed();
-    await request('/auth/totp/recovery/code', { phone: user.phone, method: 'phone' });
+    const user = await seedEmailAccount();
+    await request('/auth/totp/recovery/code', { email: user.email, method: 'email' });
     const owners = vi.spyOn(app.get(TeamService), 'accountOwnerContacts').mockResolvedValueOnce(
       Array.from({ length: 1001 }, () => ({
         userId: randomUUID(),
@@ -822,8 +831,8 @@ describe('TOTP account security over Fastify', () => {
       })),
     );
     const result = await request('/auth/totp/recovery', {
-      phone: user.phone,
-      phoneCode: codeFor(user.phone),
+      email: user.email,
+      emailCode: codeFor(user.email),
       password,
     });
     expect(result.json().error.code).toBe('AUTH_RECOVERY_OWNER_LIMIT');
@@ -852,8 +861,8 @@ describe('TOTP account security over Fastify', () => {
     ).toBe(204);
   });
   it('notifies a disabled store Owner through their verified contact', async () => {
-    const user = await seed();
-    const owner = await seed(false);
+    const user = await seedEmailAccount();
+    const owner = await seedEmailAccount(false);
     const storeId = randomUUID();
     await admin.pool.query('update users set is_disabled=true where id=$1', [owner.id]);
     await admin.pool.query('insert into stores(id,name) values($1,$2)', [
@@ -869,7 +878,7 @@ describe('TOTP account security over Fastify', () => {
       expect(started.eligibleAt).not.toBeNull();
       expect(
         messages.some(
-          (message) => message.to === owner.phone && message.text.includes('cancelToken='),
+          (message) => message.to === owner.email && message.text.includes('cancelToken='),
         ),
       ).toBe(true);
     } finally {
@@ -922,7 +931,7 @@ describe('TOTP account security over Fastify', () => {
     await request('/auth/password-reset', { identifier: user.phone });
     const reset = await request('/auth/password-reset/confirm', {
       identifier: user.phone,
-      code: codeFor(user.phone),
+      code: codeFor(user.email),
       password: 'changed-password123',
     });
     expect(reset.statusCode, reset.body).toBe(202);
@@ -963,7 +972,7 @@ describe('TOTP account security over Fastify', () => {
   it('queues a new-device notice without waiting for it and delivers it once by id', async () => {
     const user = await seed(false);
     const newDevice = (message: { to: string; text: string }) =>
-      message.to === user.phone && message.text.startsWith('A new device signed in');
+      message.to === user.email && message.text.startsWith('A new device signed in');
     await deliverNotices();
     const result = await request('/auth/password', { identifier: user.phone, password });
     expect(result.statusCode).toBe(204);

@@ -14,9 +14,9 @@ const errors = {
   SUPPORT_NOT_FOUND: { status: 404, message: 'Support request not found' },
   STORE_NOT_FOUND: { status: 404, message: 'Shop not found' },
   SUPPORT_INVALID: { status: 409, message: 'This request is no longer available' },
-  SUPPORT_PHONE_REQUIRED: {
+  SUPPORT_EMAIL_REQUIRED: {
     status: 409,
-    message: 'The Owner needs a verified phone to approve support',
+    message: 'The Owner needs a verified email to approve support',
   },
   AUDIT_EXPORT_UNAVAILABLE: { status: 404, message: 'Export is unavailable or expired' },
 } as const;
@@ -26,11 +26,10 @@ export function isSupportCodeUnavailable(error: unknown): boolean {
   return (
     error instanceof AppError &&
     [
-      'AUTH_SMS_UNAVAILABLE',
       'AUTH_EMAIL_UNAVAILABLE',
       'AUTH_RATE_LIMITED',
       'AUTH_LOCKED',
-      'SUPPORT_PHONE_REQUIRED',
+      'SUPPORT_EMAIL_REQUIRED',
     ].includes(error.code)
   );
 }

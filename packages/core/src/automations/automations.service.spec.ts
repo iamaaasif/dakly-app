@@ -101,10 +101,10 @@ function serviceFor(graph: AutomationGraph) {
   );
 }
 
-const sms = (next: string): AutomationStep => ({
+const messenger = (next: string): Extract<AutomationStep, { kind: 'send' }> => ({
   kind: 'send',
   category: 'marketing',
-  channels: ['sms'],
+  channels: ['messenger'],
   message: { text: 'নতুন শাড়ি এসেছে', buttons: [] },
   ifNotReachable: 'skip',
   reviewBeforeSending: false,
@@ -120,7 +120,7 @@ function withWait(wait: AutomationStep): AutomationGraph {
   return {
     ...welcome,
     firstStepKey: 'offer',
-    steps: { offer: sms('wait'), wait, split: repliedSplit, end: { kind: 'exit' } },
+    steps: { offer: messenger('wait'), wait, split: repliedSplit, end: { kind: 'exit' } },
   };
 }
 
@@ -153,7 +153,7 @@ describe('AutomationsService publish checks', () => {
       ...welcome,
       firstStepKey: 'offer',
       steps: {
-        offer: sms('branch'),
+        offer: messenger('branch'),
         branch: {
           kind: 'random_split',
           paths: [
@@ -184,7 +184,7 @@ describe('AutomationsService publish checks', () => {
             paths: [{ condition: { kind: 'tapped', stepKey: 'offer' }, next: 'end' }],
             elseNext: 'end',
           },
-          offer: sms('end'),
+          offer: messenger('end'),
           end: { kind: 'exit' },
         },
       },
@@ -235,8 +235,27 @@ describe('AutomationsService publish checks', () => {
   });
 
   it('publishes a birthday workflow, whose dates live on contacts', async () => {
-    const graph = automationTemplates.birthday.graph;
+    const graph: AutomationGraph = {
+      ...welcome,
+      trigger: { key: 'birthday', filters: [] },
+      firstStepKey: 'greeting',
+      steps: { greeting: messenger('end'), end: { kind: 'exit' } },
+    };
 
     expect((await serviceFor(graph).publish(STORE_ID, AUTOMATION_ID, owner)).status).toBe('active');
+  });
+
+  it.each([{ channels: ['sms'] }, { channels: ['messenger', 'sms'] }] satisfies {
+    channels: ReturnType<typeof messenger>['channels'];
+  }[])('refuses to publish a workflow with $channels', async ({ channels }) => {
+    const graph: AutomationGraph = {
+      ...welcome,
+      firstStepKey: 'offer',
+      steps: { offer: { ...messenger('end'), channels }, end: { kind: 'exit' } },
+    };
+
+    await expect(serviceFor(graph).publish(STORE_ID, AUTOMATION_ID, owner)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+    });
   });
 });

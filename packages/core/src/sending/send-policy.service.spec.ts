@@ -8,6 +8,20 @@ import type { StoresService, StoreSendingSettings } from '../stores/stores.servi
 import { type SendRequest, SendPolicyService, quietEnd } from './send-policy.service';
 import type { SendingRepository } from './sending.repository';
 
+const messaging = vi.hoisted(() => ({ smsAvailable: true }));
+
+vi.mock('@dakly/contracts/channels', async (importOriginal) => {
+  const channels = await importOriginal<typeof import('@dakly/contracts/channels')>();
+  return {
+    ...channels,
+    get releaseOneMessagingChannels() {
+      return messaging.smsAvailable
+        ? [...channels.releaseOneMessagingChannels, 'sms']
+        : channels.releaseOneMessagingChannels;
+    },
+  };
+});
+
 const STORE_ID = '0193a3c4-5d1e-7b8f-9a0b-1c2d3e4f5a6b';
 const CONTACT_ID = '0193a3c4-5d1e-7b8f-9a0b-2c3d4e5f6a7b';
 // Asia/Dhaka is UTC+6 all year, so 12:00 in Dhaka is 06:00 UTC.
@@ -44,6 +58,7 @@ describe('SendPolicyService', () => {
   let countedChannels: string[];
 
   beforeEach(() => {
+    messaging.smsAvailable = true;
     contact = {
       kind: 'customer',
       isBlocked: false,
@@ -136,6 +151,23 @@ describe('SendPolicyService', () => {
   function sentBefore(hours: number, channel = 'sms'): MarketingSend {
     return { channel, sentAt: new Date(NOON_DHAKA.getTime() - hours * HOUR) };
   }
+
+  it('skips legacy SMS sends and retries under the release 1 policy', async () => {
+    messaging.smsAvailable = false;
+    const blocked = { action: 'skip', reason: 'no_address' };
+    const sms = request({ category: 'transactional' });
+
+    await expect(service.check(STORE_ID, sms)).resolves.toEqual(blocked);
+    await expect(service.checkForSend(STORE_ID, sms)).resolves.toEqual({
+      decision: blocked,
+      destination: null,
+      at: NOON_DHAKA,
+    });
+    await expect(service.recheckRetryRecipient(STORE_ID, sms)).resolves.toEqual({
+      decision: blocked,
+      at: NOON_DHAKA,
+    });
+  });
 
   it('freezes the eligibility phone and checks the cap at the time after the contact lock', async () => {
     const later = new Date(NOON_DHAKA.getTime() + 1000);

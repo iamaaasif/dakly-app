@@ -44,7 +44,7 @@ function service(failure: Error, atSubject = false) {
     {
       lockVerifiedIdentity: async () => {
         if (atSubject) throw failure;
-        return { phone: '01712345678', phoneVerifiedAt: now };
+        return { email: 'owner@example.test', emailVerifiedAt: now };
       },
     },
     {
@@ -78,26 +78,23 @@ function request(subject: SupportService) {
 }
 
 describe('SupportService', () => {
-  it.each([
-    'AUTH_SMS_UNAVAILABLE',
-    'AUTH_EMAIL_UNAVAILABLE',
-    'AUTH_RATE_LIMITED',
-    'AUTH_LOCKED',
-  ] as const)('leaves consent pending for %s', async (code) => {
-    expect(
-      await request(
-        service(
-          new AppError(code, {
-            status:
-              code === 'AUTH_SMS_UNAVAILABLE' || code === 'AUTH_EMAIL_UNAVAILABLE' ? 503 : 429,
-            message: 'Code cannot be sent now',
-          }),
+  it.each(['AUTH_EMAIL_UNAVAILABLE', 'AUTH_RATE_LIMITED', 'AUTH_LOCKED'] as const)(
+    'leaves consent pending for %s',
+    async (code) => {
+      expect(
+        await request(
+          service(
+            new AppError(code, {
+              status: code === 'AUTH_EMAIL_UNAVAILABLE' ? 503 : 429,
+              message: 'Code cannot be sent now',
+            }),
+          ),
         ),
-      ),
-    ).toMatchObject({ codeSent: false });
-  });
-  it('leaves consent pending when the Owner needs a verified phone', async () => {
-    expect(await request(service(supportError('SUPPORT_PHONE_REQUIRED'), true))).toMatchObject({
+      ).toMatchObject({ codeSent: false });
+    },
+  );
+  it('leaves consent pending when the Owner needs a verified email', async () => {
+    expect(await request(service(supportError('SUPPORT_EMAIL_REQUIRED'), true))).toMatchObject({
       codeSent: false,
     });
   });

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { createDatabase } from '@dakly/db/client';
 import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
 import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
@@ -48,6 +49,7 @@ Module({
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
 const otherStoreId = randomUUID();
+const ownerId = randomUUID();
 const HOUR = 60 * 60 * 1000;
 // Tomorrow at 12:00 in Dhaka (UTC+6): outside quiet hours.
 const today = new Date();
@@ -159,7 +161,11 @@ async function dueRun(step: AutomationStep, contactId: string, orderId?: string)
   return runId;
 }
 
-async function confirmationRun(number: number, hoursAgo = 2) {
+async function confirmationRun(
+  number: number,
+  hoursAgo = 2,
+  step = automationTemplates.cod_order_confirmation.graph.steps.ask!,
+) {
   const contactId = await shopper([{ pageId: pages.newer, psid: 'cod', hoursAgo }]);
   const orderId = randomUUID();
   await admin.pool.query(
@@ -168,11 +174,7 @@ async function confirmationRun(number: number, hoursAgo = 2) {
      values($1,$2,$3,$4,'manual','user','to_confirm','সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000)`,
     [orderId, storeId, number, contactId],
   );
-  const runId = await dueRun(
-    automationTemplates.cod_order_confirmation.graph.steps.ask!,
-    contactId,
-    orderId,
-  );
+  const runId = await dueRun(step, contactId, orderId);
   return { contactId, orderId, runId };
 }
 
@@ -230,6 +232,13 @@ async function outcome(runId: string) {
   return { run: run.rows[0] as { status: string; current_step_key: string }, steps: steps.rows };
 }
 
+function enableSmsFixture() {
+  const includes = releaseOneMessagingChannels.includes.bind(releaseOneMessagingChannels);
+  vi.spyOn(releaseOneMessagingChannels, 'includes').mockImplementation(
+    (channel) => channel === 'sms' || includes(channel),
+  );
+}
+
 describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
   beforeAll(async () => {
     vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
@@ -237,6 +246,14 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     vi.stubEnv('CODE_HASH_KEY', Buffer.alloc(32, 5).toString('base64'));
     resetEnvForTests();
     await admin.pool.query("insert into stores(id,name) values($1,'রিনার দোকান')", [storeId]);
+    await admin.pool.query("insert into users(id,name,email) values($1,'রিনা',$2)", [
+      ownerId,
+      `${ownerId}@example.test`,
+    ]);
+    await admin.pool.query(
+      "insert into memberships(id,store_id,user_id,built_in_role,status) values(gen_random_uuid(),$1,$2,'owner','active')",
+      [storeId, ownerId],
+    );
     await admin.pool.query(
       "insert into wallet_ledger(id,store_id,wallet,revision,kind,quantity_delta,balance_quantity_after,idempotency_key,actor_type) values(gen_random_uuid(),$1,'sms_credits',1,'top_up',1000,1000,$2,'system')",
       [storeId, `seed-${storeId}`],
@@ -257,6 +274,9 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     try {
       await app?.close();
       await admin.pool.query('delete from automation_runs where store_id=$1', [storeId]);
+      await admin.pool.query('delete from notifications where store_id=$1', [storeId]);
+      await admin.pool.query('delete from memberships where store_id=$1', [storeId]);
+      await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
@@ -534,6 +554,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
   });
 
   it('falls to SMS when the contact never wrote on Messenger and the step lists SMS', async () => {
+    enableSmsFixture();
     const contactId = await shopper([]);
     const messenger = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
     const sms = vi
@@ -551,6 +572,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
   });
 
   it('falls back to SMS only when the step lists it', async () => {
+    enableSmsFixture();
     const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-late', hoursAgo: 30 }]);
     const messenger = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
     const sms = vi
@@ -567,8 +589,19 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     ]);
   });
 
-  it('sends the COD confirmation link by SMS when the Messenger window is closed', async () => {
-    const { runId } = await confirmationRun(1046, 30);
+  it('sends a legacy COD confirmation link when SMS is available and the chat window closed', async () => {
+    enableSmsFixture();
+    const ask = automationTemplates.cod_order_confirmation.graph.steps.ask!;
+    if (ask.kind !== 'send') throw new Error('Expected the first COD step to send');
+    const { runId } = await confirmationRun(1046, 30, {
+      ...ask,
+      channels: ['messenger', 'sms'],
+      message: {
+        ...ask.message,
+        text: 'অর্ডার #{order_number}: {confirm_link}',
+        messengerText: ask.message.text,
+      },
+    });
     const messenger = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
     const sms = vi
       .spyOn(MailpitSmsDriver.prototype, 'send')
@@ -578,6 +611,52 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     expect(sms.mock.lastCall?.[0].text).toMatch(/#1046.*\/c\/[\w-]{43}/u);
     expect((await outcome(runId)).steps).toEqual([
       expect.objectContaining({ outcome: 'sent', channel: 'sms' }),
+    ]);
+  });
+
+  it('skips a legacy SMS-only step without sending or reserving credits', async () => {
+    const contactId = await shopper([]);
+    const sms = vi
+      .spyOn(MailpitSmsDriver.prototype, 'send')
+      .mockResolvedValue({ providerMessageId: 'unexpected-sms' });
+    const runId = await dueRun(sendStep(['sms']), contactId);
+
+    await runStep(runId);
+
+    expect(sms).not.toHaveBeenCalled();
+    expect((await outcome(runId)).steps).toEqual([
+      expect.objectContaining({ outcome: 'skipped', skip_reason: 'no_address' }),
+    ]);
+    const ledger = await admin.pool.query(
+      'select id from wallet_ledger where store_id=$1 and idempotency_key like $2',
+      [storeId, `run:${runId}:%`],
+    );
+    expect(ledger.rows).toEqual([]);
+  });
+
+  it('keeps a COD order To confirm and notifies staff when the chat window has closed', async () => {
+    const { orderId, runId } = await confirmationRun(1048, 30);
+    const messenger = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    const sms = vi
+      .spyOn(MailpitSmsDriver.prototype, 'send')
+      .mockResolvedValue({ providerMessageId: 'unexpected-sms' });
+
+    await runStep(runId);
+
+    expect(messenger).not.toHaveBeenCalled();
+    expect(sms).not.toHaveBeenCalled();
+    expect(await orderState(orderId)).toMatchObject({ stage: 'to_confirm' });
+    const notice = await admin.pool.query(
+      'select type, category, action_url, user_id from notifications where store_id=$1 and dedupe_key=$2',
+      [storeId, `order-confirmation:${orderId}`],
+    );
+    expect(notice.rows).toEqual([
+      {
+        type: 'order_confirmation_needs_staff',
+        category: 'fix_now',
+        action_url: `/orders?selected=${orderId}`,
+        user_id: ownerId,
+      },
     ]);
   });
 

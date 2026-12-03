@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
+import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 import type { TagChange } from '../contacts/contacts.service';
 import type { PreparedSmsSender } from '../messaging/messaging.service';
@@ -332,8 +333,21 @@ export function sendLateness(
   return { outcome: 'late', balanceResumedAt } as const;
 }
 
+export function requiresSendReview(step: SendStep, approved: boolean): boolean {
+  return (
+    !approved &&
+    step.reviewBeforeSending &&
+    step.channels.some((channel) => releaseOneMessagingChannels.includes(channel))
+  );
+}
+
 export function shouldPrepareSender(step: AutomationStep): boolean {
-  return step.kind === 'send' && step.channels.includes('sms') && !step.reviewBeforeSending;
+  return (
+    releaseOneMessagingChannels.includes('sms') &&
+    step.kind === 'send' &&
+    step.channels.includes('sms') &&
+    !step.reviewBeforeSending
+  );
 }
 
 export type TotalCondition = Extract<Condition, { kind: 'total_spent' | 'order_count' }>;

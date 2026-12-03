@@ -5,6 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { EmailMessage } from '@dakly/providers/email/email-driver';
 import { FakeSmsDriver } from '@dakly/providers/sms/fake-sms-driver';
 
 import { EmailService } from '../email/email.service';
@@ -18,14 +19,20 @@ import { SignInFailures, type SignInSubject } from './sign-in-failures';
 
 const sms = new FakeSmsDriver();
 const client = new ValkeyClient(process.env.REDIS_URL!);
-const email = { send: async () => undefined } as unknown as EmailService;
+const messages: EmailMessage[] = [];
+const driver = {
+  send: async (message: EmailMessage) => {
+    messages.push(message);
+  },
+};
+const email = new EmailService(driver);
 const smsService = new SmsService(sms);
 const failures = new SignInFailures(client, smsService, email);
 const codes = new SignInCodes(client, new RateLimiter(client), failures, smsService, email);
 const owned = new Set<string>();
 function fixture(userId?: string, ip = randomUUID()) {
-  const target = randomUUID();
-  const subject: SignInSubject = { target, userId, phone: target };
+  const target = `${randomUUID()}@example.test`;
+  const subject: SignInSubject = { target, userId, email: target };
   for (const purpose of ['sign_up', 'sign_in', 'reset_password', 'add_email'])
     owned.add(authKey(`code:${purpose}`, target));
   for (const kind of ['resend', 'send-target', 'fail-target']) owned.add(authKey(kind, target));
@@ -34,7 +41,7 @@ function fixture(userId?: string, ip = randomUUID()) {
   return { subject, ip, codeKey: authKey('code:sign_in', target) };
 }
 const codeFor = (target: string) =>
-  sms.messages.findLast((message) => message.to === target)!.text.match(/\b\d{6}\b/)![0];
+  messages.findLast((message) => message.to === target)!.text.match(/\b\d{6}\b/)![0];
 const wrongCode = (code: string) => (code === '000000' ? '999999' : '000000');
 
 describe('Sign-in codes and failures in Valkey', () => {
@@ -43,7 +50,7 @@ describe('Sign-in codes and failures in Valkey', () => {
     return client.onModuleInit();
   });
   afterAll(async () => {
-    for (const message of sms.messages) {
+    for (const message of messages) {
       const code = message.text.match(/\b\d{6}\b/)?.[0];
       if (code)
         for (const purpose of ['sign_up', 'sign_in', 'reset_password', 'add_email'])
@@ -51,6 +58,18 @@ describe('Sign-in codes and failures in Valkey', () => {
     }
     await client.connection.del(...owned);
     client.onApplicationShutdown();
+  });
+
+  it('refuses an SMS code without saving a challenge or starting a cooldown', async () => {
+    const { subject, ip, codeKey } = fixture();
+    const smsSubject = { ...subject, email: undefined };
+    await expect(codes.send({ subject: smsSubject, purpose: 'sign_in', ip })).rejects.toMatchObject(
+      {
+        code: 'SMS_COMING_SOON',
+      },
+    );
+    expect(await client.connection.exists(codeKey, authKey('resend', subject.target))).toBe(0);
+    expect(sms.messages).toHaveLength(0);
   });
 
   it('stores a hash for ten minutes and rejects an expired code', async () => {
@@ -126,7 +145,7 @@ describe('Sign-in codes and failures in Valkey', () => {
     });
   });
 
-  it('allows only twenty SMS sends per IP per hour across different targets', async () => {
+  it('allows only twenty email sends per IP per hour across different targets', async () => {
     const ip = randomUUID();
     for (let sent = 0; sent < 20; sent++)
       await codes.send({ subject: fixture(undefined, ip).subject, purpose: 'sign_in', ip });
@@ -140,11 +159,14 @@ describe('Sign-in codes and failures in Valkey', () => {
 
   it('shares failures between phone and email and sends one notification on the lock transition', async () => {
     const userId = randomUUID();
-    const phone = fixture(userId);
     const email = fixture(userId);
+    const phone = {
+      subject: { ...email.subject, target: '01712345678', phone: '01712345678' },
+      ip: fixture().ip,
+    };
     for (let attempt = 0; attempt < 4; attempt++)
       await failures.recordFailure(phone.subject, phone.ip);
-    const before = sms.messages.length;
+    const before = messages.length;
     await expect(failures.recordFailure(email.subject, email.ip)).rejects.toMatchObject({
       code: 'AUTH_LOCKED',
     });
@@ -154,8 +176,8 @@ describe('Sign-in codes and failures in Valkey', () => {
     await expect(failures.recordFailure(phone.subject, phone.ip)).rejects.toMatchObject({
       code: 'AUTH_LOCKED',
     });
-    expect(sms.messages.slice(before)).toHaveLength(1);
-    expect(sms.messages[before]!.text).toContain('15 minutes');
+    expect(messages.slice(before)).toHaveLength(1);
+    expect(messages[before]!.text).toContain('15 minutes');
     expect(await client.connection.ttl(authKey('fail-user', userId))).toBeGreaterThanOrEqual(899);
     await client.connection.pexpire(authKey('fail-user', userId), 1);
     await setTimeout(10);
@@ -213,7 +235,7 @@ describe('Sign-in codes and failures in Valkey', () => {
   it('keeps the lock when its notification fails', async () => {
     const { subject, ip } = fixture(randomUUID());
     for (let attempt = 0; attempt < 4; attempt++) await failures.recordFailure(subject, ip);
-    const send = vi.spyOn(sms, 'send').mockRejectedValueOnce(new Error('vendor rejected'));
+    const send = vi.spyOn(driver, 'send').mockRejectedValueOnce(new Error('vendor rejected'));
     await expect(failures.recordFailure(subject, ip)).rejects.toMatchObject({
       code: 'AUTH_LOCKED',
     });
@@ -223,11 +245,11 @@ describe('Sign-in codes and failures in Valkey', () => {
     });
   });
 
-  it('retains the saved code and cooldown after uncertain SMS delivery', async () => {
+  it('retains the saved code and cooldown after uncertain email delivery', async () => {
     const { subject, ip, codeKey } = fixture();
-    const send = vi.spyOn(sms, 'send').mockRejectedValueOnce(new Error('vendor timeout'));
+    const send = vi.spyOn(driver, 'send').mockRejectedValueOnce(new Error('vendor timeout'));
     await expect(codes.send({ subject, purpose: 'sign_in', ip })).rejects.toMatchObject({
-      code: 'AUTH_SMS_UNAVAILABLE',
+      code: 'AUTH_EMAIL_UNAVAILABLE',
     });
     send.mockRestore();
     expect(await client.connection.exists(codeKey)).toBe(1);

@@ -161,7 +161,7 @@ async function screenshotBoth(page: Page, directory: string | undefined, name: s
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('shows separate Messenger and fallback messages in a COD confirmation', async ({
+test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,
   baseURL,
@@ -177,8 +177,9 @@ test('shows separate Messenger and fallback messages in a COD confirmation', asy
   try {
     await page.goto(`/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
-    await expect(page.getByLabel('Messenger message')).toHaveValue(/\{order_number\}/u);
-    await expect(page.getByLabel('Fallback message')).toHaveValue(/\{confirm_link\}/u);
+    await expect(page.getByLabel('Message', { exact: true })).toHaveValue(/\{order_number\}/u);
+    await expect(page.getByRole('checkbox', { name: 'Messenger' })).toBeChecked();
+    await expect(page.getByLabel('Fallback message')).toHaveCount(0);
     const evidence = resolve(process.cwd(), 'e2e-artifacts/ord-4-messenger');
     await mkdir(evidence, { recursive: true });
     await screenshotBoth(page, evidence, 'message');

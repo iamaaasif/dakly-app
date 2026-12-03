@@ -4,12 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { campaignListQuerySchema, createCampaignSchema } from '@dakly/contracts/campaigns';
+import type { StoreAccess } from '@dakly/contracts/team';
 import { createDatabase } from '@dakly/db/client';
 
 import { DatabaseModule } from '../platform/database/database.module';
+import * as smsAvailability from '../sms/sms.service';
 import { CampaignDuplicateService } from './campaign-duplicate.service';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignStatusCountsService } from './campaign-status-counts.service';
@@ -23,14 +25,36 @@ const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
 const userId = randomUUID();
 const actor = { kind: 'user', userId } as const;
+const owner = {
+  access: {
+    role: 'owner',
+    areas: { campaigns: 'edit' },
+    seeFullPhone: false,
+    exportLists: false,
+    refund: false,
+  } satisfies StoreAccess,
+  actor,
+};
 let app: INestApplicationContext;
 let service: CampaignsService;
 let results: CampaignResultsService;
 let copies: CampaignDuplicateService;
 let statuses: CampaignStatusCountsService;
 
+async function withSmsAvailable<Result>(work: () => Promise<Result>) {
+  const availability = vi
+    .spyOn(smsAvailability, 'requireSmsAvailable')
+    .mockImplementation(() => {});
+  try {
+    return await work();
+  } finally {
+    availability.mockRestore();
+  }
+}
+
 function draft(name: string) {
-  return service.create(storeId, createCampaignSchema.parse({ name, channel: 'sms' }), actor);
+  const input = createCampaignSchema.parse({ name, channel: 'sms' });
+  return withSmsAvailable(() => service.create(storeId, input, actor));
 }
 
 describe('CampaignsService drafts (Postgres)', () => {
@@ -53,7 +77,9 @@ describe('CampaignsService drafts (Postgres)', () => {
   afterAll(async () => {
     try {
       await app?.close();
+      await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
       await admin.pool.query('delete from campaigns where store_id=$1', [storeId]);
+      await admin.pool.query('delete from contacts where store_id=$1', [storeId]);
       await admin.pool.query('delete from stores where id=$1', [storeId]);
       await admin.pool.query('delete from users where id=$1', [userId]);
     } finally {
@@ -236,7 +262,7 @@ describe('CampaignsService drafts (Postgres)', () => {
       { content: { text: 'ঈদে ২০% ছাড়' }, goal: 'seasonal' },
       actor,
     );
-    const copy = await copies.duplicate(storeId, source.id, actor);
+    const copy = await withSmsAvailable(() => copies.duplicate(storeId, source.id, actor));
     expect(copy).toMatchObject({
       name: 'Copy of ঈদের অফার',
       goal: 'seasonal',
@@ -250,5 +276,43 @@ describe('CampaignsService drafts (Postgres)', () => {
     await expect(copies.duplicate(randomUUID(), source.id, actor)).rejects.toMatchObject({
       code: 'CAMPAIGN_NOT_FOUND',
     });
+  });
+
+  it('refuses to create or approve an SMS campaign in release 1', async () => {
+    const input = createCampaignSchema.parse({
+      name: 'বর্ষার নতুন অফার',
+      channel: 'sms',
+      content: { text: 'নতুন শাড়ি এসেছে' },
+      audienceAll: true,
+    });
+    await expect(service.create(storeId, input, actor)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    const { rows: created } = await admin.pool.query(
+      'select id from campaigns where store_id=$1 and name=$2',
+      [storeId, input.name],
+    );
+    expect(created).toEqual([]);
+
+    const savedId = randomUUID();
+    await admin.pool.query(
+      "insert into contacts(id,store_id,name,phone,source,kind) values($1,$2,'সুমি','01712345678','manual','customer')",
+      [randomUUID(), storeId],
+    );
+    await admin.pool.query(
+      "insert into campaigns(id,store_id,name,channel,content,audience_all) values($1,$2,$3,'sms',$4,true)",
+      [savedId, storeId, input.name, input.content],
+    );
+    await expect(service.approve(storeId, savedId, owner)).rejects.toMatchObject({
+      code: 'SMS_COMING_SOON',
+      status: 409,
+    });
+    expect(await service.get(storeId, savedId)).toMatchObject({ status: 'draft', approval: null });
+    const { rows: queued } = await admin.pool.query(
+      "select id from outbox_events where store_id=$1 and type='campaign.approval_started'",
+      [storeId],
+    );
+    expect(queued).toEqual([]);
   });
 });

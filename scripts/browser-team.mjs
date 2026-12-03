@@ -6,19 +6,20 @@ export function browserTeam(database, mailpitUrl) {
     ownerId = randomUUID(),
     emailUserId = randomUUID(),
     planId = randomUUID();
-  const phone = `018${randomInt(10000000, 99999999)}`;
   const ownerPhone = `016${randomInt(10000000, 99999999)}`;
   const email = `${emailUserId}@example.test`;
+  const ownerEmail = `owner-${ownerId}@example.test`;
+  const recipientEmail = `recipient-${randomUUID()}@example.test`;
   const name = `Team recipient ${randomUUID()}`;
   const token = randomBytes(32).toString('base64url');
-  const recipients = [`${phone}@sms.test`, `${ownerPhone}@sms.test`, email];
+  const recipients = [recipientEmail, ownerEmail, email];
   let owned = false;
   return {
-    browser: { storeId, ownerId, emailUserId, ownerPhone, phone, email, name, token },
+    browser: { storeId, ownerId, emailUserId, ownerEmail, recipientEmail, email, name, token },
     async seed() {
       const found = await database.pool.query(
-        'select id from users where phone=any($1::text[]) or email=$2',
-        [[phone, ownerPhone], email],
+        'select id from users where phone=$1 or email=any($2::text[])',
+        [ownerPhone, recipients],
       );
       if (found.rowCount) throw new Error('Team fixture contact is already in use');
       for (const recipient of recipients) {
@@ -34,8 +35,8 @@ export function browserTeam(database, mailpitUrl) {
       try {
         await client.query('begin');
         await client.query(
-          "insert into users(id,name,phone,phone_verified_at) values($1,'Team Owner',$2,now())",
-          [ownerId, ownerPhone],
+          "insert into users(id,name,phone,phone_verified_at,email,email_verified_at) values($1,'Team Owner',$2,now(),$3,now())",
+          [ownerId, ownerPhone, ownerEmail],
         );
         await client.query(
           "insert into users(id,name,email,email_verified_at) values($1,'Email Recipient',$2,now())",
@@ -68,8 +69,8 @@ export function browserTeam(database, mailpitUrl) {
     },
     async close() {
       if (!owned) return;
-      const joined = await database.pool.query('select id from users where phone=$1 and name=$2', [
-        phone,
+      const joined = await database.pool.query('select id from users where email=$1 and name=$2', [
+        recipientEmail,
         name,
       ]);
       const userIds = [ownerId, emailUserId, ...joined.rows.map((row) => row.id)];
