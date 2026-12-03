@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import {
+  updateAiCreditPackPriceSchema,
+  type UpdateAiCreditPackPriceInput,
+} from '@dakly/contracts/admin-pricing';
 import type {
+  AiCreditPack,
   AiCreditPacksResponse,
   AiTopUpRefundBlock,
   AiCreditPurchase,
@@ -20,6 +25,7 @@ import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
+import { AiCreditPackPricesRepository } from './ai-credit-pack-prices.repository';
 import { AiCreditPoolService } from './ai-credit-pool.service';
 import { priceTopUp } from './ai-credit-quote';
 import { aiTopUpRefundBlock } from './ai-credit-refund';
@@ -41,21 +47,48 @@ export class AiCreditsService {
     @Inject(AiCreditPoolService) private readonly pool: AiCreditPoolService,
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
     @Inject(StaffAlertsService) private readonly alerts: StaffAlertsService,
+    @Inject(AiCreditPackPricesRepository) private readonly packPrices: AiCreditPackPricesRepository,
   ) {}
 
   private readonly logger = new Logger(AiCreditsService.name);
 
-  listPacks(): AiCreditPacksResponse {
+  async listPacks(): Promise<AiCreditPacksResponse> {
     return {
-      packs: pricing.packs.map((pack) => ({ ...pack })),
+      packs: await this.effectivePacks(),
       custom: { ...pricing.custom },
       vatRateBasisPoints: pricing.vatRateBasisPoints,
       gateways: [...pricing.enabledGateways],
     };
   }
 
+  private async effectivePacks(): Promise<AiCreditPack[]> {
+    const overrides = await this.packPrices.read(pricing.packs.map((pack) => pack.id));
+    const priceSchema = updateAiCreditPackPriceSchema.shape.pricePoisha;
+    return pricing.packs.map((pack) => ({
+      ...pack,
+      pricePoisha: overrides.has(pack.id)
+        ? priceSchema.parse(overrides.get(pack.id))
+        : pack.pricePoisha,
+    }));
+  }
+
+  async updatePackPrice(input: {
+    auditId: string;
+    staffUserId: string;
+    packId: string;
+    change: UpdateAiCreditPackPriceInput;
+    ip: string;
+  }): Promise<AiCreditPack> {
+    const pack = pricing.packs.find((candidate) => candidate.id === input.packId);
+    if (!pack) throw aiCreditsError('AI_TOP_UP_PACK_NOT_FOUND');
+    await this.packPrices.change({ ...input, defaultPricePoisha: pack.pricePoisha });
+    return { ...pack, pricePoisha: input.change.pricePoisha };
+  }
+
   async quote(storeId: string, input: AiCreditQuoteInput): Promise<AiCreditQuote> {
-    const price = priceTopUp(input, pricing);
+    const packPricing =
+      'packId' in input ? { ...pricing, packs: await this.effectivePacks() } : pricing;
+    const price = priceTopUp(input, packPricing);
     const now = this.clock.now();
     const row = await this.repository.insertQuote(storeId, {
       id: randomUUID(),
