@@ -497,6 +497,7 @@ describe('AutomationRunsService', () => {
         { createFromAutomation: async () => true },
         { notify: async () => undefined },
       ),
+      { scheduleReplyWait: async () => undefined },
     );
   });
 
