@@ -6,6 +6,7 @@ import { Button } from '@dakly/ui/button';
 
 import { useShop } from '../api/shops';
 import type { ShopDangerZoneAccess } from '../shop-danger-zone-access';
+import { ShopAbuseFlag } from './shop-abuse-flag';
 import { ShopDetailTabs } from './shop-detail-tabs';
 import { ShopStatus } from './shop-status';
 import { ShopSuspensionBanner } from './shop-suspension-banner';
@@ -17,10 +18,21 @@ type Props = {
   credits: ReactNode;
   refunds: ReactNode;
   reopen: ReactNode;
+  fileReport: ReactNode;
+  canReviewAbuse: boolean;
   dangerAccess: ShopDangerZoneAccess;
 };
-export function ShopDetailScreen({ storeId, tab, credits, refunds, reopen, dangerAccess }: Props) {
-  const { data: shop, error, isPending, isFetching, refetch } = useShop(storeId);
+export function ShopDetailScreen({
+  storeId,
+  tab,
+  credits,
+  refunds,
+  reopen,
+  fileReport,
+  canReviewAbuse,
+  dangerAccess,
+}: Props) {
+  const { data: shop, error, isPending, isFetching, refetch } = useShop(storeId, canReviewAbuse);
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-4">
       <Link href="/shops" className="text-action underline">
@@ -43,6 +55,12 @@ export function ShopDetailScreen({ storeId, tab, credits, refunds, reopen, dange
               <ShopStatus status={shop.status} />
               <span className="text-muted">Signed up {formatDate(shop.createdAt)}</span>
             </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+              {canReviewAbuse ? (
+                <ShopAbuseFlag storeId={shop.storeId} count={shop.openAbuseReports} />
+              ) : null}
+              {fileReport}
+            </div>
           </header>
           {shop.status === 'suspended' ? (
             <ShopSuspensionBanner reason={shop.suspendedReason} />

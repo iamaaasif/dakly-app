@@ -26,7 +26,7 @@ Built: `GET /admin/stores` and `GET /admin/stores/:storeId`, open to every staff
 
 The admin app has `/shops` (search box, status filter, table at desktop width and cards on a phone, next page by cursor) and `/shops/:storeId` (Overview tab: plan, owner and team, channels, extensions). There is no design image for these screens, so they follow the shop app's theme tokens and layout. Screenshots at 1440 and 360 are in `docs/design/evidence/adm-3-shops/`.
 
-Search matches store name (partial), slug, store ID, owner phone (full number) and a connected channel account ID. Order and invoice number search, the health score, flags, usage against limits, balances and the CSV export are not built yet, because order numbers repeat across shops and the other sources do not exist yet. The list shows MRR as the monthly price of an active or past due subscription, with yearly plans divided by 12. The Danger zone tab uses the ADM-5 shop switches and the ADM-7 suspension actions. A separate AI usage view and a billing tab are planned.
+Search matches store name (partial), slug, store ID, owner phone (full number) and a connected channel account ID. Order and invoice number search, the health score, usage against limits, balances and the CSV export are not built yet, because order numbers repeat across shops and the other sources do not exist yet. The list shows MRR as the monthly price of an active or past due subscription, with yearly plans divided by 12. The Danger zone tab uses the ADM-5 shop switches and the ADM-7 suspension actions. A separate AI usage view and a billing tab are planned.
 
 ## Product requirements
 
@@ -450,4 +450,14 @@ Super admins and trust and safety staff resolve an open report with `POST /admin
 - `pause_sending` uses the ADM-5 campaign sending switch for the reported shop.
 - `suspend` uses ADM-7. This reason appears in the shop app.
 
-Warnings, pauses and suspensions require explicit confirmation. Each successful decision records the handler, time and reason, and commits the report and staff audit entry with the resulting change. The shop’s audit log also records warnings, pauses and suspensions. A refused change leaves the report open. An already resolved report returns a conflict. The abuse screen and shop flags are ADM-13.
+Warnings, pauses and suspensions require explicit confirmation. Each successful decision records the handler, time and reason, and commits the report and staff audit entry with the resulting change. The shop’s audit log also records warnings, pauses and suspensions. A refused change leaves the report open. An already resolved report returns a conflict.
+
+### ADM-13 abuse screen
+
+Super admins and trust and safety staff open Abuse reports from Staff home or from a shop's open report count. The queue starts with open reports. Shop ID, status, source, category and the page cursor are in the URL. Cards show the summary, source, date, status and any saved resolution. Each links to the shop by ID, and deleted shops still appear in the queue.
+
+The resolution dialog shows what each action does and requires a reason. Warning the shop, pausing its campaign sending and suspending it also require confirmation. The warning form has a separate message for the owner. The suspension reason is visible to the shop. The queue refreshes after a resolution or when the API reports that another reviewer already resolved it.
+
+The Shops list and shop detail show counts of open reports to super admins and trust and safety staff. Staff with write roles can file a report from shop detail. The filing form asks for a category and a summary. The ADM-12 API records the actions and applies any enforcement.
+
+Playwright used synthetic data at device scale factor 1 for the queue at [1440 px](../design/evidence/adm-13/queue-1440.png) and [360 px](../design/evidence/adm-13/queue-360.png), the warning dialog at [1440 px](../design/evidence/adm-13/warning-1440.png) and [360 px](../design/evidence/adm-13/warning-360.png), and the [Shops list at 360 px](../design/evidence/adm-13/shop-flags-360.png).

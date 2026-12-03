@@ -145,9 +145,12 @@ export function AddressFields() {
               render={({ field: value }) => (
                 <Select value={value.value} onValueChange={value.onChange}>
                   <SelectTrigger {...field}>
-                    <SelectValue />
+                    <SelectValue placeholder="Choose a city" />
                   </SelectTrigger>
                   <SelectContent>
+                    {value.value && !districts.some((district) => district === value.value) ? (
+                      <SelectItem value={value.value}>{value.value}</SelectItem>
+                    ) : null}
                     {districts.map((district) => (
                       <SelectItem key={district} value={district}>
                         {district}

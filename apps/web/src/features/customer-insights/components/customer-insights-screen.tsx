@@ -20,6 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 import { useCustomerInsights, useHideInsight } from '../api/customer-insights';
 import { InsightCampaignAction } from './insight-campaign-action';
 import { InsightFiguresList, insightTitles } from './insight-figures';
+import { InsightKpiCards } from './insight-kpi-cards';
 import { formatDateSmart, formatDayRange } from '@/lib/format-date';
 import { useUrlRouter } from '@/lib/use-url-query';
 
@@ -90,6 +91,7 @@ function InsightsResults({ data, source }: { data: CustomerInsightsResponse; sou
         {data.periodStart && data.periodEnd ? formatDayRange(data.periodStart, data.periodEnd) : ''}
         . Rebuilt every night.
       </p>
+      {data.kpis ? <InsightKpiCards kpis={data.kpis} orders={data.ordersInPeriod} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {data.insights.map((insight) => (
           <InsightCard key={insight.id} insight={insight} source={source} />

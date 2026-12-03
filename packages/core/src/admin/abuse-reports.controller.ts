@@ -21,12 +21,12 @@ import {
   type FileAbuseReportInput,
   type ResolveAbuseReportInput,
 } from '@dakly/contracts/abuse-reports';
+import { abuseReportFilingRoles, abuseReportReviewRoles } from '@dakly/contracts/admin';
 
 import { StaffAccess } from '../platform/tenancy/access.decorators';
 import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { AbuseReportsService } from './abuse-reports.service';
 import type { StaffRequest } from './staff.guard';
-import { abuseReportFilingRoles, abuseReportReviewRoles } from './support-roles';
 
 @Controller('admin')
 export class AbuseReportsController {
