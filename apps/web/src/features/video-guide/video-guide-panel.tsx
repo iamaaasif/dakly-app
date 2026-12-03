@@ -2,12 +2,13 @@
 
 import { ArrowUpRight, VideoOff, X } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef } from 'react';
 
 import { Button, buttonVariants } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 
 import type { GuideLesson } from './guide-lessons';
+import { SessionInteraction } from '@/components/session-interaction';
 
 type VideoGuidePanelProps = {
   lesson: GuideLesson & { topic: string };
@@ -17,19 +18,21 @@ type VideoGuidePanelProps = {
 };
 
 export function VideoGuidePanel({ lesson, onClose, onPrevious, onNext }: VideoGuidePanelProps) {
+  const blocked = useContext(SessionInteraction);
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
+    if (blocked) return;
     const dialog = panel.current;
     dialog?.showModal();
     return () => dialog?.close();
-  }, []);
+  }, [blocked]);
 
   useEffect(() => {
-    title.current?.focus({ preventScroll: true });
-  }, [lesson.key]);
+    if (!blocked) title.current?.focus({ preventScroll: true });
+  }, [blocked, lesson.key]);
 
   function closeLesson() {
     panel.current?.close();

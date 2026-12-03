@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { VideoGuideScreen } from './video-guide-screen';
+import { SessionInteraction } from '@/components/session-interaction';
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -31,4 +32,20 @@ it('opens a lesson and moves to the next lesson in its topic', async () => {
   fireEvent(panel, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(first);
+});
+
+it('suspends the lesson while the shell verifies the session', async () => {
+  const user = userEvent.setup();
+  const guide = (blocked: boolean) => (
+    <SessionInteraction.Provider value={blocked}>
+      <VideoGuideScreen topic="getting-started" />
+    </SessionInteraction.Provider>
+  );
+  const { rerender } = render(guide(false));
+  await user.click(screen.getByRole('button', { name: /Connect your Facebook Page/ }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  rerender(guide(true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(guide(false));
+  expect(screen.getByRole('dialog')).toBeTruthy();
 });
