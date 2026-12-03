@@ -44,6 +44,8 @@ left alone and counted as unchanged. Each change emits `contact.tag_added`. The 
 to `POST /contacts/export-selected` and returns the same file as the list export, with the same
 download permission, phone masking and audit entry.
 
+The Contacts list supports Add tag, Add to segment and Send campaign when a selected contact has never placed an order (DSN-25).
+
 Picked customers (CUS-19): the customers ticked on the list are held as one `contact` condition
 ("customer is any of", at most 500 ids), so campaigns, consent and frequency checks read them like
 any segment. `POST /segments/hand-picked` takes up to 100 ids and an optional name; ids from another
