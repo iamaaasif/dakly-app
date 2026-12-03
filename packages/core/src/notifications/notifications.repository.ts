@@ -40,13 +40,6 @@ const notificationColumns = {
   createdAt: notifications.createdAt,
 };
 export const unopenedPageSize = 500;
-export type UnopenedFixNow = Pick<
-  Notification,
-  'id' | 'title' | 'body' | 'actionUrl' | 'createdAt'
-> & {
-  userId: string;
-  cursorTime: string;
-};
 export type UnopenedCursor = { time: string; id: string };
 const ofUser = (storeId: string, userId: string) =>
   and(eq(notifications.storeId, storeId), eq(notifications.userId, userId));
@@ -177,22 +170,24 @@ export class NotificationsRepository {
   // Pages by (created time, id) so cards that stay unalerted never hide newer ones behind them.
   // The cursor is the time as text: a Date keeps milliseconds, the column keeps microseconds, and
   // a cursor that rounds down would return the last row again and never end.
-  unopenedFixNow(storeId: string, from: Date, to: Date, after?: UnopenedCursor) {
+  unopenedFixNow(
+    storeId: string,
+    { userId, from, to, after }: { userId: string; from: Date; to: Date; after?: UnopenedCursor },
+  ) {
     return this.database.forStore(storeId, (tx) =>
       tx
         .select({
           id: notifications.id,
-          userId: notifications.userId,
           title: notifications.title,
           body: notifications.body,
           actionUrl: notifications.actionUrl,
-          createdAt: notifications.createdAt,
           cursorTime: sql<string>`${notifications.createdAt}::text`,
         })
         .from(notifications)
         .where(
           and(
             eq(notifications.storeId, storeId),
+            eq(notifications.userId, userId),
             eq(notifications.category, 'fix_now'),
             eq(notifications.status, 'new'),
             isNull(notifications.escalatedAt),

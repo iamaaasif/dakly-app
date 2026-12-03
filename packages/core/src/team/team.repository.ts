@@ -4,6 +4,7 @@ import { and, eq, type SQL, sql } from 'drizzle-orm';
 import type { UserStore, UserStorePageQuery } from '@dakly/contracts/sessions';
 import type { NotificationPreferences } from '@dakly/contracts/stores';
 import type { Database } from '@dakly/db/client';
+import { users } from '@dakly/db/schema/auth';
 import { stores } from '@dakly/db/schema/stores';
 import { memberships, roles } from '@dakly/db/schema/team';
 
@@ -87,6 +88,25 @@ export class TeamRepository {
         .returning({ id: memberships.id }),
     );
     return rows.length > 0;
+  }
+
+  async enabledOwnerId(storeId: string): Promise<string | undefined> {
+    const [owner] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({ id: users.id })
+        .from(memberships)
+        .innerJoin(users, eq(users.id, memberships.userId))
+        .where(
+          and(
+            eq(memberships.storeId, storeId),
+            eq(memberships.builtInRole, 'owner'),
+            eq(memberships.status, 'active'),
+            eq(users.isDisabled, false),
+          ),
+        )
+        .limit(1),
+    );
+    return owner?.id;
   }
 
   findActiveAccess(storeId: string) {

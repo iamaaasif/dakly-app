@@ -10,6 +10,7 @@ import { Label } from '@dakly/ui/label';
 import type { SocialAccount } from '../../api/get-social-accounts';
 import { accountTypeLabels } from '../../social-labels';
 import { NetworkIcon } from '../network-icon';
+import { PostingSlotSuggestions } from './posting-slot-suggestions';
 import type { PublishMode, PublishTime } from './use-publish-time';
 import { pluralize } from '@/lib/pluralize';
 
@@ -31,7 +32,7 @@ export function PublishStep({ accounts, publishTime }: PublishStepProps) {
         </ul>
       </section>
       <FirstComment accounts={accounts} />
-      <WhenChoice publishTime={publishTime} />
+      <WhenChoice publishTime={publishTime} accounts={accounts} />
     </div>
   );
 }
@@ -109,7 +110,7 @@ const choices: { value: PublishMode; label: string; hint: string; Icon: typeof S
   { value: 'time', label: 'Choose a time', hint: 'Pick any day and time', Icon: Calendar },
 ];
 
-function WhenChoice({ publishTime }: { publishTime: PublishTime }) {
+function WhenChoice({ publishTime, accounts }: PublishStepProps) {
   const { mode, setMode, date, setDate, time, setTime, invalid } = publishTime;
   return (
     <fieldset className="space-y-3">
@@ -161,6 +162,7 @@ function WhenChoice({ publishTime }: { publishTime: PublishTime }) {
           )}
         </div>
       )}
+      {mode === 'time' && <PostingSlotSuggestions accounts={accounts} />}
     </fieldset>
   );
 }

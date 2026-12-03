@@ -12,9 +12,53 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 const aiRunId = '00000000-0000-4000-8000-000000000001';
 const editRunId = '00000000-0000-4000-8000-000000000002';
+const weeklyPlanId = '00000000-0000-4000-8000-000000000003';
 const requests: { method: string; url: string; body?: unknown }[] = [];
 
+function weeklyPlanRequests() {
+  let sharedPlan: object | null = null;
+  return (url: string, headers: Record<string, string>) => {
+    if (url.endsWith('/shared')) return Response.json({ plan: sharedPlan }, { headers });
+    const plan = {
+      id: weeklyPlanId,
+      aiRunId,
+      items: [
+        {
+          day: '2026-11-30',
+          kind: 'instagram_caption',
+          idea: 'New arrival',
+          title: 'Show the new cotton scarves',
+          productId: '22222222-2222-4222-8222-222222222222',
+          productName: 'Cotton scarf',
+        },
+        {
+          day: '2026-12-02',
+          kind: 'facebook_post',
+          idea: 'Thank you',
+          title: 'Thank this week’s buyers',
+          productId: null,
+          productName: null,
+        },
+        {
+          day: '2026-12-04',
+          kind: 'whatsapp',
+          idea: 'Sale or offer',
+          title: 'Weekend offer reminder',
+          productId: null,
+          productName: null,
+        },
+      ],
+    };
+    if (url.endsWith(`/${weeklyPlanId}/approve`)) {
+      sharedPlan = { ...plan, approvedAt: '2026-11-30T05:00:00Z' };
+      return Response.json(sharedPlan, { headers });
+    }
+    return Response.json({ ...plan, approvedAt: null }, { headers });
+  };
+}
+
 function show(brand: object = {}) {
+  const serveWeeklyPlan = weeklyPlanRequests();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -34,39 +78,7 @@ function show(brand: object = {}) {
         { aiRunId, options: ['First option', 'Second option', 'Third option'] },
         { headers },
       );
-    if (url.endsWith('/content-pieces/weekly-plan'))
-      return Response.json(
-        {
-          aiRunId,
-          items: [
-            {
-              day: '2026-11-30',
-              kind: 'instagram_caption',
-              idea: 'New arrival',
-              title: 'Show the new cotton scarves',
-              productId: '22222222-2222-4222-8222-222222222222',
-              productName: 'Cotton scarf',
-            },
-            {
-              day: '2026-12-02',
-              kind: 'facebook_post',
-              idea: 'Thank you',
-              title: 'Thank this week’s buyers',
-              productId: null,
-              productName: null,
-            },
-            {
-              day: '2026-12-04',
-              kind: 'whatsapp',
-              idea: 'Sale or offer',
-              title: 'Weekend offer reminder',
-              productId: null,
-              productName: null,
-            },
-          ],
-        },
-        { headers },
-      );
+    if (url.includes('/content-pieces/weekly-plan')) return serveWeeklyPlan(url, headers);
     if (url.endsWith('/content-pieces'))
       return Response.json({ id: '11111111-1111-4111-8111-111111111111' }, { headers });
     if (url.endsWith('/brand-profile')) return Response.json(brand, { headers });
@@ -281,6 +293,19 @@ it('shows the reason when the plan cannot be made', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Plan my week' }));
   expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+});
+
+it('shares every idea in one approval without generating or publishing a post', async () => {
+  const user = userEvent.setup();
+  show();
+  await user.click(screen.getByRole('button', { name: 'Plan my week' }));
+  await user.click(await screen.findByRole('button', { name: 'Approve all' }));
+  const shared = await screen.findByRole('list', { name: 'Shared ideas' });
+  expect(within(shared).getAllByRole('listitem')).toHaveLength(3);
+  expect(requests.filter(({ method }) => method === 'POST').map(({ url }) => url)).toEqual([
+    expect.stringMatching(/\/content-pieces\/weekly-plan$/),
+    expect.stringMatching(new RegExp(`/content-pieces/weekly-plan/${weeklyPlanId}/approve$`)),
+  ]);
 });
 
 it('offers festivals that are coming up and fills the notes from the one chosen', async () => {

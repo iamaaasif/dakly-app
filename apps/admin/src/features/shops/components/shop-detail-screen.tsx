@@ -2,33 +2,40 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
+import { Button } from '@dakly/ui/button';
 
 import { useShop } from '../api/shops';
-import { ShopOverview } from './shop-overview';
+import type { ShopDangerZoneAccess } from '../shop-danger-zone-access';
+import { ShopDetailTabs } from './shop-detail-tabs';
 import { ShopStatus } from './shop-status';
+import { ShopSuspensionBanner } from './shop-suspension-banner';
 import { formatDate } from '@/lib/format-date';
 
-// AI and the danger zone add tabs here (ADM-5, ADM-7). Role-gated panels are passed in by the page.
 type Props = {
   storeId: string;
   tab?: string;
   credits: ReactNode;
   refunds: ReactNode;
   reopen: ReactNode;
+  dangerAccess: ShopDangerZoneAccess;
 };
-const tabNames = ['overview', 'credits', 'refunds'];
-const firstTab = (tab: string | undefined) => (tab && tabNames.includes(tab) ? tab : 'overview');
-export function ShopDetailScreen({ storeId, tab, credits, refunds, reopen }: Props) {
-  const { data: shop, error, isPending } = useShop(storeId);
+export function ShopDetailScreen({ storeId, tab, credits, refunds, reopen, dangerAccess }: Props) {
+  const { data: shop, error, isPending, isFetching, refetch } = useShop(storeId);
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-4">
       <Link href="/shops" className="text-action underline">
         All shops
       </Link>
       {isPending ? <p role="status">Loading shop…</p> : null}
-      {error ? <p role="alert">{error.message}</p> : null}
-      {shop ? (
+      {error ? (
+        <div className="space-y-2">
+          <p role="alert">{error.message}</p>
+          <Button variant="secondary" loading={isFetching} onClick={() => refetch()}>
+            Retry shop
+          </Button>
+        </div>
+      ) : null}
+      {shop && !error ? (
         <>
           <header className="space-y-1">
             <h1 className="text-xl font-semibold">{shop.name}</h1>
@@ -36,21 +43,12 @@ export function ShopDetailScreen({ storeId, tab, credits, refunds, reopen }: Pro
               <ShopStatus status={shop.status} />
               <span className="text-muted">Signed up {formatDate(shop.createdAt)}</span>
             </p>
-            {shop.suspendedReason ? <p role="status">Suspended: {shop.suspendedReason}</p> : null}
           </header>
+          {shop.status === 'suspended' ? (
+            <ShopSuspensionBanner reason={shop.suspendedReason} />
+          ) : null}
           {shop.status === 'closing' ? reopen : null}
-          <Tabs defaultValue={firstTab(tab)}>
-            <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              {credits ? <TabsTrigger value="credits">Credits</TabsTrigger> : null}
-              {refunds ? <TabsTrigger value="refunds">Refunds</TabsTrigger> : null}
-            </TabsList>
-            <TabsContent value="overview">
-              <ShopOverview shop={shop} />
-            </TabsContent>
-            {credits ? <TabsContent value="credits">{credits}</TabsContent> : null}
-            {refunds ? <TabsContent value="refunds">{refunds}</TabsContent> : null}
-          </Tabs>
+          <ShopDetailTabs {...{ shop, tab, credits, refunds, dangerAccess }} />
         </>
       ) : null}
     </main>

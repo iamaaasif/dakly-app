@@ -8,11 +8,11 @@ import { Badge } from '@dakly/ui/badge';
 import { Card } from '@dakly/ui/card';
 import { Skeleton } from '@dakly/ui/skeleton';
 
-import { useKillSwitches } from '../api/operations';
 import { featureNames } from './feature-names';
 import { KillSwitchForm } from './kill-switch-form';
 import { ShopPauseForm } from './shop-pause-form';
 import { formatDate } from '@/lib/format-date';
+import { useKillSwitches } from '@/lib/kill-switches';
 
 export function KillSwitchPanel({ canChange }: { canChange: boolean }) {
   const switches = useKillSwitches();

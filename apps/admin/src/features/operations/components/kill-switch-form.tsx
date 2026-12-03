@@ -11,7 +11,7 @@ import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { Input } from '@dakly/ui/input';
 
-import { useChangeKillSwitch } from '../api/operations';
+import { useChangeKillSwitch } from '@/lib/kill-switches';
 
 type Props = {
   feature: KillSwitchFeature;
