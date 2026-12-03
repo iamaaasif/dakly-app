@@ -10,6 +10,9 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { CampaignBuilder } from './campaign-builder';
 import { sessionContextKey } from '@/lib/session-context';
 
+// Keep coverage for the SMS flow retained for a later release.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => '/campaigns/draft',
@@ -79,6 +82,13 @@ const segments = [
   },
 ];
 
+const session = {
+  user: { id: 'member', name: 'Member' },
+  currentStore: { storeId: 'shop', name: 'Shop', canEditCampaigns: true },
+  contextTag: 'verified',
+  hasMemberships: true,
+} as unknown as SessionContext;
+
 function show() {
   const patches: unknown[] = [];
   vi.stubGlobal(
@@ -91,6 +101,7 @@ function show() {
   );
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
+    if (url.endsWith('/me/context')) return Response.json(session, { headers });
     if (init?.method === 'PATCH') {
       const change = JSON.parse(String(init.body)) as Partial<CampaignResponse>;
       patches.push(change);
@@ -102,12 +113,7 @@ function show() {
     return Response.json({ items: segments, nextCursor: null }, { headers });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(sessionContextKey, {
-    user: { id: 'member', name: 'Member' },
-    currentStore: { storeId: 'shop', name: 'Shop', canEditCampaigns: true },
-    contextTag: 'verified',
-    hasMemberships: true,
-  } as unknown as SessionContext);
+  client.setQueryData(sessionContextKey, session);
   render(
     <QueryClientProvider client={client}>
       <CampaignBuilder campaign={draft} />

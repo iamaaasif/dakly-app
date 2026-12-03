@@ -14,6 +14,14 @@ import { ChatsScreen } from './chats-screen';
 import { ShellNavigationCollapse } from '@/components/shell-navigation-collapse';
 import { sessionContextKey } from '@/lib/session-context';
 
+const release = vi.hoisted(() => ({ publicLinksAvailable: false }));
+
+vi.mock('@dakly/contracts/order-link', () => ({
+  get publicOrderLinksAvailable() {
+    return release.publicLinksAvailable;
+  },
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
@@ -165,6 +173,7 @@ function show(query = defaults, access: Partial<SessionContext['currentStore']> 
 let wideScreen = true;
 
 beforeEach(() => {
+  release.publicLinksAvailable = false;
   vi.stubGlobal('matchMedia', () => ({
     matches: wideScreen,
     addEventListener: () => {},
@@ -620,7 +629,15 @@ describe('Conversation', () => {
     );
   });
 
-  it('sends a product card and adds an order link under the typed reply', async () => {
+  it('offers product cards without offering a public order link in release 1', async () => {
+    respondToThread(new Date(Date.now() + 3_600_000).toISOString());
+    show(chatScreenQuerySchema.parse({ chat: chatId }), { canViewProducts: true });
+    expect(await screen.findByRole('button', { name: 'Send product' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Order link' })).toBeNull();
+  });
+
+  it('sends a product card and adds an order link under the typed reply when links are available', async () => {
+    release.publicLinksAvailable = true;
     respondToThread(new Date(Date.now() + 3_600_000).toISOString());
     const view = show(chatScreenQuerySchema.parse({ chat: chatId }));
     await screen.findByRole('button', { name: 'Saved replies' });

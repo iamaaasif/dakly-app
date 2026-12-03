@@ -10,6 +10,9 @@ import { SignInScreen } from './sign-in-screen';
 import { SignUpBusinessStep } from './sign-up-business-step';
 import { SignUpScreen } from './sign-up-screen';
 
+// Keep coverage for the SMS flow retained for a later release.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

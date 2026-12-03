@@ -8,6 +8,7 @@ import { DueHistory } from './due-history';
 import { formatShortDate } from '@/lib/format-date';
 import { formatPhone } from '@/lib/format-phone';
 import { initialsOf } from '@/lib/initials';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -86,10 +87,12 @@ function RowActions({
       </Button>
       {canEdit && (
         <>
-          <Button variant="secondary" aria-label={`Remind ${label}`} onClick={onRemind}>
-            <MessageSquare aria-hidden="true" size={16} strokeWidth={1.75} />
-            Remind
-          </Button>
+          {smsAvailable && (
+            <Button variant="secondary" aria-label={`Remind ${label}`} onClick={onRemind}>
+              <MessageSquare aria-hidden="true" size={16} strokeWidth={1.75} />
+              Remind
+            </Button>
+          )}
           <Button
             aria-label={`Collect from ${label}`}
             onClick={onCollect}

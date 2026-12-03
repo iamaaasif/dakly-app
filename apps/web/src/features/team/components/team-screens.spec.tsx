@@ -73,16 +73,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Team screens', () => {
-  it.each([
-    ['email', 'Email'],
-    ['phone', 'Mobile number'],
-  ] as const)('defaults to %s for invitations in the configured signup mode', (channel, label) => {
-    vi.stubGlobal('fetch', async () =>
-      response({ seats: { used: 1, limit: 3 }, items: [], nextCursor: null }),
-    );
-    show(<InviteForm defaultChannel={channel} onDone={() => {}} />, true);
-    expect(screen.getByLabelText(label)).toBeTruthy();
-  });
+  it.each(['email', 'phone'] as const)(
+    'keeps invitations on email when the configured mode is %s',
+    (channel) => {
+      vi.stubGlobal('fetch', async () =>
+        response({ seats: { used: 1, limit: 3 }, items: [], nextCursor: null }),
+      );
+      show(<InviteForm defaultChannel={channel} onDone={() => {}} />, true);
+      expect(screen.getByLabelText('Email')).toBeTruthy();
+      expect(
+        screen.getByRole('option', { name: /Mobile number.*Coming soon/ }).hasAttribute('disabled'),
+      ).toBe(true);
+    },
+  );
   it('shows masked contact, exact activity and plan seats without granting edit controls', async () => {
     vi.stubGlobal('fetch', async () =>
       response({

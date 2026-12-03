@@ -13,6 +13,7 @@ import { useSmsSenderIds } from '../api/sms-sender-ids';
 import { useSendTestSms } from '../api/sms-sender-requests';
 import { RequestSenderDialog } from './request-sender-dialog';
 import { SmsBalanceLine } from './sms-balance-line';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 
 const statusBadge = {
@@ -24,6 +25,16 @@ const statusBadge = {
 
 // The sending rules are store settings, so the page passes that card in.
 export function SmsSettings({ rules }: { rules?: ReactNode }) {
+  if (!smsAvailable)
+    return (
+      <section className="space-y-2 rounded-lg border border-border bg-surface p-5">
+        <h2 className="text-lg font-semibold">SMS settings</h2>
+        <Badge variant="neutral">Coming soon</Badge>
+        <p className="text-sm text-text-muted">
+          Sender names, credits and sending rules will be available when SMS launches.
+        </p>
+      </section>
+    );
   return (
     <div className="space-y-6">
       <SenderName />

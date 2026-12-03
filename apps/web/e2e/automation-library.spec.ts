@@ -32,6 +32,9 @@ test('filters the template library and copies a ready workflow into a draft', as
     await expect(
       page.getByRole('region', { name: 'Type' }).getByRole('button', { name: 'Transactional 2' }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Channel' }).getByRole('button', { name: /^SMS/ }),
+    ).toHaveCount(0);
     const followUp = page.getByRole('article').filter({ hasText: 'Chat follow-up' });
     await expect(followUp.getByText(/Needs a connected channel/)).toBeVisible();
     await expect(followUp.getByRole('button', { name: /Use workflow/ })).toHaveCount(0);

@@ -124,7 +124,8 @@ async function withSentCampaign(
 async function capture(
   page: Page,
   name: string,
-  evidence: string | undefined = process.env.CAMP15_RESULTS_EVIDENCE,
+  evidence: string | undefined = process.env.CAMP15_RESULTS_EVIDENCE ??
+    resolve('e2e-artifacts/campaign-results'),
 ) {
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const [width, height] of [
@@ -141,7 +142,7 @@ async function capture(
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test('reads a historical SMS campaign and refuses to duplicate it', async ({
+test('reads a historical SMS campaign without offering copy actions', async ({
   page,
   context,
   baseURL,
@@ -152,18 +153,12 @@ test('reads a historical SMS campaign and refuses to duplicate it', async ({
     await expect(page.getByText(/Results final on/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Failures', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Read' })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Duplicate' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Resend/ })).toBeHidden();
     await page.getByRole('tab', { name: 'Failed' }).click();
     await expect(page.getByRole('link', { name: 'সুমি' })).toBeVisible();
     await expect(page).toHaveURL(/outcome=failed/);
     await capture(page, 'sms-results');
-    await page.getByRole('button', { name: 'Duplicate' }).click();
-    await expect(
-      page.getByRole('region', { name: /^Notifications/ }).getByText('SMS is coming soon.'),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/outcome=failed/);
-    await expect(page.getByRole('heading', { name: 'Campaign results' })).toBeVisible();
   });
 });
 
@@ -176,7 +171,7 @@ test('reads a sent Messenger campaign: cost, return, orders and resend', async (
     await page.goto(`/campaigns/${campaignId}?outcome=ordered`);
     await expect(page.getByText('Return per ৳1', { exact: true })).toBeVisible();
     await expect(page.getByText('৳500', { exact: true })).toBeVisible();
-    await expect(page.getByText(/can be reached by SMS/)).toBeVisible();
+    await expect(page.getByText(/can be reached by SMS/)).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Read' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Resend/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'মিতা' })).toBeVisible();
@@ -188,7 +183,11 @@ test('reads a sent Messenger campaign: cost, return, orders and resend', async (
   });
 });
 
-test('lists why WhatsApp messages failed and offers SMS', async ({ page, context, baseURL }) => {
+test('lists why WhatsApp messages failed without offering SMS', async ({
+  page,
+  context,
+  baseURL,
+}) => {
   const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
     token: string;
     storeIds: [string, string];
@@ -250,7 +249,7 @@ test('lists why WhatsApp messages failed and offers SMS', async ({ page, context
       page.getByText('The customer stopped marketing messages on WhatsApp'),
     ).toBeVisible();
     await expect(page.getByText('WhatsApp could not deliver it (Meta code 131000)')).toBeVisible();
-    await expect(page.getByText(/1 of them agreed to SMS/)).toBeVisible();
+    await expect(page.getByText(/1 of them agreed to SMS/)).toHaveCount(0);
     await capture(page, 'camp-48-failures', resolve(process.cwd(), 'e2e-artifacts/camp-48'));
   } finally {
     try {

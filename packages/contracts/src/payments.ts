@@ -6,6 +6,25 @@ export const paymentGatewaySchema = z.enum(gateways);
 export const paymentGateways = [...gateways, 'manual'] as const;
 export const gatewayModes = ['live', 'sandbox'] as const;
 export const gatewayCredentialStatuses = ['connected', 'needs_attention', 'disconnected'] as const;
+
+export const connectNagadShopSchema = z.strictObject({
+  mode: z.enum(gatewayModes),
+  merchantId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  merchantPrivateKey: z.string().trim().min(1).max(6000),
+  nagadPublicKey: z.string().trim().min(1).max(6000),
+});
+export type ConnectNagadShop = z.infer<typeof connectNagadShopSchema>;
+export type NagadShopCredential = {
+  id: string;
+  mode: (typeof gatewayModes)[number];
+  status: (typeof gatewayCredentialStatuses)[number];
+};
+
 // billing: Dakly is the merchant. shop: the shop's own merchant account (D14).
 export const paymentFlows = ['billing', 'shop'] as const;
 export const paymentPurposes = [

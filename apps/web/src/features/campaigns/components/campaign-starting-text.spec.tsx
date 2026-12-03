@@ -9,6 +9,9 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { CampaignBuilder } from './campaign-builder';
 import { sessionContextKey } from '@/lib/session-context';
 
+// Retain coverage of the parked SMS editor with the channel enabled.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => '/campaigns/new',

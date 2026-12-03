@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { inviteMemberSchema, InviteMemberInput } from '@dakly/contracts/team';
 
 import { TeamField } from './team-field';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 type InviteRecipientProps = {
   channel: 'phone' | 'email';
@@ -21,7 +22,9 @@ export function InviteRecipient({ channel, onChange, form }: InviteRecipientProp
           value={channel}
           onChange={(event) => onChange(event.target.value as 'phone' | 'email')}
         >
-          <option value="phone">Mobile number</option>
+          <option value="phone" disabled={!smsAvailable}>
+            {smsAvailable ? 'Mobile number' : 'Mobile number · Coming soon'}
+          </option>
           <option value="email">Email</option>
         </select>
       </label>
