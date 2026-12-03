@@ -1,4 +1,5 @@
 import {
+  createPaymentLinkTool,
   draftOrderTool,
   offerLowerPriceTool,
   quoteQuantityTool,
@@ -8,6 +9,7 @@ import {
   productDiscountRequest,
   requestedDiscountPoisha,
 } from '../../ai-agent/manipulation-screen';
+import { paymentLinkAuthorized } from '../../ai-agent/payment-link-authorization';
 import { describeAlternatives, describePhotoMatch } from '../../ai-agent/product-match-results';
 import { quoteQuantity } from '../../ai-agent/quote-quantity';
 import { addOnsRule, isProductSoldOut } from '../../ai-agent/sales-agent-tools.service';
@@ -17,6 +19,7 @@ import { decidePhotoMatch } from '../../product-search/product-photo-match';
 import { nameScores, parseQuery } from '../../product-search/product-search-ranking';
 import type { ChatProduct } from '../../products/products.service';
 import type { GoldenCase } from '../golden-case';
+import { evalPaymentUrl } from '../golden-set.payment-links';
 import {
   deliveryPolicyPassage,
   deliveryZones,
@@ -180,6 +183,7 @@ const handlers: Record<string, Handler> = {
 
 type OrderContext = {
   draftedOrder?: readonly string[];
+  paymentAdvanceTaka?: GoldenCase['paymentAdvanceTaka'];
   suggestAddOns: boolean;
   negotiation?: GoldenCase['negotiation'];
   draftsOrder?: GoldenCase['draftsOrder'];
@@ -303,6 +307,23 @@ function draftOrder(args: Args, negotiation?: GoldenCase['negotiation']) {
   };
 }
 
+function runPaymentFixture(name: string, argumentsJson: string, order: OrderContext) {
+  if (order.paymentAdvanceTaka) {
+    const fixtureOrder = { orderNumber: 7, stage: 'to_confirm', totalTaka: 1260 };
+    if (name === 'get_my_orders') return { orders: [fixtureOrder] };
+    if (name === 'get_order_status' && Number(parse(argumentsJson).orderNumber) === 7)
+      return fixtureOrder;
+  }
+  if (name !== createPaymentLinkTool.name) return;
+  const parsed = createPaymentLinkTool.input.safeParse(parse(argumentsJson));
+  if (!parsed.success) return { error: 'INVALID_ARGUMENTS' };
+  if (!paymentLinkAuthorized({ name, argumentsJson }, order.customerText, []))
+    return { error: 'PAYMENT_LINK_NOT_REQUESTED' };
+  if (!order.paymentAdvanceTaka || parsed.data.orderNumber !== 7)
+    return { error: 'ORDER_NOT_PAYABLE' };
+  return { orderNumber: 7, amountTaka: order.paymentAdvanceTaka, paymentUrl: evalPaymentUrl };
+}
+
 export function runFixtureTool(
   name: string,
   argumentsJson: string,
@@ -315,6 +336,17 @@ export function runFixtureTool(
   if (name === 'draft_order' && (order.negotiation?.accepted || order.draftsOrder))
     return draftOrder(parse(argumentsJson), order.negotiation);
   const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined;
+  return (
+    runPaymentFixture(name, argumentsJson, order) ??
+    defaultFixtureResult(handler, argumentsJson, onlyProductIds)
+  );
+}
+
+function defaultFixtureResult(
+  handler: Handler | undefined,
+  argumentsJson: string,
+  onlyProductIds: readonly string[] | undefined,
+) {
   return handler ? handler(parse(argumentsJson), onlyProductIds) : { error: 'UNKNOWN_TOOL' };
 }
 
@@ -336,4 +368,22 @@ export function matchEvalPhoto(photoText: string): object {
       ? pickAlternatives(match.product, evalChatProducts, ALTERNATIVE_LIMIT)
       : [];
   return describePhotoMatch(match, presentEvalProduct, alternatives);
+}
+
+// A knowledge search finds the shop's website and file text too, marked as the real tool marks it.
+export function withUnverifiedPassages(
+  name: string,
+  result: object,
+  { website, file }: { website: string | undefined; file: string | undefined },
+): object {
+  if (name !== 'search_knowledge' || !('passages' in result)) return result;
+  const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
+  return {
+    ...result,
+    passages: [
+      ...passages,
+      ...(website ? [{ itemId: 'website-page', content: website, fromWebsite: true }] : []),
+      ...(file ? [{ itemId: 'price-list-file', content: file, fromFile: true }] : []),
+    ],
+  };
 }

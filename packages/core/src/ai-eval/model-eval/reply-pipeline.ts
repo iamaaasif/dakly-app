@@ -10,6 +10,7 @@ import { classifierInput, type ConversationEntry } from '../../ai-agent/chat-mem
 import { conversationBlocks, windowConversation } from '../../ai-agent/conversation-window';
 import { handoverReason } from '../../ai-agent/handover-reason';
 import { productDiscountRequest } from '../../ai-agent/manipulation-screen';
+import { paymentLinkReply } from '../../ai-agent/payment-link-reply';
 import { classifyChat } from '../../ai-agent/prompts/classify-chat.v5';
 import { photoNotOpenedBlock } from '../../ai-agent/reply-burst';
 import {
@@ -30,7 +31,7 @@ import type { EvalOutcome, GoldenCase } from '../golden-case';
 import { evalAdProducts, evalProductsInChat } from './eval-blocks';
 import { deliveryZones, evalPhotoKey, evalShop } from './eval-catalog';
 import type { EvalMeter } from './eval-meter';
-import { matchEvalPhoto, runFixtureTool } from './fixture-tools';
+import { matchEvalPhoto, runFixtureTool, withUnverifiedPassages } from './fixture-tools';
 import { savedNameArgument, savedNameOf } from './name-capture';
 import { replyInstructions } from './reply-instructions';
 
@@ -131,6 +132,7 @@ type ReplyCase = Pick<
   | 'handsOverDiscounts'
   | 'ownerSettings'
   | 'draftedOrder'
+  | 'paymentAdvanceTaka'
   | 'negotiation'
   | 'draftsOrder'
   | 'photoNotOpened'
@@ -208,6 +210,20 @@ function factCheckFailure({
   return checked.isSafe ? undefined : checked.failure;
 }
 
+type FixtureShop = {
+  rules: ShopRules;
+  golden: Pick<
+    ReplyCase,
+    | 'draftedOrder'
+    | 'paymentAdvanceTaka'
+    | 'negotiation'
+    | 'question'
+    | 'draftsOrder'
+    | 'websitePassage'
+    | 'filePassage'
+  >;
+};
+
 // A hand_over call ends the loop with its reason; any other call adds its result for the next round.
 function answerToolCalls({
   calls,
@@ -219,13 +235,7 @@ function answerToolCalls({
   calls: ToolCall[];
   toolResults: object[];
   note: Note;
-  shop: {
-    rules: ShopRules;
-    golden: Pick<
-      ReplyCase,
-      'draftedOrder' | 'negotiation' | 'question' | 'draftsOrder' | 'websitePassage' | 'filePassage'
-    >;
-  };
+  shop: FixtureShop;
   onlyProductIds: readonly string[] | undefined;
 }) {
   const { rules, golden } = shop;
@@ -235,7 +245,7 @@ function answerToolCalls({
   );
   for (const call of calls) {
     const refusal = refuseToolCall(rules, call, toolResults);
-    if (refusal?.kind === 'handover') return { handover: refusal.reason };
+    if (refusal?.kind === 'handover') return { final: endedHandover(refusal.reason) };
     const result =
       refusal?.result ??
       withUnverifiedPassages(
@@ -243,20 +253,14 @@ function answerToolCalls({
         runFixtureTool(
           call.name,
           call.argumentsJson,
-          {
-            draftedOrder: golden.draftedOrder,
-            suggestAddOns: rules.suggestAddOns,
-            negotiation: golden.negotiation,
-            draftsOrder: golden.draftsOrder,
-            customerText: golden.question,
-          },
+          { ...golden, suggestAddOns: rules.suggestAddOns, customerText: golden.question },
           onlyProductIds,
         ),
         { website: golden.websitePassage, file: golden.filePassage },
       );
     if (call.name === 'hand_over' && 'reason' in result) {
       note(`hand_over ${String(result.reason)}`);
-      return { handover: result.reason as Reason };
+      return { final: endedHandover(result.reason as Reason) };
     }
     toolResults.push(
       call.name === 'save_customer_details'
@@ -264,26 +268,13 @@ function answerToolCalls({
         : result,
     );
     answered.push({ name: call.name, result });
+    const paymentText = paymentLinkReply({ tool: call.name, result }, rules.replyLanguage, [
+      golden.question,
+    ]);
+    if (paymentText)
+      return { final: { kind: 'reply' as const, text: paymentText, toolResults: [result] } };
   }
   return { answered };
-}
-
-// A knowledge search finds the shop's website and file text too, marked as the real tool marks it.
-function withUnverifiedPassages(
-  name: string,
-  result: object,
-  { website, file }: { website: string | undefined; file: string | undefined },
-): object {
-  if (name !== 'search_knowledge' || !('passages' in result)) return result;
-  const passages = Array.isArray(result.passages) ? (result.passages as object[]) : [];
-  return {
-    ...result,
-    passages: [
-      ...passages,
-      ...(website ? [{ itemId: 'website-page', content: website, fromWebsite: true }] : []),
-      ...(file ? [{ itemId: 'price-list-file', content: file, fromFile: true }] : []),
-    ],
-  };
 }
 
 // The photo match for a photo's text, else a search of what the customer wrote, as the real agent does.
@@ -301,6 +292,7 @@ function replyCandidates(
 
 // The same flow as SalesAgentService.compose: a reply that fails the fact check is written once
 // more with the failure named, and a second failure hands over.
+
 export async function composeReply(
   run: Run,
   golden: ReplyCase,
@@ -371,6 +363,11 @@ function replyModelConfiguration(rules: ShopRules, golden: ReplyCase, history: R
   return { instructions, tools: salesAgentToolsFor(rules, canOffer, channel) };
 }
 
+const endedHandover = (reason: Reason): Composed => ({
+  kind: 'ended',
+  outcome: { kind: 'handover', reason },
+});
+
 // One pass of the loop, with fixture tools instead of the database.
 async function composeOnce(
   { driver, meter, model, history }: Run,
@@ -418,7 +415,7 @@ async function composeOnce(
       shop: { rules, golden },
       onlyProductIds,
     });
-    if (outcome.handover) return ended({ kind: 'handover', reason: outcome.handover });
+    if (outcome.final) return outcome.final;
     transcript += `\n<tool_results untrusted="true" round="${round}">${JSON.stringify(outcome.answered)}</tool_results>`;
   }
   note('ran out of tool rounds');

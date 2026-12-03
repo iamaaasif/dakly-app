@@ -65,6 +65,9 @@ afterAll(async () => {
       'ai_runs',
       'knowledge_chunks',
       'knowledge_items',
+      'payment_events',
+      'payment_intents',
+      'payment_gateway_credentials',
       'order_items',
       'orders',
       'delivery_zones',
@@ -228,6 +231,7 @@ it('lists every tool for the model with its words and its non-obvious units in t
     'save_customer_details',
     'draft_order',
     'confirm_order',
+    'create_payment_link',
     'hand_over',
   ]);
   const search = salesAgentLlmTools[0]!;
@@ -581,7 +585,51 @@ it('does not confirm another customer order or an order of a customer who must p
     );
   expect(await run(storeId, rina, 'confirm_order', { orderNumber })).toEqual({
     error: 'ORDER_ADVANCE_REQUIRED',
+    orderNumber,
   });
+  await admin.pool.query(
+    `insert into payment_gateway_credentials (id,store_id,gateway,mode,account_label,ciphertext,key_version)
+     values (gen_random_uuid(),$1,'nagad','live','Shop merchant','\\x00',1)`,
+    [storeId],
+  );
+  const scope = {
+    storeId,
+    contactId: rina,
+    chat: { conversationId: await conversation(storeId, rina), channel: 'messenger' as const },
+    paymentLinkAuthorized: true,
+  };
+  const link = (args: object, overrides: Partial<typeof scope> = {}) =>
+    toolResult({ ...scope, ...overrides }, 'create_payment_link', JSON.stringify(args));
+  expect(await link({ orderNumber, amountTaka: 1 })).toEqual({ error: 'INVALID_ARGUMENTS' });
+  expect(await link({ orderNumber }, { paymentLinkAuthorized: false })).toEqual({
+    error: 'PAYMENT_LINK_NOT_REQUESTED',
+  });
+  expect(
+    await link(
+      { orderNumber },
+      {
+        contactId: karim,
+        chat: { ...scope.chat, conversationId: await conversation(storeId, karim) },
+      },
+    ),
+  ).toEqual({ error: 'ORDER_NOT_FOUND' });
+  const result = await link({ orderNumber });
+  expect(result).toEqual({
+    orderNumber,
+    paymentUrl: expect.stringMatching(/\/pay\/[a-f0-9-]{36}$/u),
+    amountTaka: 60,
+  });
+  expect(await link({ orderNumber })).toEqual(result);
+  await admin.pool.query(
+    "update payment_intents set status = 'succeeded', verified_amount_poisha = amount_poisha where store_id = $1",
+    [storeId],
+  );
+  expect(await link({ orderNumber })).toEqual({ error: 'PAYMENT_LINK_NOT_FOUND' });
+  const { rows } = await admin.pool.query(
+    'select amount_poisha, purpose from payment_intents where store_id = $1',
+    [storeId],
+  );
+  expect(rows).toEqual([{ amount_poisha: '6000', purpose: 'order_advance' }]);
 });
 
 // The waiting list keeps the conversation the customer asked in, so it must exist.

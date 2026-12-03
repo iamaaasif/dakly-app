@@ -13,6 +13,7 @@ import { BillingModule } from '../billing/billing.module';
 import { ContactErasureModule } from '../contacts/contact-erasure.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { DataRequestsModule } from '../data-requests/data-requests.module';
+import { InvoicesModule } from '../invoices/invoices.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
@@ -53,6 +54,8 @@ import { AdminRefundController } from './refund.controller';
 import { AdminRefundService } from './refund.service';
 import { RiskyActionConfirmation } from './risky-action-confirmation';
 import { AdminSettlementService } from './settlement.service';
+import { ShopBillingController } from './shop-billing.controller';
+import { ShopBillingService } from './shop-billing.service';
 import { ShopsController } from './shops.controller';
 import { ShopsRepository } from './shops.repository';
 import { ShopsService } from './shops.service';
@@ -116,6 +119,7 @@ import { WalletCreditService } from './wallet-credit.service';
     ProviderHealthModule,
     AiCreditsModule,
     BillingModule,
+    InvoicesModule,
     ReconciliationModule,
     PaymentsModule,
     DataRequestsModule,
@@ -142,6 +146,7 @@ import { WalletCreditService } from './wallet-credit.service';
     KillSwitchController,
     OpsReportsController,
     ShopsController,
+    ShopBillingController,
     PlanCatalogueController,
     AdminPricingController,
     ReconciliationController,
@@ -175,6 +180,7 @@ import { WalletCreditService } from './wallet-credit.service';
     KillSwitchAdminService,
     ShopsRepository,
     ShopsService,
+    ShopBillingService,
     SupportService,
     SupportOwnerService,
     SupportAuditService,
