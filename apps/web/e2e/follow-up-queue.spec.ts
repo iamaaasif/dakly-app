@@ -39,6 +39,7 @@ test('lists shop follow-ups by due date and opens the customer', async ({
     expect(active.status()).toBe(204);
     await page.goto('/customers');
     await page.getByRole('link', { name: 'Follow-ups', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Follow-ups' })).toBeVisible();
     await expect(page.getByText('Confirm delivery', { exact: true })).toBeVisible();
     await expect(page.getByText('Check last order', { exact: true })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Overdue' }).click();

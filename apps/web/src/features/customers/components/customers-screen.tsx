@@ -1,5 +1,6 @@
 'use client';
 import { Users } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { formatCount } from '@dakly/contracts/money';
@@ -79,12 +80,12 @@ export function CustomersScreen(initial: CustomersScreenState) {
 function CustomerHeaderLinks() {
   return (
     <div className="flex flex-wrap gap-3">
-      <UrlLink
+      <Link
         href="/customers/follow-ups"
         className="text-sm font-medium text-action hover:underline"
       >
         Follow-ups
-      </UrlLink>
+      </Link>
       <UrlLink
         href="/customers/insights"
         className="text-sm font-medium text-action hover:underline"

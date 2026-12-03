@@ -1,5 +1,6 @@
 'use client';
 import { CalendarCheck } from 'lucide-react';
+import Link from 'next/link';
 
 import {
   followUpQueueBuckets,
@@ -45,9 +46,9 @@ export function FollowUpQueueScreen({ initial }: { initial: FollowUpQueueQuery }
       <PageHeader
         title="Follow-ups"
         actions={
-          <UrlLink href="/customers" className="text-sm text-action">
+          <Link href="/customers" className="text-sm text-action">
             All customers
-          </UrlLink>
+          </Link>
         }
       />
       <Tabs value={query.bucket} onValueChange={(bucket) => router.push(queueHref(bucket))}>
@@ -128,12 +129,12 @@ function QueueCard({ item, timeZone }: { item: FollowUpQueueItem; timeZone: stri
           {due} · {item.assigneeName ?? 'Unassigned'}
         </p>
       </div>
-      <UrlLink
+      <Link
         href={`/customers/${item.contactId}?tab=activity`}
         className={buttonVariants({ variant: 'secondary', size: 'sm' })}
       >
         Open customer
-      </UrlLink>
+      </Link>
     </Card>
   );
 }
