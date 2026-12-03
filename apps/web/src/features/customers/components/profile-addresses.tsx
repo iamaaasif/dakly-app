@@ -19,6 +19,7 @@ import {
   useCustomerAddresses,
   useRemoveCustomerAddress,
 } from '../api/customer-addresses';
+import { AddressAreaField } from './address-area-field';
 import { PartEmpty, PartError, RowsSkeleton } from './profile-parts';
 import { formError } from '@/lib/form-error';
 
@@ -54,6 +55,7 @@ function AddressCard({
 }) {
   const change = useChangeCustomerAddress(contactId);
   const remove = useRemoveCustomerAddress(contactId);
+  const areaLabel = addressAreaLabel(address);
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
       <div className="min-w-0">
@@ -62,7 +64,7 @@ function AddressCard({
           {address.isDefault ? <Badge variant="info">Default</Badge> : null}
         </p>
         <p className="text-base break-words">{address.addressLine}</p>
-        {address.district ? <p className="text-sm text-text-muted">{address.district}</p> : null}
+        {areaLabel ? <p className="text-sm text-text-muted">{areaLabel}</p> : null}
       </div>
       {canEdit ? (
         <div className="flex gap-2">
@@ -86,6 +88,11 @@ function AddressCard({
       ) : null}
     </div>
   );
+}
+
+function addressAreaLabel({ area, district }: CustomerAddressResponse) {
+  if (area?.kind === 'upazila') return `${area.name}, ${area.districtName}`;
+  return area?.districtName ?? district;
 }
 
 function AddAddressForm({ contactId }: { contactId: string }) {
@@ -116,11 +123,13 @@ function AddAddressForm({ contactId }: { contactId: string }) {
         <FormField name="addressLine" label="Address">
           {(control) => <Input {...control} {...form.register('addressLine')} />}
         </FormField>
+        <AddressAreaField />
         <FormField name="district" label="District" optional>
           {(control) => (
             <Input
               {...control}
               {...form.register('district', {
+                onChange: () => form.setValue('bdAreaId', null),
                 setValueAs: (value: string | null) => value?.trim() || null,
               })}
             />

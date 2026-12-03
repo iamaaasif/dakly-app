@@ -21,7 +21,7 @@ export class AiCreditsController {
 
   @Get('ai-credit-packs')
   @RequirePermission('billing.view')
-  packs(): AiCreditPacksResponse {
+  packs(): Promise<AiCreditPacksResponse> {
     return this.credits.listPacks();
   }
 

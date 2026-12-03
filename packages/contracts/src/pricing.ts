@@ -1,8 +1,7 @@
 import { releaseOnePaymentGateways } from './payments.js';
 
-// AI top-up prices until the admin panel can edit them. Every number is a placeholder from the
-// design; the pricing calculation task replaces them. Money is in poisha. Plan prices are in the
-// plan pricing file.
+// Default AI top-up prices and rules. Staff can override fixed pack prices on /pricing.
+// Money is in poisha.
 export const aiTopUpPricing = {
   packs: [
     { id: 'pack-1000', name: '1,000 AI credits', credits: 1_000, pricePoisha: 40_000 },
