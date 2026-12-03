@@ -90,17 +90,16 @@ export class SubscriptionCheckoutService {
       currentPeriodStart,
     );
     const targetCharge = renewalAmountPoisha(pricePoisha, coupon, couponEndsAt, currentPeriodStart);
-    const remaining = currentPeriodEnd.getTime() - now.getTime();
-    const duration = currentPeriodEnd.getTime() - currentPeriodStart.getTime();
     if (
       plan.id === subscription.planId ||
-      plan.monthlyPricePoisha <= subscription.plan.monthlyPricePoisha ||
-      targetCharge <= currentCharge ||
-      duration < remaining
+      plan.monthlyPricePoisha <= subscription.plan.monthlyPricePoisha
     )
       throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
-    const subtotalPoisha = Number(
-      (BigInt(targetCharge - currentCharge) * BigInt(remaining)) / BigInt(duration),
+    const subtotalPoisha = remainingPriceDifference(
+      targetCharge - currentCharge,
+      currentPeriodStart,
+      currentPeriodEnd,
+      now,
     );
     if (subtotalPoisha === 0) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
     return {
@@ -128,6 +127,13 @@ export class SubscriptionCheckoutService {
       throw error;
     }
   }
+}
+
+function remainingPriceDifference(differencePoisha: number, start: Date, end: Date, now: Date) {
+  const remaining = end.getTime() - now.getTime();
+  const duration = end.getTime() - start.getTime();
+  if (differencePoisha <= 0 || remaining <= 0 || duration < remaining) return 0;
+  return Number((BigInt(differencePoisha) * BigInt(remaining)) / BigInt(duration));
 }
 
 function renewalQuote(subscription: Subscription, now: Date) {
