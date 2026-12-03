@@ -44,22 +44,29 @@ function shortestWait(graph: AutomationGraph, from: string, to: string) {
   return walk(from);
 }
 
-export type ReplyWaitSource = { key: string; number: number };
+export type EventWaitSource = { key: string; number: number; event: 'replied' | 'tapped' };
 
-export function replyWaitSources(
+export function eventWaitSources(
   graph: AutomationGraph,
   waitKey: string,
   stepNumber: StepNumber,
-): ReplyWaitSource[] {
+): EventWaitSource[] {
   return Object.entries(graph.steps)
-    .flatMap(([key, step]) => {
+    .flatMap<EventWaitSource>(([key, step]) => {
       const number = stepNumber(key);
-      const sendsInChat =
-        step.kind === 'send' &&
-        step.channels.some((channel) => channel !== 'sms' && isChannelSendable(channel));
-      return sendsInChat && number > 0 && Number.isFinite(shortestWait(graph, key, waitKey))
-        ? [{ key, number }]
-        : [];
+      if (step.kind !== 'send' || number < 1 || !Number.isFinite(shortestWait(graph, key, waitKey)))
+        return [];
+      const channels = step.channels.filter(
+        (channel) => channel !== 'sms' && isChannelSendable(channel),
+      );
+      if (channels.length === 0) return [];
+      const sources: EventWaitSource[] = [{ key, number, event: 'replied' }];
+      if (
+        step.message.trackLinks &&
+        channels.some((channel) => channel !== 'whatsapp' || !step.message.whatsappTemplate)
+      )
+        sources.push({ key, number, event: 'tapped' });
+      return sources;
     })
     .sort((left, right) => left.number - right.number);
 }
