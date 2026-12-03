@@ -237,6 +237,11 @@ const groups = [
   },
   {
     evidence: 'admin/ops-reports.int.spec.ts',
+    boundary: 'staff-only aggregates and request metadata assigned to the current staff member',
+    routes: ['GET /admin/home'],
+  },
+  {
+    evidence: 'admin/ops-reports.int.spec.ts',
     boundary: 'staff reads of provider health and AI cost through definer functions, counts only',
     routes: ['GET /admin/provider-health', 'GET /admin/ai-cost'],
   },
