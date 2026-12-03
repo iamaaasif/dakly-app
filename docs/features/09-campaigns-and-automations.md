@@ -583,6 +583,12 @@ A workflow that starts from an order can write `{order_number}`, `{order_total}`
 
 `{confirm_link}` is `<short link base>/c/<token>`, where the token is 32 random bytes in base64url. `order_confirmations` keeps one row per issued token with only its sha256, so the address cannot be guessed or rebuilt from the database, and a tracked-link code never confirms anything. Every message with a confirmation link gets its own token, and all of them work while the order is in To confirm; a token left by a send that rolled back is harmless because nobody holds it. The page behind the address is described in feature 06, "Customer confirm page". `{order_total}` uses the shared `formatMoney` in `packages/contracts`. CAMP-14 adds the customer, link and product fields to the same renderer.
 
+### Tracking links in workflow messages (CAMP-14)
+
+Enable **Track links in plain-text messages** on a send step. External web links in WhatsApp, Messenger and Instagram text become short links for the contact and send step. Dakly short links and approved WhatsApp templates keep their original URLs. Messages keep the original links if rewriting would exceed the channel length limit.
+
+The redirect records the visit and emits the first tap for each short link with the shop, contact and send step. That event is available for attribution. Using the tap to wake a waiting run or choose its next path still needs runner support.
+
 ### COD order confirmation template (ORD-4)
 
 The template starts on `order_placed` for orders with payment status COD pending. The first message and the six-hour reminder both try Messenger first. An open Messenger window gets its own text with Confirm order and Cancel order buttons. If the window is closed or the contact has no Messenger address, SMS sends the same text with `{confirm_link}` as before. Both messages are transactional. The send step editor shows the Messenger and fallback text separately.
