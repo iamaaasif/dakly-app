@@ -5,7 +5,7 @@ import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Queue } from 'bullmq';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
@@ -368,7 +368,12 @@ describe('Payment intents (Postgres)', () => {
     const published = await admin.db
       .select({ type: outboxEvents.type })
       .from(outboxEvents)
-      .where(eq(outboxEvents.storeId, storeA));
+      .where(
+        and(
+          eq(outboxEvents.storeId, storeA),
+          sql`${outboxEvents.payload}->>'paymentIntentId' = ${intent.id}`,
+        ),
+      );
     expect(published.map(({ type }) => type).sort()).toEqual([
       'payment.succeeded',
       'payment.verification_requested',
