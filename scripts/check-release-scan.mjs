@@ -24,6 +24,8 @@ function checkReport(path) {
     console.error(
       JSON.stringify({
         package: artifact?.name,
+        version: artifact?.version,
+        path: artifact?.locations?.map(({ path }) => path),
         vulnerability: vulnerability.id,
         severity: vulnerability.severity,
       }),

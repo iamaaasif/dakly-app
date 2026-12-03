@@ -18,6 +18,7 @@ printf 'ignore: []\n' >"$scanner_dir/grype.yml"
 
 for target in api worker web migrate; do
   image="${prefix}-${target}:${tag}"
+  echo "Building and scanning $image"
   docker build --pull --target "$target" -f deploy/Dockerfile -t "$image" .
   "$scanner_dir/grype" --config "$scanner_dir/grype.yml" "docker:$image" --output json >"$scanner_dir/scan.json"
   node scripts/check-release-scan.mjs "$scanner_dir/scan.json"
