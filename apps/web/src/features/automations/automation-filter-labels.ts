@@ -9,6 +9,8 @@ export const chatIntentLabels: Record<ChatIntent, string> = {
   delivery: 'Asking about delivery',
   payment: 'Asking about payment',
   order: 'Wants to order',
+  buy_later: 'Plans to buy later',
+  consider_later: 'Still deciding',
   confirm: 'Confirming an order',
   order_status: 'Asking where the order is',
   exchange: 'Asking to exchange',

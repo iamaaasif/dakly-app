@@ -29,13 +29,14 @@ import { cardMessages } from './card-messages';
 import type { ProductCard } from './card-messages';
 import { CardTapRepliesService } from './card-tap-replies.service';
 import { ChatClassifierService, type Classified } from './chat-classifier.service';
-import { type ConversationEntry, conversationEntries } from './chat-memory';
+import type { ConversationEntry } from './chat-memory';
 import { declineReply, holdingReply } from './decline-reply';
 import { afterDecline, declineWithQuestion } from './decline-with-question';
 import { formatHandoverSummary } from './handover-summary';
+import { LaterLeadFollowUpService } from './later-lead-follow-up.service';
 import { screenCustomerTexts } from './manipulation-screen';
 import { ReplyAllowanceService } from './reply-allowance.service';
-import { burstText, isFlood, isSameTurn, replyToolChat } from './reply-burst';
+import { burstText, isFlood, isSameTurn, MEDIA_WAIT_MS, replyToolChat } from './reply-burst';
 import { ReplyEligibilityService } from './reply-eligibility.service';
 import { outageRetryDelay, retryAt } from './reply-retry';
 import { type ComposedReply, type ComposeInput, SalesAgentService } from './sales-agent.service';
@@ -44,10 +45,6 @@ import { DEFAULT_DEBOUNCE_SECONDS, UnreadBurstService } from './unread-burst.ser
 import { WhatsAppRestartService } from './whatsapp-restart.service';
 
 export const REPLY_TO_CUSTOMER = 'reply-to-customer';
-// Past this a stuck copy or reading no longer holds the reply back.
-const MEDIA_WAIT_MS = 3000;
-// Enough to see the product or question the latest messages answer, few enough to stay cheap.
-const CLASSIFY_HISTORY_LENGTH = 6;
 type Reason = (typeof handoverReasons)[number];
 type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
 type EligibleTurn = {
@@ -85,6 +82,7 @@ export class AiAgentService {
     @Inject(ReplyAllowanceService) private readonly allowance: ReplyAllowanceService,
     @Inject(CardTapRepliesService) private readonly tapReplies: CardTapRepliesService,
     @Inject(WhatsAppRestartService) private readonly restarts: WhatsAppRestartService,
+    @Inject(LaterLeadFollowUpService) private readonly leads: LaterLeadFollowUpService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(Clock) private readonly clock: Clock,
@@ -171,7 +169,11 @@ export class AiAgentService {
     const burst = burstText(turn, debounceSeconds * 1000, this.clock.now());
     // A photo or voice note is read in the background; answering first would ignore what it says.
     if (burst.awaitingMedia) return retryAt(this.clock.now(), MEDIA_WAIT_MS);
-    const earlier = await this.earlierMessages(storeId, conversationId, burst.messageIds);
+    const earlier = await this.classifier.earlierMessages(
+      storeId,
+      conversationId,
+      burst.messageIds,
+    );
     const asked = declineWithQuestion(burst, candidate.rules.replyLanguage);
     const compose = {
       storeId,
@@ -180,11 +182,16 @@ export class AiAgentService {
       customerTexts: asked.texts,
       rules: candidate.rules,
     };
-    const { reason, read, prepared } = await this.checkHandOver(compose, earlier, asked);
+    const { reason, classified, read, prepared } = await this.checkHandOver(
+      compose,
+      earlier,
+      asked,
+    );
     if (reason === 'busy') return retryAt(this.clock.now());
     if (reason)
       return this.stop(storeId, conversationId, candidate, { reason, texts: burst.texts });
     if (await this.unread.isAnsweredByAutomation(storeId, conversationId, read)) return;
+    await this.leads.remember(storeId, conversationId, turn, { classified, ...compose });
     const composed = await this.sales.compose(compose, prepared);
     if (composed.kind === 'busy') return retryAt(this.clock.now());
     if (composed.kind === 'handover')
@@ -226,7 +233,7 @@ export class AiAgentService {
     };
     if (classified.reason !== 'busy' && chat && read)
       await this.intents.record(storeId, chat.conversationId, read);
-    return { reason: classified.reason, read, prepared };
+    return { reason: classified.reason, classified, read, prepared };
   }
 
   private async classifyWithAllowance(
@@ -239,17 +246,6 @@ export class AiAgentService {
       takesOrders: rules.takeOrders,
       shopReplies: earlier.filter(({ from }) => from === 'shop').length,
     });
-  }
-
-  // The chat before the burst being classified, oldest first.
-  private async earlierMessages(storeId: string, conversationId: string, burstIds: string[]) {
-    const history = await this.inbox.replyHistory(
-      storeId,
-      conversationId,
-      CLASSIFY_HISTORY_LENGTH + burstIds.length,
-    );
-    const before = history.filter(({ id }) => !burstIds.includes(id));
-    return conversationEntries(before).slice(-CLASSIFY_HISTORY_LENGTH);
   }
 
   private async eligibleTurn(

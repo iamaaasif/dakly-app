@@ -21,6 +21,7 @@ import { InboxShownProductsRepository } from './inbox-shown-products.repository'
 import { InboxController } from './inbox.controller';
 import { InboxRepository } from './inbox.repository';
 import { InboxService } from './inbox.service';
+import { LaterLeadsService } from './later-leads.service';
 import { MessagingModule } from './messaging.module';
 import { OrderInquiriesController } from './order-inquiries.controller';
 import { OrderInquiriesRepository } from './order-inquiries.repository';
@@ -54,6 +55,7 @@ import { SystemMessagesModule } from './system-messages.module';
     InboxRepository,
     InboxShownProductsRepository,
     InboxService,
+    LaterLeadsService,
     ConversationReplyService,
     ConversationOrdersService,
     OrderInquiriesRepository,
@@ -61,6 +63,12 @@ import { SystemMessagesModule } from './system-messages.module';
     OrderTabCountsService,
     StaffReplyRepository,
   ],
-  exports: [ConversationIntentService, ConversationReplyService, InboxRepository, InboxService],
+  exports: [
+    ConversationIntentService,
+    ConversationReplyService,
+    InboxRepository,
+    InboxService,
+    LaterLeadsService,
+  ],
 })
 export class InboxModule {}

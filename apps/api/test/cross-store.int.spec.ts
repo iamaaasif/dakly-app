@@ -2106,6 +2106,7 @@ fixture('POST /ai-agent/test', async () => {
         asksForPerson: false,
         confidence: 'high',
         handover: null,
+        laterProduct: null,
       },
       model: 'fake',
       responseId: randomUUID(),

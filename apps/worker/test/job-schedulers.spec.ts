@@ -85,6 +85,7 @@ describe('Worker job schedulers', () => {
     );
     const sweeps = [
       scheduler('send-due-security-notices'),
+      scheduler('send-later-lead-follow-ups', 60000),
       scheduler('staff-alert-relay'),
       scheduler('relay-outbox', 1000),
       scheduler('wake-snoozed-notifications'),

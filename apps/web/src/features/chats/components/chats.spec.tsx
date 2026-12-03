@@ -270,6 +270,23 @@ describe('Chat list', () => {
     expect(screen.getAllByText('Lead saved')).toHaveLength(1);
   });
 
+  it('shows the product on a saved later lead', async () => {
+    respond(() =>
+      ok([
+        {
+          ...sadia,
+          laterLead: {
+            productId: '0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e66',
+            productName: 'জামদানি শাড়ি',
+            followUpAt: '2026-11-10T04:00:00.000Z',
+          },
+        },
+      ]),
+    );
+    show();
+    expect(await screen.findByText('Lead saved · জামদানি শাড়ি')).toBeTruthy();
+  });
+
   it('marks the chats assigned to you and shows recent activity in minutes', async () => {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
     respond(() =>

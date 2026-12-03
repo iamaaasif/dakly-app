@@ -30,6 +30,7 @@ export function conversationResponse({
   aiResumesAt,
   handedOverAt,
   windowExpiresAt,
+  laterLead,
   ...row
 }: ConversationRow): ConversationResponse {
   return {
@@ -37,5 +38,6 @@ export function conversationResponse({
     aiResumesAt: aiResumesAt?.toISOString() ?? null,
     handedOverAt: handedOverAt?.toISOString() ?? null,
     windowExpiresAt: windowExpiresAt?.toISOString() ?? null,
+    ...(laterLead ? { laterLead } : {}),
   };
 }

@@ -179,10 +179,15 @@ export class InboxService {
 
   // Where the AI finds "the product we showed": the AI replies of all this customer's chats, so
   // "ওইটা এখনো আছে?" works days later and on another channel after a merge.
-  async shownProductHistory(storeId: string, id: string, limit: number) {
+  async shownProductHistory(
+    storeId: string,
+    id: string,
+    limit: number,
+    filter?: { deliveredOnly: boolean },
+  ) {
     await this.requireChats(storeId);
     await this.find(storeId, id);
-    return this.shownProducts.shownProductHistory(storeId, id, limit);
+    return this.shownProducts.shownProductHistory(storeId, id, limit, filter);
   }
 
   addNote(storeId: string, id: string, actor: UserActor, input: CreateConversationNoteInput) {
@@ -359,10 +364,9 @@ export class InboxService {
     return this.repository.saveSuggestedReply(storeId, id, text, burstAt);
   }
 
-  // The burst the AI handed to people, read the way the reply job read it.
   // The customer's latest messages, whoever answers the chat, for a draft a person asked for.
-  latestTurn(storeId: string, id: string) {
-    return this.repository.aiReplyTurn(storeId, id, false, 'any');
+  latestTurn(storeId: string, id: string, lock = false) {
+    return this.repository.aiReplyTurn(storeId, id, lock, 'any');
   }
 
   async handedOverTurn(storeId: string, id: string) {

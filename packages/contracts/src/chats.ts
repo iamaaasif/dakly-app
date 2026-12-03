@@ -30,6 +30,8 @@ export const chatIntents = [
   'payment',
   'order',
   'confirm',
+  'buy_later',
+  'consider_later',
   'order_status',
   'exchange',
   'complaint',
@@ -310,6 +312,14 @@ export type ConversationSummaryResponse = {
   chatOrdersToday: { count: number; totalPoisha: number } | null;
 };
 
+export type LaterLeadEvidence = {
+  productId: string;
+  productName: string;
+  messageId: string;
+  receivedAt: string;
+  language: 'bn' | 'banglish' | 'en';
+};
+
 export type ConversationResponse = {
   id: string;
   contactId: string;
@@ -329,6 +339,7 @@ export type ConversationResponse = {
   // Who wrote the newest sent message: Waiting for them and the preview's "You:" read it.
   lastMessageFrom: (typeof messageAuthorTypes)[number] | null;
   intentTag: ChatIntent | null;
+  laterLead?: { productId: string; productName: string; followUpAt: string };
   // The AI's draft for the team after a hand-over, until someone or the AI writes, or the customer
   // writes again.
   suggestedReply: string | null;

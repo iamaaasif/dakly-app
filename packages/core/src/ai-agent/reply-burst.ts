@@ -12,6 +12,7 @@ import type { ToolScope } from './tool-scope';
 
 type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
 
+export const MEDIA_WAIT_MS = 3000;
 const MEDIA_WAIT_LIMIT_MS = 3 * MINUTE_MS;
 // A burst never adds more than this to a model call; the newest messages win.
 const BURST_LENGTH = 3000;

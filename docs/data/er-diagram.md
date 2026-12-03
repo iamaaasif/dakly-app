@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0165_snapshot.json`: **124 tables, 1605 columns, 480 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0166_snapshot.json`: **124 tables, 1608 columns, 481 explicit indexes and 378 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -760,6 +760,9 @@ erDiagram
         timestamp_with_time_zone ai_resumes_at "NULL; timestamp with time zone"
         text intent_tag "NULL; text"
         text lead_temperature "NULL; text"
+        jsonb later_lead "NULL; jsonb"
+        timestamp_with_time_zone later_lead_due_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone later_lead_finished_at "NULL; timestamp with time zone"
         boolean has_buying_interest "NOT NULL; boolean"
         timestamp_with_time_zone last_inbound_at "NULL; timestamp with time zone"
         timestamp_with_time_zone last_outbound_at "NULL; timestamp with time zone"
