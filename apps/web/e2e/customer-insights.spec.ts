@@ -135,6 +135,24 @@ test('shows the insight cards and hides one marked not useful', async ({
   await mkdir(workflowEvidence, { recursive: true });
   const followUp = page.getByRole('link', { name: 'Set up first-order follow-up' });
   await expect(followUp).toBeVisible();
+  await page.getByRole('button', { name: 'See details for Loyalty steps' }).click();
+  const method = page.getByRole('dialog', { name: 'How Dakly knows' });
+  await expect(method.getByText(/bought during the selected period/)).toBeVisible();
+  await expect(method.getByText('All', { exact: true })).toBeVisible();
+  const methodEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-insight-methods');
+  await mkdir(methodEvidence, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({
+      path: resolve(methodEvidence, `loyalty-details-${width}.png`),
+      animations: 'disabled',
+    });
+  }
+  await method.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(method).toBeHidden();
   for (const [width, height] of [
     [1440, 900],
     [360, 800],
