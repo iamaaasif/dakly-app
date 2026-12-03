@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import type { AutomationResponse } from '@dakly/contracts/automations';
 import type { CustomerInsightsResponse } from '@dakly/contracts/customer-insights';
+import { createDatabase } from '@dakly/db/client';
 
 test.use({ screenshot: 'off' });
 
@@ -77,7 +79,8 @@ test('shows the insight cards and hides one marked not useful', async ({
     route.fulfill({ status: 204, headers: { 'x-session-context': contextTag } }),
   );
 
-  await page.goto('/customers/insights');
+  await page.goto('/customers');
+  await page.getByRole('link', { name: 'Customer insights', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Customer insights' })).toBeVisible();
   await expect(page.getByText('240 orders, 31 Aug to 28 Nov 2026.')).toBeVisible();
   await expect(page.getByText('Buy again', { exact: true })).toBeVisible();
@@ -94,6 +97,63 @@ test('shows the insight cards and hides one marked not useful', async ({
       .toBe(true);
     await page.screenshot({ path: resolve(evidence, `insights-${width}.png`), fullPage: true });
   }
+  const workflowEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-loyalty');
+  await mkdir(workflowEvidence, { recursive: true });
+  const followUp = page.getByRole('link', { name: 'Set up first-order follow-up' });
+  await expect(followUp).toBeVisible();
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({
+      path: resolve(workflowEvidence, `loyalty-action-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await followUp.click();
+  const action = page.getByRole('button', { name: 'Use workflow First-order follow-up' });
+  await expect(action).toBeVisible();
+  await expect(page.getByRole('article').first()).toContainText('First-order follow-up');
+  const template = page.getByRole('article').filter({ has: action });
+  await expect(template.getByText('Wait 7d')).toBeVisible();
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({
+      path: resolve(workflowEvidence, `loyalty-template-${width}.png`),
+      fullPage: true,
+    });
+  }
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  let draft: AutomationResponse | undefined;
+  try {
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/automations',
+    );
+    await action.click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    draft = (await response.json()) as AutomationResponse;
+    expect(draft).toMatchObject({
+      status: 'draft',
+      publishedVersionId: null,
+      templateKey: 'first_order_follow_up',
+      graph: {
+        trigger: { key: 'order_placed', filters: [{ field: 'first_order' }] },
+        steps: { wait: { kind: 'wait', wait: { until: 'duration', minutes: 10080 } } },
+      },
+    });
+    await expect(page).toHaveURL(new RegExp(`/automations/${draft.id}/canvas$`));
+  } finally {
+    if (draft) await db.pool.query('delete from automations where id=$1', [draft.id]);
+    await db.pool.end();
+  }
+  await page.goto('/customers/insights');
   await page.getByRole('button', { name: 'Not useful' }).first().click();
   await expect(page.getByText('১০০ জনের মধ্যে ৪০ জন দ্বিতীয়বার কিনেছেন।')).toBeHidden();
 });

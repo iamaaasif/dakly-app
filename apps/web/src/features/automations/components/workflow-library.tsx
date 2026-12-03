@@ -75,6 +75,10 @@ export function WorkflowLibrary() {
   const action = useCreateAutomation();
   const workflows = useAutomations();
   const selected: Selected = (facet) => selectedFacet(search.get(facet), facet);
+  const templateKey = search.get('template');
+  const results = filteredTemplates(selected).sort(
+    (a, b) => Number(b.key === templateKey) - Number(a.key === templateKey),
+  );
   const activeTemplates = new Set(
     workflows.data?.items
       .filter(({ status }) => status === 'active')
@@ -112,7 +116,7 @@ export function WorkflowLibrary() {
             />
           )}
           <LibraryResults
-            results={filteredTemplates(selected)}
+            results={results}
             activeTemplates={activeTemplates}
             pending={action.isPending}
             error={action.error?.message}
