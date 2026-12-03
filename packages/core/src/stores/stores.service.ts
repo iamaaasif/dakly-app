@@ -99,9 +99,27 @@ export class StoresService {
     return days;
   }
 
+  async status(storeId: string) {
+    const status = await this.repository.lockedStatus(storeId);
+    if (!status) throw storeError('STORE_NOT_FOUND');
+    return status;
+  }
+
+  async setSuspension(
+    storeId: string,
+    status: 'active' | 'suspended',
+    suspendedReason: string | null,
+  ) {
+    await this.repository.setSuspension(storeId, status, suspendedReason, this.clock.now());
+  }
+
   // The share lock stays held only while the caller's transaction is open.
   async isActive(storeId: string): Promise<boolean> {
     return (await this.repository.lockedStatus(storeId)) === 'active';
+  }
+
+  async isSuspended(storeId: string): Promise<boolean> {
+    return (await this.repository.lockedStatus(storeId)) === 'suspended';
   }
 
   async attributionRebuild(storeId: string) {

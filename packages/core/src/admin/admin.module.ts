@@ -14,6 +14,7 @@ import { ContactErasureModule } from '../contacts/contact-erasure.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { DataRequestsModule } from '../data-requests/data-requests.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
@@ -27,6 +28,9 @@ import { SmsSendersModule } from '../sms-senders/sms-senders.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
+import { AbuseReportsController } from './abuse-reports.controller';
+import { AbuseReportsRepository } from './abuse-reports.repository';
+import { AbuseReportsService } from './abuse-reports.service';
 import { AdminPricingController } from './admin-pricing.controller';
 import { AdminPricingService } from './admin-pricing.service';
 import { AiRateController } from './ai-rate.controller';
@@ -72,6 +76,8 @@ import { StaffGuard } from './staff.guard';
 import { StaffRepository } from './staff.repository';
 import { StoreReopenController } from './store-reopen.controller';
 import { StoreReopenService } from './store-reopen.service';
+import { StoreSuspensionController } from './store-suspension.controller';
+import { StoreSuspensionService } from './store-suspension.service';
 import { SupportAuditService } from './support-audit.service';
 import { SupportOwnerService } from './support-owner.service';
 import { SupportController } from './support.controller';
@@ -110,8 +116,10 @@ import { WalletCreditService } from './wallet-credit.service';
     DataRequestsModule,
     ContactErasureModule,
     StoresModule,
+    NotificationsModule,
   ],
   controllers: [
+    AbuseReportsController,
     AiRateController,
     StaffRecoveryController,
     OwnerRecoveryHistoryController,
@@ -133,8 +141,11 @@ import { WalletCreditService } from './wallet-credit.service';
     ReconciliationController,
     DataRequestAdminController,
     StoreReopenController,
+    StoreSuspensionController,
   ],
   providers: [
+    AbuseReportsRepository,
+    AbuseReportsService,
     AdminPricingService,
     StaffRecoveryService,
     StaffRecoveryHistoryService,
@@ -146,6 +157,7 @@ import { WalletCreditService } from './wallet-credit.service';
     AdminRefundService,
     DataRequestAdminService,
     StoreReopenService,
+    StoreSuspensionService,
     SmsSenderReviewService,
     KillSwitchAdminService,
     ShopsRepository,

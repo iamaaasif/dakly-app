@@ -168,8 +168,8 @@ it('shows results for a published post and a prompt when nothing is planned', as
   ]);
   const table = await screen.findByRole('table', { name: 'Published posts' });
   expect(within(table).getByText('1,200')).toBeTruthy();
-  // Comments, shares and link clicks have no numbers yet.
-  expect(within(table).getAllByText('—')).toHaveLength(3);
+  // Comments, shares, link clicks and orders have no numbers yet.
+  expect(within(table).getAllByText('—')).toHaveLength(4);
 });
 
 it('shows the empty state with Create Post when there are no posts or drafts', async () => {
@@ -274,6 +274,19 @@ it('counts the published posts in the Published tab header', async () => {
   const list = await screen.findByRole('region', { name: 'Published posts' });
   expect(within(list).getByText(/^Showing 1 of 1/)).toBeTruthy();
   expect(within(list).getByRole('combobox', { name: 'Filter by account' })).toBeTruthy();
+});
+
+it('shows recorded orders once per published post and marks unavailable counts', async () => {
+  query = 'tab=published&columns=orders';
+  const target = { status: 'published', publishedAt: '2026-11-02T14:00:00.000Z' } as const;
+  show([
+    { ...post('c', 'Mustard scarves', target), attributedOrders: 7 },
+    post('d', 'Cotton scarves', target),
+  ]);
+  const table = await screen.findByRole('table', { name: 'Published posts' });
+  expect(within(table).getByRole('columnheader', { name: 'Orders' })).toBeTruthy();
+  expect(within(table).getByRole('row', { name: /Mustard scarves.*7/ })).toBeTruthy();
+  expect(within(table).getByRole('row', { name: /Cotton scarves.*Unavailable/ })).toBeTruthy();
 });
 
 it('asks to connect a channel when none is connected', async () => {

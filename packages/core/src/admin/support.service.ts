@@ -19,11 +19,14 @@ import { SupportAuditService } from './support-audit.service';
 import { supportGrantResponse, supportGrantStatus } from './support-grant';
 import { SupportOwnerService } from './support-owner.service';
 import {
-  killSwitchRoles,
+  abuseReportFilingRoles,
+  abuseReportReviewRoles,
   dataRequestRoles,
+  killSwitchRoles,
   refundRoles,
   smsSenderReviewRoles,
   supportRoles,
+  storeSuspensionRoles,
   walletCreditRoles,
 } from './support-roles';
 import { supportContextTag, assertSupportContext } from './support-session';
@@ -68,6 +71,18 @@ export class SupportService {
   // Returns the live staff record so a caller can check a stricter role for one action.
   authorizeStoreRecovery(storeId: string, staff: Staff) {
     return this.lockStaff(storeId, staff.id, staff.sessionId, dataRequestRoles);
+  }
+
+  async authorizeStoreSuspension(storeId: string, staff: Staff) {
+    await this.lockStaff(storeId, staff.id, staff.sessionId, storeSuspensionRoles);
+  }
+
+  async authorizeAbuseReportFiling(storeId: string, staff: Staff) {
+    await this.lockStaff(storeId, staff.id, staff.sessionId, abuseReportFilingRoles);
+  }
+
+  async authorizeAbuseReportReview(storeId: string, staff: Staff) {
+    await this.lockStaff(storeId, staff.id, staff.sessionId, abuseReportReviewRoles);
   }
 
   async authorizeKillSwitch(storeId: string, staff: Staff) {

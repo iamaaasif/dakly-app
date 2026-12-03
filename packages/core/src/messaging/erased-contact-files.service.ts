@@ -1,8 +1,46 @@
+import { pipeline } from 'node:stream/promises';
+import { StringDecoder } from 'node:string_decoder';
+import { createGunzip } from 'node:zlib';
+
 import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { messagingError } from './messaging.errors';
+
+const chatFolders = ['messages', 'chat_photos', 'website-chat', 'files'];
+
+function withinFolder(key: string, folder: string): boolean {
+  return key.startsWith(folder) && key.split('/').every((part) => part !== '.' && part !== '..');
+}
+
+const archivedMessageSchema = z.object({
+  attachments: z.array(z.object({ objectKey: z.string().nullish() })).nullish(),
+});
+
+function archiveAttachmentKeys(line: string): string[] {
+  try {
+    const message = archivedMessageSchema.parse(JSON.parse(line));
+    return (message.attachments ?? []).flatMap(({ objectKey }) => (objectKey ? [objectKey] : []));
+  } catch {
+    // Parse errors can contain the original message text.
+    throw messagingError('MESSAGE_ARCHIVE_UNREADABLE');
+  }
+}
+
+async function* archiveLines(input: AsyncIterable<Buffer>) {
+  const decoder = new StringDecoder('utf8');
+  let partial = '';
+  for await (const chunk of input) {
+    const lines = (partial + decoder.write(chunk)).split('\n');
+    partial = lines.pop() ?? '';
+    yield* lines;
+  }
+  const final = partial + decoder.end();
+  if (final) yield final;
+}
 
 @Injectable()
 export class ErasedContactFilesService {
@@ -13,20 +51,44 @@ export class ErasedContactFilesService {
   async deleteFiles(storeId: string, conversationIds: string[], attachmentKeys: string[]) {
     const folder = `stores/${storeId}/`;
     for (const key of attachmentKeys) {
-      if (key.startsWith(folder)) await this.storage.deleteObject(key);
+      if (withinFolder(key, folder)) await this.storage.deleteObject(key);
     }
     if (conversationIds.length === 0) return;
     // Archive objects are named by conversation and month, so the months are found by listing.
-    const archived = new Set(conversationIds.map((id) => `/${id}.jsonl.gz`));
+    const archiveFolder = `${folder}archive/messages/`;
+    const archived = new Set(conversationIds.map((id) => `${id}.jsonl.gz`));
     let token: string | undefined;
     do {
-      const page = await this.storage.listObjects(`${folder}archive/messages/`, token);
+      const page = await this.storage.listObjects(archiveFolder, token);
       for (const { key } of page.objects) {
-        if ([...archived].some((suffix) => key.endsWith(suffix))) {
-          await this.storage.deleteObject(key);
+        if (withinFolder(key, archiveFolder) && archived.has(key.slice(key.lastIndexOf('/') + 1))) {
+          await this.deleteArchive(folder, key);
         }
       }
       token = page.nextToken ?? undefined;
     } while (token);
+  }
+
+  private async deleteArchive(storeFolder: string, key: string): Promise<void> {
+    const metadata = await this.storage.getObjectMetadata(key);
+    if (!metadata) return;
+    const file = await this.storage.readBytes(key, metadata.sizeBytes);
+    if (file.kind === 'missing') return;
+    if (file.kind === 'too_large') throw messagingError('MESSAGE_ARCHIVE_UNREADABLE');
+
+    // Keep the archive until every attachment is gone so a retry can recover the keys.
+    await pipeline([file.bytes], createGunzip(), async (input) => {
+      const deleted = new Set<string>([key]);
+      for await (const line of archiveLines(input)) {
+        for (const attachmentKey of archiveAttachmentKeys(line)) {
+          if (deleted.has(attachmentKey)) continue;
+          if (!chatFolders.some((name) => withinFolder(attachmentKey, `${storeFolder}${name}/`)))
+            continue;
+          await this.storage.deleteObject(attachmentKey);
+          deleted.add(attachmentKey);
+        }
+      }
+    });
+    await this.storage.deleteObject(key);
   }
 }

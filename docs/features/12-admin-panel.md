@@ -26,7 +26,7 @@ Built: `GET /admin/stores` and `GET /admin/stores/:storeId`, open to every staff
 
 The admin app has `/shops` (search box, status filter, table at desktop width and cards on a phone, next page by cursor) and `/shops/:storeId` (Overview tab: plan, owner and team, channels, extensions). There is no design image for these screens, so they follow the shop app's theme tokens and layout. Screenshots at 1440 and 360 are in `docs/design/evidence/adm-3-shops/`.
 
-Search matches store name (partial), slug, store ID, owner phone (full number) and a connected channel account ID. Order and invoice number search, the health score, flags, usage against limits, balances and the CSV export are not built yet, because order numbers repeat across shops and the other sources do not exist yet. The list shows MRR as the monthly price of an active or past due subscription, with yearly plans divided by 12. AI and kill switches (ADM-5), billing (ADM-4) and danger zone actions (ADM-7) get their own tabs on the detail page later.
+Search matches store name (partial), slug, store ID, owner phone (full number) and a connected channel account ID. Order and invoice number search, the health score, flags, usage against limits, balances and the CSV export are not built yet, because order numbers repeat across shops and the other sources do not exist yet. The list shows MRR as the monthly price of an active or past due subscription, with yearly plans divided by 12. The Danger zone tab uses the ADM-5 shop switches and the ADM-7 suspension actions. A separate AI usage view and a billing tab are planned.
 
 ## Product requirements
 
@@ -145,7 +145,7 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 #### Trust and safety
 
 - Queue of automatic flags: high opt-out rate (over 2% of a send), high WhatsApp block rate, SMS complaints, sudden contact import over 10,000, sign-ups from the same device or payment account, keyword hits for banned products (drugs, weapons, gambling, adult, fake goods) in product names and campaigns.
-- Actions: dismiss with a note, warn the shop (in-app and SMS), pause sending, suspend the shop. Suspension stops all sending and AI but keeps data and lets the owner export it.
+- Actions: dismiss with a note, warn the shop in the app, pause sending, suspend the shop. Suspension stops all sending and AI but keeps data and lets the owner export it.
 - Global block lists: phone numbers that asked never to be contacted by any Dakly shop (if regulation requires), and banned keywords.
 
 #### Feature flags and announcements
@@ -208,6 +208,8 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 | Reconciliation                        | Yes         | No                    | Yes         | No          | No               | View                |
 | Providers and kill switches           | Yes         | No                    | No          | Yes         | No               | View                |
 | Feature flags and announcements       | Yes         | No                    | No          | Yes         | No               | No                  |
+| List and resolve abuse reports        | Yes         | No                    | No          | No          | Yes              | No                  |
+| File an abuse report                  | Yes         | Yes                   | Yes         | Yes         | Yes              | No                  |
 | Suspend or unsuspend a shop           | Yes         | No                    | No          | No          | Yes              | No                  |
 | Delete a store                        | Yes         | No                    | No          | No          | No               | No                  |
 | Metrics                               | Yes         | Basic                 | Yes         | Yes         | Basic            | Yes                 |
@@ -229,7 +231,7 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 
 Events: `admin.action` (every write, with type), `support_access.requested`, `support_access.granted`, `support_access.ended`, `store.suspended`, `store.unsuspended`, `store.deletion_scheduled`, `price.changed`, `flag.changed`, `provider.switched`, `ai.paused`.
 
-Alerts to staff go to a Dakly Slack channel and the admin home (shops get transactional email under D20; staff alerting through Slack is internal and allowed). Shops are told by in-app and SMS when support requests access, when they are warned or suspended, and when prices change.
+Alerts to staff go to a Dakly Slack channel and the admin home (shops get transactional email under D20; staff alerting through Slack is internal and allowed). The shop app shows the suspension reason. Staff warnings use an in-app notice.
 
 ### Acceptance criteria
 
@@ -418,3 +420,34 @@ Completing runs the effect inside the same transaction as the audit row: `contac
 ### Data requests and reopen screens
 
 `/data-requests` in the admin app (super admin and support staff) lists open and in-progress requests from every shop, oldest due date first; `?status=done` and `?status=rejected` show finished ones. Each card names the shop (linked to its page), the kind, when it was asked and the answer-by date. An open request shows a claim form. A request claimed by the signed-in staff member shows the completion form (identity check, data kept by law, proof, reason, and a confirmation that spells out the effect for that kind) and a reject button; a request claimed by someone else says so. A store deletion can only be completed by a super admin, so support staff see a note and the reject button only. The shop page shows a **Reopen this shop** card above the tabs when the shop is `closing` (super admin and support): reason and confirmation, then the closure is undone. The design set has no screen for either, so both follow the other admin screens and are **unverified against a design**. Screenshots at 1440 and 360 are in `docs/design/evidence/adm-9-data-requests/`, taken against a stub API.
+
+## ADM-7 shop suspension
+
+Super admins and trust and safety staff change a shop's suspension with `POST /admin/stores/:storeId/suspend` or `POST /admin/stores/:storeId/unsuspend`. The request needs a reason of 10 to 1000 characters and confirmation. One store transaction checks the live staff session, role and conflicts of interest, writes the staff audit row, and changes the shop's status. Suspension saves its reason. Unsuspension clears it. A shop that is closing stays on its closure schedule.
+
+While a shop is suspended, dispatch stops queued chat replies, website replies and transactional messages. New campaign sends wait until the shop is active again. The worker can still settle receipts and cancellations. Automation jobs stop and record a failure. Comment replies are blocked. AI requests stop at the AI gate. Scheduled posts use the existing status check before reaching Meta.
+
+The Owner can still sign in and see the reason, a WhatsApp link for Dakly support, and a link to export customers and orders. Other members see the suspension status and support link. Existing store and export permissions still apply. The owner view is shown at [1440 pixels](../design/evidence/adm-7/owner-1440.png) and [360 pixels](../design/evidence/adm-7/owner-360.png).
+
+### ADM-11 danger zone tab
+
+On `/shops/:storeId?tab=danger-zone`, super admins and trust and safety staff can suspend or unsuspend the shop. A closing shop stays on its closure schedule. The suspension banner stays visible across shop tabs and shows the saved reason. The ADM-7 rules for shop owners still apply.
+
+Super admins and ops can pause or resume AI replies and campaign sending for this shop. Analysts can read both switches. The tab shows a shop pause and a platform-wide pause separately, since lifting the shop pause leaves a platform-wide pause in effect. Support and finance see the shop suspension status. Each change asks for a reason of 10 to 1000 characters and explicit confirmation. The existing ADM-5 and ADM-7 services write the staff audit row before changing the setting.
+
+The tab uses the admin theme and existing shop layout. The design set has no image for this tab. Playwright used a synthetic API at device scale factor 1 for the [1440 px tab](../design/evidence/adm-11/danger-zone-1440.png), [360 px tab](../design/evidence/adm-11/danger-zone-360.png), [1440 px confirmation](../design/evidence/adm-11/unsuspend-1440.png) and [360 px confirmation](../design/evidence/adm-11/unsuspend-360.png).
+
+### ADM-12 abuse queue API
+
+Super admins and trust and safety staff list reports at `GET /admin/abuse-reports`. The queue includes reports for deleted shops. It filters by `storeId`, `status`, `source` and `category`, and returns newest reports first. Use `status=open` for pending reports and pass `nextCursor` as `cursor` for the next page. Responses include the report summary and resolution. Raw evidence stays outside this API under ADM-R4.
+
+Staff with write roles can file a report with `POST /admin/stores/:storeId/abuse-reports`. They choose a category and enter a 10 to 1000 character description of the issue. The API records the source as staff and takes the reporter ID from the active staff session. The description serves as the filing reason. Use a summary free of customer message text, contact details and file links.
+
+Super admins and trust and safety staff resolve an open report with `POST /admin/stores/:storeId/abuse-reports/:reportId/resolve`. Every resolution requires a 10 to 1000 character reason. The API checks the staff member's role, active session and conflict of interest again before applying the decision.
+
+- `dismiss` keeps the reason as an internal note and marks the report dismissed. Staff can dismiss reports for deleted shops.
+- `warn` sends a separate staff-written message to the shop owner as an in-app security notice. The report reason stays internal. If the shop has no active owner with an enabled account, the report stays open.
+- `pause_sending` uses the ADM-5 campaign sending switch for the reported shop.
+- `suspend` uses ADM-7. This reason appears in the shop app.
+
+Warnings, pauses and suspensions require explicit confirmation. Each successful decision records the handler, time and reason, and commits the report and staff audit entry with the resulting change. The shop’s audit log also records warnings, pauses and suspensions. A refused change leaves the report open. An already resolved report returns a conflict. The abuse screen and shop flags are ADM-13.

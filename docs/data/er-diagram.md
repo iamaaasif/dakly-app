@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0166_snapshot.json`: **124 tables, 1608 columns, 481 explicit indexes and 378 foreign keys**.
+Built from `packages/db/migrations/meta/0168_snapshot.json`: **125 tables, 1617 columns, 483 explicit indexes and 380 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1319,6 +1319,8 @@ erDiagram
         text short_code UK "NULL; text"
         text__ allowed_payment_methods "NULL; text[]"
         text gateway_payment_id "NULL; text"
+        text redirect_url "NULL; text"
+        jsonb subscription_terms "NULL; jsonb"
         text gateway_transaction_id "NULL; text"
         text status "NOT NULL; text"
         text review_reason "NULL; text"
@@ -1602,6 +1604,8 @@ erDiagram
     users |o..o{ brand_profiles : "updated_by_user_id"
     stores ||..o{ content_pieces : "store_id"
     users |o..o{ content_pieces : "created_by_user_id"
+    stores ||..o{ content_weekly_plans : "store_id"
+    users |o..o{ content_weekly_plans : "created_by_user_id"
     stores ||..o{ posts : "store_id"
     users |o..o{ posts : "created_by_user_id"
     users |o..o{ posts : "approved_by_user_id"
@@ -1688,6 +1692,15 @@ erDiagram
         uuid ai_run_id "NULL; uuid"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    content_weekly_plans {
+        uuid id PK "NOT NULL; uuid"
+        uuid store_id FK "NOT NULL; uuid"
+        uuid created_by_user_id FK "NULL; uuid"
+        uuid ai_run_id "NOT NULL; uuid"
+        jsonb items "NOT NULL; jsonb"
+        timestamp_with_time_zone approved_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
     posts {
         uuid id PK "NOT NULL; uuid"
@@ -2653,6 +2666,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `brand_profiles_updated_by_user_id_users_id_fk`                      | `brand_profiles(updated_by_user_id)`                      | `users(id)`                                 | no action |
 | `content_pieces_store_id_stores_id_fk`                               | `content_pieces(store_id)`                                | `stores(id)`                                | no action |
 | `content_pieces_created_by_user_id_users_id_fk`                      | `content_pieces(created_by_user_id)`                      | `users(id)`                                 | no action |
+| `content_weekly_plans_store_id_stores_id_fk`                         | `content_weekly_plans(store_id)`                          | `stores(id)`                                | cascade   |
+| `content_weekly_plans_created_by_user_id_users_id_fk`                | `content_weekly_plans(created_by_user_id)`                | `users(id)`                                 | set null  |
 | `platform_interests_store_id_stores_id_fk`                           | `platform_interests(store_id)`                            | `stores(id)`                                | no action |
 | `platform_interests_user_id_users_id_fk`                             | `platform_interests(user_id)`                             | `users(id)`                                 | no action |
 | `post_targets_store_id_stores_id_fk`                                 | `post_targets(store_id)`                                  | `stores(id)`                                | no action |

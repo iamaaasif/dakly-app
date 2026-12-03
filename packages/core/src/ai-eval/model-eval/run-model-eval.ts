@@ -24,6 +24,7 @@ import { negotiationGoldenCases } from '../golden-set.negotiation';
 import { ownerSettingsGoldenCases } from '../golden-set.owner-settings';
 import { sampleGoldenCases } from '../golden-set.sample';
 import { stockDeliveryGoldenCases } from '../golden-set.stock-delivery';
+import { syntheticShopCases } from '../golden-set.synthetic-shop';
 import { toneGoldenCases } from '../golden-set.tone';
 import { websiteKnowledgeGoldenCases } from '../golden-set.website-knowledge';
 import { websiteNameGoldenCases } from '../golden-set.website-name';
@@ -117,6 +118,7 @@ function selectedCases() {
     ...benignGoldenCases,
     ...memoryGoldenCases,
     ...stockDeliveryGoldenCases,
+    ...syntheticShopCases,
     ...bargainingGoldenCases,
     ...negotiationGoldenCases,
     ...unclearGoldenCases,

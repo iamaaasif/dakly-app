@@ -264,6 +264,38 @@ async function shopCredential(
 }
 
 describe('Payment intents (Postgres)', () => {
+  it('keeps a pending Nagad subscription redirect scoped to its store and expiry', async () => {
+    const expiresAt = new Date(now.getTime() + 60_000);
+    const subscriptionTerms = {
+      planId: 'starter',
+      billingCycle: 'monthly',
+      periodEnd: now.toISOString(),
+    } as const;
+    const intent = await payments.create(
+      storeB,
+      {
+        flow: 'billing',
+        purpose: 'subscription',
+        gateway: 'nagad',
+        amountPoisha: 12000,
+        expiresAt,
+      },
+      undefined,
+      subscriptionTerms,
+    );
+    const redirectUrl = 'https://checkout.example/subscription';
+    await payments.redirected(storeB, intent.id, 'subscription-gateway-id', redirectUrl);
+
+    await expect(payments.subscriptionCheckout(storeB, now)).resolves.toMatchObject({
+      id: intent.id,
+      status: 'pending',
+      redirectUrl,
+      subscriptionTerms,
+    });
+    await expect(payments.subscriptionCheckout(storeA, now)).resolves.toBeUndefined();
+    await expect(payments.subscriptionCheckout(storeB, expiresAt)).resolves.toBeUndefined();
+  });
+
   it('writes one callback event when the same delivery races itself', async () => {
     const intent = await pendingIntent();
     const original = JSON.stringify(intent.merchantReference);

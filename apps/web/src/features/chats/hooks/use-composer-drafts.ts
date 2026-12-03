@@ -12,13 +12,13 @@ export type ComposerMode = 'reply' | 'note';
 export type AttachedPhoto = { name: string; upload: ConfirmProductPhotoInput };
 
 // Each tab keeps its own draft, and a reply can carry one photo. A failed send puts both back.
-export function useComposerDrafts(conversation: ConversationResponse) {
+export function useComposerDrafts(id: string, conversation: ConversationResponse | undefined) {
   const [mode, setMode] = useState<ComposerMode>('reply');
   const [drafts, setDrafts] = useState({ reply: '', note: '' });
   const [photo, setPhoto] = useState<AttachedPhoto>();
-  const sendReply = useSendReply(conversation.id);
-  const addNote = useAddNote(conversation.id);
-  const window = replyWindow(conversation);
+  const sendReply = useSendReply(id);
+  const addNote = useAddNote(id);
+  const window = replyWindow(conversation ?? { channel: 'messenger', windowExpiresAt: null });
   const replyOpen = window.state === 'open' || window.state === 'human-agent';
   const sending = mode === 'reply' ? sendReply : addNote;
   const blocked = mode === 'reply' && !replyOpen;
@@ -61,6 +61,7 @@ export function useComposerDrafts(conversation: ConversationResponse) {
     mode,
     setMode,
     text: drafts[mode],
+    replyText: drafts.reply,
     changeDraft,
     photo: attached,
     setPhoto,

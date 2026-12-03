@@ -209,15 +209,28 @@ export class OutboundMessagingRepository {
     return row;
   }
 
-  async markAttempt(storeId: string, messageId: string) {
+  async markAttempt(
+    storeId: string,
+    messageId: string,
+    replacement?: { body: string; template: OutgoingChannelMessage['template'] },
+  ) {
     const [updated] = await this.database.forStore(storeId, (tx) =>
       tx
         .update(messages)
-        .set({ errorCode: SEND_UNCONFIRMED })
+        .set({ ...replacement, errorCode: SEND_UNCONFIRMED })
         .where(and(queuedMessage(storeId, messageId), isNull(messages.errorCode)))
         .returning({ id: messages.id }),
     );
     return updated !== undefined;
+  }
+
+  async releaseAttempt(storeId: string, messageId: string) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(messages)
+        .set({ errorCode: null })
+        .where(and(queuedMessage(storeId, messageId), eq(messages.errorCode, SEND_UNCONFIRMED))),
+    );
   }
 
   async finish(

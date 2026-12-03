@@ -1,7 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
-import type { CloseStoreInput, StoreClosureResponse } from '@dakly/contracts/stores';
+import type {
+  CloseStoreInput,
+  StoreAvailabilityResponse,
+  StoreClosureResponse,
+} from '@dakly/contracts/stores';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { AuditService } from '../audit/audit.service';
@@ -26,9 +30,16 @@ export class StoreClosureService {
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
-  async status(storeId: string): Promise<StoreClosureResponse> {
+  async status(storeId: string, access: StoreAccess): Promise<StoreAvailabilityResponse> {
     const store = await this.repository.find(storeId);
     if (!store) throw storeError('STORE_NOT_FOUND');
+    if (store.status === 'suspended') {
+      return {
+        status: 'suspended',
+        deleteAfter: null,
+        suspendedReason: this.team.canCloseStore(access) ? store.suspendedReason : null,
+      };
+    }
     return toResponse(store.status, store.deleteAfter);
   }
 

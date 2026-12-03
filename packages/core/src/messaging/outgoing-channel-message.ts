@@ -26,3 +26,21 @@ export type OutgoingChannelMessage = {
   aiSources?: { tool: string; refs: string[] }[];
   actor: { kind: 'user'; userId: string } | { kind: 'ai'; aiRunId: string } | { kind: 'system' };
 };
+
+export type OutgoingMessage = {
+  channel: 'sms';
+  contactId: string;
+  body: string;
+  operationKey: string;
+  destination?: string | null;
+};
+
+export type PreparedSmsSender = { storeId: string; name: string | undefined };
+export type PreparedSms = {
+  storeId: string;
+  contactId: string;
+  to: string | null;
+  sender: string | undefined;
+};
+
+export type SentMessage = { providerMessageId: string; parts: number; credits: number };

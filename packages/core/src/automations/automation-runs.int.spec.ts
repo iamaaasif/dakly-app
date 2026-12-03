@@ -311,6 +311,7 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       await admin.pool.query('delete from automation_runs where store_id=$1', [storeId]);
       await admin.pool.query('delete from notifications where store_id=$1', [storeId]);
       await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
+      await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from memberships where store_id=$1', [storeId]);
       await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('update automations set published_version_id=null where store_id=$1', [
@@ -566,7 +567,9 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     const runner = await worker();
     await runner.sweep();
 
-    await runner.runStep(await queuedStep(runner, runId!));
+    const first = await queuedStep(runner, runId!);
+    await runner.runStep(first);
+    await runner.runStep(first);
     const next = (await queuedSteps(runner)).find(
       (step) => step.automationRunId === runId && step.stepKey === 'check',
     );
@@ -574,6 +577,11 @@ describe('Workflow runner (Postgres and Valkey)', () => {
 
     const tags = await admin.pool.query('select tags from contacts where id=$1', [contactId]);
     expect(tags.rows[0].tags).toContain('ঈদ-ক্রেতা');
+    const audits = await admin.pool.query(
+      `select entity_id, after from audit_log where store_id = $1 and action = 'automation.contact_tag_added'`,
+      [storeId],
+    );
+    expect(audits.rows).toEqual([{ entity_id: contactId, after: { ids: [automationId] } }]);
     expect(await steps(runId!)).toEqual([
       { step_key: 'first', kind: 'action', outcome: 'done' },
       { step_key: 'check', kind: 'condition', outcome: 'path_1' },

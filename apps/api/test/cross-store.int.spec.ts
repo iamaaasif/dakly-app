@@ -20,12 +20,14 @@ import { DeliveryService } from '@dakly/core/delivery/delivery.service';
 import { EmailService } from '@dakly/core/email/email.service';
 import { NotificationStreamService } from '@dakly/core/notifications/notification-stream.service';
 import { NotificationsService } from '@dakly/core/notifications/notifications.service';
+import { BillingPaymentStartService } from '@dakly/core/payments/billing-payment-start.service';
 import { ValkeyClient } from '@dakly/core/platform/cache/valkey-client';
 import { Clock } from '@dakly/core/platform/clock';
 import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
 import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
 import type { ProductsService } from '@dakly/core/products/products.service';
@@ -4945,6 +4947,36 @@ fixture('POST /billing/plan-change', async () => {
     await f.admin.pool.query('delete from plans where id=$1', [planId]);
   }
 });
+fixture('POST /billing/subscription-payment', async () => {
+  const { a, b } = await pair();
+  const url = '/billing/subscription-payment';
+  await f.admin.pool.query(
+    `update subscriptions
+        set status='past_due', current_period_price_poisha=10000,
+            current_period_start=now()-interval '1 month', current_period_end=now()-interval '1 day'
+      where store_id=$1`,
+    [a.id],
+  );
+  const gateway = { gateway: 'nagad' };
+  const redirectUrl = 'https://nagad.test/subscription';
+  const start = vi
+    .spyOn(app.get(BillingPaymentStartService), 'start')
+    .mockResolvedValue(redirectUrl);
+  try {
+    await success(b, 'POST', url, 409, gateway);
+    expect((await f.request(a.member, 'POST', url, gateway)).statusCode).toBe(403);
+    await success(a, 'POST', url, 400, { ...gateway, storeId: b.id });
+    expect((await success(a, 'POST', url, 200, gateway)).json()).toEqual({ redirectUrl });
+    const { rows } = await f.admin.pool.query(
+      `select store_id, amount_poisha::text, gateway from payment_intents
+         where store_id=any($1::uuid[]) and purpose='subscription'`,
+      [[a.id, b.id]],
+    );
+    expect(rows).toEqual([{ store_id: a.id, amount_poisha: '11500', gateway: 'nagad' }]);
+  } finally {
+    start.mockRestore();
+  }
+});
 const chosenPreferences = {
   fixNowAlertAfterMinutes: 30,
   fixNowAlertChannels: ['push'],
@@ -7230,6 +7262,50 @@ fixture('POST /post-media/confirm', async () => {
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
 
+fixture('GET /post-photo-tools', async () => {
+  const { a, b } = await pair();
+  const url = '/post-photo-tools';
+  expect((await success(a, 'GET', url, 200)).json()).toEqual({ enabled: true });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ enabled: true });
+  expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+});
+
+fixture('POST /post-photo-tools', async () => {
+  const { a, b } = await pair();
+  const url = '/post-photo-tools';
+  const body = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const input = { contentType: 'image/png', sizeBytes: body.length };
+  const issued = (await success(a, 'POST', '/post-media/upload-url', 200, input)).json();
+  expect(
+    (
+      await fetch(issued.uploadUrl, {
+        method: 'PUT',
+        body,
+        headers: { 'Content-Type': input.contentType },
+      })
+    ).status,
+  ).toBe(200);
+  await success(a, 'POST', '/post-media/confirm', 201, { ...input, fileId: issued.fileId });
+  const edit = { photoId: issued.fileId, shape: 'square', removeBackground: false };
+  await hidden(
+    b,
+    'POST',
+    () => url,
+    issued.fileId,
+    () => edit,
+  );
+  expect((await f.request(a.member, 'POST', url, edit)).statusCode).toBe(403);
+  const result = (await success(a, 'POST', url, 200, edit)).json();
+  expect(await f.row('files', result.id)).toMatchObject({
+    store_id: a.id,
+    content_type: 'image/jpeg',
+    status: 'ready',
+  });
+});
+
 const brandProfile = {
   voice: 'Warm',
   audience: 'Parents',
@@ -7482,6 +7558,53 @@ fixture('POST /content-pieces/weekly-plan', async () => {
     await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     model.mockRestore();
   }
+});
+
+async function storedWeeklyPlan(shop: Shop, approved: boolean) {
+  const id = randomUUID();
+  await f.admin.pool.query(
+    `insert into content_weekly_plans(id,store_id,created_by_user_id,ai_run_id,items,approved_at)
+     values($1,$2,$3,$4,$5::jsonb,$6)`,
+    [
+      id,
+      shop.id,
+      shop.owner.id,
+      randomUUID(),
+      JSON.stringify([
+        {
+          day: '2026-12-03',
+          kind: 'facebook_post',
+          idea: 'New arrival',
+          title: 'Winter scarves',
+          productId: null,
+          productName: null,
+        },
+      ]),
+      approved ? new Date() : null,
+    ],
+  );
+  return id;
+}
+
+fixture('GET /content-pieces/weekly-plan/shared', async () => {
+  const { a, b } = await pair();
+  const id = await storedWeeklyPlan(a, true);
+  await storedWeeklyPlan(a, false);
+  const url = '/content-pieces/weekly-plan/shared';
+  expect((await success(a, 'GET', url, 200)).json()).toMatchObject({ plan: { id } });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ plan: null });
+  expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+});
+
+fixture('POST /content-pieces/weekly-plan/:planId/approve', async () => {
+  const { a, b } = await pair();
+  const id = await storedWeeklyPlan(a, false);
+  const url = (value: string) => `/content-pieces/weekly-plan/${value}/approve`;
+  await hidden(b, 'POST', url, id);
+  expect((await f.request(a.member, 'POST', url(id))).statusCode).toBe(403);
+  const approved = (await success(a, 'POST', url(id), 200)).json();
+  expect(approved).toMatchObject({ id, approvedAt: expect.any(String) });
+  expect((await success(a, 'POST', url(id), 200)).json()).toEqual(approved);
 });
 
 fixture('POST /post-pictures', async () => {
@@ -7789,6 +7912,7 @@ describe('every production shop route isolates its data', () => {
   beforeEach(() => logs.beginTest());
   beforeAll(async () => {
     vi.stubEnv('STAFF_SESSION_SIGNING_KEY', randomBytes(32).toString('base64'));
+    vi.stubEnv('POST_PHOTO_TOOLS_PREVIEW', 'true');
     vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
     vi.stubEnv('LLM_DRIVER', 'fake');
     vi.stubEnv('META_APP_SECRET', metaAppSecret);
@@ -8013,6 +8137,7 @@ describe('every production shop route isolates its data', () => {
       undefined as never,
       ai,
       undefined as never,
+      new UploadSafetyService({ scan: () => Promise.resolve('clean') }),
     );
     const { rows: items } = await f.admin.pool.query(
       'select id, question, updated_at from knowledge_items where store_id = $1',

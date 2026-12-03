@@ -4,6 +4,7 @@ export const contentPieceNotFound = () =>
   new AppError('CONTENT_PIECE_NOT_FOUND', { status: 404, message: 'Content piece not found' });
 
 const writeErrors = {
+  CONTENT_PLAN_NOT_FOUND: { status: 404, message: 'Weekly plan not found' },
   CONTENT_DRAFT_INVALID: { status: 400, message: 'Choose an AI draft from this shop' },
   CONTENT_TIMEOUT: { status: 504, message: 'Writing timed out' },
   CONTENT_INVALID: { status: 502, message: 'Could not write options with those details' },
