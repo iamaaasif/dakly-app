@@ -638,17 +638,20 @@ async function paymentCredential(shop: Shop) {
 fixture('GET /payment-gateways/nagad', async () => {
   const { a, b } = await pair();
   const url = '/payment-gateways/nagad';
+  const callbackUrl = new URL('/api/webhooks/payments/nagad', loadEnv().WEB_ORIGINS[0]).href;
   const id = await paymentCredential(a);
   expect((await success(a, 'GET', url, 200)).json()).toEqual({
     accounts: [{ id, mode: 'live', status: 'connected' }],
+    callbackUrl,
   });
-  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [], callbackUrl });
   expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
 });
 
 fixture('POST /payment-gateways/nagad', async () => {
   const { a, b } = await pair();
   const url = '/payment-gateways/nagad';
+  const callbackUrl = new URL('/api/webhooks/payments/nagad', loadEnv().WEB_ORIGINS[0]).href;
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
@@ -669,7 +672,7 @@ fixture('POST /payment-gateways/nagad', async () => {
   expect(connected).toEqual({ id: expect.any(String), mode: 'sandbox', status: 'connected' });
   const repeated = await success(a, 'POST', url, 409, input);
   expect(repeated.json().error.code).toBe('PAYMENT_NAGAD_ALREADY_CONNECTED');
-  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [] });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ accounts: [], callbackUrl });
   const { rows } = await f.admin.pool.query(
     'select store_id, ciphertext, key_version from payment_gateway_credentials where id=$1',
     [connected.id],
@@ -7267,6 +7270,50 @@ fixture('POST /post-media/confirm', async () => {
   expect(await f.row('files', foreign.fileId)).toEqual(before);
 });
 
+fixture('GET /post-photo-tools', async () => {
+  const { a, b } = await pair();
+  const url = '/post-photo-tools';
+  expect((await success(a, 'GET', url, 200)).json()).toEqual({ enabled: true });
+  expect((await success(b, 'GET', url, 200)).json()).toEqual({ enabled: true });
+  expect((await f.request(a.member, 'GET', url)).statusCode).toBe(403);
+});
+
+fixture('POST /post-photo-tools', async () => {
+  const { a, b } = await pair();
+  const url = '/post-photo-tools';
+  const body = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const input = { contentType: 'image/png', sizeBytes: body.length };
+  const issued = (await success(a, 'POST', '/post-media/upload-url', 200, input)).json();
+  expect(
+    (
+      await fetch(issued.uploadUrl, {
+        method: 'PUT',
+        body,
+        headers: { 'Content-Type': input.contentType },
+      })
+    ).status,
+  ).toBe(200);
+  await success(a, 'POST', '/post-media/confirm', 201, { ...input, fileId: issued.fileId });
+  const edit = { photoId: issued.fileId, shape: 'square', removeBackground: false };
+  await hidden(
+    b,
+    'POST',
+    () => url,
+    issued.fileId,
+    () => edit,
+  );
+  expect((await f.request(a.member, 'POST', url, edit)).statusCode).toBe(403);
+  const result = (await success(a, 'POST', url, 200, edit)).json();
+  expect(await f.row('files', result.id)).toMatchObject({
+    store_id: a.id,
+    content_type: 'image/jpeg',
+    status: 'ready',
+  });
+});
+
 const brandProfile = {
   voice: 'Warm',
   audience: 'Parents',
@@ -7873,6 +7920,7 @@ describe('every production shop route isolates its data', () => {
   beforeEach(() => logs.beginTest());
   beforeAll(async () => {
     vi.stubEnv('STAFF_SESSION_SIGNING_KEY', randomBytes(32).toString('base64'));
+    vi.stubEnv('POST_PHOTO_TOOLS_PREVIEW', 'true');
     vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
     vi.stubEnv('LLM_DRIVER', 'fake');
     vi.stubEnv('META_APP_SECRET', metaAppSecret);
