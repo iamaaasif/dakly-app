@@ -18,11 +18,15 @@ export function buildPaymentDrivers(env: Env): PaymentDriver[] {
           credentials: { appKey, appSecret, username, password },
         }
       : undefined;
+  return [new BkashPaymentDriver({ billing }), buildNagadDriver(env)];
+}
+
+function buildNagadDriver(env: Env): PaymentDriver {
   const mode = env.NAGAD_BILLING_MODE ?? 'sandbox';
   if (mode === 'fake') {
     if (env.NODE_ENV === 'production')
       throw new Error('NAGAD_BILLING_MODE=fake is not allowed in production');
-    return [new BkashPaymentDriver({ billing }), new FakeNagadBillingDriver()];
+    return new FakeNagadBillingDriver();
   }
 
   const { NAGAD_BILLING_MERCHANT_ID: merchantId } = env;
@@ -35,5 +39,5 @@ export function buildPaymentDrivers(env: Env): PaymentDriver[] {
           credentials: { merchantId, merchantPrivateKey, nagadPublicKey },
         }
       : undefined;
-  return [new BkashPaymentDriver({ billing }), new NagadPaymentDriver({ billing: nagadBilling })];
+  return new NagadPaymentDriver({ billing: nagadBilling });
 }
