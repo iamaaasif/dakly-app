@@ -1,9 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import type { AutomationDetailResponse } from '@dakly/contracts/automations';
+import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
 
 test('publishes ready settings and keeps a refused draft saved', async ({
@@ -25,6 +26,8 @@ test('publishes ready settings and keeps a refused draft saved', async ({
     await expect(page).toHaveURL(/\/automations\/[\da-f-]{36}\/canvas$/);
     const id = new URL(page.url()).pathname.split('/').at(-2)!;
     ids.push(id);
+    await restoreLegacySmsChannel(context.request, `/api/automations/${id}`, headers);
+    await page.reload();
     await expect(page.getByRole('heading', { name: 'Welcome new subscribers' })).toBeVisible();
     const evidence = process.env.CAMP12_SETTINGS_EVIDENCE;
     if (evidence) await mkdir(evidence, { recursive: true });
@@ -131,3 +134,22 @@ test('publishes ready settings and keeps a refused draft saved', async ({
     await db.pool.end();
   }
 });
+
+async function restoreLegacySmsChannel(
+  request: APIRequestContext,
+  url: string,
+  headers: Record<string, string>,
+) {
+  const { graph } = automationTemplates.welcome_new_subscriber;
+  const { welcome } = graph.steps;
+  const updated = await request.patch(url, {
+    headers,
+    data: {
+      graph: {
+        ...graph,
+        steps: { ...graph.steps, welcome: { ...welcome, channels: [...welcome.channels, 'sms'] } },
+      },
+    },
+  });
+  expect(updated.ok()).toBe(true);
+}
