@@ -30,6 +30,20 @@ async function openVoiceDialog(page: Page) {
   return page.getByRole('dialog', { name: 'Add contact by voice' });
 }
 
+async function captureVoiceEvidence(page: Page, name: string, fullPage = false) {
+  const evidence = 'e2e-artifacts/cus-10';
+  await mkdir(evidence, { recursive: true });
+  const original = page.viewportSize();
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `${evidence}/${name}-${width}.png`, fullPage });
+  }
+  if (original) await page.setViewportSize(original);
+}
+
 test('shows elapsed time while the microphone is recording', async ({ page, context, baseURL }) => {
   await selectStore(context, baseURL!);
   await page.addInitScript(() => {
@@ -50,15 +64,7 @@ test('shows elapsed time while the microphone is recording', async ({ page, cont
   await expect(dialog.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await expect(timer).toHaveText(/0:0[1-9]/);
 
-  const evidence = 'e2e-artifacts/cus-10';
-  await mkdir(evidence, { recursive: true });
-  for (const [width, height] of [
-    [1440, 900],
-    [360, 800],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    await page.screenshot({ path: `${evidence}/recording-timer-${width}.png` });
-  }
+  await captureVoiceEvidence(page, 'recording-timer');
 
   await dialog.getByRole('button', { name: 'Stop recording' }).click();
   await expect(timer).toHaveCount(0);
@@ -84,10 +90,22 @@ test('reviews a voice draft and only saves after the contact form is confirmed',
   };
   try {
     const { contextTag } = await (await context.request.get('/api/me/context')).json();
-    await page.route('**/api/contacts/voice-drafts', (route) =>
-      route.fulfill({ json: draft, headers: { 'x-session-context': contextTag } }),
-    );
+    await page.route('**/api/contacts/voice-drafts', (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ language: 'bangla' });
+      return route.fulfill({ json: draft, headers: { 'x-session-context': contextTag } });
+    });
     const dialog = await openVoiceDialog(page);
+    const language = dialog.getByRole('group', { name: 'Recording language' });
+    await expect(language.getByRole('button', { name: 'Mixed' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await language.getByRole('button', { name: 'Bangla' }).click();
+    await expect(language.getByRole('button', { name: 'Bangla' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await captureVoiceEvidence(page, 'recording-language');
     await dialog.getByLabel('Choose a recording').setInputFiles({
       name: 'rinav.ogg',
       mimeType: 'audio/ogg',
@@ -105,16 +123,8 @@ test('reviews a voice draft and only saves after the contact form is confirmed',
     );
     expect(before.rows).toEqual([]);
 
-    const evidence = 'e2e-artifacts/cus-10';
-    await mkdir(evidence, { recursive: true });
     await page.evaluate(async () => document.fonts.ready);
-    for (const [width, height] of [
-      [1440, 900],
-      [360, 800],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      await page.screenshot({ path: `${evidence}/voice-review-${width}.png`, fullPage: true });
-    }
+    await captureVoiceEvidence(page, 'voice-review', true);
 
     await fullName.fill('রিনা আক্তার');
     await dialog.getByRole('button', { name: 'Save contact' }).click();
