@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { LinksService, type NewTrackedLink } from '../links/links.service';
 import { campaignText } from './campaign-content';
 import type { ClaimableRecipient } from './campaign-sending.repository';
-import { campaignSmsUrls, replaceCampaignSmsUrls } from './campaign-sms-urls';
 import type { LockedCampaign } from './campaigns.repository';
 
 const ACTOR = { kind: 'system' } as const;
@@ -21,7 +21,7 @@ export class CampaignSmsService {
 
   estimate(text: string, base = this.links.shortLinkBase()) {
     if (!text) return { shortLinkBase: base, smsParts: 0 };
-    const content = replaceCampaignSmsUrls(text, campaignSmsUrls(text), () =>
+    const content = replaceMessageUrls(text, messageUrls(text), () =>
       this.links.sampleRedirectUrl(base),
     );
     return {
@@ -33,7 +33,7 @@ export class CampaignSmsService {
   // What one customer would see, with sample link codes: no tracked link is created for a test.
   sampleBody(text: string): string {
     const base = this.links.shortLinkBase();
-    const content = replaceCampaignSmsUrls(text, campaignSmsUrls(text), () =>
+    const content = replaceMessageUrls(text, messageUrls(text), () =>
       this.links.sampleRedirectUrl(base),
     );
     return withOptOut(content, this.links.sampleOptOutUrl(base));
@@ -42,14 +42,14 @@ export class CampaignSmsService {
   async prepare(storeId: string, campaign: SmsCampaign, recipient: RecipientCodes) {
     const text = campaignText(campaign.content);
     const base = campaign.shortLinkBase ?? this.links.shortLinkBase();
-    const urls = campaignSmsUrls(text);
+    const urls = messageUrls(text);
     const { optOutLinkCode, redirectLinkCodes, createdLinks } = await this.prepareCodes(
       storeId,
       campaign.id,
       recipient,
       urls.map(({ target }) => target),
     );
-    const content = replaceCampaignSmsUrls(text, urls, (index) =>
+    const content = replaceMessageUrls(text, urls, (index) =>
       this.links.redirectUrl(redirectLinkCodes[index]!, base),
     );
     return {
