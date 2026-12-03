@@ -15,9 +15,9 @@ import { StoresService } from '../stores/stores.service';
 import { WalletService } from '../wallets/wallet.service';
 import { AutomationActionsService } from './automation-actions.service';
 import { AutomationConditionsService } from './automation-conditions.service';
+import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
-import { AutomationReplyWakeService } from './automation-reply-wake.service';
 import {
   AutomationRunsRepository,
   type ClaimedRun,
@@ -54,7 +54,7 @@ import {
   workflowDestinationHash,
   WORKFLOW_LEASE_MS,
 } from './automation-step-rules';
-import { type ReplyWaitScheduler, scheduleWait } from './automation-waits';
+import { type EventWaitScheduler, scheduleWait } from './automation-waits';
 import { AutomationsService } from './automations.service';
 
 // One sweep claims at most this many runs, and no more than the queue has room for.
@@ -85,7 +85,7 @@ export class AutomationRunsService {
     @Inject(AutomationConditionsService) private readonly conditions: AutomationConditionsService,
     @Inject(AutomationsService) private readonly automations: AutomationsService,
     @Inject(AutomationActionsService) private readonly actions: AutomationActionsService,
-    @Inject(AutomationReplyWakeService) private readonly replies: ReplyWaitScheduler,
+    @Inject(AutomationEventWakeService) private readonly eventWaits: EventWaitScheduler,
   ) {}
 
   attributionSources(storeId: string, contactId: string, ids: string[]) {
@@ -183,7 +183,7 @@ export class AutomationRunsService {
       case 'wait':
         return scheduleWait(
           { stepKey, step, now, facts },
-          { messaging: this.messaging, stores: this.stores, replies: this.replies },
+          { messaging: this.messaging, stores: this.stores, eventWaits: this.eventWaits },
         );
       case 'condition': {
         const choice = (await this.conditions.firstHoldingPath(step.paths, facts, now)) ?? {

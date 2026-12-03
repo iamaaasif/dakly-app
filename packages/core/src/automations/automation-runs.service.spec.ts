@@ -496,7 +496,7 @@ describe('AutomationRunsService', () => {
         { record: async () => undefined } as AuditService,
         { createFromAutomation: async () => true },
       ),
-      { scheduleReplyWait: async () => undefined },
+      { scheduleEventWait: async () => undefined },
     );
   });
 
