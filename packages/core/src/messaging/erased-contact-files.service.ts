@@ -10,6 +10,12 @@ import type { FileStorageDriver } from '@dakly/providers/file-storage/file-stora
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { messagingError } from './messaging.errors';
 
+const chatFolders = ['messages', 'chat_photos', 'website-chat', 'files'];
+
+function withinFolder(key: string, folder: string): boolean {
+  return key.startsWith(folder) && key.split('/').every((part) => part !== '.' && part !== '..');
+}
+
 const archivedMessageSchema = z.object({
   attachments: z.array(z.object({ objectKey: z.string().nullish() })).nullish(),
 });
@@ -45,7 +51,7 @@ export class ErasedContactFilesService {
   async deleteFiles(storeId: string, conversationIds: string[], attachmentKeys: string[]) {
     const folder = `stores/${storeId}/`;
     for (const key of attachmentKeys) {
-      if (key.startsWith(folder)) await this.storage.deleteObject(key);
+      if (withinFolder(key, folder)) await this.storage.deleteObject(key);
     }
     if (conversationIds.length === 0) return;
     // Archive objects are named by conversation and month, so the months are found by listing.
@@ -55,7 +61,7 @@ export class ErasedContactFilesService {
     do {
       const page = await this.storage.listObjects(archiveFolder, token);
       for (const { key } of page.objects) {
-        if (key.startsWith(archiveFolder) && archived.has(key.slice(key.lastIndexOf('/') + 1))) {
+        if (withinFolder(key, archiveFolder) && archived.has(key.slice(key.lastIndexOf('/') + 1))) {
           await this.deleteArchive(folder, key);
         }
       }
@@ -75,7 +81,9 @@ export class ErasedContactFilesService {
       const deleted = new Set<string>([key]);
       for await (const line of archiveLines(input)) {
         for (const attachmentKey of archiveAttachmentKeys(line)) {
-          if (!attachmentKey.startsWith(storeFolder) || deleted.has(attachmentKey)) continue;
+          if (deleted.has(attachmentKey)) continue;
+          if (!chatFolders.some((name) => withinFolder(attachmentKey, `${storeFolder}${name}/`)))
+            continue;
           await this.storage.deleteObject(attachmentKey);
           deleted.add(attachmentKey);
         }
