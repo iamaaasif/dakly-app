@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
@@ -10,6 +11,7 @@ import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-c
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { loadEnv, resetEnvForTests } from '../platform/config/env';
@@ -44,6 +46,7 @@ let respond: ReturnType<typeof vi.spyOn<FakeLlmDriver, 'respond'>>;
 let transcribe: ReturnType<typeof vi.spyOn<FakeLlmDriver, 'transcribe'>>;
 let download: ReturnType<typeof vi.spyOn<FakeMetaChannelDriver, 'downloadMedia'>>;
 const files = new Map<string, Uint8Array>();
+const photoBytes = new Map<string, Uint8Array>();
 
 beforeAll(async () => {
   vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
@@ -54,6 +57,9 @@ beforeAll(async () => {
   vi.stubEnv('R2_SECRET_ACCESS_KEY', 'unused');
   resetEnvForTests();
   app = await NestFactory.createApplicationContext(TestModule, { logger: false });
+  const picture = sharp({ create: { width: 2, height: 2, channels: 3, background: 'red' } });
+  photoBytes.set('image/jpeg', await picture.clone().jpeg().toBuffer());
+  photoBytes.set('image/png', await picture.png().toBuffer());
   const storage = app.get<FileStorageDriver>(FILE_STORAGE_DRIVER);
   vi.spyOn(storage, 'writeBytes').mockImplementation(async (key, bytes) => {
     files.set(key, bytes);
@@ -192,7 +198,11 @@ async function aiRuns(storeId: string) {
 }
 
 const downloaded = (contentType: string) =>
-  ({ kind: 'downloaded', bytes: new Uint8Array([1, 2, 3]), contentType }) as const;
+  ({
+    kind: 'downloaded',
+    bytes: photoBytes.get(contentType) ?? new Uint8Array([1, 2, 3]),
+    contentType,
+  }) as const;
 
 async function usageRows(storeId: string) {
   const { rows } = await admin.pool.query(
@@ -218,9 +228,9 @@ it('describes a customer photo for a product search and reads it only once', asy
   await run(shopA.storeId, id);
 
   expect(respond).toHaveBeenCalledTimes(1);
-  expect(respond.mock.calls[0]?.[0].images).toEqual([
-    { contentType: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]) },
-  ]);
+  const saved = files.get(`stores/${shopA.storeId}/messages/${id}/0`);
+  expect(saved).toBeDefined();
+  expect(respond.mock.calls[0]?.[0].images).toEqual([{ contentType: 'image/jpeg', bytes: saved }]);
   expect(await messageRow(id)).toMatchObject({
     media_text:
       'Photo: A red cotton saree with a golden border.\nSearch words: saree, শাড়ি, red, লাল, cotton',
@@ -230,6 +240,22 @@ it('describes a customer photo for a product search and reads it only once', asy
     { tier: 'vision', purpose: 'describe_image', outcome: 'completed' },
   ]);
   expect(await usageRows(shopA.storeId)).toEqual([{ unit: 'ai_conversation', quantity: 1 }]);
+});
+
+it('does not send a rejected photo to the model', async () => {
+  const shopA = await shop();
+  const id = await receive(shopA, null, photo);
+  download.mockResolvedValue(downloaded('image/jpeg'));
+  vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+
+  await run(shopA.storeId, id);
+
+  expect(respond).not.toHaveBeenCalled();
+  expect(files.size).toBe(0);
+  expect(await messageRow(id)).toMatchObject({
+    media_text: null,
+    attachments: [{ status: 'failed', reason: 'rejected' }],
+  });
 });
 
 it('labels a payment screenshot and keeps the transaction id it shows', async () => {
