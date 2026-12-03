@@ -43,6 +43,7 @@ export type SessionContext = {
   hasMemberships: boolean;
   currentStore:
     | (UserStore & {
+        planName?: string;
         canViewProducts: boolean;
         canEditProducts: boolean;
         canViewOrders: boolean;
