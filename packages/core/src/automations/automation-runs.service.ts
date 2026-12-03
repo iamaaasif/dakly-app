@@ -123,7 +123,7 @@ export class AutomationRunsService {
       if (result.stepChange)
         await this.repository.changeStep(storeId, claim.runId, claim.stepKey, result.stepChange);
       if (result.tagChange)
-        await this.contacts.changeTag(storeId, run.contactId, result.tagChange, actor);
+        await this.actions.applyTagChange(storeId, run, result.tagChange, actor);
       if (result.credits) await this.smsDelivery.settleCredits(storeId, claim, result.credits);
       return true;
     });
