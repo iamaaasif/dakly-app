@@ -17,7 +17,6 @@ import { AppErrorFilter } from '../platform/errors/app-error.filter';
 import { createHttpServer } from '../platform/http/http-server';
 import { registerSessionCookies } from '../platform/http/session-cookie';
 import { AdminHomeRepository } from './admin-home.repository';
-import { AdminHomeService } from './admin-home.service';
 import { AdminModule } from './admin.module';
 import { StaffSessionsService } from './staff-sessions.service';
 
@@ -282,7 +281,7 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       [yearly, trial, quarterly, readOnly],
     );
 
-    await expect(app.get(AdminHomeService).currentCompanyMetrics(from, asOf)).resolves.toEqual({
+    await expect(app.get(AdminHomeRepository).currentCompanyMetrics(from, asOf)).resolves.toEqual({
       signUps: 4,
       newPayingShops: 2,
       mrrPoisha: 30417,

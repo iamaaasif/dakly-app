@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { abuseReportReviewRoles } from '@dakly/contracts/admin';
-import type { AdminHomeResponse, CompanyMetrics } from '@dakly/contracts/admin-home';
+import type { AdminHomeResponse } from '@dakly/contracts/admin-home';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 
 import { Clock } from '../platform/clock';
@@ -27,10 +27,6 @@ export class AdminHomeService {
     @Inject(ProviderHealthService) private readonly providers: ProviderHealthService,
     @Inject(AI_DAILY_PLATFORM_BUDGET) private readonly budgetMicroUsd: number | null,
   ) {}
-
-  currentCompanyMetrics(from: Date, asOf: Date): Promise<CompanyMetrics> {
-    return this.repository.currentCompanyMetrics(from, asOf);
-  }
 
   async dashboard({ id, role }: StaffIdentity): Promise<AdminHomeResponse> {
     const asOf = this.clock.now();
