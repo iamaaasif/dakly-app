@@ -6,6 +6,8 @@ import { formatCount } from '@dakly/contracts/money';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 
+import { smsAvailable } from '@/lib/messaging-channels';
+
 type ChannelName = 'WhatsApp' | 'SMS' | 'Facebook Messenger' | 'Instagram DM';
 
 const channels: {
@@ -71,10 +73,12 @@ export function CampaignChannelCards({
           </span>
           <h2 className="text-lg font-semibold text-action">{name}</h2>
           <p>{description}</p>
-          <p className="flex flex-1 items-start gap-2 text-sm text-text-muted">
-            <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5" />
-            {reach ? `${formatCount(reach[reachKey])} customers can receive` : 'Counting…'}
-          </p>
+          {(reachKey !== 'sms' || smsAvailable) && (
+            <p className="flex flex-1 items-start gap-2 text-sm text-text-muted">
+              <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5" />
+              {reach ? `${formatCount(reach[reachKey])} customers can receive` : 'Counting…'}
+            </p>
+          )}
           <ChannelAction name={name} {...choices} />
         </Card>
       ))}
@@ -90,7 +94,7 @@ function ChannelAction({
   onChooseWhatsApp,
   onChooseMessenger,
 }: Choices & { name: ChannelName }) {
-  if (name === 'SMS')
+  if (name === 'SMS' && smsAvailable)
     return (
       <Button variant="secondary" autoFocus={focusSms} onClick={onChooseSms}>
         Create SMS
@@ -109,7 +113,7 @@ function ChannelAction({
       </Button>
     );
   // Instagram DM campaigns wait for release 2 (D4).
-  if (name === 'Instagram DM')
+  if (name === 'Instagram DM' || name === 'SMS')
     return (
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled>

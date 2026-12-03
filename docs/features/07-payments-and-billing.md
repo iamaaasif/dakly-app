@@ -8,6 +8,8 @@
 | Code      | `packages/core/src/{payments,billing,usage,wallets}/`, `packages/providers/src/payment/{bkash,nagad,citybank}/`, `apps/web/src/features/{payments,billing}/` |
 | Tasks     | PAY-1 to PAY-11                                                                                                                                              |
 
+The usage screen shows the WhatsApp balance and omits the SMS balance. SMS pack payments remain visible in payment history.
+
 ## Purpose
 
 Dakly takes money in two ways that must never mix.

@@ -1,6 +1,8 @@
 import type { CampaignResultsResponse } from '@dakly/contracts/campaigns';
 import { formatCount } from '@dakly/contracts/money';
 
+import { smsAvailable } from '@/lib/messaging-channels';
+
 // Codes the sender writes; anything else shows as its own text so nothing is hidden.
 const failureLabels: Record<string, string> = {
   provider_confirmed_not_sent: 'The provider did not send it',
@@ -36,7 +38,7 @@ export function CampaignFailures({ results }: { results: CampaignResultsResponse
           </li>
         ))}
       </ul>
-      {results.smsFallbackCount > 0 ? (
+      {smsAvailable && results.smsFallbackCount > 0 ? (
         <p className="text-sm text-text-muted">
           {formatCount(results.smsFallbackCount)} of them agreed to SMS and have a phone number, so
           they can be reached by SMS.

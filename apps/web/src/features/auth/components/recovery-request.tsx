@@ -7,6 +7,7 @@ import { useRecoveryRequest } from '../hooks/use-recovery-request';
 import { RecoveryProof } from './recovery-proof';
 import { RecoveryProofFields } from './recovery-proof-fields';
 import { FormField as AuthField } from '@/components/form-field';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function RecoveryRequest() {
   const { form, proof, sent, errors, send, submit, pending } = useRecoveryRequest();
@@ -26,9 +27,16 @@ export function RecoveryRequest() {
           autoComplete="username"
         />
         <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" loading={pending} onClick={() => send('phone')}>
-            Send mobile code
-          </Button>
+          {smsAvailable ? (
+            <Button variant="secondary" loading={pending} onClick={() => send('phone')}>
+              Send mobile code
+            </Button>
+          ) : (
+            <p className="text-sm text-text-muted">
+              Mobile codes are coming soon. Contact support if recovery requires mobile
+              verification.
+            </p>
+          )}
           <Button variant="secondary" loading={pending} onClick={() => send('email')}>
             Send verified email code
           </Button>

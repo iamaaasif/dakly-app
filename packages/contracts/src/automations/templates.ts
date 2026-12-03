@@ -1,3 +1,4 @@
+import { releaseOneMessagingChannels } from '../channels';
 import { type AutomationPrerequisite } from './catalogue';
 import {
   type AutomationChannel,
@@ -36,7 +37,9 @@ const HOUR = 60;
 const DAY = 24 * HOUR;
 // Once every 30 days is the default re-entry rule (feature 09).
 const DEFAULT_RE_ENTRY = { rule: 'every_days', days: 30 } as const;
-const MARKETING_CHANNELS = ['whatsapp', 'messenger', 'sms'] as const;
+const MARKETING_CHANNELS = (['whatsapp', 'messenger', 'sms'] as const).filter((channel) =>
+  releaseOneMessagingChannels.includes(channel),
+);
 const end: AutomationStep = { kind: 'exit' };
 
 function send(

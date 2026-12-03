@@ -10,7 +10,7 @@
 
 ## Release 1: Account codes (D51)
 
-Release 1 sends account codes by email. Requesting an SMS code returns `SMS_COMING_SOON`. Existing accounts with a verified mobile can still sign in with their password or a linked Google or Facebook account.
+Release 1 sends account codes by email. Requesting an SMS code returns `SMS_COMING_SOON`. Existing accounts with a verified mobile can still sign in with their password or a linked Google or Facebook account. The web uses email for sign-up and invitation codes, and labels mobile codes Coming soon.
 
 ## Purpose
 

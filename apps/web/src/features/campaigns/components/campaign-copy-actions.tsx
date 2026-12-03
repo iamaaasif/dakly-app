@@ -7,6 +7,7 @@ import { Button } from '@dakly/ui/button';
 import { useToast } from '@dakly/ui/toast';
 
 import { type CampaignCopyKind, useCopyCampaign } from '../api/campaign-results';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 // Each button makes a new draft and opens it; the server decides when one is allowed.
 export function CampaignCopyActions({ campaign }: { campaign: CampaignResponse }) {
@@ -14,6 +15,7 @@ export function CampaignCopyActions({ campaign }: { campaign: CampaignResponse }
   const showToast = useToast();
   const copy = useCopyCampaign(campaign.id);
   const isSent = campaign.status === 'sent';
+  if (campaign.channel === 'sms' && !smsAvailable) return null;
   const make = (kind: CampaignCopyKind) =>
     copy.mutate(kind, {
       onSuccess: (draft) => router.push(`/campaigns/${draft.id}`),

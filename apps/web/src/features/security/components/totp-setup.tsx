@@ -15,6 +15,7 @@ import { useTotpProof } from '../api/totp-proof';
 import { securityFormError } from '../security-form-error';
 import { ProofFields } from './proof-fields';
 import { TotpConfirm } from './totp-confirm';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function TotpSetup({
   profile,
@@ -31,6 +32,7 @@ export function TotpSetup({
   });
   const start = useSetupTotp();
   const proof = useTotpProof();
+  const canUseCode = smsAvailable || profile.isEmailVerified;
   const proofName = password ? 'currentPassword' : 'proofCode';
   if (setup) return <TotpConfirm setup={setup} onConfirmed={onConfirmed} />;
   return (
@@ -51,6 +53,7 @@ export function TotpSetup({
       <ProofFields
         password={password}
         canUsePassword={profile.hasPassword}
+        canUseCode={canUseCode}
         onMethod={setPassword}
         field={form.register(proofName)}
         error={form.getFieldState(proofName, form.formState).error}
@@ -63,7 +66,11 @@ export function TotpSetup({
         }
       />
       {form.formState.errors.root ? <p role="alert">{form.formState.errors.root.message}</p> : null}
-      <Button type="submit" loading={start.isPending}>
+      <Button
+        type="submit"
+        disabled={!profile.hasPassword && !canUseCode}
+        loading={start.isPending}
+      >
         Start authenticator setup
       </Button>
     </form>

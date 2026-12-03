@@ -17,7 +17,12 @@ import { DueCustomerRow } from './due-customer-row';
 import { DueFilters } from './due-filters';
 import { DueSummaryCards } from './due-summary-cards';
 import { RemindDialog } from './remind-dialog';
+import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
+
+const footer = smsAvailable
+  ? 'Baki from Shop sales is added here by itself.'
+  : 'Baki from Shop sales is added here by itself. SMS reminders are coming soon.';
 
 type Action = { kind: 'add' } | { kind: 'collect' | 'remind'; customer: DueListCustomerResponse };
 
@@ -32,7 +37,7 @@ export function DueBookScreen({ filter }: { filter: DueListFilter }) {
         <div>
           <h1 className="text-page font-bold tracking-tight">Due book</h1>
           <p className="text-text-muted">
-            Your baki khata, digital. See who owes you, remind them politely and record payments.
+            Your baki khata, digital. See who owes you and record payments.
           </p>
         </div>
         {canEdit && (
@@ -43,9 +48,7 @@ export function DueBookScreen({ filter }: { filter: DueListFilter }) {
       </div>
       <SummarySection filter={filter} canEdit={canEdit} />
       <CustomersSection filter={filter} canEdit={canEdit} onAction={setAction} />
-      <p className="text-text-muted">
-        Baki from Shop sales is added here by itself. Reminders are only sent to people who owe you.
-      </p>
+      <p className="text-text-muted">{footer}</p>
       {action?.kind === 'add' && <AddBakiDialog onClose={close} />}
       {action?.kind === 'collect' && <CollectDialog customer={action.customer} onClose={close} />}
       {action?.kind === 'remind' && <RemindDialog customer={action.customer} onClose={close} />}
@@ -83,7 +86,7 @@ function SummarySection({ filter, canEdit }: SectionProps) {
       <DueFilters
         filter={filter}
         summary={summary.data}
-        canRemind={canEdit}
+        canRemind={canEdit && smsAvailable}
         reminding={remindOverdue.isPending}
         onRemindOverdue={remindEveryoneOverdue}
       />

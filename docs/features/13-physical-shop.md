@@ -15,7 +15,7 @@ Release 2 (D1). Do not build any of this in release 1, and do not add tables or 
 The product requirements below are the PRD text from 12 November 2026. Where a later decision changed it, the decision wins:
 
 - D1: all of Physical Shop is release 2.
-- D51: Due book keeps baki, payments and consent in release 1. SMS due reminders and baki notices are coming soon.
+- D51: Due book keeps baki, payments and consent in release 1. SMS due reminders and baki notices are coming soon. The web omits Remind and Remind all and keeps the reminder history.
 - D11: Due book reminders, baki notices and receipts use the shop's SMS credits.
 - D14: Rocket is a recorded payment method at the counter only; Dakly does not integrate with it.
 

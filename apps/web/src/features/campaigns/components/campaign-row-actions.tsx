@@ -13,6 +13,7 @@ import { useToast } from '@dakly/ui/toast';
 
 import { useCopyCampaign } from '../api/campaign-results';
 import { type CampaignRowAction, useCampaignRowAction } from '../api/campaign-row-actions';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 const stoppable: CampaignResponse['status'][] = ['scheduled', 'sending', 'paused'];
 
@@ -70,10 +71,11 @@ function CampaignMenu({ campaign }: { campaign: CampaignResponse }) {
       onError: (error) => showToast(error.message),
     });
   const { status } = campaign;
+  const canSend = campaign.channel !== 'sms' || smsAvailable;
   return (
     <>
       <RowActionsMenu label={`Actions for ${campaign.name}`}>
-        {status === 'paused' && campaign.pauseReason === 'manual' ? (
+        {canSend && status === 'paused' && campaign.pauseReason === 'manual' ? (
           <DropdownMenuItem onSelect={() => run('resume')}>
             <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Resume
           </DropdownMenuItem>
@@ -83,7 +85,7 @@ function CampaignMenu({ campaign }: { campaign: CampaignResponse }) {
             <Pause aria-hidden="true" size={16} strokeWidth={1.75} /> Pause
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem onSelect={duplicate}>
+        <DropdownMenuItem onSelect={duplicate} disabled={!canSend}>
           <Copy aria-hidden="true" size={16} strokeWidth={1.75} /> Duplicate
         </DropdownMenuItem>
         {stoppable.includes(status) ? (

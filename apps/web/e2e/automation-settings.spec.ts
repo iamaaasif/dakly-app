@@ -38,7 +38,9 @@ test('publishes ready settings and keeps a refused draft saved', async ({
     await delay.fill('90');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Edit step 1' }).click();
-    await page.getByRole('checkbox', { name: 'SMS' }).uncheck();
+    const sms = page.getByRole('checkbox', { name: /SMS.*Coming soon/ });
+    await sms.click();
+    await expect(sms).toHaveCount(0);
     await page.getByRole('button', { name: 'Move Messenger up' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Workflow options' }).click();
