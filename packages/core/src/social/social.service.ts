@@ -26,7 +26,7 @@ import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 import { nextPostingSlot, recommendedPostingSlots } from './next-posting-slot';
 import { validateInstagramPhotos, validateInstagramPost } from './post-content';
-import { copyOf, photosOf, response } from './post-response';
+import { copyOf, listedPosts, photosOf, publishedIds, response } from './post-response';
 import { socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
 
@@ -107,20 +107,12 @@ export class SocialService {
   }
 
   private async respondAll(storeId: string, rows: { post: Post; targets: Target[] }[]) {
-    const publishedIds = rows
-      .filter(({ targets }) => targets.some(({ status }) => status === 'published'))
-      .map(({ post }) => post.id);
+    const posts = rows.map(({ post }) => post);
     const [urls, counts] = await Promise.all([
-      this.photoUrls(
-        storeId,
-        rows.map(({ post }) => post),
-      ),
-      this.attribution.countsByPost(storeId, publishedIds),
+      this.photoUrls(storeId, posts),
+      this.attribution.countsByPost(storeId, publishedIds(rows)),
     ]);
-    return rows.map(({ post, targets }) => ({
-      ...response(post, targets, photosOf(post, urls)),
-      attributedOrders: counts.get(post.id) ?? null,
-    }));
+    return listedPosts(rows, urls, counts);
   }
 
   private async photoUrls(storeId: string, posts: Post[]) {

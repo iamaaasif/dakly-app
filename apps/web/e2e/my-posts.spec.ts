@@ -203,18 +203,17 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
           ],
         );
       }
-      if (seed.caption === 'Pohela Falgun gift boxes') {
-        await database.pool.query(
-          `insert into orders(id,store_id,number,source,created_by_type,recipient_name,recipient_phone,
-            recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha,created_at,
-            attributed_source_type,attributed_source_id,attributed_touch_at,attributed_window_days)
-           select gen_random_uuid(),$1,seed.number,'manual','user','রিনা','01710000005','Mirpur','Dhaka',12000,12000,
-             $3::timestamptz + interval '1 day','post',$2,$3,7
-           from generate_series(910001,910002) as seed(number)`,
-          [storeId, post.rows[0]!.id, at],
-        );
-      }
     }
+    await database.pool.query(
+      `insert into orders(id,store_id,number,source,created_by_type,recipient_name,recipient_phone,
+        recipient_address,recipient_district,items_subtotal_poisha,cod_amount_poisha,created_at,
+        attributed_source_type,attributed_source_id,attributed_touch_at,attributed_window_days)
+       select gen_random_uuid(),post.store_id,seed.number,'manual','user','রিনা','01710000005','Mirpur','Dhaka',12000,12000,
+         post.created_at + interval '1 day','post',post.id,post.created_at,7
+       from posts as post cross join generate_series(910001,910002) as seed(number)
+       where post.store_id=$1 and post.caption='Pohela Falgun gift boxes'`,
+      [storeId],
+    );
     await seedDrafts(database.pool, { storeId, userId }, photo.rows[0]!.id);
     await page.route('**/posts/calendar.jpg*', (route) =>
       route.fulfill({ contentType: 'image/png', body: Buffer.from(samplePhoto, 'base64') }),
