@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { postPictureContentUnits } from '@dakly/contracts/post-picture';
 
 import { AskDaklyBox } from './ask-dakly-box';
+import { PostPhotoTools } from './photo-tools';
 import { PictureStyleGrid } from './picture-style-grid';
 import { usePictureDrawing } from './use-picture-drawing';
 import type { WizardStepProps } from './wizard-steps';
@@ -14,6 +15,14 @@ export function PictureStep({ preview }: WizardStepProps) {
   return (
     <div className="space-y-6">
       <PictureStyleGrid drawing={drawing} onUploadError={setUploadError} />
+      {drawing.own && drawing.selected === 'own' && (
+        <PostPhotoTools
+          key={drawing.own.id}
+          photoId={drawing.own.id}
+          productId={drawing.productId}
+          onUse={drawing.chooseOwn}
+        />
+      )}
       {!drawing.productId && (
         <p role="status" className="text-sm text-text-muted">
           Pick a product in step 1 to let Dakly AI draw pictures, or use your own photo.
