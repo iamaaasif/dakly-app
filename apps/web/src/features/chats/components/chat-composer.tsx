@@ -3,6 +3,7 @@ import { Plus, Send, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
+import { publicOrderLinksAvailable } from '@dakly/contracts/order-link';
 import { Button } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
@@ -136,10 +137,12 @@ function ReplyTools({ conversationId, reply, disabled, changeReply, onAttach }: 
       <SavedRepliesPicker disabled={disabled} onPick={(body) => changeReply(() => body)} />
       <SendProductTool conversationId={conversationId} disabled={disabled} />
       <AiWritingTool mode="write" {...writing} />
-      <OrderLinkTool
-        disabled={disabled}
-        onOrderLink={(url) => changeReply((draft) => withLink(draft, url))}
-      />
+      {publicOrderLinksAvailable && (
+        <OrderLinkTool
+          disabled={disabled}
+          onOrderLink={(url) => changeReply((draft) => withLink(draft, url))}
+        />
+      )}
     </>
   );
 }

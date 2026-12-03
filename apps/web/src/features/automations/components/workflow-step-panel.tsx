@@ -19,6 +19,7 @@ import { delayUnit, delayUnits, type DelayUnit, minutesPerUnit } from '../workfl
 import { Field } from './workflow-panel-field';
 import { PrivateReplyFields, PublicReplyFields } from './workflow-reply-fields';
 import { WhatsAppTemplateFields } from './workflow-whatsapp-template-fields';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 type Props = {
   step: AutomationStep;
@@ -86,7 +87,9 @@ type WaitStep = Extract<AutomationStep, { kind: 'wait' }>;
 function ChannelPicker({ step, onChange }: { step: SendStep; onChange: Props['onChange'] }) {
   // A channel that cannot send yet stays listed only when the step already holds it.
   const choices = automationChannels.filter(
-    (channel) => isChannelSendable(channel) || step.channels.includes(channel),
+    (channel) =>
+      (isChannelSendable(channel) && (channel !== 'sms' || smsAvailable)) ||
+      step.channels.includes(channel),
   );
   function toggle(channel: AutomationChannel) {
     const channels = step.channels.includes(channel)
@@ -105,6 +108,7 @@ function ChannelPicker({ step, onChange }: { step: SendStep; onChange: Props['on
             disabled={step.channels.length === 1 && step.channels.includes(channel)}
           />
           {channelLabels[channel]}
+          {channel === 'sms' && !smsAvailable ? ' · Coming soon' : ''}
         </label>
       ))}
       {step.channels.includes('instagram') && (

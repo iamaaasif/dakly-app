@@ -11,6 +11,9 @@ import { CampaignDetail } from './campaign-detail';
 import { sessionContextKey } from '@/lib/session-context';
 
 const push = vi.fn();
+// Keep coverage for the SMS flow retained for a later release.
+vi.mock('@/lib/messaging-channels', () => ({ smsAvailable: true }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   usePathname: () => '/campaigns/x',

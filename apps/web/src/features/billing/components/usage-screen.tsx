@@ -16,6 +16,7 @@ import { useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { Meter, UsageBar } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 const labels = [
   'Chat replies',
@@ -170,10 +171,12 @@ function Messaging() {
       {!wallets.isError && !wallets.data && <Skeleton className="h-14 w-full" />}
       {wallets.data && (
         <dl className="divide-y divide-border border-t border-border text-sm">
-          <div className="flex items-center justify-between gap-4 py-3">
-            <dt>SMS balance</dt>
-            <dd className="font-semibold">{formatCount(wallets.data.smsCredits)} SMS</dd>
-          </div>
+          {smsAvailable && (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt>SMS balance</dt>
+              <dd className="font-semibold">{formatCount(wallets.data.smsCredits)} SMS</dd>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-4 pt-3">
             <dt>WhatsApp balance</dt>
             <dd className="font-semibold">{formatMoney(wallets.data.whatsappPoisha)}</dd>

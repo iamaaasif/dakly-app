@@ -27,6 +27,7 @@ import {
   useSaveNotificationPreferences,
 } from '../api/notification-preferences';
 import { BrowserPushControl } from './browser-push-control';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 type PreferencesInput = z.input<typeof notificationPreferencesSchema>;
 const channelLabels = { push: 'Push on this phone or computer', sms: 'SMS' } as const;
@@ -125,21 +126,23 @@ function ChannelsField({
         name="fixNowAlertChannels"
         render={({ field }) => (
           <>
-            {(['push', 'sms'] as const).map((channel) => (
-              <label key={channel} className="flex min-h-10 items-center gap-3">
-                <Checkbox
-                  checked={(field.value ?? []).includes(channel)}
-                  onCheckedChange={(checked) =>
-                    field.onChange(
-                      checked
-                        ? [...(field.value ?? []), channel]
-                        : (field.value ?? []).filter((item) => item !== channel),
-                    )
-                  }
-                />
-                {channelLabels[channel]}
-              </label>
-            ))}
+            {(['push', 'sms'] as const)
+              .filter((channel) => channel !== 'sms' || smsAvailable)
+              .map((channel) => (
+                <label key={channel} className="flex min-h-10 items-center gap-3">
+                  <Checkbox
+                    checked={(field.value ?? []).includes(channel)}
+                    onCheckedChange={(checked) =>
+                      field.onChange(
+                        checked
+                          ? [...(field.value ?? []), channel]
+                          : (field.value ?? []).filter((item) => item !== channel),
+                      )
+                    }
+                  />
+                  {channelLabels[channel]}
+                </label>
+              ))}
           </>
         )}
       />

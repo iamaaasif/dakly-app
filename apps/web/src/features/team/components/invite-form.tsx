@@ -10,6 +10,7 @@ import { InviteRecipient } from './invite-recipient';
 import { RolePicker } from './role-picker';
 import { TeamError } from './team-error';
 import { formError } from '@/lib/form-error';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export function InviteForm({
   defaultChannel,
@@ -18,7 +19,7 @@ export function InviteForm({
   defaultChannel: 'phone' | 'email';
   onDone: () => void;
 }) {
-  const [channel, setChannel] = useState(defaultChannel);
+  const [channel, setChannel] = useState(smsAvailable ? defaultChannel : 'email');
   const form = useForm({
     resolver: zodResolver(inviteMemberSchema),
     defaultValues: {

@@ -6660,7 +6660,9 @@ fixture('GET /order-links/:productId', async () => {
   await success(b, 'GET', url(own), 404);
   const slug = `shop-${randomUUID().slice(0, 8)}`;
   await f.admin.pool.query('update stores set slug = $1 where id = $2', [slug, b.id]);
-  expect((await success(b, 'GET', url(own), 200)).json().url).toMatch(`/o/${slug}/${own}`);
+  expect((await success(b, 'GET', url(own), 404)).json()).toMatchObject({
+    error: { code: 'ORDER_LINK_NOT_FOUND' },
+  });
   await hidden(b, 'GET', url, await product(a));
 });
 

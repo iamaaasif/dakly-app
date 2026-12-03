@@ -6,6 +6,7 @@ import {
 } from '@dakly/contracts/automations/graph';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 export type NewStepKind =
   | 'sms'
@@ -28,6 +29,7 @@ function hasAction(graph: AutomationGraph, action: ReplyAction) {
 
 // Reply steps work only in a comment flow, and a flow has at most one of each.
 export function canAddKind(graph: AutomationGraph, kind: NewStepKind) {
+  if (kind === 'sms' && !smsAvailable) return false;
   if (kind !== 'public_reply' && kind !== 'private_reply') return true;
   if (graph.trigger.key !== 'comment_on_post') return false;
   return !hasAction(graph, kind === 'public_reply' ? 'reply_to_comment' : 'send_private_reply');

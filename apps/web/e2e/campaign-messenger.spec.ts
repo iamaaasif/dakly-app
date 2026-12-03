@@ -89,7 +89,7 @@ test('builds a Messenger draft with an image and buttons', async ({ page, contex
     expect(segment.status()).toBe(201);
 
     await page.goto('/campaigns/new');
-    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(2);
     await capture(page, 'channels');
     await page.getByRole('button', { name: 'Create Messenger message' }).click();
     await expect(page.getByLabel('Facebook Page')).toHaveValue(pageId);

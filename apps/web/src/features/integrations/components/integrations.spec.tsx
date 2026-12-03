@@ -64,14 +64,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers to connect Messenger, Instagram and WhatsApp and shows SMS on the shared sender', async () => {
+it('offers to connect Messenger, Instagram and WhatsApp and labels SMS as coming soon', async () => {
   show();
   const messenger = await screen.findByRole('region', { name: 'Messenger' });
   expect(within(messenger).getByRole('button', { name: 'Connect Facebook Page' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Connect Instagram' })).toBeTruthy();
   const whatsapp = screen.getByRole('region', { name: 'WhatsApp' });
   expect(within(whatsapp).getByRole('button', { name: 'Connect WhatsApp' })).toBeTruthy();
-  expect(screen.getByText('Your SMS go out from Dakly’s shared sender.')).toBeTruthy();
+  const sms = screen.getByRole('region', { name: 'SMS sender' });
+  expect(within(sms).getByText('Coming soon')).toBeTruthy();
+  expect(within(sms).queryByRole('button')).toBeNull();
   expect(screen.getByText('0 connected')).toBeTruthy();
 });
 
@@ -116,13 +118,14 @@ it('disconnects only after the shop confirms', async () => {
   });
 });
 
-it('shows the SMS sender status and hides every change button from a member who cannot edit', async () => {
+it('leaves historical SMS senders unread and hides change buttons from read-only members', async () => {
   show({
     items: [connection({})],
     canEdit: false,
     senders: [{ id: 's', senderName: 'RINASHOP', status: 'in_review', rejectionReason: null }],
   });
-  expect(await screen.findByText('In review')).toBeTruthy();
-  expect(screen.getByText(/RINASHOP is waiting for approval/)).toBeTruthy();
+  expect(await screen.findByText('Coming soon')).toBeTruthy();
+  expect(requests.some(({ url }) => url.includes('sms-sender-ids'))).toBe(false);
+  expect(screen.queryByText(/RINASHOP/)).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
 });

@@ -99,7 +99,7 @@ test('saves a Messenger draft and opens a sent campaign read-only', async ({
     for (const channel of ['WhatsApp', 'SMS', 'Facebook Messenger', 'Instagram DM']) {
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
     }
-    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Create WhatsApp message' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Create Instagram DM' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Create Messenger message' })).toBeEnabled();

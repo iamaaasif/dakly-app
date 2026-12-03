@@ -10,6 +10,7 @@ import { authButtonClass } from './auth-control-class';
 import { SignInCode } from './sign-in-code';
 import { SignInFields } from './sign-in-fields';
 import { formError } from '@/lib/form-error';
+import { smsAvailable } from '@/lib/messaging-channels';
 
 type SignInFormProps = {
   method: 'phone' | 'email';
@@ -90,16 +91,32 @@ function SignInActions({
         {submitLabel}
         <ChevronRight aria-hidden="true" size={16} />
       </Button>
-      {onRequestCode ? (
-        <Button variant="link" loading={pending} onClick={onRequestCode} className="w-full">
-          {method === 'phone' ? (
-            <Phone aria-hidden="true" size={16} />
-          ) : (
-            <Mail aria-hidden="true" size={16} />
-          )}
-          Get a code by {method === 'phone' ? 'SMS' : 'email'}
-        </Button>
-      ) : null}
+      {onRequestCode && (
+        <CodeAction method={method} pending={pending} onRequestCode={onRequestCode} />
+      )}
     </>
+  );
+}
+
+function CodeAction({
+  method,
+  pending,
+  onRequestCode,
+}: {
+  method: 'phone' | 'email';
+  pending: boolean;
+  onRequestCode: () => void;
+}) {
+  if (method === 'phone' && !smsAvailable)
+    return <p className="text-center text-sm text-text-muted">SMS codes are coming soon.</p>;
+  return (
+    <Button variant="link" loading={pending} onClick={onRequestCode} className="w-full">
+      {method === 'phone' ? (
+        <Phone aria-hidden="true" size={16} />
+      ) : (
+        <Mail aria-hidden="true" size={16} />
+      )}
+      Get a code by {method === 'phone' ? 'SMS' : 'email'}
+    </Button>
   );
 }
