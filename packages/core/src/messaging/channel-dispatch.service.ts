@@ -309,7 +309,7 @@ export class ChannelDispatchService {
       if (!row || row.channel === 'website') return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
-      if (await this.stores.isSuspended(storeId))
+      if (!(await this.stores.isActive(storeId)))
         return this.recordChannelOutcome(storeId, message, 'store_inactive');
       if (!identityId || !category || body === null)
         return this.recordChannelOutcome(storeId, message, 'send_intent_missing');
