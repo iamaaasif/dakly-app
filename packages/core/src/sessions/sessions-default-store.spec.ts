@@ -4,6 +4,7 @@ import type { Session } from '@dakly/contracts/sessions';
 
 import type { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
 import type { UsersService } from '../auth/users.service';
+import type { BillingService } from '../billing/billing.service';
 import type { Clock } from '../platform/clock';
 import type { AccountTransaction } from '../platform/database/account-transaction';
 import type { TeamService } from '../team/team.service';
@@ -47,6 +48,7 @@ function build({ lastUsed, canUseLastUsed }: { lastUsed?: string; canUseLastUsed
     { now: () => now } as Clock,
     team as unknown as TeamService,
     {} as UsersService,
+    {} as BillingService,
   );
   return { service, repository };
 }
