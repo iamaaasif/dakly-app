@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeConversationLabelInput,
   ConversationResponse,
+  MarkNotCustomerInput,
   UpdateConversationInput,
 } from '@dakly/contracts/chats';
 
@@ -24,6 +25,19 @@ export function useUpdateConversation(id: string) {
   return useChatAction<UpdateConversationInput>((request, body) =>
     request<ConversationResponse>(`/conversations/${id}`, { method: 'PATCH', body }),
   );
+}
+
+export function useMarkNotCustomer(id: string) {
+  const { contextTag } = useStoreRequest();
+  const client = useQueryClient();
+  return useChatAction<MarkNotCustomerInput>(async (request, body) => {
+    const updated = await request<ConversationResponse>(`/conversations/${id}/not-a-customer`, {
+      method: 'PATCH',
+      body,
+    });
+    await client.invalidateQueries({ queryKey: ['customers', contextTag] });
+    return updated;
+  });
 }
 
 export function useChangeLabel(id: string) {

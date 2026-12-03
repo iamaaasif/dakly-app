@@ -21,6 +21,7 @@ import { conversationReplyMaxLength, useComposerDrafts } from '../hooks/use-comp
 import { replyWindow } from '../reply-window';
 import { ChatComposer } from './chat-composer';
 import { ConversationActions } from './conversation-actions';
+import { ConversationMoreMenu } from './conversation-more-menu';
 import { CustomerPanel } from './customer-panel';
 import { MessageBubble } from './message-bubble';
 import { ResponderBanner } from './responder-banner';
@@ -175,9 +176,13 @@ function ConversationTopBar({
         <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
       </Link>
       {conversation ? <ConversationHeader conversation={conversation} /> : null}
-      {conversation && canEdit ? (
-        <div className="ml-auto min-w-0">
-          <ConversationActions conversation={conversation} />
+      {conversation ? (
+        <div className="ml-auto min-w-0 empty:hidden">
+          {canEdit ? (
+            <ConversationActions conversation={conversation} />
+          ) : (
+            <ConversationMoreMenu conversation={conversation} />
+          )}
         </div>
       ) : null}
       <Link

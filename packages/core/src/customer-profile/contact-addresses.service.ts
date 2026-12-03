@@ -35,7 +35,11 @@ export class ContactAddressesService {
 
   async list(storeId: string, contactId: string, access: StoreAccess) {
     await this.contacts.getById(storeId, contactId, access);
-    return (await this.addresses.list(storeId, contactId)).map(toResponse);
+    const rows = await this.addresses.listWithAreas(storeId, contactId);
+    return rows.map(({ address, area }) => ({
+      ...toResponse(address),
+      ...(area?.id ? { area } : {}),
+    }));
   }
 
   async add(
