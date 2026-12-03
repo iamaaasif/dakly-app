@@ -1,13 +1,14 @@
 'use client';
 import { UsersRound } from 'lucide-react';
 
-import type { MemberListResponse, RoleListResponse } from '@dakly/contracts/team';
+import type { MemberListResponse } from '@dakly/contracts/team';
 import { Card } from '@dakly/ui/card';
 import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
 import { useMembers } from '../api/members';
+import type { useRoleOptions } from '../api/roles';
 import {
   searchMembers,
   memberFilterParams,
@@ -53,7 +54,7 @@ type MembersScreenProps = {
   cursor?: string;
   showSeats?: boolean;
   filters?: FilterValues;
-  roles?: RoleListResponse;
+  roleOptions?: ReturnType<typeof useRoleOptions>;
   onChangeFilters?: (next: FilterValues) => void;
 };
 
@@ -61,19 +62,16 @@ export function MembersScreen({
   cursor,
   showSeats = true,
   filters = {},
-  roles,
+  roleOptions,
   onChangeFilters,
 }: MembersScreenProps) {
   const members = useMembers(cursor, filters);
-  const { canEdit, currentUserId } = useMemberListAccess();
-  const customRoleNames = readRoleNames(roles);
-  const hasPages = Boolean(cursor || members.data?.nextCursor);
-  const shown = searchMembers(members.data?.items ?? [], filters.search);
-
+  const access = useMemberListAccess();
+  const customRoleNames = readRoleNames(roleOptions);
   return (
     <section aria-label="Team members">
       {showSeats && members.data ? <MemberSeatsCard seats={members.data.seats} /> : null}
-      {!canEdit ? (
+      {!access.canEdit ? (
         <p className="border-b border-border px-4 py-3 text-sm text-text-muted">
           You can view the team. Team editing is not available with your current access.
         </p>
@@ -81,45 +79,55 @@ export function MembersScreen({
       {onChangeFilters ? (
         <MemberFilters
           filters={filters}
-          roles={roleOptions(customRoleNames)}
-          partial={hasPages}
+          roles={roleOptionsForFilter(customRoleNames)}
+          partial={Boolean(cursor || members.data?.nextCursor)}
+          roleOptions={roleOptions}
           onChange={onChangeFilters}
         />
       ) : null}
-      {members.isPending && <TeamLoading />}
-      {members.error && (
-        <div className="p-4">
-          <QueryError
-            message={members.error.message}
-            onRetry={() => void members.refetch()}
-            retryLabel="Retry members"
-          />
-        </div>
-      )}
-      {members.isSuccess && shown.length > 0 && (
-        <MemberTable
-          items={shown}
-          canEdit={canEdit}
-          currentUserId={currentUserId}
-          customRoleNames={customRoleNames}
+      <MemberResults {...{ members, cursor, filters, customRoleNames }} {...access} />
+    </section>
+  );
+}
+
+type MemberResultsProps = Omit<Parameters<typeof MemberTable>[0], 'items'> & {
+  members: ReturnType<typeof useMembers>;
+  cursor?: string;
+  filters: FilterValues;
+};
+
+function MemberResults({ members, cursor, filters, ...table }: MemberResultsProps) {
+  if (members.isPending) return <TeamLoading />;
+  if (members.error)
+    return (
+      <div className="p-4">
+        <QueryError
+          message={members.error.message}
+          onRetry={() => void members.refetch()}
+          retryLabel="Retry members"
         />
+      </div>
+    );
+  const { items, nextCursor } = members.data;
+  const shown = searchMembers(items, filters.search);
+  const filtered = Boolean(filters.search || filters.role || filters.status);
+  return (
+    <>
+      {shown.length ? (
+        <MemberTable items={shown} {...table} />
+      ) : (
+        <EmptyMembers {...{ filtered, cursor }} />
       )}
-      {members.isSuccess && shown.length === 0 && (
-        <EmptyMembers
-          filtered={Boolean(filters.search || filters.role || filters.status)}
-          cursor={cursor}
-        />
-      )}
-      {members.isSuccess && hasPages ? (
+      {Boolean(cursor || nextCursor) && (
         <div className="border-t border-border px-4">
           <TeamPagination
             path={`/team?${memberFilterParams(filters)}`}
             cursor={cursor}
-            nextCursor={members.data.nextCursor}
+            nextCursor={nextCursor}
           />
         </div>
-      ) : null}
-    </section>
+      )}
+    </>
   );
 }
 
@@ -172,7 +180,7 @@ function MemberTable({
   );
 }
 
-function roleOptions(custom: Map<string, string>) {
+function roleOptionsForFilter(custom: Map<string, string>) {
   return [...Object.entries(roleLabels), ...custom].map(([value, label]) => ({ value, label }));
 }
 
@@ -181,6 +189,8 @@ function useMemberListAccess() {
   return { canEdit: Boolean(data?.currentStore?.canEditTeam), currentUserId: data?.user.id };
 }
 
-function readRoleNames(roles?: RoleListResponse) {
-  return new Map(roles?.items.map(({ id, name }) => [id, name]));
+function readRoleNames(roles?: ReturnType<typeof useRoleOptions>) {
+  return new Map(
+    roles?.data?.pages.flatMap(({ items }) => items.map(({ id, name }) => [id, name])),
+  );
 }

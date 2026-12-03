@@ -15,7 +15,7 @@ import { PageHeader } from '@dakly/ui/page-header';
 import { TableCard } from '@dakly/ui/table';
 
 import { useMembers } from '../api/members';
-import { useRoles } from '../api/roles';
+import { useRoleOptions } from '../api/roles';
 import { memberFilterParams, parseMemberFilters, type MemberFilters } from '../member-filters';
 import { InviteForm } from './invite-form';
 import { MemberSeatsCard, MembersScreen } from './members-screen';
@@ -45,7 +45,7 @@ function TeamContent({ inviteChannel, ...initial }: TeamScreenInput) {
   const [dialog, setDialog] = useState<TeamAction>();
   const store = useSessionContext().data?.currentStore;
   const seats = useMembers().data?.seats;
-  const roles = useRoles().data;
+  const roleOptions = useRoleOptions();
   const { tab, cursor, filters } = useUrlQuery(initial, parseTeamQuery);
   function updateFilters(next: MemberFilters) {
     const params = memberFilterParams(next);
@@ -70,7 +70,7 @@ function TeamContent({ inviteChannel, ...initial }: TeamScreenInput) {
         <TeamTabs
           tab={tab}
           memberCount={seats?.used}
-          roleCount={countRoles(roles)}
+          roleCount={countRoles(roleOptions.data?.pages)}
           canTransferOwnership={store?.canTransferOwnership}
         />
         {tab === 'roles' ? (
@@ -81,7 +81,7 @@ function TeamContent({ inviteChannel, ...initial }: TeamScreenInput) {
             showSeats={false}
             filters={filters}
             onChangeFilters={updateFilters}
-            roles={roles}
+            roleOptions={roleOptions}
           />
         )}
       </TableCard>
@@ -201,6 +201,8 @@ function hasAvailableSeat(seats?: MemberListResponse['seats']) {
   return Boolean(seats && seats.used < seats.limit);
 }
 
-function countRoles(roles?: RoleListResponse) {
-  return roles && !roles.nextCursor ? roles.builtInRoles.length + roles.items.length : undefined;
+function countRoles(pages?: RoleListResponse[]) {
+  if (!pages || pages.at(-1)?.nextCursor) return undefined;
+  const builtIn = pages[0]?.builtInRoles.length ?? 0;
+  return pages.reduce((count, page) => count + page.items.length, builtIn);
 }

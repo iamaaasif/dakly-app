@@ -1,19 +1,23 @@
 import { Search } from 'lucide-react';
 import { useId } from 'react';
 
+import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
 
+import type { useRoleOptions } from '../api/roles';
 import { parseMemberFilters, type MemberFilters as FilterValues } from '../member-filters';
 
 export function MemberFilters({
   filters,
   roles,
   partial,
+  roleOptions,
   onChange,
 }: {
   filters: FilterValues;
   roles: { label: string; value: string }[];
   partial: boolean;
+  roleOptions?: ReturnType<typeof useRoleOptions>;
   onChange: (next: FilterValues) => void;
 }) {
   const pageHint = useId();
@@ -42,6 +46,15 @@ export function MemberFilters({
           />
         </label>
         <MemberFilterSelects {...{ filters, roles, onChange }} />
+        {roleOptions?.hasNextPage && (
+          <Button
+            variant="secondary"
+            loading={roleOptions.isFetchingNextPage}
+            onClick={() => void roleOptions.fetchNextPage()}
+          >
+            Load more roles
+          </Button>
+        )}
       </div>
       {partial ? (
         <p id={pageHint} className="text-xs text-text-muted">

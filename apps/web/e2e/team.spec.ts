@@ -53,6 +53,8 @@ test('invites a new recipient, changes live access and transfers ownership to th
     await page.getByRole('link', { name: 'Members', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
     await pictures(page, 'team-members');
+    await filterTeamMembers(page);
+    await loadLaterTeamRoles(page, database, fixture.storeId);
     await pausedDialog(page);
     await dialogKeyboard(page);
     await invite(page, fixture.recipientEmail, 'Team reader');
@@ -240,6 +242,58 @@ async function emailInvitation(
   await recipient.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(recipient.getByText('Invitation accepted.')).toBeVisible();
 }
+async function filterTeamMembers(page: Page) {
+  const role = page.getByLabel('Filter by role');
+  const status = page.getByLabel('Filter by status');
+  await role.selectOption('owner');
+  const request = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/members' &&
+      url.searchParams.get('builtInRole') === 'owner' &&
+      url.searchParams.get('status') === 'active'
+    );
+  });
+  await status.selectOption('active');
+  expect((await request).status()).toBe(200);
+  await expect(page).toHaveURL(/role=owner&status=active/);
+  await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
+  await pictures(page, 'team-filters');
+  await role.selectOption('');
+  await status.selectOption('');
+  await expect(page).toHaveURL(/\/team\?tab=members$/);
+}
+
+async function loadLaterTeamRoles(
+  page: Page,
+  database: ReturnType<typeof createDatabase>,
+  storeId: string,
+) {
+  const roleId = 'ffffffff-ffff-4fff-bfff-fffffffffff0';
+  try {
+    await database.pool.query(
+      "insert into roles(id,store_id,name,permissions) select gen_random_uuid(), $1, 'Paging role ' || number, '{}'::jsonb from generate_series(1,50) as number",
+      [storeId],
+    );
+    await database.pool.query(
+      "insert into roles(id,store_id,name,permissions) values($1,$2,'Paging role last','{}'::jsonb)",
+      [roleId, storeId],
+    );
+    await page.reload();
+    const role = page.getByLabel('Filter by role');
+    await expect(role.locator(`option[value="${roleId}"]`)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Load more roles', exact: true }).click();
+    await role.selectOption(roleId);
+    await expect(page).toHaveURL(new RegExp(`role=${roleId}`));
+    await expect(page.getByRole('heading', { name: 'No matching members' })).toBeVisible();
+  } finally {
+    await database.pool.query("delete from roles where store_id=$1 and name like 'Paging role %'", [
+      storeId,
+    ]);
+  }
+  await page.goto('/team');
+}
+
 async function pictures(page: Page, name: string) {
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
