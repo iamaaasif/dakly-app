@@ -208,6 +208,8 @@ Built so far (ADM-4, refunds): finance and Super admin staff open a shop, choose
 | Reconciliation                        | Yes         | No                    | Yes         | No          | No               | View                |
 | Providers and kill switches           | Yes         | No                    | No          | Yes         | No               | View                |
 | Feature flags and announcements       | Yes         | No                    | No          | Yes         | No               | No                  |
+| List and resolve abuse reports        | Yes         | No                    | No          | No          | Yes              | No                  |
+| File an abuse report                  | Yes         | Yes                   | Yes         | Yes         | Yes              | No                  |
 | Suspend or unsuspend a shop           | Yes         | No                    | No          | No          | Yes              | No                  |
 | Delete a store                        | Yes         | No                    | No          | No          | No               | No                  |
 | Metrics                               | Yes         | Basic                 | Yes         | Yes         | Basic            | Yes                 |
@@ -434,3 +436,18 @@ On `/shops/:storeId?tab=danger-zone`, super admins and trust and safety staff ca
 Super admins and ops can pause or resume AI replies and campaign sending for this shop. Analysts can read both switches. The tab shows a shop pause and a platform-wide pause separately, since lifting the shop pause leaves a platform-wide pause in effect. Support and finance see the shop suspension status. Each change asks for a reason of 10 to 1000 characters and explicit confirmation. The existing ADM-5 and ADM-7 services write the staff audit row before changing the setting.
 
 The tab uses the admin theme and existing shop layout. The design set has no image for this tab. Playwright used a synthetic API at device scale factor 1 for the [1440 px tab](../design/evidence/adm-11/danger-zone-1440.png), [360 px tab](../design/evidence/adm-11/danger-zone-360.png), [1440 px confirmation](../design/evidence/adm-11/unsuspend-1440.png) and [360 px confirmation](../design/evidence/adm-11/unsuspend-360.png).
+
+### ADM-12 abuse queue API
+
+Super admins and trust and safety staff list reports at `GET /admin/abuse-reports`. The queue includes reports for deleted shops. It filters by `storeId`, `status`, `source` and `category`, and returns newest reports first. Use `status=open` for pending reports and pass `nextCursor` as `cursor` for the next page. Responses include the report summary and resolution. Raw evidence stays outside this API under ADM-R4.
+
+Staff with write roles can file a report with `POST /admin/stores/:storeId/abuse-reports`. They choose a category and enter a 10 to 1000 character description of the issue. The API records the source as staff and takes the reporter ID from the active staff session. The description serves as the filing reason. Use a summary free of customer message text, contact details and file links.
+
+Super admins and trust and safety staff resolve an open report with `POST /admin/stores/:storeId/abuse-reports/:reportId/resolve`. Every resolution requires a 10 to 1000 character reason. The API checks the staff member's role, active session and conflict of interest again before applying the decision.
+
+- `dismiss` keeps the reason as an internal note and marks the report dismissed. Staff can dismiss reports for deleted shops.
+- `warn` sends a separate staff-written message to the shop owner as an in-app security notice. The report reason stays internal. If the shop has no active owner with an enabled account, the report stays open.
+- `pause_sending` uses the ADM-5 campaign sending switch for the reported shop.
+- `suspend` uses ADM-7. This reason appears in the shop app.
+
+Warnings, pauses and suspensions require explicit confirmation. Each successful decision records the handler, time and reason, and commits the report and staff audit entry with the resulting change. The shop’s audit log also records warnings, pauses and suspensions. A refused change leaves the report open. An already resolved report returns a conflict. The abuse screen and shop flags are ADM-13.

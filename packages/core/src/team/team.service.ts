@@ -110,6 +110,10 @@ export class TeamService {
     });
   }
 
+  enabledOwnerId(storeId: string): Promise<string | undefined> {
+    return this.repository.enabledOwnerId(storeId);
+  }
+
   async inboxNotificationRecipient(storeId: string, assigneeUserId: string | null) {
     const members = await this.repository.findActiveAccess(storeId);
     const assignee = assigneeUserId && members.find((member) => member.userId === assigneeUserId);

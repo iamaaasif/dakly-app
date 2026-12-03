@@ -92,7 +92,14 @@ export const contentWriteOutputSchema = z.strictObject({ options: z.array(z.stri
 export type WeeklyPlanItem = z.infer<typeof weeklyPlanOutputSchema>['items'][number] & {
   productName: string | null;
 };
-export type WeeklyPlan = { aiRunId: string; items: WeeklyPlanItem[] };
+export const weeklyPlanIdSchema = z.uuid();
+export type WeeklyPlan = {
+  id: string;
+  aiRunId: string;
+  items: WeeklyPlanItem[];
+  approvedAt: string | null;
+};
+export type SharedWeeklyPlan = { plan: WeeklyPlan | null };
 export type ContentWriteInput = z.infer<typeof contentWriteRequestSchema>;
 export type ProductDescriptionInput = z.infer<typeof productDescriptionRequestSchema>;
 export type ContentWriteResult = z.infer<typeof contentWriteOutputSchema> & {
