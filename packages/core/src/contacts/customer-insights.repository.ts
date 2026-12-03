@@ -53,6 +53,23 @@ function periodStartAt({ timeZone, periodStart }: InsightWindow): SQL {
   return sql`(${periodStart}::date::timestamp at time zone ${timeZone})`;
 }
 
+function expectedReorders(window: InsightWindow, storeId: string) {
+  return sql`${placedOrders(window, storeId)}, gaps as (
+    select buyer_contact_id, created_at,
+      extract(epoch from created_at - lag(created_at) over customer) / 86400 as gap_days
+    from placed where buyer_contact_id is not null
+    window customer as (partition by buyer_contact_id order by created_at, id)
+  ), usual as (
+    select buyer_contact_id, percentile_cont(0.5) within group (order by gap_days) as gap_days,
+      max(created_at) as last_at
+    from gaps where gap_days is not null group by buyer_contact_id
+  ), expected as (
+    select buyer_contact_id, ${window.periodEnd}::date as day,
+      (last_at at time zone ${window.timeZone})::date + round(gap_days)::int as due_day
+    from usual
+  )`;
+}
+
 @Injectable()
 export class CustomerInsightsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
@@ -116,20 +133,7 @@ export class CustomerInsightsRepository {
   async dueToReorder(storeId: string, window: InsightWindow): Promise<FiguresOf<'due_to_reorder'>> {
     const { rows } = await this.database.forStore(storeId, (tx) =>
       tx.execute<{ week: number | null; customers: number; dueNow: number }>(sql`
-        with ${placedOrders(window, storeId)}, gaps as (
-          select buyer_contact_id, created_at,
-            extract(epoch from created_at - lag(created_at) over customer) / 86400 as gap_days
-          from placed where buyer_contact_id is not null
-          window customer as (partition by buyer_contact_id order by created_at, id)
-        ), usual as (
-          select percentile_cont(0.5) within group (order by gap_days) as gap_days,
-            max(created_at) as last_at
-          from gaps where gap_days is not null group by buyer_contact_id
-        ), expected as (
-          select ${window.periodEnd}::date as day,
-            (last_at at time zone ${window.timeZone})::date + round(gap_days)::int as due_day
-          from usual
-        )
+        with ${expectedReorders(window, storeId)}
         select case when due_day >= day and due_day < day + ${NEXT_WEEKS * 7}::int
             then (due_day - day) / 7 end as week,
           count(*)::int as customers,
@@ -145,6 +149,33 @@ export class CustomerInsightsRepository {
       customers: byWeek.get(index) ?? 0,
     }));
     return { dueNow: rows.reduce((sum, row) => sum + row.dueNow, 0), weeks };
+  }
+
+  async reorderAudience(storeId: string, window: InsightWindow, limit: number) {
+    const { rows } = await this.database.forStore(storeId, (tx) =>
+      tx.execute<{ id: string }>(sql`
+        with ${expectedReorders(window, storeId)}
+        select c.id from expected e
+        join contacts c on c.store_id = ${storeId} and c.id = e.buyer_contact_id
+        where c.deleted_at is null and c.kind <> 'not_customer'
+          and e.due_day between e.day - ${REORDER_MARGIN_DAYS}::int and e.day + ${REORDER_MARGIN_DAYS}::int
+        order by c.id limit ${limit}`),
+    );
+    return rows.map(({ id }) => id);
+  }
+
+  async districtAudience(storeId: string, window: InsightWindow, district: string, limit: number) {
+    const { rows } = await this.database.forStore(storeId, (tx) =>
+      tx.execute<{ id: string }>(sql`
+        with ${placedOrders(window, storeId)}
+        select distinct c.id from placed p
+        join contacts c on c.store_id = ${storeId} and c.id = p.buyer_contact_id
+        where c.deleted_at is null and c.kind <> 'not_customer'
+          and p.recipient_district = ${district}
+          and p.created_at >= ${periodStartAt(window)}
+        order by c.id limit ${limit}`),
+    );
+    return rows.map(({ id }) => id);
   }
 
   async bestTime(storeId: string, window: InsightWindow): Promise<FiguresOf<'best_time'>> {
@@ -283,6 +314,23 @@ export class CustomerInsightsRepository {
           ),
         ),
     );
+  }
+
+  async findVisible(storeId: string, insightId: string) {
+    const [row] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select()
+        .from(customerInsights)
+        .where(
+          and(
+            eq(customerInsights.storeId, storeId),
+            eq(customerInsights.id, insightId),
+            isNull(customerInsights.hiddenAt),
+          ),
+        )
+        .limit(1),
+    );
+    return row;
   }
 
   // The run id lets support trace a sentence back to the model call that wrote it.
