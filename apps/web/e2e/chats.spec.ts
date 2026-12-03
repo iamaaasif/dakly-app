@@ -136,6 +136,20 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
         'insert into product_variants(id, store_id, product_id, title, on_hand) values ($1, $2, $3, $4, $5)',
         [randomUUID(), storeId, productId, title, onHand],
       );
+    await database.pool.query(
+      `update conversations c
+       set later_lead = jsonb_build_object(
+         'productId', $3::uuid, 'productName', 'Women''s Kurti',
+         'messageId', m.id, 'receivedAt', m.created_at, 'language', 'banglish'
+       ), last_inbound_at = m.created_at,
+          later_lead_due_at = m.created_at + interval '22 hours', lead_temperature = 'warm'
+       from lateral (
+         select id, created_at from messages
+         where store_id = $1 and conversation_id = $2 and direction = 'in'
+         order by created_at desc, id desc limit 1
+       ) m where c.store_id = $1 and c.id = $2`,
+      [storeId, firstConversationId, productId],
+    );
     await context.addCookies([
       {
         name: 'dakly_session',
@@ -166,6 +180,27 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     await expect(page.getByRole('link', { name: /^Unassigned\s*3$/ })).toBeVisible();
     await expect(page.getByText('Sadia Islam')).toBeVisible();
     await capture(page, 'all');
+    const leadBadge = page
+      .getByRole('region', { name: 'Chat list' })
+      .getByRole('link', { name: /Sadia Islam/ })
+      .getByText("Lead saved · Women's Kurti", { exact: true });
+    const leadEvidence = resolve('e2e-artifacts/ai-25-later-leads');
+    await mkdir(leadEvidence, { recursive: true });
+    for (const [width, height] of [
+      [1440, 900],
+      [360, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(leadBadge).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        .toBe(true);
+      await page.screenshot({
+        path: resolve(leadEvidence, `lead-saved-${width}.png`),
+        animations: 'disabled',
+      });
+    }
+    await page.setViewportSize({ width: 1600, height: 900 });
 
     await page.getByRole('link', { name: /^Snoozed/ }).click();
     await expect(page).toHaveURL(/state=snoozed/);
