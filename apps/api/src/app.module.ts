@@ -15,6 +15,7 @@ import { AssistantModule } from '@dakly/core/assistant/assistant.module';
 import { AuditLogModule } from '@dakly/core/audit/audit-log.module';
 import { AuthModule } from '@dakly/core/auth/auth.module';
 import { AutomationsModule } from '@dakly/core/automations/automations.module';
+import { SubscriptionCheckoutModule } from '@dakly/core/billing/subscription-checkout.module';
 import { CampaignsModule } from '@dakly/core/campaigns/campaigns.module';
 import { MetaAuthorizationModule } from '@dakly/core/channels/meta-authorization.module';
 import { MetaWebhooksModule } from '@dakly/core/channels/meta-webhooks.module';
@@ -116,6 +117,7 @@ import { HealthController } from './health.controller';
     PlanOverviewModule,
     WalletsModule,
     AiCreditsModule,
+    SubscriptionCheckoutModule,
     SmsSendersModule,
   ],
   controllers: [HealthController],

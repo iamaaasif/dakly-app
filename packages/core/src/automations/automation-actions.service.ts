@@ -1,10 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import type { AuditEntry } from '@dakly/contracts/audit';
 import { publicReplyProblem } from '@dakly/contracts/automations/comment-reply';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
 
+import { AuditService } from '../audit/audit.service';
 import { CommentAutomationRepliesService } from '../comments/comment-automation-replies.service';
+import { ContactsService } from '../contacts/contacts.service';
 import { AppError } from '../platform/errors/app-error';
+import type { ClaimedRun } from './automation-runs.repository';
 import { failed, goOn, runAction, type RunFacts, type StepResult } from './automation-step-rules';
 
 type ActionStep = Extract<AutomationStep, { kind: 'action' }>;
@@ -27,6 +31,8 @@ export class AutomationActionsService {
   constructor(
     @Inject(CommentAutomationRepliesService)
     private readonly replies: CommentAutomationRepliesService,
+    @Inject(ContactsService) private readonly contacts: ContactsService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   // Tags are written with the step; the comment replies call Meta, so they run here.
@@ -35,6 +41,23 @@ export class AutomationActionsService {
     return action === 'reply_to_comment' || action === 'send_private_reply'
       ? this.answerComment(stepKey, step, facts, now)
       : runAction(stepKey, step, now);
+  }
+
+  async applyTagChange(
+    storeId: string,
+    run: Pick<ClaimedRun, 'automationId' | 'contactId'>,
+    change: NonNullable<StepResult['tagChange']>,
+    actor: AuditEntry['actor'],
+  ): Promise<void> {
+    if (!(await this.contacts.changeTag(storeId, run.contactId, change, actor))) return;
+    await this.audit.record(storeId, {
+      actor,
+      action:
+        change.change === 'add' ? 'automation.contact_tag_added' : 'automation.contact_tag_removed',
+      entityType: 'contact',
+      entityId: run.contactId,
+      after: { ids: [run.automationId] },
+    });
   }
 
   private async answerComment(

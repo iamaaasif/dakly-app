@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { AuditModule } from '../audit/audit.module';
 import { CommentsModule } from '../comments/comments.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { LinksModule } from '../links/links.module';
@@ -36,6 +37,7 @@ import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confir
 // Only the worker runs workflows; the API's AutomationsModule edits and publishes them.
 @Module({
   imports: [
+    AuditModule,
     AutomationsModule,
     BullModule.registerQueue({ name: QUEUES.bulk }),
     ClockModule,
