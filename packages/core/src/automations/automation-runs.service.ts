@@ -154,7 +154,10 @@ export class AutomationRunsService {
       storeId,
       runId: claim.runId,
       tags: await this.contacts.findTags(storeId, run.contactId),
-      tappedStepKeys: await this.conditions.tappedLinkStepKeys({ ...run, storeId }, step),
+      tappedStepKeys: await this.conditions.tappedLinkStepKeys(
+        { ...run, storeId, runId: claim.runId },
+        step,
+      ),
       orderId: run.triggerOrderId,
       commentId: run.triggerCommentId,
     };
