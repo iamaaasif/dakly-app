@@ -164,6 +164,7 @@ const send: AutomationStep = {
   next: 'end',
 };
 const optOutUrl = 'https://links.dakly.test/s/Ab3dE6gH';
+const redirectUrl = 'https://links.dakly.test/Rt4rE1xY';
 
 describe('AutomationRunsService', () => {
   const jobId = 'workflow-job-lease-1';
@@ -182,6 +183,7 @@ describe('AutomationRunsService', () => {
   let contactPhone: string;
   let sent: OutgoingMessage[];
   let chatRoutes: Record<'messenger' | 'instagram', { lastInboundAt: Date } | undefined>;
+  let savedLinks: NewTrackedLink[];
   let chatSent: { channel: string; buttons?: unknown[]; content: string }[];
   let unreachableChannels: string[];
   let senderLookupError: Error | undefined;
@@ -400,9 +402,17 @@ describe('AutomationRunsService', () => {
         return { providerMessageId: 'sms-1', parts: 1, credits: 1 };
       },
     };
+    savedLinks = [];
     const links = {
-      create: async (_storeId: string, asked: NewTrackedLink[]) =>
-        asked.map(() => ({ id: 'link-1', code: 'Ab3dE6gH', url: optOutUrl })),
+      create: async (_storeId: string, asked: NewTrackedLink[]) => {
+        savedLinks.push(...asked);
+        return asked.map(({ kind }) => ({
+          id: 'link-1',
+          code: 'Ab3dE6gH',
+          url: kind === 'redirect' ? redirectUrl : optOutUrl,
+        }));
+      },
+      sampleRedirectUrl: () => 'https://links.dakly.test/00000000',
       sampleOptOutUrl: () => 'https://links.dakly.test/s/00000000',
     };
     // The workflow pauses once, for the first run short of credits.
@@ -476,6 +486,7 @@ describe('AutomationRunsService', () => {
         repository as unknown as AutomationRunsRepository,
         { check: async () => ({ problem: 'unused' }) } as unknown as WhatsAppTemplateLookupService,
         contacts as unknown as ContactsService,
+        links as unknown as LinksService,
       ),
       conditions,
       automations as unknown as AutomationsService,
@@ -835,6 +846,49 @@ describe('AutomationRunsService', () => {
       expect(repository.steps).toEqual([
         expect.objectContaining({ outcome: 'sent', channel: 'instagram' }),
       ]);
+    });
+
+    it.each([true, false])('sends a tracked link only when enabled (%s)', async (trackLinks) => {
+      chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+      const targetUrl = 'https://shop.example.com/collection';
+      const ownLink = 'https://links.dakly.test/c/order-confirmation';
+      const text = `দেখুন (${targetUrl})। ${ownLink}`;
+      const step = { ...send, message: { ...send.message, text, trackLinks } };
+
+      await start({ ...step, channels: ['messenger'] });
+
+      const expected = trackLinks ? text.replace(targetUrl, redirectUrl) : text;
+      expect(chatSent).toEqual([expect.objectContaining({ content: expected })]);
+      expect(repository.steps).toContainEqual(
+        expect.objectContaining({ kind: 'send', renderedText: expected }),
+      );
+      expect(savedLinks).toEqual(
+        trackLinks
+          ? [
+              {
+                kind: 'redirect',
+                sourceType: 'automation',
+                targetUrl,
+                sourceId: repository.steps[0]?.id,
+                contactId: repository.run.contactId,
+              },
+            ]
+          : [],
+      );
+    });
+
+    it('keeps the original link if rewriting would exceed the Messenger text limit', async () => {
+      chatRoutes.messenger = { lastInboundAt: new Date(now.getTime() - HOUR) };
+      const target = 'https://a.co';
+      const text = `${'a'.repeat(639 - target.length)} ${target}`;
+      await start({
+        ...send,
+        channels: ['messenger'],
+        message: { ...send.message, text, trackLinks: true },
+      });
+
+      expect(chatSent).toEqual([expect.objectContaining({ content: text })]);
+      expect(savedLinks).toEqual([]);
     });
 
     it('skips an Instagram-only step as no_address when the contact never wrote there', async () => {

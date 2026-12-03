@@ -194,6 +194,43 @@ test('picks and saves a Tag added trigger from the canvas', async ({ page, conte
   }
 });
 
+test('saves plain-text workflow link tracking from the send step', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Share the new collection', templateKey: 'cod_order_confirmation' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 1' }).click();
+    await page
+      .getByRole('textbox', { name: 'Message', exact: true })
+      .fill('নতুন কালেকশন দেখুন: https://shop.example.com/collection');
+    const tracking = page.getByRole('checkbox', { name: 'Track links in plain-text messages' });
+    await expect(tracking).not.toBeChecked();
+    await tracking.check();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-links');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'track-workflow-links');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit step 1' }).click();
+    await expect(tracking).toBeChecked();
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,
@@ -247,7 +284,7 @@ test('adds, deletes and saves steps on the canvas', async ({ page, context, base
     await expect(page).not.toHaveURL(/step=/);
     await expect(steps.getByText('3 days')).toBeVisible();
     await page.getByRole('button', { name: 'Edit step 1' }).click();
-    await expect(page.getByLabel('Message')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
     await screenshotBoth(page, evidence, 'panel-send');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: /Options for step 4/ }).click();
