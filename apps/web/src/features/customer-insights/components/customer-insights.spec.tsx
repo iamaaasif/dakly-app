@@ -68,7 +68,7 @@ function serve(body: CustomerInsightsResponse, hideFails = false) {
   return paths;
 }
 
-function show(source: 'all' | 'store' = 'all') {
+function show(source: 'all' | 'store' = 'all', canEditAutomations = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'actor', name: 'Actor' },
@@ -93,7 +93,7 @@ function show(source: 'all' | 'store' = 'all') {
       canViewSocial: false,
       canEditSocial: false,
       canViewAutomations: false,
-      canEditAutomations: false,
+      canEditAutomations,
       canViewCustomers: true,
       canCreateCustomer: true,
       canExportCustomers: true,
@@ -120,6 +120,19 @@ function show(source: 'all' | 'store' = 'all') {
 }
 
 describe('CustomerInsightsScreen', () => {
+  it.each([true, false])(
+    'shows the first-order workflow action for workflow editors (%s)',
+    async (canEdit) => {
+      serve(ready);
+      show('all', canEdit);
+      await screen.findByRole('heading', { name: 'Loyalty steps' });
+      const link = screen.queryByRole('link', { name: 'Set up first-order follow-up' });
+      expect(link?.getAttribute('href')).toBe(
+        canEdit ? '/automations/new?template=first_order_follow_up' : undefined,
+      );
+    },
+  );
+
   it('tells a small shop how many orders it needs', async () => {
     serve({ ...ready, ready: false, ordersInPeriod: 12, insights: [] });
     show();
