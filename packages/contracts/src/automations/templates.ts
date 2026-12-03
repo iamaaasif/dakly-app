@@ -1,6 +1,7 @@
 import { releaseOneMessagingChannels } from '../channels';
 import { type AutomationPrerequisite } from './catalogue';
 import { crossSellAfterDelivery } from './cross-sell-after-delivery';
+import { deliveryFeedback } from './delivery-feedback';
 import { firstOrderFollowUp } from './first-order-follow-up';
 import {
   type AutomationChannel,
@@ -236,6 +237,8 @@ export const automationTemplates = {
       },
     },
   },
+  delivery_feedback: deliveryFeedback,
+  cross_sell_after_delivery: crossSellAfterDelivery,
   thank_you_first_order: {
     name: 'Thank you after the first order',
     description: 'Thank a new customer the day after their first order.',
@@ -287,7 +290,6 @@ export const automationTemplates = {
       },
     },
   },
-  cross_sell_after_delivery: crossSellAfterDelivery,
   // Prices go only in the private reply and come from the catalogue, so the public lines hold no
   // number, price or link. They also do not say a DM or a price was sent, because the private reply
   // can be skipped. The private reply is first because Meta allows one per comment.

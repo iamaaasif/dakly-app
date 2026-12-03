@@ -135,47 +135,58 @@ test('filters the template library and copies a ready workflow into a draft', as
   }
 });
 
-test('copies the post-delivery cross-sell template into a draft', async ({
-  context,
-  page,
-  baseURL,
-}) => {
-  const { token } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
-  await context.addCookies([
-    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
-  ]);
-  const { contextTag } = await (await context.request.get('/api/me/context')).json();
-  const headers = { Origin: baseURL!, 'X-Session-Context': contextTag };
-  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
-  let id: string | undefined;
-  try {
-    await page.goto('/automations/new?type=post_purchase&goal=repeat_orders');
-    const card = page.getByRole('article').filter({
-      has: page.getByRole('heading', { name: 'Cross-sell after delivery', exact: true }),
-    });
-    await expect(card).toBeVisible();
-    const evidence = resolve(process.cwd(), 'e2e-artifacts/ord-4-cross-sell');
-    await mkdir(evidence, { recursive: true });
-    for (const [width, height] of [
-      [1440, 900],
-      [360, 800],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      await card.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: resolve(evidence, `cross-sell-${width}.png`) });
+for (const { name, templateKey, evidenceName, goal } of [
+  {
+    name: 'Delivery feedback',
+    templateKey: 'delivery_feedback',
+    evidenceName: 'delivery-feedback',
+    goal: undefined,
+  },
+  {
+    name: 'Cross-sell after delivery',
+    templateKey: 'cross_sell_after_delivery',
+    evidenceName: 'cross-sell',
+    goal: 'repeat_orders',
+  },
+] as const) {
+  test('copies ' + name + ' into a draft', async ({ context, page, baseURL }) => {
+    const { token } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+    await context.addCookies([
+      { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+    ]);
+    const { contextTag } = await (await context.request.get('/api/me/context')).json();
+    const headers = { Origin: baseURL!, 'X-Session-Context': contextTag };
+    const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+    let id: string | undefined;
+    try {
+      await page.goto('/automations/new?type=post_purchase' + (goal ? '&goal=' + goal : ''));
+      const card = page
+        .getByRole('article')
+        .filter({ has: page.getByRole('heading', { name, exact: true }) });
+      await expect(card).toBeVisible();
+      const evidence = resolve(process.cwd(), 'e2e-artifacts/ord-4-' + evidenceName);
+      await mkdir(evidence, { recursive: true });
+      for (const [width, height] of [
+        [1440, 900],
+        [360, 800],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await card.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: resolve(evidence, `${evidenceName}-${width}.png`) });
+      }
+      await card.getByRole('button', { name: 'Use workflow ' + name }).click();
+      await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}\/canvas$/);
+      id = new URL(page.url()).pathname.split('/')[2];
+      const saved = await context.request.get(`/api/automations/${id}`, { headers });
+      expect(saved.ok()).toBe(true);
+      expect(await saved.json()).toMatchObject({
+        templateKey: templateKey,
+        status: 'draft',
+        graph: automationTemplates[templateKey].graph,
+      });
+    } finally {
+      if (id) await db.pool.query('delete from automations where id=$1', [id]);
+      await db.pool.end();
     }
-    await card.getByRole('button', { name: 'Use workflow Cross-sell after delivery' }).click();
-    await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}\/canvas$/);
-    id = new URL(page.url()).pathname.split('/')[2];
-    const saved = await context.request.get(`/api/automations/${id}`, { headers });
-    expect(saved.ok()).toBe(true);
-    expect(await saved.json()).toMatchObject({
-      templateKey: 'cross_sell_after_delivery',
-      status: 'draft',
-      graph: automationTemplates.cross_sell_after_delivery.graph,
-    });
-  } finally {
-    if (id) await db.pool.query('delete from automations where id=$1', [id]);
-    await db.pool.end();
-  }
-});
+  });
+}
