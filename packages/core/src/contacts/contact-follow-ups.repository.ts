@@ -19,7 +19,7 @@ const columns = {
 
 type NewFollowUp = Pick<
   typeof tasks.$inferInsert,
-  'contactId' | 'title' | 'dueAt' | 'assigneeUserId' | 'createdByUserId'
+  'contactId' | 'title' | 'source' | 'dueAt' | 'assigneeUserId' | 'createdByUserId'
 >;
 export type FollowUpChanges = Pick<
   typeof tasks.$inferInsert,

@@ -95,9 +95,7 @@ export function holdOwnedClaim(run: ClaimedRun | undefined, claim: RunClaim, now
 }
 
 export type CreditSettlement = { settle: 'charge'; quantity: number } | { settle: 'release' };
-// The run's next state, the step row to add or change, a tag change and the send's credits,
-// written together under the claim (a send renews it first), and the next step's claim when the
-// run goes straight on.
+// The run state, step row, customer changes and send credits commit together under the claim.
 export type StepResult = {
   run: RunChange;
   credits?: CreditSettlement;
@@ -105,6 +103,7 @@ export type StepResult = {
   step?: NewRunStep;
   stepChange?: RunStepChange;
   tagChange?: TagChange;
+  followUpTitle?: string;
   next?: Omit<RunClaim, 'runId'>;
 };
 
@@ -163,13 +162,18 @@ export function firstSendStop(
   };
 }
 
-// Tasks for staff, team notices, handing to a person and coupons have no owning service yet, and
-// publish refuses them. The tag change is written with the step, under the claim.
+// The follow-up and the tag change are written with the step, under the claim.
 export function runAction(
   stepKey: string,
   { action, next }: Extract<AutomationStep, { kind: 'action' }>,
   now: Date,
 ): StepResult {
+  if (action.action === 'create_task')
+    return {
+      ...goOn(next, now),
+      step: { stepKey, kind: 'action', outcome: 'done' },
+      followUpTitle: action.title,
+    };
   if (action.action !== 'add_tag' && action.action !== 'remove_tag')
     return failed('This action is not available yet', now);
   const change = action.action === 'add_tag' ? 'add' : 'remove';
