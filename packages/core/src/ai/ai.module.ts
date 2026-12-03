@@ -11,6 +11,7 @@ import { AiRateModule } from '../ai-rate/ai-rate.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { loadEnv } from '../platform/config/env';
+import { StoresModule } from '../stores/stores.module';
 import { UsageModule } from '../usage/usage.module';
 import { AiGate } from './ai-gate';
 import { AiRunsRepository } from './ai-runs.repository';
@@ -20,7 +21,7 @@ import { aiError } from './ai.errors';
 import { AiService } from './ai.service';
 
 @Module({
-  imports: [AiRateModule, CacheModule, ClockModule, UsageModule],
+  imports: [AiRateModule, CacheModule, ClockModule, UsageModule, StoresModule],
   providers: [
     AiGate,
     AiRunsRepository,

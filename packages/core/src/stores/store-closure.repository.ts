@@ -12,7 +12,12 @@ export class StoreClosureRepository {
   async find(storeId: string) {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx
-        .select({ name: stores.name, status: stores.status, deleteAfter: stores.deleteAfter })
+        .select({
+          name: stores.name,
+          status: stores.status,
+          deleteAfter: stores.deleteAfter,
+          suspendedReason: stores.suspendedReason,
+        })
         .from(stores)
         .where(eq(stores.id, storeId)),
     );
