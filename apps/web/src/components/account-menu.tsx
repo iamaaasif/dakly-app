@@ -14,13 +14,14 @@ import { initialsOf } from '@/lib/initials';
 
 type AccountMenuProps = { user: SessionContext['user']; onSignOut: () => Promise<void> };
 export function AccountMenu({ user, onSignOut }: AccountMenuProps) {
+  const initials = initialsOf(user.name);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Account menu"
+        aria-label={`${initials} Account menu`.trim()}
         className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-semibold text-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
-        {initialsOf(user.name)}
+        {initials}
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <p className="max-w-56 truncate px-3 py-2 text-sm text-text-muted">{user.name}</p>
