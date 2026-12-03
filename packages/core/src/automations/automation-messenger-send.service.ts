@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
+import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 
+import { LinksService } from '../links/links.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { newId } from '../platform/database/new-id';
 import { AppError } from '../platform/errors/app-error';
@@ -40,6 +42,7 @@ export class AutomationMessengerSendService {
     @Inject(AutomationRunsRepository) private readonly repository: AutomationRunsRepository,
     @Inject(WhatsAppTemplateLookupService)
     private readonly templates: WhatsAppTemplateLookupService,
+    @Inject(LinksService) private readonly links: LinksService,
   ) {}
 
   // Prefer a live chat so a closed window can fall through to another available chat.
@@ -114,8 +117,12 @@ export class AutomationMessengerSendService {
     if (!route) return { decision: skipped('no_address') };
     const planned = await this.plan(storeId, { orderId, step, channel, route });
     if ('problem' in planned) return { outcome: 'template_unavailable', problem: planned.problem };
-    const { body, template } = planned;
+    const { template } = planned;
     const stepId = newId();
+    const body =
+      step.message.trackLinks && !template
+        ? await this.trackLinks(storeId, { contactId, stepId, channel, body: planned.body })
+        : planned.body;
     await this.repository.insertStep(storeId, claim.runId, contactId, {
       stepKey: claim.stepKey,
       kind: 'send',
@@ -140,6 +147,45 @@ export class AutomationMessengerSendService {
         template,
       },
     };
+  }
+
+  private async trackLinks(
+    storeId: string,
+    {
+      body,
+      contactId,
+      stepId,
+      channel,
+    }: {
+      body: string;
+      contactId: string;
+      stepId: string;
+      channel: ChatChannel;
+    },
+  ): Promise<string> {
+    const sample = this.links.sampleRedirectUrl();
+    const ownOrigin = new URL(sample).origin;
+    const urls = messageUrls(body).filter(({ target }) => new URL(target).origin !== ownOrigin);
+    // Preserve the customer's message if rewriting short URLs would exceed the channel limit.
+    const maxLength = channel === 'messenger' ? 640 : 1024;
+    if (!urls.length || replaceMessageUrls(body, urls, () => sample).length > maxLength)
+      return body;
+    const saved = await this.links.create(
+      storeId,
+      urls.map(({ target }) => ({
+        kind: 'redirect',
+        targetUrl: target,
+        contactId,
+        sourceType: 'automation',
+        sourceId: stepId,
+      })),
+      { kind: 'system' },
+    );
+    return replaceMessageUrls(
+      body,
+      urls,
+      (index, link) => saved[index]?.url ?? body.slice(link.start, link.end),
+    );
   }
 
   // The words the customer gets. WhatsApp has no short limit, so it keeps the full text; a

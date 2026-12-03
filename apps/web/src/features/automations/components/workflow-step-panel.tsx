@@ -231,6 +231,15 @@ function SendFields({
           }
         />
       </Field>
+      <label className="flex items-center gap-2">
+        <Checkbox
+          checked={step.message.trackLinks ?? false}
+          onCheckedChange={(checked) =>
+            onChange({ ...step, message: { ...step.message, trackLinks: checked === true } })
+          }
+        />
+        Track links in plain-text messages
+      </label>
       {step.channels.includes('whatsapp') && (
         <WhatsAppTemplateFields step={step} onChange={onChange} />
       )}
