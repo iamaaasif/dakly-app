@@ -30,7 +30,7 @@ export function toInput(values: ContactFormValues) {
     gender: values.gender,
     age: blank(values.age) ? Number(values.age) : undefined,
     address: address || undefined,
-    district: values.district,
+    district: blank(values.district),
     tags: values.tags.length ? values.tags : undefined,
     notes: blank(values.notes),
   };

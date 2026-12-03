@@ -11,6 +11,7 @@ import {
 
 import { AuditService } from '../audit/audit.service';
 import { ContactMemoryService } from '../contact-memory/contact-memory.service';
+import { ContactAddressMergeService } from '../customer-profile/contact-address-merge.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
@@ -43,6 +44,9 @@ const movedRowsSchema = z.object({
   comments: z.array(z.string()),
   // Merges recorded before notes moved have no list.
   notes: z.array(z.string()).default([]),
+  addresses: z
+    .object({ ids: z.array(z.uuid()), originalDefaultId: z.uuid().nullable() })
+    .default({ ids: [], originalDefaultId: null }),
 });
 
 @Injectable()
@@ -54,6 +58,7 @@ export class ContactMergeService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(ContactAddressMergeService) private readonly addresses: ContactAddressMergeService,
   ) {}
 
   // The older contact keeps its id and takes the other one's chats, orders, notes and identities.
@@ -97,6 +102,7 @@ export class ContactMergeService {
       updatedAt: now,
     });
     const moved = await this.repository.moveRows(storeId, merged.id, kept.id);
+    const addresses = await this.addresses.move(storeId, { fromId: merged.id, toId: kept.id });
     const answers = planMergeConsents(
       await this.repository.currentConsents(storeId, kept.id),
       await this.repository.currentConsents(storeId, merged.id),
@@ -119,7 +125,7 @@ export class ContactMergeService {
       operationKey,
       keptContactId: kept.id,
       mergedContactId: merged.id,
-      movedRows: moved,
+      movedRows: { ...moved, addresses },
       replacedFields: fields.before,
       afterState: { fields: fields.after, adoptedFacts, consents: answers },
       mergedByUserId: userId,
@@ -176,12 +182,12 @@ export class ContactMergeService {
       ...contactValues(fields.restore),
       updatedAt: now,
     });
+    const { addresses, ...movedRows } = movedRowsSchema.parse(record.movedRows);
+    const move = { fromId: kept.id, toId: merged.id };
     const conflicts = [
       ...fields.conflicts,
-      ...(await this.repository.returnRows(storeId, movedRowsSchema.parse(record.movedRows), {
-        fromId: kept.id,
-        toId: merged.id,
-      })),
+      ...(await this.repository.returnRows(storeId, movedRows, move)),
+      ...(await this.addresses.undo(storeId, move, addresses)),
     ];
     const phoneTaken =
       merged.phone !== null &&

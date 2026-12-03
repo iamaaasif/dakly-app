@@ -348,3 +348,88 @@ describe('contact merge (Postgres)', () => {
     ).rejects.toMatchObject({ code: 'CONTACT_MERGE_CHAT_CONFLICT' });
   });
 });
+
+async function savedAddress(storeId: string, contactId: string, label: string, isDefault: boolean) {
+  const id = randomUUID();
+  await admin.pool.query(
+    'insert into contact_addresses(id,store_id,contact_id,label,address_line,is_default) values($1,$2,$3,$4,$4,$5)',
+    [id, storeId, contactId, label, isDefault],
+  );
+  return id;
+}
+
+async function addressRows(storeId: string, contactId: string) {
+  return (
+    await admin.pool.query(
+      'select id,label,is_default from contact_addresses where store_id=$1 and contact_id=$2 order by label',
+      [storeId, contactId],
+    )
+  ).rows;
+}
+
+async function addressMergePair() {
+  const storeId = await shop();
+  const kept = await contact(storeId, { name: 'Rina', createdAt: '2026-11-16T00:00:00Z' });
+  const merged = await contact(storeId, { name: 'Rina mobile', createdAt: '2026-11-17T00:00:00Z' });
+  const input = { contactId: kept, otherContactId: merged, operationKey: randomUUID() };
+  return { storeId, kept, merged, input };
+}
+
+it('moves both address books together and puts back the moved addresses on undo', async () => {
+  const { storeId, kept, merged, input } = await addressMergePair();
+  const home = await savedAddress(storeId, kept, 'Home', true);
+  const office = await savedAddress(storeId, merged, 'Office', true);
+  const other = await savedAddress(storeId, merged, 'Weekend', false);
+  const result = await merges.merge(storeId, userId, input);
+  expect(await addressRows(storeId, kept)).toEqual([
+    { id: home, label: 'Home', is_default: true },
+    { id: office, label: 'Office', is_default: false },
+    { id: other, label: 'Weekend', is_default: false },
+  ]);
+  expect(await addressRows(storeId, merged)).toEqual([]);
+
+  await admin.pool.query("update contact_addresses set label='New office' where id=$1", [office]);
+  await admin.pool.query('delete from contact_addresses where id=$1', [other]);
+  const undone = await merges.undo(storeId, userId, result.id);
+  expect(undone.undoConflicts).toContain(`addresses:${other}`);
+  expect(await addressRows(storeId, merged)).toEqual([
+    { id: office, label: 'New office', is_default: true },
+  ]);
+  expect(await addressRows(storeId, kept)).toEqual([{ id: home, label: 'Home', is_default: true }]);
+});
+
+it('keeps the source default when the surviving contact had no addresses', async () => {
+  const { storeId, kept, merged, input } = await addressMergePair();
+  const addressId = await savedAddress(storeId, merged, 'Home', true);
+  const result = await merges.merge(storeId, userId, input);
+  expect(await addressRows(storeId, kept)).toEqual([
+    { id: addressId, label: 'Home', is_default: true },
+  ]);
+
+  const added = await savedAddress(storeId, kept, 'Office', false);
+  await merges.undo(storeId, userId, result.id);
+  expect(await addressRows(storeId, kept)).toEqual([
+    { id: added, label: 'Office', is_default: true },
+  ]);
+  expect(await addressRows(storeId, merged)).toEqual([
+    { id: addressId, label: 'Home', is_default: true },
+  ]);
+});
+
+it('leaves both contacts intact when their merged address book would exceed ten entries', async () => {
+  const { storeId, kept, merged, input } = await addressMergePair();
+  for (let index = 0; index < 10; index += 1) {
+    await savedAddress(storeId, kept, `Address ${index}`, index === 0);
+  }
+  const extra = await savedAddress(storeId, merged, 'Office', true);
+  await expect(merges.merge(storeId, userId, input)).rejects.toMatchObject({
+    code: 'CUSTOMER_ADDRESS_MERGE_LIMIT',
+  });
+  expect(await addressRows(storeId, kept)).toHaveLength(10);
+  expect(await addressRows(storeId, merged)).toEqual([
+    { id: extra, label: 'Office', is_default: true },
+  ]);
+  expect(await one('select deleted_at from contacts where id=$1', [merged])).toEqual({
+    deleted_at: null,
+  });
+});
