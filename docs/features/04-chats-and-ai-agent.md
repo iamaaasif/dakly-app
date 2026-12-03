@@ -8,6 +8,8 @@
 | Code      | `packages/core/src/{chats,ai-agent,ai,usage}/`, `packages/providers/src/llm/openai/`, `apps/web/src/features/chats/` |
 | Tasks     | CHAT-1 to CHAT-7, AI-1 to AI-9                                                                                       |
 
+Release 1 screens requests for another customer's private details before the model runs. Only the buyer's own affirmative answer can confirm an order. A question or another person's agreement leaves the order open.
+
 ## Purpose
 
 One inbox for Messenger, Instagram, WhatsApp and post comments. The AI answers price, size, stock and delivery questions in Bangla, Banglish or English, drafts orders, and hands the chat to a person when it should. The most used screen in Dakly.

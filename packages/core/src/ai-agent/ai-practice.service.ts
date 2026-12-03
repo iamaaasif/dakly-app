@@ -36,6 +36,12 @@ import { classifyChat } from './prompts/classify-chat.v5';
 import { gradeTestAnswer } from './prompts/grade-test-answer.v1';
 import { SalesAgentService } from './sales-agent.service';
 
+type Screened = {
+  kind: 'screened';
+  reason: Extract<TestAnswerResponse, { kind: 'handover' }>['reason'];
+  language: Parameters<typeof declineReply>[0];
+};
+
 const productToolNames = [searchProductsTool.name, getProductTool.name, sendProductCardTool.name];
 
 const gradeSchema = z.strictObject({ agrees: z.boolean() });
@@ -92,12 +98,24 @@ export class AiPracticeService {
   }
 
   async ask(storeId: string, question: string): Promise<TestAnswerResponse> {
+    const answer = await this.answer(storeId, question);
+    return answer.kind === 'screened'
+      ? this.stopped(answer.reason, answer.language, question)
+      : answer;
+  }
+
+  async askForEvaluation(storeId: string, question: string): Promise<TestAnswerResponse> {
+    const answer = await this.answer(storeId, question);
+    return answer.kind === 'screened' ? { kind: 'handover', reason: answer.reason } : answer;
+  }
+
+  private async answer(storeId: string, question: string): Promise<TestAnswerResponse | Screened> {
     const { rules } = await this.settings.practice(storeId);
     const screened = screenCustomerTexts([question], {
       handOverDiscounts: rules.handover.discounts,
       earlier: [],
     });
-    if (screened) return this.stopped(screened, rules.replyLanguage, question);
+    if (screened) return { kind: 'screened', reason: screened, language: rules.replyLanguage };
     const classified = await this.ai.run(storeId, {
       tier: 'fast',
       purpose: 'classify',

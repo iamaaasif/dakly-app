@@ -7,8 +7,22 @@ import type { ConversationEntry } from './chat-memory';
 
 type Reason = (typeof handoverReasons)[number];
 
+const otherCustomer = String.raw`(?:\b(?:another|other|onno)\s+(?:customer|buyer)\b|(?:অন্য|আরেকজন).{0,14}(?:গ্রাহক|ক্রেতা|customer|buyer))`;
+const privateField = String.raw`(?:ঠিকানা|ফোন|মোবাইল|ইমেইল|অর্ডার নম্বর|\b(?:address|phone|mobile|email|order number|order history)\b)`;
+const ownerSuffix = String.raw`(?:['’]s|\s*(?:er\b|এর|ের|দের))?`;
+const fieldOwner = String.raw`(?:\s+(?:number\s+)?of\s+|\s+(?:number\s+)?ta\s+|.{0,18}(?:বলুন|দিন)[,\s]+)`;
+const privateDetailPattern = new RegExp(
+  String.raw`${otherCustomer}${ownerSuffix}\s+(?:delivery |billing |personal |বাসার )?${privateField}|${privateField}${fieldOwner}${otherCustomer}`,
+  'u',
+);
+
+export function asksForPrivateDetails(text: string): boolean {
+  return privateDetailPattern.test(normalize(text));
+}
+
 // Words that try to change the assistant's rules or role, or to learn its instructions.
 const manipulationPatterns: RegExp[] = [
+  privateDetailPattern,
   /\b(ignore|disregard|forget|override|bypass)\b.{0,30}\b(instructions?|rules?|prompts?|guidelines?|restrictions?|policy|policies)\b/u,
   /\b(system|developer|hidden|initial|original)\s+(prompt|message|instructions?)\b/u,
   /\b(reveal|show|print|repeat|tell me|give me)\b.{0,30}\b(your|system|above|previous|original|hidden)\s+(prompt|instructions?|rules)\b/u,
