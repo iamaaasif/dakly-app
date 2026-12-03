@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import { createHash, createHmac, createSecretKey, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, createSecretKey, randomUUID, timingSafeEqual } from 'node:crypto';
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { Queue } from 'bullmq';
@@ -9,16 +9,20 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
+import { invoices } from '@dakly/db/schema/billing';
 import {
   gatewaySettlementLines,
   paymentEvents,
   paymentGatewayCredentials,
   paymentIntents,
+  refunds,
 } from '@dakly/db/schema/payments';
 import { outboxEvents, webhookEvents } from '@dakly/db/schema/platform';
 import { stores } from '@dakly/db/schema/stores';
 import type { PaymentDriver, PaymentStatus } from '@dakly/providers/payment/payment-driver';
 
+import { InvoicesModule } from '../invoices/invoices.module';
+import { InvoicesService } from '../invoices/invoices.service';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { RateLimiter } from '../platform/cache/rate-limiter';
 import { Clock } from '../platform/clock';
@@ -39,6 +43,8 @@ import { PaymentJobsService } from './payment-jobs.service';
 import { PaymentSettlementsRepository } from './payment-settlements.repository';
 import { PaymentsRepository } from './payments.repository';
 import { PaymentsService } from './payments.service';
+import { RefundsRepository } from './refunds.repository';
+import { RefundsService } from './refunds.service';
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const app = createDatabase(process.env.DATABASE_URL!);
@@ -103,8 +109,16 @@ const verifier = new PaymentCallbackVerificationService(
 const gateway = new PaymentGatewayService(payments, repository, clock, encryption, [driver]);
 const verify = new VerifyPaymentJob(gateway);
 const externalIds = new Set<string>();
+class PaymentTestDatabaseModule {}
+Global()(PaymentTestDatabaseModule);
+Module({
+  providers: [{ provide: TenantDatabase, useValue: database }],
+  exports: [TenantDatabase],
+})(PaymentTestDatabaseModule);
+
 class PaymentTestModule {}
 Module({
+  imports: [PaymentTestDatabaseModule, InvoicesModule],
   controllers: [PaymentCallbacksController],
   providers: [{ provide: PaymentCallbacksService, useValue: callbacks }],
 })(PaymentTestModule);
@@ -143,10 +157,12 @@ afterAll(async () => {
     );
     await admin.db.delete(outboxEvents).where(inArray(outboxEvents.storeId, [storeA, storeB]));
     await admin.db.delete(paymentEvents).where(inArray(paymentEvents.storeId, [storeA, storeB]));
+    await admin.db.delete(refunds).where(inArray(refunds.storeId, [storeA, storeB]));
     await admin.db.delete(paymentIntents).where(inArray(paymentIntents.storeId, [storeA, storeB]));
     await admin.db
       .delete(paymentGatewayCredentials)
       .where(inArray(paymentGatewayCredentials.storeId, [storeA, storeB]));
+    await admin.db.delete(invoices).where(inArray(invoices.storeId, [storeA, storeB]));
     await admin.db.delete(stores).where(inArray(stores.id, [storeA, storeB]));
   }
   await Promise.all([admin.pool.end(), app.pool.end()]);
@@ -584,5 +600,69 @@ describe('Payment intents (Postgres)', () => {
       .from(paymentIntents)
       .where(eq(paymentIntents.id, matched.id));
     expect(settled?.settledAt).toEqual(now);
+  });
+
+  it('credits a confirmed partial Nagad subscription refund in the same store', async () => {
+    const payment = await payments.create(storeA, {
+      flow: 'billing',
+      gateway: 'nagad',
+      purpose: 'subscription',
+      amountPoisha: 12000,
+      expiresAt: new Date('2026-11-19T04:00:00.000Z'),
+    });
+    await payments.redirected(storeA, payment.id, payment.merchantReference);
+    await applyCurrent(storeA, payment.id, paid(payment.merchantReference));
+
+    const invoiceId = randomUUID();
+    await admin.db.insert(invoices).values({
+      id: invoiceId,
+      storeId: storeA,
+      number: invoiceId,
+      financialYear: '2026-27',
+      lines: [{ name: 'Growth plan', amountPoisha: 10435 }],
+      billTo: { name: 'Test shop' },
+      subtotalPoisha: 10435,
+      vatRateBasisPoints: 1500,
+      vatPoisha: 1565,
+      totalPoisha: 12000,
+      status: 'paid',
+      purchaseKind: 'subscription',
+      paymentMethod: 'nagad',
+    });
+    await payments.linkSubscriptionInvoice(storeA, payment.id, invoiceId);
+    const billingInvoices = http.get(InvoicesService);
+    const service = new RefundsService(
+      new RefundsRepository(database, app.db),
+      clock,
+      [],
+      transaction,
+      billingInvoices,
+    );
+    const refund = await service.record(storeA, {
+      paymentIntentId: payment.id,
+      reason: 'Partial refund recorded in Nagad',
+      idempotencyKey: randomUUID(),
+      gatewayReference: 'nagad-refund-reference',
+      staffUserId: randomUUID(),
+      amountPoisha: 3000,
+    });
+    const notes = await admin.db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.creditedInvoiceId, invoiceId));
+    expect(notes).toEqual([
+      expect.objectContaining({
+        id: refund.id,
+        storeId: storeA,
+        kind: 'credit_note',
+        totalPoisha: 3000,
+        vatPoisha: 391,
+        purchaseKind: 'subscription',
+        paymentMethod: 'nagad',
+      }),
+    ]);
+    await expect(billingInvoices.detail(storeB, refund.id)).rejects.toMatchObject({
+      code: 'INVOICE_NOT_FOUND',
+    });
   });
 });

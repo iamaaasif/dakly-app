@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type MouseEvent, type ReactNode, useState } from 'react';
+import { Fragment, type MouseEvent, type ReactNode, useState } from 'react';
 
 import { consentChannels, type ContactListItemResponse } from '@dakly/contracts/contacts';
 import { formatMoney } from '@dakly/contracts/money';
@@ -13,6 +13,7 @@ import {
   type CustomerColumn,
   contactSourceLabels,
   customerColumnLabels,
+  orderColumns,
 } from '../customer-columns';
 import { channelLabels, customerPhone, customerTypePill } from '../customer-labels';
 import { CustomerBulkBar } from './customer-bulk-bar';
@@ -21,9 +22,10 @@ import { formatShortDate } from '@/lib/format-date';
 import { formatPhone } from '@/lib/format-phone';
 import { initialsOf } from '@/lib/initials';
 
-// Columns before and after the always-on stats, in the order of the design.
+// Keep the optional columns in the order of the design.
 const leadingColumns = ['phone', 'whatsapp', 'email', 'location'] as const;
 const trailingColumns = ['source', 'tags', 'consent'] as const;
+const mobileDetails = ['whatsapp', 'email', 'location', ...trailingColumns] as const;
 
 type CustomerListProps = {
   customers: ContactListItemResponse[];
@@ -49,7 +51,10 @@ const stickyName = 'sticky left-9 z-[1] border-r border-border';
 const headClass =
   'whitespace-nowrap px-1.5 text-xs font-semibold tracking-wide text-text-muted uppercase';
 
-function shownColumns(columns: CustomerColumn[], list: readonly CustomerColumn[]) {
+function shownColumns<Column extends CustomerColumn>(
+  columns: CustomerColumn[],
+  list: readonly Column[],
+) {
   return list.filter((column) => columns.includes(column));
 }
 
@@ -72,15 +77,11 @@ function ColumnHeads({
   ));
 }
 
-function OrderHeads() {
-  return (
-    <>
-      <TableHead className={`${headClass} text-right`}>Orders</TableHead>
-      <TableHead className={`${headClass} text-right`}>Spent</TableHead>
-      <TableHead className={`${headClass} whitespace-normal`}>Last purchase</TableHead>
-    </>
-  );
-}
+const orderCellClasses = {
+  orders: 'text-right',
+  spent: 'text-right font-medium whitespace-nowrap',
+  last_purchase: 'whitespace-nowrap',
+};
 
 function CustomerTable({
   customers,
@@ -163,7 +164,15 @@ function CustomerTableHead({
         <TableHead className={`${headClass} ${stickyName} bg-surface-muted`}>Customer</TableHead>
         <ColumnHeads columns={columns} list={leadingColumns} />
         <TableHead className={headClass}>Type</TableHead>
-        {withOrders ? <OrderHeads /> : null}
+        {withOrders &&
+          shownColumns(columns, orderColumns).map((column) => (
+            <TableHead
+              key={column}
+              className={`${headClass} ${column === 'last_purchase' ? 'whitespace-normal' : 'text-right'}`}
+            >
+              {customerColumnLabels[column]}
+            </TableHead>
+          ))}
         <ColumnHeads columns={columns} list={trailingColumns} />
       </TableRow>
     </TableHeader>
@@ -228,17 +237,12 @@ function CustomerTableRow({
       <TableCell className="px-1.5">
         <TypePill customer={customer} />
       </TableCell>
-      {withOrders ? (
-        <>
-          <TableCell className="px-1.5 text-right">{customer.ordersCount}</TableCell>
-          <TableCell className="px-1.5 text-right font-medium whitespace-nowrap">
-            {formatMoney(customer.netSpendPoisha)}
+      {withOrders &&
+        shownColumns(columns, orderColumns).map((column) => (
+          <TableCell key={column} className={`px-1.5 ${orderCellClasses[column]}`}>
+            <ColumnValue customer={customer} column={column} />
           </TableCell>
-          <TableCell className="px-1.5 whitespace-nowrap">
-            <LastPurchase customer={customer} />
-          </TableCell>
-        </>
-      ) : null}
+        ))}
       {shownColumns(columns, trailingColumns).map((column) => (
         <TableCell
           key={column}
@@ -270,28 +274,44 @@ function CustomerMobileList({
             </div>
             <TypePill customer={customer} />
           </div>
-          {withOrders ? (
-            <p className="text-sm text-text-muted tabular-nums">
-              {customer.ordersCount} {customer.ordersCount === 1 ? 'order' : 'orders'} ·{' '}
-              <span className="font-medium text-text">{formatMoney(customer.netSpendPoisha)}</span>{' '}
-              · Last purchase <LastPurchase customer={customer} />
-            </p>
-          ) : null}
+          {withOrders ? <MobileOrderSummary customer={customer} columns={columns} /> : null}
           <dl className="space-y-1 text-sm">
-            {columns
-              .filter((column) => column !== 'phone')
-              .map((column) => (
-                <div key={column} className="flex items-baseline gap-2">
-                  <dt className="w-20 shrink-0 text-text-muted">{customerColumnLabels[column]}</dt>
-                  <dd className="min-w-0 break-words">
-                    <ColumnValue customer={customer} column={column} />
-                  </dd>
-                </div>
-              ))}
+            {shownColumns(columns, mobileDetails).map((column) => (
+              <div key={column} className="flex items-baseline gap-2">
+                <dt className="w-20 shrink-0 text-text-muted">{customerColumnLabels[column]}</dt>
+                <dd className="min-w-0 break-words">
+                  <ColumnValue customer={customer} column={column} />
+                </dd>
+              </div>
+            ))}
           </dl>
         </MobileRow>
       ))}
     </ul>
+  );
+}
+
+function MobileOrderSummary({ customer, columns }: ColumnProps & { columns: CustomerColumn[] }) {
+  const chosen = shownColumns(columns, orderColumns);
+  if (!chosen.length) return null;
+  const values = {
+    orders: `${customer.ordersCount} ${customer.ordersCount === 1 ? 'order' : 'orders'}`,
+    spent: <span className="font-medium text-text">{formatMoney(customer.netSpendPoisha)}</span>,
+    last_purchase: (
+      <>
+        Last purchase <LastPurchase customer={customer} />
+      </>
+    ),
+  };
+  return (
+    <p className="text-sm text-text-muted tabular-nums">
+      {chosen.map((column, index) => (
+        <Fragment key={column}>
+          {index > 0 ? ' · ' : null}
+          {values[column]}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
@@ -383,6 +403,9 @@ const columnValues: Record<CustomerColumn, (props: ColumnProps) => ReactNode> = 
   },
   email: ({ customer }) => customer.email ?? <Missing>No email</Missing>,
   location: ({ customer }) => customer.district ?? <Missing>No location</Missing>,
+  orders: ({ customer }) => customer.ordersCount,
+  spent: ({ customer }) => formatMoney(customer.netSpendPoisha),
+  last_purchase: LastPurchase,
   source: ({ customer }) => contactSourceLabels[customer.source],
   tags: ({ customer }) =>
     customer.tags.length ? (
