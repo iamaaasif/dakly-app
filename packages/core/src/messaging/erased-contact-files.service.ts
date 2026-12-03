@@ -11,6 +11,7 @@ import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provi
 import { messagingError } from './messaging.errors';
 
 const chatFolders = ['messages', 'chat_photos', 'website-chat', 'files'];
+const screenedStaffPhoto = /^screened\/([0-9a-f-]{36})\/[0-9a-f]{64}$/u;
 
 function withinFolder(key: string, folder: string): boolean {
   return key.startsWith(folder) && key.split('/').every((part) => part !== '.' && part !== '..');
@@ -51,7 +52,7 @@ export class ErasedContactFilesService {
   async deleteFiles(storeId: string, conversationIds: string[], attachmentKeys: string[]) {
     const folder = `stores/${storeId}/`;
     for (const key of attachmentKeys) {
-      if (withinFolder(key, folder)) await this.storage.deleteObject(key);
+      if (withinFolder(key, folder)) await this.deleteAttachment(folder, key);
     }
     if (conversationIds.length === 0) return;
     // Archive objects are named by conversation and month, so the months are found by listing.
@@ -69,6 +70,16 @@ export class ErasedContactFilesService {
     } while (token);
   }
 
+  private async deleteAttachment(storeFolder: string, key: string) {
+    const photoFolder = `${storeFolder}chat_photos/`;
+    if (withinFolder(key, photoFolder)) {
+      const uploadId = screenedStaffPhoto.exec(key.slice(photoFolder.length))?.[1];
+      if (uploadId && z.uuid().safeParse(uploadId).success)
+        await this.storage.deleteObject(`${photoFolder}${uploadId}`);
+    }
+    await this.storage.deleteObject(key);
+  }
+
   private async deleteArchive(storeFolder: string, key: string): Promise<void> {
     const metadata = await this.storage.getObjectMetadata(key);
     if (!metadata) return;
@@ -84,7 +95,7 @@ export class ErasedContactFilesService {
           if (deleted.has(attachmentKey)) continue;
           if (!chatFolders.some((name) => withinFolder(attachmentKey, `${storeFolder}${name}/`)))
             continue;
-          await this.storage.deleteObject(attachmentKey);
+          await this.deleteAttachment(storeFolder, attachmentKey);
           deleted.add(attachmentKey);
         }
       }
