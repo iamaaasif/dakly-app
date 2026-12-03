@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { MAX_STOCK_QUANTITY, takaInput } from './products';
+import { changeProductSchema, MAX_STOCK_QUANTITY, takaInput } from './products';
 
 export const MAX_BULK_EDIT_PRODUCTS = 100;
 export const BULK_EDIT_UNDO_HOURS = 24;
@@ -23,11 +23,16 @@ const amount = z
   .int('Enter a whole amount')
   .positive('Enter an amount above zero')
   .max(Number.MAX_SAFE_INTEGER, 'That amount is too large');
+const stockCount = z.int().min(0).max(MAX_STOCK_QUANTITY);
 
 // A field left out means "leave it as it is"; a blank cell is never sent.
 const bulkEditRowSchema = z
   .strictObject({
     productId: z.uuid(),
+    expectedVersion: changeProductSchema.shape.expectedVersion,
+    expectedStock: z
+      .strictObject({ variantId: z.uuid(), onHand: stockCount, reserved: stockCount })
+      .optional(),
     pricePoisha: amount.optional(),
     compareAtPricePoisha: amount.optional(),
     costPoisha: amount.optional(),
@@ -41,7 +46,17 @@ const bulkEditRowSchema = z
     brandId: z.uuid().optional(),
     status: z.enum(['active', 'hidden']).optional(),
   })
-  .refine((row) => Object.keys(row).length > 1, 'Change at least one value');
+  .superRefine((row, context) => {
+    if (!bulkEditFields.some((field) => row[field] !== undefined))
+      context.addIssue({ code: 'custom', message: 'Change at least one value' });
+    const needsStockSnapshot = row.expectedVersion !== undefined && row.stock !== undefined;
+    if (needsStockSnapshot !== (row.expectedStock !== undefined))
+      context.addIssue({
+        code: 'custom',
+        path: ['expectedStock'],
+        message: 'Include the reviewed stock counts with a reviewed stock change',
+      });
+  });
 
 export const applyProductBulkEditSchema = z
   .strictObject({

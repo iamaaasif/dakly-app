@@ -15,6 +15,32 @@ describe('applyProductBulkEditSchema', () => {
     const twice = { productId, pricePoisha: 100 };
     expect(applyProductBulkEditSchema.safeParse({ rows: [twice, twice] }).success).toBe(false);
   });
+
+  it('accepts a reviewed stock edit with the product version and variant counts', () => {
+    const input = {
+      rows: [
+        {
+          productId,
+          stock: 5,
+          expectedVersion: 1,
+          expectedStock: { variantId: productId, onHand: 4, reserved: 2 },
+        },
+      ],
+      stockReason: 'Restock',
+    };
+    expect(applyProductBulkEditSchema.parse(input)).toEqual(input);
+  });
+
+  it('requires a changed field and a complete snapshot for guarded stock edits', () => {
+    const parse = (fields: object) =>
+      applyProductBulkEditSchema.safeParse({
+        rows: [{ productId, expectedVersion: 1, ...fields }],
+        stockReason: 'Restock',
+      }).success;
+    expect(parse({})).toBe(false);
+    expect(parse({ stock: 5 })).toBe(false);
+    expect(parse({ stock: 5, expectedStock: { variantId: productId, onHand: 4 } })).toBe(false);
+  });
 });
 
 describe('productBulkEditFormSchema', () => {

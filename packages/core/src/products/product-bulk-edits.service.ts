@@ -24,7 +24,7 @@ import {
 } from './product-bulk-edits.repository';
 import { ProductCategoriesService } from './product-categories.service';
 import { ProductStockService } from './product-stock.service';
-import { productError } from './products.errors';
+import { assertProductVersion, productError } from './products.errors';
 
 type Actor = AuditEntry['actor'];
 type WriteContext = {
@@ -66,11 +66,14 @@ export class ProductBulkEditsService {
       const current = await this.repository.lockProducts(
         storeId,
         input.rows.map((row) => row.productId),
+        input.rows.filter((row) => row.expectedStock !== undefined).map((row) => row.productId),
       );
       const byId = new Map(current.map((product) => [product.id, product]));
       const changes = input.rows.flatMap((row) => {
         const product = byId.get(row.productId);
         if (!product) throw productError('PRODUCT_BULK_EDIT_ROW_INVALID');
+        assertProductVersion(product, row.expectedVersion);
+        if (row.expectedStock) assertStockSnapshot(product, row.expectedStock);
         return changesForRow(product, row);
       });
       if (!changes.length) throw productError('PRODUCT_BULK_EDIT_NO_CHANGE');
@@ -192,6 +195,20 @@ export class ProductBulkEditsService {
         payload: { productId },
       });
   }
+}
+
+function assertStockSnapshot(
+  product: BulkEditProduct,
+  expected: NonNullable<ApplyProductBulkEditInput['rows'][number]['expectedStock']>,
+) {
+  const [variant] = product.variants;
+  if (
+    product.variants.length !== 1 ||
+    variant?.id !== expected.variantId ||
+    variant.onHand !== expected.onHand ||
+    variant.reserved !== expected.reserved
+  )
+    throw productError('PRODUCT_CHANGED');
 }
 
 function changesForRow(
