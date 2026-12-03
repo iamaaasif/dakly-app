@@ -42,6 +42,7 @@ Module({
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
+const storefrontUrl = 'https://shop.example.com/collection';
 const connectionId = randomUUID();
 const HOUR = 60 * 60 * 1000;
 const noon = new Date(Date.UTC(2031, 5, 10, 6));
@@ -167,7 +168,10 @@ describe('Workflow WhatsApp send steps (Postgres and Valkey)', () => {
     vi.stubEnv('META_OAUTH_REDIRECT_URI', 'http://localhost:3000/integrations/meta');
     vi.stubEnv('CODE_HASH_KEY', Buffer.alloc(32, 5).toString('base64'));
     resetEnvForTests();
-    await admin.pool.query("insert into stores(id,name) values($1,'রিনার দোকান')", [storeId]);
+    await admin.pool.query("insert into stores(id,name,website_url) values($1,'রিনার দোকান',$2)", [
+      storeId,
+      storefrontUrl,
+    ]);
     app = await NestFactory.createApplicationContext(TestModule, {
       logger: false,
       abortOnError: false,
@@ -281,6 +285,24 @@ describe('Workflow WhatsApp send steps (Postgres and Valkey)', () => {
       });
     },
   );
+
+  it('fills the storefront link used in an approved WhatsApp template', async () => {
+    const externalMessageId = `wamid.${randomUUID()}`;
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+      externalMessageId,
+    });
+    const step = whatsappStep('transactional', orderTemplate.id);
+    if (step.kind !== 'send' || !step.message.whatsappTemplate)
+      throw new Error('expected a template send step');
+    step.message.whatsappTemplate.variables[1] = '{link}';
+    const runId = await dueRun(step, await shopper(30));
+
+    expect(await runStep(runId)).toEqual([expect.objectContaining({ outcome: 'sent' })]);
+    expect(provider.mock.lastCall?.[1]).toMatchObject({
+      channel: 'whatsapp',
+      template: { name: 'order_ready', language: 'bn', parameters: ['রিনা', storefrontUrl] },
+    });
+  });
 
   it('fails the step, without sending, when Meta has paused the template', async () => {
     const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
