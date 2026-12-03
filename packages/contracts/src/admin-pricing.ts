@@ -1,9 +1,16 @@
-import type { PricingCycle } from './plan-pricing';
+import { z } from 'zod';
 
-// What staff see on the pricing page. Today it is read from the config files; the same shape can
-// come from the database once the admin panel edits pricing.
+import type { AiCreditPack } from './ai-credits';
+import type { PricingCycle } from './plan-pricing';
+import { supportReasonSchema } from './support';
+
+export const updateAiCreditPackPriceSchema = z.strictObject({
+  pricePoisha: z.number().int().positive(),
+  reason: supportReasonSchema,
+  confirmed: z.literal(true, { error: 'Confirm the effect before saving' }),
+});
+export type UpdateAiCreditPackPriceInput = z.infer<typeof updateAiCreditPackPriceSchema>;
 export type AdminPricing = {
-  source: 'config_file';
   plans: {
     code: string;
     name: string;
@@ -13,11 +20,12 @@ export type AdminPricing = {
     yearlyPricePoisha: number;
     aiCredits: number;
     limits: Record<string, number>;
+    retiredAt: string | null;
   }[];
   cycles: { cycle: PricingCycle; months: number; discountPercent: number }[];
   creditWeights: { unit: string; credits: number }[];
   aiTopUp: {
-    packs: { id: string; name: string; credits: number; pricePoisha: number }[];
+    packs: AiCreditPack[];
     custom: { minPoisha: number; maxPoisha: number; stepPoisha: number; creditsPerStep: number };
     vatRateBasisPoints: number;
     quoteValidMinutes: number;
