@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 
 import { AccountSecurityEventsModule } from '../account-security-events/account-security-events.module';
 import { UsersModule } from '../auth/users.module';
+import { BillingModule } from '../billing/billing.module';
 import { ClockModule } from '../platform/clock.module';
 import { OriginGuard } from '../platform/tenancy/origin.guard';
 import { PermissionGuard } from '../platform/tenancy/permission.guard';
@@ -15,7 +16,7 @@ import { SessionsRepository } from './sessions.repository';
 import { SessionsService } from './sessions.service';
 
 @Module({
-  imports: [UsersModule, TeamModule, AccountSecurityEventsModule, ClockModule],
+  imports: [UsersModule, TeamModule, AccountSecurityEventsModule, ClockModule, BillingModule],
   controllers: [SessionsController],
   providers: [
     SessionsService,
