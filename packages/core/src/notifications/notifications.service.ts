@@ -92,6 +92,16 @@ export class NotificationsService {
     });
   }
 
+  eraseCustomerNotices(
+    storeId: string,
+    { profileUrl, incomingMessageIds }: { profileUrl: string; incomingMessageIds: string[] },
+  ): Promise<void> {
+    return this.repository.deleteCustomerNotices(storeId, {
+      profileUrl,
+      handoverKeys: incomingMessageIds.map((id) => `handover:${id}`),
+    });
+  }
+
   private async publish(storeId: string, userIds: string[], notification: NotificationContent) {
     const created = await this.repository.insertForUsers(storeId, userIds, notification);
     const occurredAt = this.clock.now().toISOString();
