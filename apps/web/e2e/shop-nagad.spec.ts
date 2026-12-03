@@ -11,8 +11,19 @@ test('connects a shop sandbox account and clears the keys after saving', async (
   context,
   baseURL,
 }) => {
-  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
+    token: string;
+    storeIds: [string, string];
+  };
   await context.addCookies([{ name: 'dakly_session', value: fixture.token, url: baseURL! }]);
+  const session = await context.request.get('/api/me/context');
+  expect(session.ok()).toBe(true);
+  const { contextTag } = await session.json();
+  const selected = await context.request.post('/api/me/active-store', {
+    data: { storeId: fixture.storeIds[0] },
+    headers: { Origin: baseURL!, 'X-Session-Context': contextTag },
+  });
+  expect(selected.status()).toBe(204);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const accounts: NagadShopCredential[] = [];
   const callbackUrl = `${baseURL}/api/webhooks/payments/nagad`;
