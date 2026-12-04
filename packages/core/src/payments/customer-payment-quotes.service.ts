@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { CustomerPaymentQuote } from '@dakly/contracts/payments';
 
+import { OrderAdvancesService } from '../orders/order-advances.service';
 import { RateLimiter } from '../platform/cache/rate-limiter';
 import { Clock } from '../platform/clock';
 import { hashToken } from '../platform/crypto/token-hash';
@@ -19,6 +20,7 @@ export class CustomerPaymentQuotesService {
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(OrderAdvancesService) private readonly orders: OrderAdvancesService,
   ) {}
 
   async quote(code: string, ip: string): Promise<CustomerPaymentQuote> {
@@ -36,7 +38,7 @@ export class CustomerPaymentQuotesService {
     return {
       state: 'open',
       isSandbox,
-      quote: await this.quoteOpen(requireOpenPayment(payment, this.clock.now())),
+      quote: await this.quoteOpen(await this.requireOpen(payment)),
     } as const;
   }
 
@@ -65,7 +67,15 @@ export class CustomerPaymentQuotesService {
   }
 
   async openPaymentForCode(code: string) {
-    return requireOpenPayment(await this.paymentForCode(code), this.clock.now());
+    return this.requireOpen(await this.paymentForCode(code));
+  }
+
+  private async requireOpen(payment: CustomerPayment) {
+    const open = requireOpenPayment(payment, this.clock.now());
+    const { orderId } = open.intent;
+    if (!orderId || !(await this.orders.hasAdvanceBreakdown(open.storeId, orderId)))
+      throw paymentLinkNotFound();
+    return open;
   }
 
   private async paymentForCode(code: string) {

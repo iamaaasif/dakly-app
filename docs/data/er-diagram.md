@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0170_snapshot.json`: **125 tables, 1617 columns, 484 explicit indexes and 380 foreign keys**.
+Built from `packages/db/migrations/meta/0174_snapshot.json`: **125 tables, 1618 columns, 484 explicit indexes and 380 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -1235,6 +1235,7 @@ erDiagram
         bigint delivery_charge_poisha "NOT NULL; bigint"
         boolean is_delivery_charge_overridden "NOT NULL; boolean"
         bigint advance_paid_poisha "NOT NULL; bigint"
+        bigint manual_advance_paid_poisha "NULL; bigint"
         bigint cod_amount_poisha "NOT NULL; bigint"
         bigint cod_collected_poisha "NULL; bigint"
         text courier "NULL; text"
