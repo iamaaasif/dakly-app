@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import {
   type KhataFailureCode,
@@ -174,6 +174,34 @@ export class KhataScansRepository {
         .set({ ...checked, status: 'ready' })
         .where(and(eq(files.storeId, storeId), eq(files.id, queued.fileId)));
       return true;
+    });
+  }
+
+  async replaceReviewPhoto(
+    storeId: string,
+    pageId: string,
+    sourceKey: string,
+    screened: { objectKey: string; sizeBytes: number },
+    now: Date,
+  ): Promise<boolean> {
+    return this.database.forStore(storeId, async (tx) => {
+      const pageFile = tx
+        .select({ fileId: khataPages.fileId })
+        .from(khataPages)
+        .where(and(eq(khataPages.storeId, storeId), eq(khataPages.id, pageId)));
+      const rows = await tx
+        .update(files)
+        .set(screened)
+        .where(
+          and(
+            eq(files.storeId, storeId),
+            inArray(files.id, pageFile),
+            eq(files.objectKey, sourceKey),
+            gt(files.expiresAt, now),
+          ),
+        )
+        .returning({ id: files.id });
+      return rows.length === 1;
     });
   }
 

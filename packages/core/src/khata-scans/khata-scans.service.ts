@@ -132,7 +132,38 @@ export class KhataScansService {
   async getPage(storeId: string, pageId: string): Promise<KhataPageResponse> {
     const page = await this.findPage(storeId, pageId);
     const rows = await this.repository.rowsForPages(storeId, [pageId]);
-    return this.toResponse(page, rows);
+    return this.toResponse(await this.screenLegacyReviewPhoto(storeId, page), rows);
+  }
+
+  private async screenLegacyReviewPhoto(storeId: string, page: KhataPage): Promise<KhataPage> {
+    const { objectKey, photoExpiresAt, status } = page;
+    const now = this.clock.now();
+    if (
+      (status !== 'read' && status !== 'unreadable') ||
+      !objectKey ||
+      sourceOfScreenedUpload(objectKey) ||
+      !photoExpiresAt ||
+      photoExpiresAt <= now
+    )
+      return page;
+
+    let photo;
+    try {
+      photo = await this.readPhoto(page);
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'KHATA_SCAN_CHECK_UNAVAILABLE') return page;
+      throw error;
+    }
+    if (!photo) return page;
+    const screened = await storeScreenedUpload(
+      this.storage,
+      objectKey,
+      photo.bytes,
+      photo.contentType,
+    );
+    return (await this.repository.replaceReviewPhoto(storeId, page.id, objectKey, screened, now))
+      ? { ...page, objectKey: screened.objectKey, sizeBytes: screened.sizeBytes }
+      : this.findPage(storeId, page.id);
   }
 
   // The job's entry point. A page that is read, unreadable or failed is left alone, so a

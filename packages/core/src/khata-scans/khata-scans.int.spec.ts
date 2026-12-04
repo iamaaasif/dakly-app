@@ -261,6 +261,20 @@ describe('KhataScansService (Postgres)', () => {
     });
   });
 
+  it('screens a retained legacy review photo before exposing it', async () => {
+    const { storeId, userId } = await shop(5);
+    storeObject();
+    const pageId = await uploadedPage(storeId, userId);
+    await admin.pool.query("update khata_pages set status = 'read' where id = $1", [pageId]);
+
+    expect((await service.getPage(storeId, pageId)).photoUrl).toContain('/screened/');
+    const { rows } = await admin.pool.query(
+      'select f.object_key from files f join khata_pages p on p.file_id = f.id where p.id = $1',
+      [pageId],
+    );
+    expect(rows[0]?.object_key).toContain(`khata/${storeId}/${pageId}/screened/`);
+  });
+
   it('keeps a rejected scan private and out of the handwriting queue', async () => {
     const { storeId, userId } = await shop(5);
     storeObject();
