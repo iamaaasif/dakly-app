@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomInt, randomUUID } from 'node:crypto';
 
 import { BullModule, getQueueToken } from '@nestjs/bullmq';
@@ -846,8 +847,11 @@ it('answers price and delivery from tool results, saves the run and sources, and
 });
 
 it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ annotate }) => {
-  const env = loadEnv();
-  expect(env.LLM_DRIVER === 'openai' && Boolean(env.OPENAI_API_KEY)).toBe(false);
+  const requested = process.env.DAKLY_INBOX_SMOKE_CONCURRENCY ?? '1';
+  if (!/^[1-3]$/u.test(requested))
+    throw new Error('DAKLY_INBOX_SMOKE_CONCURRENCY must be 1, 2, or 3');
+  const concurrency = Number(requested);
+  expect(loadEnv().LLM_DRIVER).not.toBe('openai');
   const sampleSize = 20;
   const active = await sellingShop(sampleSize);
   const priceReply = 'Panjabir dam ৳1,200.';
@@ -858,6 +862,7 @@ it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ a
     replyText(priceReply),
   ];
   const connections = app.get(ChannelConnectionsService);
+  vi.spyOn(connections, 'showMetaTyping').mockResolvedValue();
   vi.spyOn(connections, 'prepareMetaSend').mockResolvedValue({
     storeId: active.storeId,
     connectionId: active.connectionId,
@@ -875,8 +880,14 @@ it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ a
   const intakeMs: number[] = [];
   const replyMs: number[] = [];
   const conversations = new Set<string>();
+  const modelContext = new AsyncLocalStorage<FakeLlmDriver>();
+  vi.spyOn(FakeLlmDriver.prototype, 'respond').mockImplementation(async (request) => {
+    const model = modelContext.getStore();
+    if (!model) throw new Error('No scripted model for this inbox conversation');
+    return fakeRespond.call(model, request);
+  });
 
-  for (let index = 0; index < sampleSize; index += 1) {
+  async function replayConversation(index: number) {
     const event = {
       kind: 'facebook_page' as const,
       externalAccountId: active.connectionId,
@@ -902,39 +913,59 @@ it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ a
     intakeMs.push(performance.now() - startedAt);
     expect(beforeReply.items).toMatchObject([{ id: inbound.id, body: question }]);
 
+    const countDispatches = () =>
+      sentMeta.mock.calls.filter(
+        ([, message]) => message.externalConversationId === event.externalSenderId,
+      ).length;
     const model = new FakeLlmDriver([...priceResponses, ...priceResponses]);
-    vi.spyOn(FakeLlmDriver.prototype, 'respond').mockImplementation((request) =>
-      fakeRespond.call(model, request),
-    );
-    await agent.reply(active.storeId, inbound.conversation_id, inbound.id);
-    const withReply = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
+    const replyToInbound = () =>
+      modelContext.run(model, () =>
+        agent.reply(active.storeId, inbound.conversation_id, inbound.id),
+      );
+    await replyToInbound();
+    const withReply = await inbox.messages(active.storeId, inbound.conversation_id, {
+      limit: 10,
+    });
     const reply = withReply.items.find(({ authorType }) => authorType === 'ai');
     expect(reply?.body).toBe(priceReply);
     await dispatch.sendQueuedMessage(active.storeId, reply!.id);
     const dispatchedAt = performance.now();
-    expect(sentMeta).toHaveBeenCalledTimes(index + 1);
-    const delivered = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
+    expect(countDispatches()).toBe(1);
+    const delivered = await inbox.messages(active.storeId, inbound.conversation_id, {
+      limit: 10,
+    });
     expect(delivered.items.find(({ id }) => id === reply!.id)?.status).toBe('sent');
     replyMs.push(dispatchedAt - startedAt);
 
     expect(await messaging.receiveInboundMessage(active.storeId, event)).toBe('duplicate');
-    await agent.reply(active.storeId, inbound.conversation_id, inbound.id);
+    await replyToInbound();
     await dispatch.sendQueuedMessage(active.storeId, reply!.id);
-    expect(sentMeta).toHaveBeenCalledTimes(index + 1);
+    expect(countDispatches()).toBe(1);
     const replayed = await inbox.messages(active.storeId, inbound.conversation_id, { limit: 10 });
     expect(replayed.items).toHaveLength(2);
     expect(replayed.items.find(({ id }) => id === reply!.id)?.status).toBe('sent');
   }
 
+  for (let first = 0; first < sampleSize; first += concurrency) {
+    const batch = Array.from({ length: Math.min(concurrency, sampleSize - first) }, (_, offset) =>
+      replayConversation(first + offset),
+    );
+    for (const result of await Promise.allSettled(batch)) {
+      if (result.status === 'rejected') throw result.reason;
+    }
+  }
+
   expect(conversations.size).toBe(sampleSize);
   expect(sentMeta).toHaveBeenCalledTimes(sampleSize);
-  const p95 = (timings: number[]) =>
-    Math.round(timings.sort((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1]!);
+  const percentile = (timings: number[], share: number) =>
+    Math.round(timings.sort((a, b) => a - b)[Math.ceil(timings.length * share) - 1]!);
   await annotate(
     JSON.stringify({
       conversations: sampleSize,
-      inboxP95Ms: p95(intakeMs),
-      replyP95Ms: p95(replyMs),
+      concurrency,
+      inboxP95Ms: percentile(intakeMs, 0.95),
+      replyP50Ms: percentile(replyMs, 0.5),
+      replyP95Ms: percentile(replyMs, 0.95),
     }),
     'launch-inbox',
   );
