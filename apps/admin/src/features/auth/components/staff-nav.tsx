@@ -1,67 +1,37 @@
 import Link from 'next/link';
 
-import { abuseReportReviewRoles } from '@dakly/contracts/admin';
+import { abuseReportReviewRoles, staffRoles } from '@dakly/contracts/admin';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 
-export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
+type StaffRole = StaffIdentity['role'];
+
+const billingRoles: readonly StaffRole[] = ['super_admin', 'finance', 'analyst'];
+
+const staffLinks: { href: string; label: string; roles: readonly StaffRole[] }[] = [
+  { href: '/account-recovery', label: 'Recover shop account', roles: ['support', 'super_admin'] },
+  { href: '/shops', label: 'Shops', roles: staffRoles },
+  { href: '/data-requests', label: 'Data requests', roles: ['support', 'super_admin'] },
+  { href: '/abuse-reports', label: 'Abuse reports', roles: abuseReportReviewRoles },
+  { href: '/support', label: 'Support access', roles: staffRoles },
+  { href: '/operations', label: 'Operations', roles: ['super_admin', 'ops', 'analyst'] },
+  { href: '/announcements', label: 'Announcements', roles: ['super_admin', 'ops'] },
+  { href: '/plans', label: 'Plans and prices', roles: billingRoles },
+  { href: '/pricing', label: 'AI packs and credits', roles: billingRoles },
+  { href: '/reconciliation', label: 'Reconciliation', roles: billingRoles },
+  { href: '/staff', label: 'Staff accounts', roles: ['super_admin'] },
+  { href: '/audit', label: 'Staff audit history', roles: ['super_admin'] },
+];
+
+export function StaffNav({ role }: { role: StaffRole }) {
   return (
     <nav className="flex flex-wrap gap-4">
-      {['support', 'super_admin'].includes(role) ? (
-        <Link href="/account-recovery" className="text-action underline">
-          Recover shop account
-        </Link>
-      ) : null}
-      <Link href="/shops" className="text-action underline">
-        Shops
-      </Link>
-      {['support', 'super_admin'].includes(role) ? (
-        <Link href="/data-requests" className="text-action underline">
-          Data requests
-        </Link>
-      ) : null}
-      {abuseReportReviewRoles.includes(role) ? (
-        <Link href="/abuse-reports" className="text-action underline">
-          Abuse reports
-        </Link>
-      ) : null}
-      <Link href="/support" className="text-action underline">
-        Support access
-      </Link>
-      {['super_admin', 'ops', 'analyst'].includes(role) ? (
-        <Link href="/operations" className="text-action underline">
-          Operations
-        </Link>
-      ) : null}
-      {['super_admin', 'ops'].includes(role) ? (
-        <Link href="/announcements" className="text-action underline">
-          Announcements
-        </Link>
-      ) : null}
-      {['super_admin', 'finance', 'analyst'].includes(role) ? (
-        <Link href="/plans" className="text-action underline">
-          Plans and prices
-        </Link>
-      ) : null}
-      {['super_admin', 'finance', 'analyst'].includes(role) ? (
-        <Link href="/pricing" className="text-action underline">
-          AI packs and credits
-        </Link>
-      ) : null}
-      {['super_admin', 'finance', 'analyst'].includes(role) ? (
-        <Link href="/reconciliation" className="text-action underline">
-          Reconciliation
-        </Link>
-      ) : null}
-      {role === 'super_admin' ? (
-        <>
-          <Link href="/staff" className="text-action underline">
-            Staff accounts
+      {staffLinks
+        .filter((link) => link.roles.includes(role))
+        .map((link) => (
+          <Link key={link.href} href={link.href} className="text-action underline">
+            {link.label}
           </Link>
-          <Link href="/audit" className="text-action underline">
-            Staff audit history
-          </Link>
-        </>
-      ) : null}
+        ))}
     </nav>
   );
 }

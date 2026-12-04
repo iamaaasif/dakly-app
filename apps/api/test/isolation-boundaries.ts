@@ -100,6 +100,11 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/staff-lifecycle.int.spec.ts',
+    boundary: 'super admin only, audited disabling and revocation for global staff accounts',
+    routes: ['POST /admin/staff/:staffId/disable', 'POST /admin/staff/:staffId/role'],
+  },
+  {
     evidence: 'admin/staff-roster.int.spec.ts',
     boundary:
       'super admin only, global staff account and session metadata without credential material',
