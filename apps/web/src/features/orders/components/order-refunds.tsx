@@ -37,7 +37,7 @@ export function OrderRefunds({ order }: { order: OrderDetail }) {
   );
   return (
     <>
-      {query.isError && !query.data ? (
+      {query.isError ? (
         <QueryError message="Could not load Nagad payments." onRetry={() => void query.refetch()} />
       ) : null}
       {notice ? (
@@ -45,26 +45,7 @@ export function OrderRefunds({ order }: { order: OrderDetail }) {
           Refund recorded.
         </p>
       ) : null}
-      {eligible.length ? (
-        <section aria-label="Nagad payments" className="space-y-2">
-          {eligible.map((link) => (
-            <div
-              key={link.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2"
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-medium">
-                  Nagad payment · {formatMoney(link.amountPoisha)}
-                </p>
-                <p className="text-sm wrap-anywhere text-text-muted">{link.gatewayTransactionId}</p>
-              </div>
-              <Button variant="secondary" onClick={() => setSelection(link)}>
-                Record refund
-              </Button>
-            </div>
-          ))}
-        </section>
-      ) : null}
+      <RefundablePayments links={eligible} onSelect={setSelection} />
       {selection ? (
         <OrderRefundDialog
           key={selection.id}
@@ -78,6 +59,34 @@ export function OrderRefunds({ order }: { order: OrderDetail }) {
         />
       ) : null}
     </>
+  );
+}
+
+function RefundablePayments({
+  links,
+  onSelect,
+}: {
+  links: OrderPaymentLink[];
+  onSelect: (link: OrderPaymentLink) => void;
+}) {
+  if (!links.length) return null;
+  return (
+    <section aria-label="Nagad payments" className="space-y-2">
+      {links.map((link) => (
+        <div
+          key={link.id}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Nagad payment · {formatMoney(link.amountPoisha)}</p>
+            <p className="text-sm wrap-anywhere text-text-muted">{link.gatewayTransactionId}</p>
+          </div>
+          <Button variant="secondary" onClick={() => onSelect(link)}>
+            Record refund
+          </Button>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -140,26 +149,34 @@ function OrderRefundDialog({
       closeDisabled={mutation.isPending}
     >
       <FormProvider {...form}>
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <RefundFields
             form={form}
             remaining={payment.refundablePoisha}
             needsCode={needsCode}
             pending={mutation.isPending}
           />
-          {mutation.error ? (
-            <p role="alert" className="text-danger">
-              {mutation.error.message}
-            </p>
-          ) : null}
-          <div className="flex justify-end">
-            <Button type="submit" loading={mutation.isPending}>
-              Record refund
-            </Button>
-          </div>
+          <RefundSubmit pending={mutation.isPending} error={mutation.error?.message} />
         </form>
       </FormProvider>
     </Dialog>
+  );
+}
+
+function RefundSubmit({ pending, error }: { pending: boolean; error?: string }) {
+  return (
+    <>
+      {error ? (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end">
+        <Button type="submit" loading={pending}>
+          Record refund
+        </Button>
+      </div>
+    </>
   );
 }
 

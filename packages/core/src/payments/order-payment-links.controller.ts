@@ -14,7 +14,6 @@ import {
   type CreateOrderPaymentLink,
   type OrderPaymentLink,
 } from '@dakly/contracts/payments';
-
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { RequirePermission } from '../platform/tenancy/access.decorators';
