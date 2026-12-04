@@ -41,6 +41,7 @@ import { channelConnections, smsSenderIds } from './channels';
 import { createdAt, id, isOneOf, timestamptz, updatedAt } from './columns';
 import { contactIdentities, contacts } from './contacts';
 import { postTargets } from './social';
+import { socialCommentReplyIndexes } from './social-comment-indexes';
 import { stores } from './stores';
 
 // One chat per contact per connected account. Three independent state fields (status, responder,
@@ -342,16 +343,7 @@ export const socialComments = pgTable(
       table.externalPostId,
       table.commentedAt,
     ),
-    index('social_comments_store_id_status_idx').on(table.storeId, table.status),
-    index('social_comments_post_target_id_idx').on(table.postTargetId),
-    index('social_comments_contact_id_idx').on(table.contactId),
-    index('social_comments_conversation_id_idx').on(table.conversationId),
-    uniqueIndex('social_comments_private_reply_receipt_idx')
-      .on(table.storeId, table.channelConnectionId, table.privateReplyExternalId)
-      .where(sql`${table.privateReplyExternalId} is not null`),
-    index('social_comments_contact_response_idx')
-      .on(table.storeId, table.contactId, table.privateReplyRespondedAt)
-      .where(sql`${table.privateReplyRespondedAt} is not null`),
+    ...socialCommentReplyIndexes(table),
     check('social_comments_classification', isOneOf(table.classification, commentClassifications)),
     check('social_comments_status', isOneOf(table.status, commentStatuses)),
   ],

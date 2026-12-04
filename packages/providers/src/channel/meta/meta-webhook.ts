@@ -160,6 +160,12 @@ function inboundReferral(...candidates: unknown[]): InboundReferral | null {
   return candidates.map((candidate) => referral.safeParse(candidate).data).find(Boolean) ?? null;
 }
 
+function quotedReply(message: { mid: string; reply_to?: unknown }) {
+  const reply = quotedMessageReply.safeParse(message.reply_to).data;
+  if (reply && reply.story === undefined && !reply.is_self_reply && reply.mid !== message.mid)
+    return { replyToExternalMessageId: reply.mid };
+}
+
 function inboundMessage(channel: MetaMessagingChannel, account: string, event: unknown) {
   const parsed = messagingEvent.safeParse(event).data;
   if (!parsed || parsed.recipient.id !== account || parsed.sender.id === account) return undefined;
@@ -172,17 +178,12 @@ function inboundMessage(channel: MetaMessagingChannel, account: string, event: u
       : [];
   });
   if (!message.text && attachments.length === 0) return undefined;
-  const reply = quotedMessageReply.safeParse(message.reply_to).data;
-  const parentId =
-    reply && reply.story === undefined && !reply.is_self_reply && reply.mid !== message.mid
-      ? reply.mid
-      : undefined;
   return {
     channel,
     accountExternalId: account,
     externalConversationId: sender.id,
     externalMessageId: message.mid,
-    ...(parentId && { replyToExternalMessageId: parentId }),
+    ...quotedReply(message),
     senderExternalId: sender.id,
     text: message.text || null,
     attachments,
