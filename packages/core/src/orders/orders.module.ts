@@ -16,6 +16,7 @@ import { ChatOrderTotalsRepository } from './chat-order-totals.repository';
 import { ChatOrdersService } from './chat-orders.service';
 import { KhataSalesRepository } from './khata-sales.repository';
 import { KhataSalesService } from './khata-sales.service';
+import { OrderAdvanceBreakdownRepository } from './order-advance-breakdown.repository';
 import { OrderAdvancesService } from './order-advances.service';
 import { OrderAttributionRepository } from './order-attribution.repository';
 import { OrderAttributionService } from './order-attribution.service';
@@ -99,6 +100,7 @@ import { PosSalesService } from './pos-sales.service';
     OrderShippingLabelsRepository,
     OrderShippingLabelsService,
     OrderAdvancesService,
+    OrderAdvanceBreakdownRepository,
     OrderReportingRepository,
     OrderBusyHoursRepository,
     OrderReportingService,

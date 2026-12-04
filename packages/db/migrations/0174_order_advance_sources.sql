@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD COLUMN "manual_advance_paid_poisha" bigint;

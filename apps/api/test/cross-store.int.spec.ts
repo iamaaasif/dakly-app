@@ -789,6 +789,14 @@ fixture('GET /l/pay/:code/quote', async () => {
   const publicId = await app.inject({ url: quoteUrl(link.id) });
   expect(publicId.statusCode, publicId.body).toBe(400);
   expect(publicId.json().error.code).toBe('VALIDATION_FAILED');
+  await f.admin.pool.query('update orders set manual_advance_paid_poisha=null where id=$1', [
+    orderId,
+  ]);
+  const untracked = await app.inject({ url: quoteUrl(code) });
+  expect(untracked.statusCode).toBe(404);
+  expect(untracked.json()).toEqual(absent.json());
+  await f.admin.pool.query('update orders set manual_advance_paid_poisha=0 where id=$1', [orderId]);
+
   const malformed = await app.inject({ url: quoteUrl('not-a-uuid') });
   expect(malformed.statusCode).toBe(400);
 
@@ -986,6 +994,41 @@ fixture('POST /orders/:orderId/payment-links/:intentId/void', async () => {
   expect(
     (await success(a, 'GET', `/orders/${foreign}/payment-links`, 200)).json()[0].isVoided,
   ).toBe(false);
+});
+
+fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
+  const { a, b } = await pair();
+  const orderId = await order(a);
+  const credentialId = await paymentCredential(a);
+  const link = (
+    await success(a, 'POST', `/orders/${orderId}/payment-links`, 201, {
+      gateway: 'nagad',
+      credentialId,
+      kind: 'full',
+    })
+  ).json() as { id: string; amountPoisha: number };
+  await f.admin.pool.query(
+    "update payment_intents set status='succeeded', verified_amount_poisha=amount_poisha where id=$1",
+    [link.id],
+  );
+  const url = (id: string) => `/orders/${orderId}/payment-links/${id}/refunds`;
+  const input = {
+    amountPoisha: 3000,
+    idempotencyKey: randomUUID(),
+    reason: 'Returned in the Nagad panel',
+    gatewayReference: 'refund-42',
+  };
+  await hidden(b, 'POST', url, link.id, () => input);
+  expect((await f.request(a.member, 'POST', url(link.id), input)).statusCode).toBe(403);
+  await success(a, 'POST', url(link.id), 400, { ...input, approvedWithTwoFactor: true });
+  expect((await success(a, 'POST', url(link.id), 201, input)).json()).toMatchObject({
+    status: 'recorded_manually',
+    amountPoisha: 3000,
+  });
+  expect(await f.row('orders', orderId)).toMatchObject({ cod_amount_poisha: 3000 });
+  expect((await success(a, 'GET', `/orders/${orderId}/payment-links`, 200)).json()).toMatchObject([
+    { id: link.id, refundablePoisha: link.amountPoisha - 3000 },
+  ]);
 });
 
 fixture('POST /orders/:orderId/stage', async () => {
