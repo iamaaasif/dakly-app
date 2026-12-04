@@ -1,16 +1,19 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import type {
-  ConfirmProductPhotoInput,
-  ProductPhotoResponse,
-  ProductPhotoUploadInput,
-  ProductPhotoUploadResponse,
+import {
+  productPhotoUploadSchema,
+  type ConfirmProductPhotoInput,
+  type ProductPhotoResponse,
+  type ProductPhotoUploadInput,
+  type ProductPhotoUploadResponse,
 } from '@dakly/contracts/products';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { screenStoredImage } from '../platform/file-storage/screened-upload';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { ProductMediaRepository } from './product-media.repository';
@@ -32,6 +35,7 @@ export class ProductMediaService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   async requestUpload(
@@ -52,29 +56,31 @@ export class ProductMediaService {
     input: ConfirmProductPhotoInput,
   ): Promise<ProductPhotoResponse> {
     await this.assertRoomForPhoto(storeId);
-    const objectKey = `stores/${storeId}/products/${input.fileId}`;
-    const metadata = await measureVendorCall(
-      this.logger,
-      'product_media_metadata',
-      'Product media metadata request measured',
-      () => this.storage.getObjectMetadata(objectKey),
-    );
-    if (
-      !metadata ||
-      metadata.sizeBytes !== input.sizeBytes ||
-      metadata.contentType !== input.contentType
-    )
-      throw productError('PRODUCT_PHOTO_UPLOAD_INVALID');
+    const photo = await this.screenPhoto(storeId, input);
     const now = this.clock.now();
     const added = await this.repository.insertPhoto(storeId, {
       ...input,
-      objectKey,
+      ...photo,
       uploadedByUserId: userId,
       createdAt: now,
       expiresAt: new Date(now.getTime() + UNATTACHED_PHOTO_HOURS * 3_600_000),
     });
     if (!added) throw productError('PRODUCT_PHOTO_ALREADY_ADDED');
-    return { id: input.fileId, url: this.storage.createDownloadUrl(objectKey, 15 * 60) };
+    return { id: input.fileId, url: this.storage.createDownloadUrl(photo.objectKey, 15 * 60) };
+  }
+
+  async screenPhoto(storeId: string, input: ConfirmProductPhotoInput) {
+    const sourceKey = `stores/${storeId}/products/${input.fileId}`;
+    const maxBytes = productPhotoUploadSchema.shape.sizeBytes.maxValue ?? input.sizeBytes;
+    const photo = await measureVendorCall(
+      this.logger,
+      'product_photo_screening',
+      'Product photo screening measured',
+      () => screenStoredImage(this.storage, this.uploads, sourceKey, input, maxBytes),
+    );
+    if (photo.kind !== 'stored') throw productError('PRODUCT_PHOTO_UPLOAD_INVALID');
+    const { objectKey, contentType, sizeBytes } = photo;
+    return { objectKey, contentType, sizeBytes };
   }
 
   // Runs inside the create transaction, so a missing or already used photo cancels the product.

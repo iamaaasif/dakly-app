@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type {
@@ -27,7 +27,6 @@ import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
-import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { StoresService } from '../stores/stores.service';
 import { ProductBrandsService } from './product-brands.service';
@@ -51,7 +50,6 @@ type ProductCreateOptions = { showNegotiationPrices?: boolean; source?: ProductS
 
 @Injectable()
 export class ProductsService {
-  private readonly logger = new Logger(ProductsService.name);
   constructor(
     @Inject(ProductsRepository) private readonly repository: ProductsRepository,
     @Inject(ProductOrderVariantsRepository)
@@ -306,19 +304,7 @@ export class ProductsService {
   ): Promise<ProductResponse> {
     if (!(await this.repository.findById(storeId, productId)))
       throw productError('PRODUCT_NOT_FOUND');
-    const objectKey = `stores/${storeId}/products/${input.fileId}`;
-    const metadata = await measureVendorCall(
-      this.logger,
-      'product_photo_metadata',
-      'Product photo metadata request measured',
-      () => this.storage.getObjectMetadata(objectKey),
-    );
-    if (
-      !metadata ||
-      metadata.sizeBytes !== input.sizeBytes ||
-      metadata.contentType !== input.contentType
-    )
-      throw productError('PRODUCT_PHOTO_UPLOAD_INVALID');
+    const photo = await this.media.screenPhoto(storeId, input);
     return this.transaction.runLocked(storeId, async () => {
       const product = await this.repository.findById(storeId, productId);
       if (!product) throw productError('PRODUCT_NOT_FOUND');
@@ -328,7 +314,7 @@ export class ProductsService {
       if (
         !(await this.repository.insertPhoto(storeId, {
           ...input,
-          objectKey,
+          ...photo,
           uploadedByUserId: actor.kind === 'user' ? actor.userId : null,
           createdAt: now,
         }))

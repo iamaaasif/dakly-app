@@ -7443,7 +7443,13 @@ fixture('GET /account-recovery-history', async () => {
   ).toEqual([bId]);
 });
 
-const photoInput = { contentType: 'image/png', sizeBytes: 4 };
+const photoBytes = new Uint8Array(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+    'base64',
+  ),
+);
+const photoInput = { contentType: 'image/png', sizeBytes: photoBytes.length };
 async function uploadedPhoto(shop: Shop, productId: string) {
   const issued = (
     await success(shop, 'POST', `/products/${productId}/photos/upload-url`, 200, photoInput)
@@ -7451,7 +7457,7 @@ async function uploadedPhoto(shop: Shop, productId: string) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7515,7 +7521,9 @@ fixture('POST /products/:productId/photos/confirm', async () => {
   expect(new URL(url).searchParams.get('X-Amz-Expires')).toBe('900');
   const download = await fetch(url);
   expect(download.status).toBe(200);
-  expect(new Uint8Array(await download.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+  expect(new Uint8Array(await download.arrayBuffer()).subarray(0, 8)).toEqual(
+    photoBytes.subarray(0, 8),
+  );
   const before = await f.row('products', foreignId);
   await hidden(
     b,
@@ -7582,7 +7590,7 @@ async function uploadedVariantPhoto(shop: Shop, ids: { id: string; variantId: st
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7710,7 +7718,7 @@ async function uploadedProductPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7756,7 +7764,7 @@ async function uploadedPostPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };

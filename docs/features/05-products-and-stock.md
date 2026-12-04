@@ -315,13 +315,10 @@ minutes and sign the declared content type and exact byte length. Only JPEG, PNG
 and WebP are accepted, up to 5,242,880 bytes. Keys are
 `stores/<store_id>/products/<uuid>`.
 
-Confirmation checks the object size and type before opening a store transaction.
-It then records a ready `files` row and appends the photo to the product together
-with `product.updated`. Photo changes are serialized per store, including the
-limit of ten photos. Reordering includes every current photo id once. Removing a
-photo detaches it and sets its file expiry for later object cleanup; this task
-does not run the object purge. Unconfirmed uploads have no file row; their object
-cleanup is also unimplemented. Scanning and image re-encoding wait for OPS-4.
+Confirmation checks the object size and type, scans the photo, and re-encodes it before opening a store transaction. The ready file row points to a screened copy the upload URL cannot overwrite. The same check applies to product, variant and pending product media photos. The worker sweeps unused uploads after 24 hours.
+Photo changes are serialized per store and keep the ten-photo limit. Reordering includes every photo ID once. Removing a photo detaches it and sets its file expiry for cleanup.
+
+Product imports use the same CSV scanner as customer and POS imports before preview or row writes. The report escapes spreadsheet formulas.
 
 Product detail and list responses include ordered `photos` with signed download
 URLs lasting fifteen minutes. File metadata, product details and variants are
