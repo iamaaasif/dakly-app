@@ -16,7 +16,12 @@ export class DraftSuggestedReply implements JobHandler {
   constructor(@Inject(SuggestedReplyService) private readonly suggestions: SuggestedReplyService) {}
 
   async handle(data: unknown) {
-    const { storeId, payload } = jobData.parse(data);
-    await this.suggestions.draft(storeId, payload.conversationId, payload.reason);
+    const { storeId, payload, occurredAt } = jobData.parse(data);
+    await this.suggestions.draft(
+      storeId,
+      payload.conversationId,
+      payload.reason,
+      new Date(occurredAt),
+    );
   }
 }

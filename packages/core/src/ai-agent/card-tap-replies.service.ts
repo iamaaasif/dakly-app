@@ -13,6 +13,13 @@ const GONE = 'দুঃখিত, পণ্যটি এখন পাওয়�
 
 // What the shop says when a customer taps a card button. It comes from the product, with no model,
 // so a price or a sold-out size can never be misquoted.
+export type CardTapRequest = {
+  conversationId: string;
+  tapId: string;
+  postback: string;
+  occurredAt: Date;
+};
+
 @Injectable()
 export class CardTapRepliesService {
   constructor(@Inject(ProductsService) private readonly products: ProductsService) {}

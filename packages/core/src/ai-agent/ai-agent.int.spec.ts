@@ -323,6 +323,26 @@ async function observe({ storeId }: Shop) {
   return { conversations, replies, notices, runs, usage };
 }
 
+it('drops a pre-recovery AI job even when there is a fresh message in its conversation', async () => {
+  const active = await shop();
+  const old = await receive(active, 'Old question');
+  const clock = app.get(Clock);
+  const reopened = new Date(clock.now().getTime() + 1);
+  await admin.pool.query(
+    "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+    [active.storeId, reopened.toISOString()],
+  );
+  vi.spyOn(clock, 'now').mockReturnValue(new Date(reopened.getTime() + 1));
+  const fresh = await receive(active, 'New question');
+  const model = vi.spyOn(FakeLlmDriver.prototype, 'respond');
+  await agent.reply(active.storeId, old.conversation_id, old.id);
+  expect(await queue.getJob(`ai-reply-${fresh.id}`)).toBeUndefined();
+  expect(model).not.toHaveBeenCalled();
+  expect(await intentEvents(active)).toEqual([]);
+  await agent.schedule(active.storeId, fresh.conversation_id, fresh.id);
+  expect(await queue.getJob(`ai-reply-${fresh.id}`)).toBeDefined();
+});
+
 it('replaces a delayed job for a burst and ignores a reordered event', async () => {
   const active = await shop();
   const first = await receive(active, 'Hello');

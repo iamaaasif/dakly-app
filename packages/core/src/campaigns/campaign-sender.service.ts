@@ -315,7 +315,7 @@ export class CampaignSenderService {
           await this.recordRefusal(storeId, submission, true);
           throw error;
         }));
-    if (!authorized || !canSubmit() || !(await this.stores.isActive(storeId))) {
+    if (!authorized || !canSubmit() || !(await this.stores.isActive(storeId, claimedAt))) {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
@@ -331,11 +331,13 @@ export class CampaignSenderService {
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
     const { id: recipientId, contactId } = recipient;
+    const operationKey = `campaign-${recipientId}`;
+    const originatedAt = claimedAt;
     let receipt: Awaited<ReturnType<MessagingService['send']>>;
     try {
       receipt = await this.messaging.send(
         storeId,
-        { channel: 'sms', contactId, body, destination, operationKey: `campaign-${recipientId}` },
+        { channel: 'sms', contactId, body, destination, operationKey, originatedAt },
         { storeId, name: sender },
       );
     } catch (error) {

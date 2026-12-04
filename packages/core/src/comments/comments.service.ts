@@ -17,6 +17,7 @@ import {
   automaticReplySkips,
   type ReplyBy,
   staffBy,
+  storeAllowsCommentReply,
   channelOf,
   privateReplyClosesAt,
   toResponse,
@@ -251,7 +252,7 @@ export class CommentsService {
     );
     if (!(await this.repository.claimPublicReply(storeId, id, this.clock.now(), by.scope)))
       throw commentError('COMMENT_ALREADY_REPLIED');
-    if (await this.stores.isSuspended(storeId)) {
+    if (!(await storeAllowsCommentReply(this.stores, storeId, by))) {
       await this.repository.releasePublicReply(storeId, id, this.clock.now());
       throw commentError('COMMENT_STORE_SUSPENDED');
     }

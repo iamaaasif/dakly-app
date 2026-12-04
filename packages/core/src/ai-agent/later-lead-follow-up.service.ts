@@ -143,6 +143,7 @@ export class LaterLeadFollowUpService {
   }
 
   private async followUpSettings(storeId: string, pending: Pending) {
+    if (await this.stores.isWorkObsolete(storeId, new Date(pending.lead.receivedAt))) return;
     const settings = await this.settings.enabled(storeId);
     if (!settings || !settingsAllow(pending.temperature, settings.rules.followUp)) return;
     if (!(await this.stores.settings(storeId)).extensions.includes('chats')) return;
