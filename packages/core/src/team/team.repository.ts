@@ -77,7 +77,9 @@ export class TeamRepository {
     const rows = await this.tenant.forStore(storeId, (tx) =>
       tx
         .update(memberships)
-        .set({ notificationPreferences: preferences })
+        .set({
+          notificationPreferences: sql`${memberships.notificationPreferences} || ${JSON.stringify(preferences)}::jsonb`,
+        })
         .where(
           and(
             eq(memberships.storeId, storeId),
@@ -88,6 +90,28 @@ export class TeamRepository {
         .returning({ id: memberships.id }),
     );
     return rows.length > 0;
+  }
+
+  async saveWhatsAppDigestConsent(storeId: string, userId: string, fingerprint: string | null) {
+    const rows = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .update(memberships)
+        .set({
+          notificationPreferences: fingerprint
+            ? sql`${memberships.notificationPreferences} || jsonb_build_object('whatsappDigestConsent', ${fingerprint}::text)`
+            : sql`${memberships.notificationPreferences} - 'whatsappDigestConsent'`,
+        })
+        .where(
+          and(
+            eq(memberships.storeId, storeId),
+            eq(memberships.userId, userId),
+            eq(memberships.builtInRole, 'owner'),
+            eq(memberships.status, 'active'),
+          ),
+        )
+        .returning({ id: memberships.id }),
+    );
+    return rows.length === 1;
   }
 
   async enabledOwnerId(storeId: string): Promise<string | undefined> {
