@@ -205,7 +205,7 @@ async function scheduledPost(storeId: string, state: 'scheduled' | 'publishing')
   await pool.query(
     `insert into post_targets(id,store_id,post_id,channel_connection_id,status,scheduled_for,external_post_id,published_at)
      values($1,$2,$3,$4,$5,now() + interval '1 hour',
-       case when $5='publishing' then $1::text else null end,
+       case when $5='publishing' then $1::uuid::text else null end,
        case when $5='publishing' then now() else null end)`,
     [targetId, storeId, postId, connectionId, state],
   );
