@@ -105,6 +105,12 @@ const groups = [
     routes: ['POST /admin/staff/:staffId/disable', 'POST /admin/staff/:staffId/role'],
   },
   {
+    evidence: 'admin/staff-roster.int.spec.ts',
+    boundary:
+      'super admin only, global staff account and session metadata without credential material',
+    routes: ['GET /admin/staff'],
+  },
+  {
     evidence:
       'admin/support.int.spec.ts; admin/staff-history.spec.ts; admin/staff-seal.int.spec.ts; admin/staff-recovery.int.spec.ts',
     boundary: 'approved staff cross-store metadata, audited recovery and break-glass operations',
