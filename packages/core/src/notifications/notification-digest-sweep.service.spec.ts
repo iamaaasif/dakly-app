@@ -14,8 +14,9 @@ const storeId = '019c01ea-cf15-7d31-a7f5-d73d66007ad8';
 function fixture() {
   const digests = { queuedTarget: vi.fn<NotificationDigestService['queuedTarget']>() };
   const queue = { add: vi.fn<Queue['add']>() };
-  const service = new NotificationDigestSweepService(digests, queue);
-  return { digests, queue, service };
+  const recipients = { hasCurrentConsent: vi.fn(async () => true) };
+  const service = new NotificationDigestSweepService(digests, queue, recipients);
+  return { digests, queue, recipients, service };
 }
 
 describe('NotificationDigestSweepService', () => {
@@ -65,5 +66,20 @@ describe('NotificationDigestSweepService', () => {
     digests.queuedTarget.mockResolvedValue(null);
     await service.enqueue(storeId);
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('leaves the weekly slot available until the owner has opted in', async () => {
+    const { service, digests, queue, recipients } = fixture();
+    digests.queuedTarget.mockResolvedValue({
+      ownerUserId: firstOwner,
+      cadence: 'weekly',
+      day: '2026-12-01',
+    });
+    recipients.hasCurrentConsent.mockResolvedValueOnce(false);
+    await service.enqueue(storeId);
+    expect(queue.add).not.toHaveBeenCalled();
+
+    await service.enqueue(storeId);
+    expect(queue.add).toHaveBeenCalledOnce();
   });
 });

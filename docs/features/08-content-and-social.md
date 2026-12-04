@@ -248,6 +248,8 @@ caption generation and checks generated text before scheduling.
 
 ### Web screens (SOC-5)
 
+Follower targeting is deferred from Release 1 (D55). Meta provides follower counts. Marketing audiences use people who have messaged the shop and given consent.
+
 The Social hub lists each connected Facebook Page and Instagram account with its status, then the signed-in person's drafts, and shows a reconnect banner for an account whose access expired. Connect account opens the choice of Facebook Page or Instagram account, then the same Facebook sign-in dialog as Integrations (`components/meta-connect/`). Reconnect opens that dialog for the expired account. Where the screen differs from the design on purpose:
 
 - Follower counts are read from Meta once a day per store (`refresh-follower-counts`, swept by `queue-follower-refreshes`) and kept on `channel_connections.follower_count`. A count Meta does not give keeps the last one. The TikTok row has a Notify me button that saves one row per person in `platform_interests` (`GET /social/platform-interests`, `PUT` and `DELETE /social/platform-interests/tiktok`, any member who can see Social); pressing it again takes the request back. Draft rows show the first photo as a thumbnail; post responses carry `photos` (id and a 15 minute download link for each ready photo, in post order; a photo that is not ready is left out).

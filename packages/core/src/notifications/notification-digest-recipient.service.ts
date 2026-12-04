@@ -57,6 +57,10 @@ export class NotificationDigestRecipientService {
     });
   }
 
+  async hasCurrentConsent(storeId: string, ownerUserId: string) {
+    return (await this.authorizeDispatch(storeId, ownerUserId, async () => true)) === true;
+  }
+
   private withIdentity<T>(
     storeId: string,
     userId: string,
