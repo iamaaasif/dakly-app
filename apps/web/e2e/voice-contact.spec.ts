@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import { customerVoiceInputSchema, type CustomerVoiceDraft } from '@dakly/contracts/customer-voice';
 import { createDatabase } from '@dakly/db/client';
@@ -30,7 +30,7 @@ async function openVoiceDialog(page: Page) {
   return page.getByRole('dialog', { name: 'Add contact by voice' });
 }
 
-async function captureVoiceEvidence(page: Page, name: string, fullPage = false) {
+async function captureVoiceEvidence(page: Page, name: string, reveal?: Locator) {
   const evidence = 'e2e-artifacts/cus-10';
   await mkdir(evidence, { recursive: true });
   const original = page.viewportSize();
@@ -39,7 +39,8 @@ async function captureVoiceEvidence(page: Page, name: string, fullPage = false) 
     [360, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.screenshot({ path: `${evidence}/${name}-${width}.png`, fullPage });
+    await reveal?.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${evidence}/${name}-${width}.png` });
   }
   if (original) await page.setViewportSize(original);
 }
@@ -198,7 +199,11 @@ test('reviews a voice draft and only saves after the contact form is confirmed',
     expect(before.rows).toEqual([]);
 
     await page.evaluate(async () => document.fonts.ready);
-    await captureVoiceEvidence(page, 'voice-review', true);
+    await captureVoiceEvidence(
+      page,
+      'voice-review',
+      dialog.getByRole('button', { name: 'Use a different recording' }),
+    );
 
     await fullName.fill('রিনা আক্তার');
     await dialog.getByRole('button', { name: 'Save contact' }).click();
