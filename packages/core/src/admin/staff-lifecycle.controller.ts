@@ -35,6 +35,7 @@ export class StaffLifecycleController {
   ) {
     return this.lifecycle.disable(request.staff, staffId.toLowerCase(), input.reason, request.ip);
   }
+
   @Post(':staffId/role')
   @HttpCode(204)
   changeRole(
