@@ -18,7 +18,7 @@ const dhakaMonth = new Intl.DateTimeFormat('sv-SE', {
 export class CompanyReportsService {
   constructor(
     @Inject(AdminHomeRepository)
-    private readonly repository: Pick<AdminHomeRepository, 'currentCompanyMetrics'>,
+    private readonly repository: Pick<AdminHomeRepository, 'companyReport'>,
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
@@ -27,16 +27,12 @@ export class CompanyReportsService {
     const month = dhakaMonth.format(asOf);
     const from = startOfDayIn(DHAKA_TIME_ZONE, new Date(`${month}-01T12:00:00Z`));
     const billing = companyReportBillingRoles.includes(role);
-    const { signUps, newPayingShops, mrrPoisha } = await this.repository.currentCompanyMetrics(
-      from,
-      asOf,
-      billing,
-    );
+    const { signUps, ...billingMetrics } = await this.repository.companyReport(from, asOf, billing);
     return {
       month,
       asOf: asOf.toISOString(),
       signUps,
-      ...(billing && { newPayingShops, mrrPoisha }),
+      ...(billing && billingMetrics),
     };
   }
 }

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import type { AssignedAdminRequest, CompanyMetrics } from '@dakly/contracts/admin-home';
+import type { CompanyReportMetrics } from '@dakly/contracts/company-reports';
 import type { Database } from '@dakly/db/client';
 
 import { DATABASE } from '../platform/database/database.tokens';
@@ -18,20 +19,29 @@ export class AdminHomeRepository {
   constructor(@Inject(DATABASE) private readonly database: Database) {}
 
   async currentCompanyMetrics(from: Date, asOf: Date, billing = true): Promise<CompanyMetrics> {
+    const { signUps, newPayingShops, mrrPoisha } = await this.companyReport(from, asOf, billing);
+    return { signUps, newPayingShops, mrrPoisha };
+  }
+
+  async companyReport(from: Date, asOf: Date, billing: boolean): Promise<CompanyReportMetrics> {
     const { rows } = await this.database.execute<{
       sign_ups: string;
       new_paying_shops: string;
       mrr_poisha: string | null;
+      paying_shops: string;
+      active_trials: string;
     }>(sql`
-      select sign_ups, new_paying_shops, mrr_poisha
-      from public.admin_company_metrics(${from.toISOString()}::timestamptz, ${asOf.toISOString()}::timestamptz, ${billing})
+      select sign_ups, new_paying_shops, mrr_poisha, paying_shops, active_trials
+      from public.admin_company_report(${from.toISOString()}::timestamptz, ${asOf.toISOString()}::timestamptz, ${billing})
     `);
     const [row] = rows;
-    if (!row) throw new Error('Admin home report returned no aggregate row');
+    if (!row) throw new Error('Company report returned no aggregate row');
     return {
       signUps: Number(row.sign_ups),
       newPayingShops: Number(row.new_paying_shops),
       mrrPoisha: row.mrr_poisha === null ? null : Number(row.mrr_poisha),
+      payingShops: Number(row.paying_shops),
+      activeTrials: Number(row.active_trials),
     };
   }
 

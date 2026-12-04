@@ -180,10 +180,10 @@ Super admins and Ops can open Announcements from Staff home. They can schedule B
 
 #### Metrics
 
-The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all staff. Super admins, finance, operations, and analysts also see new paying shops this month and current MRR. The scoped staff reporting function uses the ANA-4 glossary definitions and the discounted full-period price for prorated upgrades. Current MRR is unavailable when an older receipt is missing the period data needed to determine its discount. Historical month-end MRR, churn, trial conversion, and activation require dated reporting data.
+The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all staff. Super admins, finance, operations, and analysts also see new paying shops this month and a snapshot of paying shops, active trials, and MRR. Paying shops are shops with an active subscription and a verified paid period covering the report time. Active trials come from unexpired trial subscriptions. The scoped staff reporting function uses the ANA-4 glossary definitions and the discounted full-period price for prorated upgrades. Current MRR is unavailable when an older receipt is missing the period data needed to determine its discount. Historical month-end MRR, churn, trial conversion, and activation require dated reporting data.
 
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.
-- Paying shops, trials, trial-to-paid conversion, logo churn, revenue churn.
+- Trial-to-paid conversion, logo churn, revenue churn.
 - Activation: share of new shops that connected a channel and sent or received their first chat message within 14 days of signup.
 - Usage: messages, AI replies, orders created, campaign sends per day.
 - All definitions come from the Glossary tab; the admin panel uses the same metric service as the shop app, so numbers never disagree.

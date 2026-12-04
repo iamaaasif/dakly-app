@@ -10,7 +10,13 @@ it.each(['support', 'trust_safety'] as const)(
   (role) => {
     const basic = renderToStaticMarkup(
       <CompanyReportSummary
-        report={{ ...report, newPayingShops: 1, mrrPoisha: 120_000 }}
+        report={{
+          ...report,
+          newPayingShops: 1,
+          mrrPoisha: 120_000,
+          payingShops: 8,
+          activeTrials: 3,
+        }}
         role={role}
       />,
     );
@@ -18,6 +24,8 @@ it.each(['support', 'trust_safety'] as const)(
     expect(basic).toContain('New shop sign-ups');
     expect(basic).not.toContain('New paying shops');
     expect(basic).not.toContain('recurring revenue');
+    expect(basic).not.toContain('Paying shops');
+    expect(basic).not.toContain('Active trials');
   },
 );
 
@@ -25,9 +33,14 @@ it.each(['super_admin', 'finance', 'ops', 'analyst'] as const)(
   'shows zero billing figures to %s',
   (role) => {
     const full = renderToStaticMarkup(
-      <CompanyReportSummary report={{ ...report, newPayingShops: 0, mrrPoisha: 0 }} role={role} />,
+      <CompanyReportSummary
+        report={{ ...report, newPayingShops: 0, mrrPoisha: 0, payingShops: 0, activeTrials: 0 }}
+        role={role}
+      />,
     );
     expect(full).toContain('New paying shops');
+    expect(full).toContain('Paying shops');
+    expect(full).toContain('Active trials');
     expect(full).toContain('>0</dd>');
     expect(full).toContain('৳0');
   },
