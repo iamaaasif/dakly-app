@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { Queue } from 'bullmq';
 import { describe, expect, it } from 'vitest';
 
+import { NotificationDigestModule } from '@dakly/core/notifications/notification-digest.module';
 import { SocialPublishingModule } from '@dakly/core/social/social-publishing.module';
 
 import { JobSchedulers } from '../src/job-schedulers';
@@ -10,6 +11,7 @@ import { WorkerModule } from '../src/worker.module';
 function recordingQueue() {
   const schedulers: unknown[][] = [];
   const added: unknown[][] = [];
+  const removed: string[] = [];
   const queue = {
     add: async (...args: unknown[]) => {
       added.push(args);
@@ -18,8 +20,11 @@ function recordingQueue() {
     upsertJobScheduler: async (...args: unknown[]) => {
       schedulers.push(args);
     },
+    removeJobScheduler: async (name: string) => {
+      removed.push(name);
+    },
   } as unknown as Queue;
-  return { queue, schedulers, added };
+  return { queue, schedulers, added, removed };
 }
 
 const scheduler = (name: string, schedule: number | { pattern: string; tz: string } = 30000) => [
@@ -44,6 +49,30 @@ describe('Worker job schedulers', () => {
       expect.objectContaining({ module: SocialPublishingModule }),
     ]);
   });
+
+  it('registers the digest module and its hourly schedule only for a configured pilot', async () => {
+    expect(WorkerModule.register(undefined, true).imports).toEqual([]);
+    expect(WorkerModule.register('fake').imports).not.toContain(NotificationDigestModule);
+    expect(WorkerModule.register('fake', true).imports).toContain(NotificationDigestModule);
+
+    const bulk = recordingQueue();
+    await new NotificationDigestModule(bulk.queue).onApplicationBootstrap();
+    expect(bulk.schedulers).toEqual([scheduler('queue-notification-digests', 3600000)]);
+  });
+
+  it.each([false, true])(
+    'cleans up a persisted digest scheduler when the pilot is disabled (%s)',
+    async (digestEnabled) => {
+      const bulk = recordingQueue();
+      const { queue } = recordingQueue();
+      const schedulers = new JobSchedulers(queue, bulk.queue, queue, queue, queue, queue, {
+        metaEnabled: true,
+        digestEnabled,
+      });
+      await schedulers.onModuleInit();
+      expect(bulk.removed).toEqual(digestEnabled ? [] : ['queue-notification-digests']);
+    },
+  );
 
   it('registers post recovery every minute and the metrics sweep every hour under fixed ids', async () => {
     const sync = recordingQueue();
