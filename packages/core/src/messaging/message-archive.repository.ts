@@ -16,6 +16,19 @@ const monthEnd = (month: string) =>
 export class MessageArchiveRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
 
+  existingConversations(storeId: string, conversationIds: string[]): Promise<string[]> {
+    if (conversationIds.length === 0) return Promise.resolve([]);
+    return this.database.forStore(storeId, async (tx) => {
+      const ids = sql.join(
+        conversationIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      );
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        select id::text from conversations where store_id = ${storeId} and id in (${ids})`);
+      return rows.map(({ id }) => id);
+    });
+  }
+
   // Conversation months that ended at least 12 months ago, oldest first. Only whole months are
   // listed, so one archive object holds every message of its conversation and month.
   expiredGroups(storeId: string, limit: number): Promise<ArchiveGroup[]> {
@@ -59,8 +72,16 @@ export class MessageArchiveRepository {
 
   // One statement in one transaction. If the count differs from what was exported, the whole
   // delete rolls back, so a retry never writes a smaller archive over a complete one.
-  deleteGroup(storeId: string, group: ArchiveGroup, exportedRows: number): Promise<void> {
+  deleteGroup(storeId: string, group: ArchiveGroup, exportedRows: number): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
+      // Erasure locks the contact before collecting attachments. Once its lock is ours, it
+      // either erased this conversation or will see the verified archive after this commit.
+      const contacts = await tx.execute(sql`
+        select 1 from conversations c
+        join contacts customer on customer.store_id = c.store_id and customer.id = c.contact_id
+        where c.store_id = ${storeId} and c.id = ${group.conversationId}
+        for key share of customer`);
+      if (contacts.rows.length === 0) return false;
       const { rows } = await tx.execute<{ count: number }>(sql`
         with removed as (
           delete from messages
@@ -69,6 +90,7 @@ export class MessageArchiveRepository {
           returning 1)
         select count(*)::int as count from removed`);
       if (rows[0]?.count !== exportedRows) throw messagingError('MESSAGE_ARCHIVE_COUNT_CHANGED');
+      return true;
     });
   }
 }

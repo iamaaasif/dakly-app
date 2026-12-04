@@ -139,6 +139,50 @@ export class CampaignSendingRepository {
     return next?.id;
   }
 
+  lockCampaignsForRecovery(storeId: string) {
+    return this.database.inTransaction(storeId, (tx) =>
+      tx
+        .select({ id: campaigns.id, status: campaigns.status })
+        .from(campaigns)
+        .where(
+          and(
+            eq(campaigns.storeId, storeId),
+            or(
+              inArray(campaigns.status, ['approving', 'scheduled', 'sending', 'paused']),
+              and(
+                eq(campaigns.status, 'cancelled'),
+                sql`${campaigns.settlementPendingAt} is not null`,
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(campaigns.id))
+        .for('update'),
+    );
+  }
+
+  // Undo claims that have yet to authorize this attempt. Keep earlier ambiguous submissions
+  // eligible for reconciliation and leave current authorizations and provider receipts intact.
+  retireUnsubmittedForRecovery(storeId: string, campaignId: string) {
+    const { status, claimedAt, dispatchStartedAt, providerMessageId } = campaignRecipients;
+    return this.database.inTransaction(storeId, (tx) =>
+      tx
+        .update(campaignRecipients)
+        .set({
+          status: sql`case when ${dispatchStartedAt} is null then 'cancelled' else 'sending' end`,
+          claimedAt: dispatchStartedAt,
+        })
+        .where(
+          and(
+            recipientsWhere(storeId, campaignId),
+            eq(status, 'sending'),
+            isNull(providerMessageId),
+            or(isNull(dispatchStartedAt), lt(dispatchStartedAt, claimedAt)),
+          ),
+        ),
+    );
+  }
+
   async lockNextRecipient(
     storeId: string,
     campaign: Pick<Campaign, 'id' | 'status'>,
