@@ -29,6 +29,7 @@ import { ReconciliationModule } from '../reconciliation/reconciliation.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
+import { SocialRecoveryModule } from '../social/social-recovery.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
@@ -137,6 +138,7 @@ import { WalletCreditService } from './wallet-credit.service';
     PaymentsModule,
     DataRequestsModule,
     ContactErasureModule,
+    SocialRecoveryModule,
     StoresModule,
     NotificationsModule,
   ],
