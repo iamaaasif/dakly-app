@@ -3,11 +3,13 @@ import sharp from 'sharp';
 
 import { instagramPhotoCrop } from '@dakly/contracts/instagram-photo-crop';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import type { MetaPost } from '@dakly/providers/social/meta-publishing-driver';
 
 import { AppError } from '../platform/errors/app-error';
 import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { HOUR_MS } from '../platform/time';
-import { validateInstagramPhotos } from './post-content';
+import { validateInstagramPhotos, validatePublishContent } from './post-content';
+import type { AccountKind, PendingPost } from './social-publishing.types';
 import { socialError } from './social.errors';
 
 const maximumPhotoBytes = 8 * 1024 * 1024;
@@ -117,4 +119,29 @@ async function cropInstagramPhoto(bytes: Uint8Array, position: number | undefine
     .resize({ width: maximumPhotoWidth, withoutEnlargement: true })
     .jpeg()
     .toBuffer();
+}
+
+export async function publishingContent({
+  storeId,
+  match: { post, target },
+  kind,
+  storage,
+  checkPhotos,
+}: {
+  storeId: string;
+  match: PendingPost;
+  kind: AccountKind;
+  storage: PhotoStorage & Pick<FileStorageDriver, 'createDownloadUrl'>;
+  checkPhotos: (fileIds: string[]) => Promise<PhotoFile[]>;
+}): Promise<MetaPost> {
+  const caption = target.captionOverride ?? post.caption ?? '';
+  const instagram = kind === 'instagram';
+  validatePublishContent(caption, post, instagram);
+  const files = await checkPhotos(post.mediaFileIds);
+  return {
+    kind: post.kind,
+    caption,
+    linkUrl: post.linkUrl,
+    photoUrls: await publishingPhotoUrls({ storeId, post, files, instagram, storage }),
+  };
 }

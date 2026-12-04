@@ -3,7 +3,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import {
   MetaPublishingError,
-  type MetaPost,
   type MetaPublishingDriver,
 } from '@dakly/providers/social/meta-publishing-driver';
 
@@ -20,8 +19,7 @@ import { MINUTE_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { measureMetaCall } from './meta-request-log';
 import { publishedSchedule } from './next-metrics-at';
-import { validatePublishContent } from './post-content';
-import { checkPublishingPhotos, publishingPhotoUrls } from './publishing-photos';
+import { checkPublishingPhotos, publishingContent } from './publishing-photos';
 import type * as Publishing from './social-publishing.types';
 import { publishError, socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
@@ -232,7 +230,7 @@ export class SocialPublishingService {
       throw socialError('POST_PUBLISH_UNCONFIRMED');
     }
     if (kind === 'instagram') return this.sendInstagram(storeId, match, authorization);
-    const content = await this.contentFor(storeId, match, kind);
+    const content = await this.postContent(storeId, match, kind);
     if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
     const photos = content.photoUrls.length
       ? await this.meta('facebook_upload_photos', () =>
@@ -244,26 +242,18 @@ export class SocialPublishingService {
     );
   }
 
-  private async contentFor(
+  private postContent(
     storeId: string,
-    { post, target }: Publishing.PendingPost,
+    match: Publishing.PendingPost,
     kind: Publishing.AccountKind,
-  ): Promise<MetaPost> {
-    const caption = target.captionOverride ?? post.caption ?? '';
-    validatePublishContent(caption, post, kind === 'instagram');
-    const files = await this.checkPhotos(storeId, post.mediaFileIds, kind, this.clock.now());
-    return {
-      kind: post.kind,
-      caption,
-      linkUrl: post.linkUrl,
-      photoUrls: await publishingPhotoUrls({
-        storeId,
-        post,
-        files,
-        instagram: kind === 'instagram',
-        storage: this.storage,
-      }),
-    };
+  ) {
+    return publishingContent({
+      storeId,
+      match,
+      kind,
+      storage: this.storage,
+      checkPhotos: (ids) => this.checkPhotos(storeId, ids, kind, this.clock.now()),
+    });
   }
 
   private async sendInstagram(
@@ -277,7 +267,7 @@ export class SocialPublishingService {
     if (containerId) {
       if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
     } else {
-      const content = await this.contentFor(storeId, match, 'instagram');
+      const content = await this.postContent(storeId, match, 'instagram');
       if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
       containerId = await this.meta('instagram_create_container', () =>
         driver.createInstagramContainer(account, content),
