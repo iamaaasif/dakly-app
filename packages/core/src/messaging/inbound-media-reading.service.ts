@@ -12,7 +12,10 @@ import type { LlmImage, LlmTranscriptionRequest } from '@dakly/providers/llm/llm
 
 import { AiService } from '../ai/ai.service';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { sourceOfScreenedUpload } from '../platform/file-storage/screened-upload';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { UsageService } from '../usage/usage.service';
+import { screenInboundAttachment, screenedInboundAttachmentKey } from './inbound-attachment-safety';
 import { InboundAttachmentsRepository } from './inbound-attachments.repository';
 import { messagingError } from './messaging.errors';
 import { readCustomerPhoto } from './prompts/read-customer-photo.v1';
@@ -40,6 +43,7 @@ export class InboundMediaReadingService {
     @Inject(AiService) private readonly ai: AiService,
     @Inject(UsageService) private readonly usage: UsageService,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   // The text lands on the message, so staff and the AI read the same words. Runs outside any
@@ -82,8 +86,24 @@ export class InboundMediaReadingService {
       attachment.objectKey,
       inboundAttachmentLimits[attachment.kind].maxBytes,
     );
-    if (file.kind !== 'found') return { kind: 'failed' };
-    const media = { contentType: attachment.contentType, bytes: file.bytes };
+    if (file.kind !== 'found' || file.bytes.byteLength !== attachment.sizeBytes)
+      return { kind: 'failed' };
+    const { objectKey, contentType } = attachment;
+    const alreadyScreened =
+      objectKey === screenedInboundAttachmentKey(storeId, messageId, index) ||
+      (objectKey.startsWith(`stores/${storeId}/website-chat/`) &&
+        sourceOfScreenedUpload(objectKey) !== undefined);
+
+    // Jobs queued before the upload gate can already have an attachment marked stored.
+    const bytes = alreadyScreened
+      ? file.bytes
+      : await screenInboundAttachment(this.uploads, attachment.kind, {
+          bytes: file.bytes,
+          contentType,
+        });
+    if (typeof bytes === 'string') return { kind: bytes === 'unavailable' ? 'retry' : 'failed' };
+
+    const media = { contentType, bytes };
     return attachment.kind === 'voice'
       ? this.transcribe(storeId, media, usageReference)
       : this.describe(storeId, media, caption, usageReference);

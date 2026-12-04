@@ -12,7 +12,7 @@ import { ChannelConnectionsService } from '../channels/channel-connections.servi
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
-import { matchesInboundBinaryType } from './inbound-binary-type';
+import { screenInboundAttachment, screenedInboundAttachmentKey } from './inbound-attachment-safety';
 import { InboundAttachmentsRepository } from './inbound-attachments.repository';
 import { messagingError } from './messaging.errors';
 
@@ -20,13 +20,6 @@ type Failure = (typeof messageAttachmentFailures)[number];
 type Pending = Extract<MessageAttachment, { status: 'pending' }>;
 type Target = { storeId: string; messageId: string; index: number; attachment: Pending };
 type Credential = Awaited<ReturnType<ChannelConnectionsService['prepareMetaSend']>>;
-
-const screeningFailures = {
-  invalid: 'type_not_allowed',
-  infected: 'rejected',
-  unavailable: 'unavailable',
-  too_large: 'too_large',
-} as const satisfies Record<string, Failure>;
 
 @Injectable()
 export class InboundAttachmentsService {
@@ -90,12 +83,10 @@ export class InboundAttachmentsService {
         : 'rejected';
     }
     if (download.kind !== 'downloaded') return download.kind;
-    const contentTypes: readonly string[] = limits.contentTypes;
-    if (!contentTypes.includes(download.contentType)) return 'type_not_allowed';
-    const bytes = await this.checkedBytes(kind, download, limits.maxBytes);
+    const bytes = await screenInboundAttachment(this.uploads, kind, download);
     if (typeof bytes === 'string') return bytes;
     // One fixed key per attachment: a retry after a crash writes the same object again.
-    const objectKey = `stores/${storeId}/messages/${messageId}/${index}`;
+    const objectKey = screenedInboundAttachmentKey(storeId, messageId, index);
     await this.storage.writeBytes(objectKey, bytes, download.contentType);
     await this.repository.settle(storeId, messageId, index, {
       kind,
@@ -105,30 +96,6 @@ export class InboundAttachmentsService {
       sizeBytes: bytes.byteLength,
     });
     return 'settled';
-  }
-
-  private async checkedBytes(
-    kind: Pending['kind'],
-    { bytes, contentType }: { bytes: Uint8Array; contentType: string },
-    maxBytes: number,
-  ): Promise<Uint8Array | Failure> {
-    if (kind === 'image') {
-      const screened = await this.uploads.screenImage(bytes, contentType, maxBytes);
-      return screened.kind === 'image' ? screened.bytes : screeningFailures[screened.kind];
-    }
-
-    if (bytes.byteLength > maxBytes) return 'too_large';
-    if (bytes.byteLength === 0) return 'type_not_allowed';
-    if (kind === 'file' && (contentType === 'application/pdf' || contentType === 'text/plain')) {
-      const screened = await this.uploads.screenDocument(bytes, contentType);
-      return screened.kind === 'pdf' || screened.kind === 'text'
-        ? bytes
-        : screeningFailures[screened.kind];
-    }
-
-    if (!(await matchesInboundBinaryType(bytes, contentType))) return 'type_not_allowed';
-    const verdict = await this.uploads.scan(bytes);
-    return verdict === 'clean' ? bytes : screeningFailures[verdict];
   }
 
   private async fail({ storeId, messageId, index, attachment }: Target, reason: Failure) {

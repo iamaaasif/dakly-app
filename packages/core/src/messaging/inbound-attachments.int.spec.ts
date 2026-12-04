@@ -218,7 +218,7 @@ it('copies the media once and does not download it again on a second run', async
   await job.handle(data, false);
   await job.handle(data, false);
 
-  const key = `stores/${shopA.storeId}/messages/${id}/0`;
+  const key = `stores/${shopA.storeId}/messages/${id}/0/screened`;
   expect(download).toHaveBeenCalledTimes(1);
   expect(download.mock.calls[0]?.slice(0, 2)).toEqual([
     'fake-rina-page-credential',
@@ -378,7 +378,7 @@ async function inboundDocument(contentType: string, bytes: Uint8Array) {
   return {
     copy: (finalAttempt: boolean) => service.copy(store.storeId, id, finalAttempt),
     message: () => onlyMessage(store.storeId),
-    key: `stores/${store.storeId}/messages/${id}/0`,
+    key: `stores/${store.storeId}/messages/${id}/0/screened`,
   };
 }
 
