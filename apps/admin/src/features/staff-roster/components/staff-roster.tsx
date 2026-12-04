@@ -9,6 +9,7 @@ import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 
 import { StaffAccountActions } from './staff-account-actions';
+import { StaffInviteGuidance } from './staff-invite-guidance';
 import { adminApi } from '@/lib/api-client';
 import { formatDate } from '@/lib/format-date';
 
@@ -28,7 +29,10 @@ export function StaffRoster() {
       <Link href="/" className="inline-flex min-h-10 items-center text-action underline">
         Staff home
       </Link>
-      <h1 className="text-xl font-semibold">Staff accounts</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">Staff accounts</h1>
+        <StaffInviteGuidance />
+      </div>
       <RosterResults cursor={cursor} />
     </main>
   );
