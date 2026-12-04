@@ -138,6 +138,8 @@ export class OrderPaymentLinksService {
 }
 
 function hasNoGatewayAdvance(intent: Intent) {
+  // Sandbox settlements have never contributed to a shop's order balance.
+  if (intent.isSandbox) return true;
   if (intent.verifiedAmountPoisha !== null || intent.succeededAt || intent.refundedPoisha > 0)
     return false;
   if (intent.status === 'created') return intent.gatewayPaymentId === null;
