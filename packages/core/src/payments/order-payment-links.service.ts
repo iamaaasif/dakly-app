@@ -35,7 +35,7 @@ export class OrderPaymentLinksService {
     this.payments.requireAvailableGateway(input.gateway);
     return this.transaction.run(storeId, async () => {
       const order = await this.orders.requestAdvance(storeId, orderId, () =>
-        this.hasPriorGatewayCheckout(storeId, orderId),
+        this.hasUnreconciledCheckout(storeId, orderId),
       );
       const amountPoisha = orderLinkAmount(input, order);
       const now = this.clock.now();
@@ -71,7 +71,7 @@ export class OrderPaymentLinksService {
       const order = await this.orders.requestAdvance(
         storeId,
         orderId,
-        () => this.hasPriorGatewayCheckout(storeId, orderId),
+        () => this.hasUnreconciledCheckout(storeId, orderId),
         contactId,
       );
       if (order.advancePaidPoisha > 0)
@@ -101,12 +101,9 @@ export class OrderPaymentLinksService {
     return intents.map((intent) => toLink(intent, canRefund));
   }
 
-  private async hasPriorGatewayCheckout(storeId: string, orderId: string) {
+  private async hasUnreconciledCheckout(storeId: string, orderId: string) {
     const intents = await this.repository.listForOrder(storeId, orderId);
-    return intents.some(
-      ({ status, gatewayPaymentId, verifiedAmountPoisha }) =>
-        status !== 'created' || gatewayPaymentId !== null || verifiedAmountPoisha !== null,
-    );
+    return intents.some((intent) => !hasNoGatewayAdvance(intent));
   }
 
   async void(storeId: string, orderId: string, intentId: string) {
@@ -138,6 +135,14 @@ export class OrderPaymentLinksService {
       );
     });
   }
+}
+
+function hasNoGatewayAdvance(intent: Intent) {
+  if (intent.verifiedAmountPoisha !== null || intent.succeededAt || intent.refundedPoisha > 0)
+    return false;
+  if (intent.status === 'created') return intent.gatewayPaymentId === null;
+  // Nagad's Aborted or Cancelled is terminal. Failed and expired payments can still report paid.
+  return intent.gateway === 'nagad' && intent.status === 'cancelled' && !!intent.gatewayPaymentId;
 }
 
 function reusableAdvance(
