@@ -336,7 +336,8 @@ export class CommentsService {
   private claimPrivateReply(storeId: string, row: CommentRow, by: ReplyBy, body: string) {
     return this.transaction.runLocked(storeId, async () => {
       const windowClosesAt = privateReplyClosesAt(row);
-      const contactId = await this.currentContactId(storeId, row);
+      const activeContactId = await this.activeAuthorContactId(storeId, row);
+      const contactId = activeContactId ?? row.contactId;
       if (contactId) {
         const { decision } = await this.sendPolicy.checkForSend(storeId, {
           contactId,
@@ -354,8 +355,8 @@ export class CommentsService {
       if (now >= windowClosesAt) throw commentError('COMMENT_PRIVATE_REPLY_EXPIRED');
       if (!(await this.repository.claimPrivateReply(storeId, row.id, now, by.scope)))
         throw commentError('COMMENT_PRIVATE_REPLY_USED');
-      if (by.scope !== 'staff' || !contactId || !row.publishedPostId) return body;
-      return this.trackPostLinks(storeId, row, row.publishedPostId, contactId, body, by.actor);
+      if (by.scope !== 'staff' || !activeContactId || !row.publishedPostId) return body;
+      return this.trackPostLinks(storeId, row, row.publishedPostId, activeContactId, body, by.actor);
     });
   }
 
@@ -391,13 +392,17 @@ export class CommentsService {
 
   // A comment can arrive before its author has a contact, so the contact saved on it may be missing or old.
   private async currentContactId(storeId: string, row: CommentRow) {
-    if (!row.authorExternalId) return row.contactId;
+    return (await this.activeAuthorContactId(storeId, row)) ?? row.contactId;
+  }
+
+  private async activeAuthorContactId(storeId: string, row: CommentRow) {
+    if (!row.authorExternalId) return;
     const identity = await this.identities.findActiveChannelIdentity(storeId, {
       channel: channelOf(row.kind),
       connectionId: row.channelConnectionId,
       externalId: row.authorExternalId,
     });
-    return identity?.contactId ?? row.contactId;
+    return identity?.contactId;
   }
 
   private async mayReplyAutomatically(storeId: string, contactId: string) {

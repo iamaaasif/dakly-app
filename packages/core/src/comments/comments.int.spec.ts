@@ -244,7 +244,7 @@ it('sends one private reply per comment even when two staff press at once', asyn
   expect(items[0]).toMatchObject({ status: 'replied', canReplyPrivately: false });
 });
 
-it.each([true, false])('binds private post links only with a known contact (%s)', async (known) => {
+it.each(['active', 'unlinked', 'stale'])('binds private post links only to an active identity (%s)', async (identity) => {
   const storeId = await shop();
   const postId = randomUUID();
   const contactId = randomUUID();
@@ -256,12 +256,14 @@ it.each([true, false])('binds private post links only with a known contact (%s)'
       from channel_connections where store_id = $1`,
     [storeId, postId, new Date(now.getTime() - MINUTE_MS)],
   );
-  if (known) {
+  if (identity !== 'unlinked') {
     await admin.pool.query('insert into contacts (id, store_id, name) values ($1, $2, $3)', [
       contactId,
       storeId,
       'Sadia Islam',
     ]);
+  }
+  if (identity === 'active') {
     await admin.pool.query(
       `insert into contact_identities (id, store_id, contact_id, channel_connection_id,
           channel, external_id)
@@ -271,6 +273,12 @@ it.each([true, false])('binds private post links only with a known contact (%s)'
     );
   }
   const comment = await stored(storeId, 'c-private-link');
+  if (identity === 'stale') {
+    await admin.pool.query(
+      'update social_comments set contact_id = $1 where store_id = $2 and id = $3',
+      [contactId, storeId, comment.id],
+    );
+  }
   const target = 'https://example.test/products/jamdani';
   const body = `Dekhun (${target}).`;
   const send = vi.spyOn(connections, 'sendMetaPrivateReply');
@@ -279,7 +287,7 @@ it.each([true, false])('binds private post links only with a known contact (%s)'
     'select code, contact_id, source_type, source_id, target_url from tracked_links where store_id = $1',
     [storeId],
   );
-  if (known) {
+  if (identity === 'active') {
     expect(rows).toEqual([
       {
         code: expect.any(String),
