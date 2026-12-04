@@ -3,7 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { MessagingService } from '../messaging/messaging.service';
-import type { SentMessage } from '../messaging/outgoing-channel-message';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
@@ -332,7 +331,7 @@ export class CampaignSenderService {
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
     const { id: recipientId, contactId } = recipient;
-    let receipt: SentMessage;
+    let receipt: Awaited<ReturnType<MessagingService['send']>>;
     try {
       receipt = await this.messaging.send(
         storeId,
