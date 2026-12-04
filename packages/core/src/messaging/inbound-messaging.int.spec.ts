@@ -390,6 +390,96 @@ it('stores a duplicate only once and makes one contact and conversation for conc
   ]);
 });
 
+it.each([
+  ['facebook_page', 'messenger'],
+  ['instagram', 'instagram'],
+] as const)(
+  'publishes an exact %s reply parent with its resolved identity',
+  async (kind, channel) => {
+    const storeId = await store();
+    const connectionId = await connection(storeId, kind);
+    const service = app.get(MessagingService);
+    const quoted = {
+      ...inbound(connectionId, 'quoted', 'এইটার দাম কত?', kind),
+      replyToExternalMessageId: 'm_original-private-reply',
+    };
+    const transaction = app.get(StoreTransaction);
+    const recordQuote = vi.fn(async () => {
+      expect(transaction.isOpen()).toBe(true);
+    });
+    expect(await service.receiveInboundMessage(storeId, quoted, recordQuote)).toBe('stored');
+    expect(await service.receiveInboundMessage(storeId, quoted, recordQuote)).toBe('duplicate');
+    expect(
+      await service.receiveInboundMessage(
+        storeId,
+        inbound(connectionId, 'ordinary', 'ধন্যবাদ', kind),
+        recordQuote,
+      ),
+    ).toBe('stored');
+
+    const { rows } = await admin.pool.query(
+      `select m.external_id, m.sender_identity_id, m.conversation_id, m.id, c.contact_id, e.payload
+       from outbox_events e
+       join messages m on m.store_id = e.store_id and m.id::text = e.payload->>'messageId'
+       join conversations c on c.store_id = m.store_id and c.id = m.conversation_id
+      where e.store_id = $1 and e.type = 'message.received'
+      order by m.external_id desc`,
+      [storeId],
+    );
+    expect(rows.map(({ external_id }) => external_id)).toEqual(['quoted', 'ordinary']);
+    const [reply, ordinary] = rows;
+    expect(reply.payload).toEqual({
+      messageId: reply.id,
+      conversationId: reply.conversation_id,
+      contactId: reply.contact_id,
+      channel,
+      replyToExternalMessageId: quoted.replyToExternalMessageId,
+      connectionId,
+      identityId: reply.sender_identity_id,
+    });
+    expect(recordQuote).toHaveBeenCalledTimes(1);
+    expect(recordQuote).toHaveBeenCalledWith({
+      messageId: reply.id,
+      conversationId: reply.conversation_id,
+      contactId: reply.contact_id,
+      replyToExternalMessageId: quoted.replyToExternalMessageId,
+      connectionId,
+      identityId: reply.sender_identity_id,
+    });
+    expect(ordinary.payload).toEqual({
+      messageId: ordinary.id,
+      conversationId: ordinary.conversation_id,
+      contactId: ordinary.contact_id,
+      channel,
+    });
+  },
+);
+
+it('rolls back an inbound quote if the synchronous record fails', async () => {
+  const storeId = await store();
+  const connectionId = await connection(storeId, 'instagram');
+  const service = app.get(MessagingService);
+  const quoted = {
+    ...inbound(connectionId, 'retry-quote', 'এইটার দাম কত?', 'instagram'),
+    replyToExternalMessageId: 'm_original-private-reply',
+  };
+  const recordQuote = vi.fn(async () => {
+    throw new Error('Quote record unavailable');
+  });
+
+  await expect(service.receiveInboundMessage(storeId, quoted, recordQuote)).rejects.toThrow(
+    'Quote record unavailable',
+  );
+  const { rows } = await admin.pool.query(
+    "select id from messages where store_id = $1 and external_id = 'retry-quote'",
+    [storeId],
+  );
+  expect(rows).toEqual([]);
+  expect(await service.receiveInboundMessage(storeId, quoted, async () => undefined)).toBe(
+    'stored',
+  );
+});
+
 it('invalidates an in-flight memory version once for a delayed earlier message', async () => {
   const storeId = await store(['chats']);
   const account = await connection(storeId);

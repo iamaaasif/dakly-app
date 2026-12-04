@@ -22,6 +22,7 @@ export type InboundMessage = {
   accountExternalId: string;
   externalConversationId: string;
   externalMessageId: string;
+  replyToExternalMessageId?: string;
   senderExternalId: string;
   text: string | null;
   attachments: InboundAttachment[];

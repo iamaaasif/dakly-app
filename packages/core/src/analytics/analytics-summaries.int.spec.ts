@@ -211,6 +211,70 @@ describe('Daily order summaries', () => {
     expect(await fixture.row('orders', outside)).toMatchObject({ attributed_touch_id: null });
   });
 
+  it('gives order credit to a later verified private reply under the seven-day post rule', async () => {
+    const storeId = fixture.a;
+    const phone = '01710000253';
+    const buyer = await postBuyer(storeId, phone);
+    const publishedAt = '2026-10-10T06:00:00Z';
+    const clickedPost = await publishedPost(storeId, publishedAt);
+    const quotedPost = await publishedPost(storeId, publishedAt);
+    const commentId = randomUUID();
+    const conversationId = randomUUID();
+    const db = fixture.connection.pool;
+    const {
+      rows: [target],
+    } = await db.query<{ id: string; channel_connection_id: string }>(
+      "update post_targets set external_post_id='quoted-post' where store_id=$1 and post_id=$2 returning id, channel_connection_id",
+      [storeId, quotedPost],
+    );
+    await db.query(
+      `insert into conversations(id,store_id,contact_id,channel_connection_id,channel)
+       values($1,$2,$3,$4,'messenger')`,
+      [conversationId, storeId, buyer, target.channel_connection_id],
+    );
+    try {
+      await db.query(
+        `insert into social_comments(id,store_id,channel_connection_id,post_target_id,
+          external_post_id,external_comment_id,contact_id,conversation_id,commented_at,
+          private_replied_at,private_reply_responded_at)
+         values($1::uuid,$2,$3,$4,'quoted-post',$1::text,$5,$6,$7,$7,$8)`,
+        [
+          commentId,
+          storeId,
+          target.channel_connection_id,
+          target.id,
+          buyer,
+          conversationId,
+          '2026-10-12T06:00:00Z',
+          '2026-10-15T06:00:00Z',
+        ],
+      );
+      const tap = await postTap(storeId, clickedPost, buyer, '2026-10-13T06:00:00Z');
+      const beforeQuote = await order(storeId, '2026-10-14T06:00:00Z', buyer, phone);
+      const atCutoff = await order(storeId, '2026-10-22T06:00:00Z', buyer, phone);
+      const afterCutoff = await order(storeId, '2026-10-22T06:00:00.001Z', buyer, phone);
+      const engine = app.get(OrderAttributionEngine);
+      for (const id of [beforeQuote, atCutoff, afterCutoff]) await engine.attribute(storeId, id);
+      expect(await fixture.row('orders', beforeQuote)).toMatchObject({ attributed_touch_id: tap });
+      expect(await fixture.row('orders', atCutoff)).toMatchObject({
+        attributed_source_id: quotedPost,
+        attributed_source_type: 'post',
+        attributed_touch_id: commentId,
+        attributed_window_days: 7,
+      });
+      expect(await fixture.row('orders', afterCutoff)).toMatchObject({ attributed_touch_id: null });
+    } finally {
+      await db.query('delete from social_comments where store_id=$1 and id=$2', [
+        storeId,
+        commentId,
+      ]);
+      await db.query('delete from conversations where store_id=$1 and id=$2', [
+        storeId,
+        conversationId,
+      ]);
+    }
+  });
+
   it('ignores anonymous taps, taps before publication and taps linked to a foreign post', async () => {
     const phone = '01710000252';
     const buyer = await postBuyer(fixture.a, phone);

@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 
 import type { CommentListQuery } from '@dakly/contracts/comments';
 import { channelConnections } from '@dakly/db/schema/channels';
-import { socialComments } from '@dakly/db/schema/chats';
+import { conversations, messages, socialComments } from '@dakly/db/schema/chats';
+import { contactIdentities, contacts } from '@dakly/db/schema/contacts';
 import { posts, postTargets } from '@dakly/db/schema/social';
 
 import { newId } from '../platform/database/new-id';
@@ -49,6 +50,14 @@ const fields = {
 };
 
 export type CommentRow = NonNullable<Awaited<ReturnType<CommentsRepository['find']>>>;
+export type PrivateReplyResponse = {
+  contactId: string;
+  conversationId: string;
+  messageId: string;
+  connectionId: string;
+  identityId: string;
+  replyToExternalMessageId: string;
+};
 
 @Injectable()
 export class CommentsRepository {
@@ -214,7 +223,10 @@ export class CommentsRepository {
   async markReplied(
     storeId: string,
     id: string,
-    reply: { publicReplyExternalId?: string },
+    reply: Pick<
+      typeof socialComments.$inferInsert,
+      'publicReplyExternalId' | 'privateReplyExternalId' | 'privateReplyRecipientExternalId'
+    >,
     now: Date,
   ): Promise<void> {
     await this.database.forStore(storeId, (tx) =>
@@ -228,6 +240,33 @@ export class CommentsRepository {
         })
         .where(and(eq(socialComments.storeId, storeId), eq(socialComments.id, id))),
     );
+  }
+
+  async recordPrivateReplyResponse(storeId: string, response: PrivateReplyResponse) {
+    await this.database.forStore(storeId, async (tx) => {
+      const inbound = await findPrivateReplySender(storeId, tx, response);
+      if (!inbound?.sentAt) return;
+      await tx
+        .update(socialComments)
+        .set({
+          contactId: response.contactId,
+          conversationId: response.conversationId,
+          privateReplyRespondedAt: inbound.sentAt,
+        })
+        .where(
+          and(
+            eq(socialComments.storeId, storeId),
+            eq(socialComments.channelConnectionId, response.connectionId),
+            eq(socialComments.privateReplyExternalId, response.replyToExternalMessageId),
+            eq(socialComments.privateReplyRecipientExternalId, inbound.recipient),
+            lte(socialComments.privateRepliedAt, inbound.sentAt),
+            or(
+              isNull(socialComments.privateReplyRespondedAt),
+              gt(socialComments.privateReplyRespondedAt, inbound.sentAt),
+            ),
+          ),
+        );
+    });
   }
 
   async setHidden(storeId: string, id: string, hidden: boolean, now: Date): Promise<void> {
@@ -269,4 +308,53 @@ export class CommentsRepository {
         and(eq(posts.storeId, postTargets.storeId), eq(posts.id, postTargets.postId)),
       );
   }
+}
+
+async function findPrivateReplySender(
+  storeId: string,
+  tx: Transaction,
+  response: PrivateReplyResponse,
+) {
+  const [inbound] = await tx
+    .select({ sentAt: messages.sentAt, recipient: contactIdentities.externalId })
+    .from(messages)
+    .innerJoin(
+      conversations,
+      and(
+        eq(conversations.storeId, storeId),
+        eq(conversations.id, response.conversationId),
+        eq(conversations.id, messages.conversationId),
+        eq(conversations.channelConnectionId, response.connectionId),
+        eq(conversations.contactId, response.contactId),
+      ),
+    )
+    .innerJoin(
+      contactIdentities,
+      and(
+        eq(contactIdentities.storeId, storeId),
+        eq(contactIdentities.id, response.identityId),
+        eq(contactIdentities.id, messages.senderIdentityId),
+        eq(contactIdentities.channel, conversations.channel),
+        eq(contactIdentities.channelConnectionId, response.connectionId),
+        eq(contactIdentities.contactId, response.contactId),
+      ),
+    )
+    .innerJoin(
+      contacts,
+      and(
+        eq(contacts.storeId, storeId),
+        eq(contacts.id, contactIdentities.contactId),
+        isNull(contacts.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(messages.storeId, storeId),
+        eq(messages.id, response.messageId),
+        eq(messages.direction, 'in'),
+        or(eq(conversations.channel, 'instagram'), eq(conversations.channel, 'messenger')),
+      ),
+    )
+    .for('no key update', { of: contacts });
+  return inbound;
 }

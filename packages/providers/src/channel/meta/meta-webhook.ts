@@ -73,6 +73,7 @@ const messagingEvent = z.object({
   referral: z.unknown().optional(),
   message: z.object({
     referral: z.unknown().optional(),
+    reply_to: z.unknown().optional(),
     mid: z.string().min(1),
     text: z.string().optional(),
     attachments: z.array(z.unknown()).default([]),
@@ -80,6 +81,15 @@ const messagingEvent = z.object({
     is_self: z.boolean().optional(),
     is_deleted: z.boolean().optional(),
   }),
+});
+const quotedMessageReply = z.object({
+  mid: z
+    .string()
+    .min(1)
+    .max(2048)
+    .refine((id) => id === id.trim()),
+  story: z.unknown().optional(),
+  is_self_reply: z.boolean().optional(),
 });
 const postbackEvent = z.object({
   ...participants,
@@ -162,11 +172,17 @@ function inboundMessage(channel: MetaMessagingChannel, account: string, event: u
       : [];
   });
   if (!message.text && attachments.length === 0) return undefined;
+  const reply = quotedMessageReply.safeParse(message.reply_to).data;
+  const parentId =
+    reply && reply.story === undefined && !reply.is_self_reply && reply.mid !== message.mid
+      ? reply.mid
+      : undefined;
   return {
     channel,
     accountExternalId: account,
     externalConversationId: sender.id,
     externalMessageId: message.mid,
+    ...(parentId && { replyToExternalMessageId: parentId }),
     senderExternalId: sender.id,
     text: message.text || null,
     attachments,

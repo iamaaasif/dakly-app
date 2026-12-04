@@ -22,7 +22,11 @@ import {
   toResponse,
 } from './comment-rows';
 import { commentError, isDefiniteRejection, providerError } from './comments.errors';
-import { CommentsRepository, type CommentRow } from './comments.repository';
+import {
+  CommentsRepository,
+  type CommentRow,
+  type PrivateReplyResponse,
+} from './comments.repository';
 
 export type ReceiveCommentInput = {
   kind: 'facebook_page' | 'instagram';
@@ -281,6 +285,10 @@ export class CommentsService {
 
   async sendPrivateReply(storeId: string, by: ReplyBy, id: string, body: string) {
     return this.privateReplies.send(storeId, by, await this.require(storeId, id), body);
+  }
+
+  recordPrivateReplyResponse(storeId: string, response: PrivateReplyResponse) {
+    return this.repository.recordPrivateReplyResponse(storeId, response);
   }
 
   async setHidden(storeId: string, userId: string, id: string, hidden: boolean) {

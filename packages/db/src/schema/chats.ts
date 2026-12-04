@@ -300,6 +300,9 @@ export const socialComments = pgTable(
     status: text('status', { enum: commentStatuses }).notNull().default('new'),
     publicReplyExternalId: text('public_reply_external_id'),
     privateRepliedAt: timestamptz('private_replied_at'),
+    privateReplyExternalId: text('private_reply_external_id'),
+    privateReplyRecipientExternalId: text('private_reply_recipient_external_id'),
+    privateReplyRespondedAt: timestamptz('private_reply_responded_at'),
     conversationId: uuid('conversation_id').references(() => conversations.id),
     commentedAt: timestamptz('commented_at').notNull(),
     createdAt: createdAt(),
@@ -343,6 +346,12 @@ export const socialComments = pgTable(
     index('social_comments_post_target_id_idx').on(table.postTargetId),
     index('social_comments_contact_id_idx').on(table.contactId),
     index('social_comments_conversation_id_idx').on(table.conversationId),
+    uniqueIndex('social_comments_private_reply_receipt_idx')
+      .on(table.storeId, table.channelConnectionId, table.privateReplyExternalId)
+      .where(sql`${table.privateReplyExternalId} is not null`),
+    index('social_comments_contact_response_idx')
+      .on(table.storeId, table.contactId, table.privateReplyRespondedAt)
+      .where(sql`${table.privateReplyRespondedAt} is not null`),
     check('social_comments_classification', isOneOf(table.classification, commentClassifications)),
     check('social_comments_status', isOneOf(table.status, commentStatuses)),
   ],
