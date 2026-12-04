@@ -27,7 +27,7 @@ const identifier = z.uuid();
 const archiveDigest = (key: string) => createHash('sha256').update(key).digest('hex');
 
 type PendingArchive = { key: string; month: string; digest: string; attemptId: string };
-type SettledArchive = { key: string; conversationId: string };
+type SettledArchive = { pendingKey: string; archiveKey: string; conversationId: string };
 
 // One object per conversation and month, kept for the life of the store: the store purge deletes
 // everything under stores/<id>/ (D39).
@@ -116,7 +116,7 @@ export class MessageArchiveService {
     const match = attempts.find(
       ({ attemptId }) => object?.contentType === archiveContentType(attemptId),
     );
-    if (match) return { key: match.key, conversationId };
+    if (match) return { pendingKey: match.key, archiveKey: key, conversationId };
   }
 
   private async clearSettledAttempts(storeId: string, settled: SettledArchive[]) {
@@ -124,7 +124,11 @@ export class MessageArchiveService {
     const existing = new Set(await this.repository.existingConversations(storeId, ids));
     const erased = ids.filter((id) => !existing.has(id));
     if (erased.length) await this.erasedFiles.deleteFiles(storeId, erased, []);
-    for (const { key } of settled) await this.storage.deleteObject(key);
+    for (const { pendingKey, archiveKey, conversationId } of settled) {
+      if (existing.has(conversationId) || !(await this.storage.getObjectMetadata(archiveKey))) {
+        await this.storage.deleteObject(pendingKey);
+      }
+    }
   }
 
   private async archiveGroup(storeId: string, group: ArchiveGroup) {
@@ -141,13 +145,18 @@ export class MessageArchiveService {
     if (stored?.sizeBytes !== body.byteLength || stored.contentType !== contentType) {
       const existing = await this.repository.existingConversations(storeId, [group.conversationId]);
       if (existing.length) throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
-    } else if (await this.repository.deleteGroup(storeId, group, rows)) {
+      await this.erasedFiles.deleteFiles(storeId, [group.conversationId], []);
+      // A successful response does not prove that this attempt was visible to cleanup.
+      return;
+    }
+    if (await this.repository.deleteGroup(storeId, group, rows)) {
       await this.storage.deleteObject(pending);
       return;
     }
 
     await this.erasedFiles.deleteFiles(storeId, [group.conversationId], []);
-    await this.storage.deleteObject(pending);
+    // Cleanup lists archives to recover attachments. Keep the checkpoint if the object remains.
+    if (!(await this.storage.getObjectMetadata(key))) await this.storage.deleteObject(pending);
   }
 
   // Rows go through one gzip stream a page at a time, so only compressed bytes pile up.
