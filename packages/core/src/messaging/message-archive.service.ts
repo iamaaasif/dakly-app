@@ -75,9 +75,16 @@ export class MessageArchiveService {
       }
       token = page.nextToken ?? undefined;
     } while (token);
+    let failure: { error: unknown } | undefined;
     for (const [month, pending] of byMonth) {
-      await this.recoverMonth(storeId, month, pending);
+      try {
+        await this.recoverMonth(storeId, month, pending);
+      } catch (error) {
+        // Keep the failed month's checkpoints and still reconcile independent erasures.
+        failure ??= { error };
+      }
     }
+    if (failure) throw failure.error;
   }
 
   private async recoverMonth(storeId: string, month: string, pending: PendingArchive[]) {

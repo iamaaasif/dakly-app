@@ -22,6 +22,7 @@ class MemoryStorage {
   afterWrite?: (key: string) => Promise<void>;
   pageSize = Number.POSITIVE_INFINITY;
   beforeDelete?: (key: string) => void;
+  beforeList?: (prefix: string) => void;
 
   async writeBytes(key: string, body: Uint8Array, contentType: string) {
     if (this.failWrites) throw new Error('R2 is down');
@@ -50,6 +51,7 @@ class MemoryStorage {
   }
 
   async listObjects(prefix: string, token?: string) {
+    this.beforeList?.(prefix);
     const keys = [...this.objects.keys()]
       .filter((key) => key.startsWith(prefix) && !this.hiddenFromList.has(key))
       .filter((key) => !token || key > token)
@@ -375,6 +377,60 @@ describe('message archive (Postgres)', () => {
     await makeService().archiveExpired(fixture.a);
     expect(storage.objects.has(key)).toBe(false);
     expect([...storage.objects.keys()].some((entry) => entry.startsWith(prefix))).toBe(false);
+  });
+
+  it('reconciles later archive months when one pending month needs a retry', async () => {
+    const delayed = new Map<string, Uint8Array>();
+    const eraseByKey = new Map<string, () => Promise<void>>();
+    const groups = [
+      { conversationId: randomUUID(), month: '2016-01' },
+      { conversationId: randomUUID(), month: '2016-02' },
+    ] as const;
+    for (const group of groups) {
+      const { conversationId, month } = group;
+      const contactId = await conversation(fixture.a, conversationId);
+      await message(fixture.a, conversationId, 'Synthetic erased message', `${month}-03T04:00:00Z`);
+      const key = messageArchiveKey(fixture.a, group);
+      eraseByKey.set(key, () => eraseChat(contactId, conversationId));
+    }
+    storage.beforeWrite = async (key) => {
+      await eraseByKey.get(key)?.();
+    };
+    storage.afterWrite = async (key) => {
+      if (!eraseByKey.has(key)) return;
+      const body = storage.objects.get(key);
+      if (!body) throw new Error('Expected the acknowledged upload');
+      delayed.set(key, body);
+      storage.objects.delete(key);
+    };
+    try {
+      await service.archiveExpired(fixture.a);
+    } finally {
+      storage.beforeWrite = undefined;
+      storage.afterWrite = undefined;
+    }
+    expect(delayed.size).toBe(2);
+    for (const [key, body] of delayed) storage.objects.set(key, body);
+
+    storage.beforeList = (prefix) => {
+      if (prefix === `stores/${fixture.a}/archive/messages/2016-01/`) {
+        throw new Error('Could not list the first archive month');
+      }
+    };
+    const firstKey = messageArchiveKey(fixture.a, groups[0]);
+    const laterKey = messageArchiveKey(fixture.a, groups[1]);
+    try {
+      await expect(makeService().archiveExpired(fixture.a)).rejects.toThrow(
+        'Could not list the first archive month',
+      );
+      expect(storage.objects.has(firstKey)).toBe(true);
+      expect(storage.objects.has(laterKey)).toBe(false);
+    } finally {
+      storage.beforeList = undefined;
+    }
+
+    await makeService().archiveExpired(fixture.a);
+    expect(storage.objects.has(firstKey)).toBe(false);
   });
 
   it('recovers attachments after rows were archived and the pending marker was left behind', async () => {
