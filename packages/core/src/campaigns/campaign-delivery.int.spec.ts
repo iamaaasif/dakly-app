@@ -1703,6 +1703,30 @@ describe('Campaign sender (Postgres)', () => {
     ]);
   });
 
+  it('skips an SMS when the phone changes after authorization', async () => {
+    const { id, phones } = await sendingCampaign(1);
+    const repository = app.get(CampaignSendingRepository);
+    const authorize = repository.authorizeSubmission.bind(repository);
+    vi.spyOn(repository, 'authorizeSubmission').mockImplementationOnce(async (...args) => {
+      const authorized = await authorize(...args);
+      expect(authorized).toBe(true);
+      await admin.pool.query(
+        "update contacts set phone = '01999000001' where store_id = $1 and phone = $2",
+        [storeId, phones[0]],
+      );
+      return authorized;
+    });
+
+    expect(await sender.sendBatch(storeId, id)).toBeNull();
+
+    expect(calls).toHaveLength(0);
+    const { rows } = await admin.pool.query(
+      'select status, skip_reason from campaign_recipients where campaign_id=$1 order by destination_address',
+      [id],
+    );
+    expect(rows).toEqual([{ status: 'skipped', skip_reason: 'no_address' }]);
+  });
+
   it('never gives one recipient to two workers', async () => {
     const { id, phones } = await sendingCampaign(12);
 

@@ -3,12 +3,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { countSmsParts } from '@dakly/contracts/sms';
 
 import { MessagingService } from '../messaging/messaging.service';
+import type { SentMessage } from '../messaging/outgoing-channel-message';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
-import { SmsService } from '../sms/sms.service';
 import { type StoreSendingSettings, StoresService } from '../stores/stores.service';
 import { campaignText } from './campaign-content';
 import { CampaignCountsService } from './campaign-counts.service';
@@ -66,7 +66,6 @@ export class CampaignSenderService {
     @Inject(SendPolicyService) private readonly policy: SendPolicyService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(MessagingService) private readonly messaging: MessagingService,
-    @Inject(SmsService) private readonly sms: SmsService,
     @Inject(CampaignSmsService) private readonly smsText: CampaignSmsService,
     @Inject(CampaignFundingService) private readonly funding: CampaignFundingService,
     @Inject(CampaignCountsService) private readonly counts: CampaignCountsService,
@@ -332,21 +331,23 @@ export class CampaignSenderService {
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
-    let providerMessageId: string;
+    const { id: recipientId, contactId } = recipient;
+    let receipt: SentMessage;
     try {
-      ({ providerMessageId } = await this.sms.send({
-        to: destination,
-        text: body,
-        idempotencyKey: `campaign-${recipient.id}`,
-        sender,
-      }));
+      receipt = await this.messaging.send(
+        storeId,
+        { channel: 'sms', contactId, body, destination, operationKey: `campaign-${recipientId}` },
+        { storeId, name: sender },
+      );
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
+      if (error.code === 'MESSAGING_STORE_SUSPENDED')
+        return this.recordRefusal(storeId, submission, true).then(() => false);
       if (recipient.status === 'sending') {
         await this.counts.recordOutcome(
           storeId,
           submission.campaignId,
-          unknownOutcome(this.clock.now(), { id: recipient.id, claimedAt }, countSmsParts(body)),
+          unknownOutcome(this.clock.now(), { id: recipientId, claimedAt }, countSmsParts(body)),
         );
         return true;
       }
@@ -354,10 +355,7 @@ export class CampaignSenderService {
       if (retry && error.code === 'SMS_SEND_REFUSED') throw error;
       return true;
     }
-    await this.saveAcceptance(storeId, submission, {
-      providerMessageId,
-      credits: countSmsParts(body),
-    });
+    await this.saveAcceptance(storeId, submission, receipt);
     return true;
   }
 
