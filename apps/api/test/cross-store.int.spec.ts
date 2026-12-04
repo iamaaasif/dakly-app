@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { WebSocket } from 'ws';
 
 import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { AiService } from '@dakly/core/ai/ai.service';
 import { KnowledgeIndexService } from '@dakly/core/ai/knowledge/knowledge-index.service';
 import { KnowledgeRepository } from '@dakly/core/ai/knowledge/knowledge.repository';
@@ -2792,7 +2793,8 @@ fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
   const rows = await f.admin.pool.query('select status from consents where contact_id=$1', [id]);
   expect(rows.rows).toEqual([{ status: 'granted' }]);
 });
-const khataPage = { contentType: 'image/jpeg', sizeBytes: 2_000_000 };
+const khataBytes = Buffer.from('%PDF-1.7\n%%EOF\n');
+const khataPage = { contentType: 'application/pdf', sizeBytes: khataBytes.length };
 async function newKhataPage(shop: Shop) {
   const created = await success(shop, 'POST', '/khata-scans/pages', 201, khataPage);
   expect(created.json().uploadUrl).toContain(`/khata/${shop.id}/`);
@@ -2818,10 +2820,12 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     own = await newKhataPage(a),
     foreign = await newKhataPage(a);
   await allowKhataPages();
-  const storage = app.get<{
-    getObjectMetadata(key: string): Promise<{ contentType: string; sizeBytes: number } | null>;
-  }>(FILE_STORAGE_DRIVER);
+  const storage = app.get<FileStorageDriver>(FILE_STORAGE_DRIVER);
   const metadata = vi.spyOn(storage, 'getObjectMetadata').mockResolvedValue(khataPage);
+  const read = vi
+    .spyOn(storage, 'readBytes')
+    .mockResolvedValue({ kind: 'found', bytes: khataBytes });
+  const write = vi.spyOn(storage, 'writeBytes').mockResolvedValue();
   try {
     const queued = await success(a, 'POST', `/khata-scans/pages/${own}/read`, 202);
     expect(queued.json()).toMatchObject({ id: own, status: 'reading' });
@@ -2831,6 +2835,8 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
   } finally {
     await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     metadata.mockRestore();
+    read.mockRestore();
+    write.mockRestore();
   }
 });
 fixture('GET /khata-scans/pages/:pageId', async () => {

@@ -150,7 +150,11 @@ export class KhataScansRepository {
   }
 
   // Queues a page that was uploaded, or that failed earlier and is tried again.
-  async markQueued(storeId: string, pageId: string): Promise<boolean> {
+  async markQueued(
+    storeId: string,
+    pageId: string,
+    checked: { objectKey: string; sizeBytes: number },
+  ): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
       const updated = await tx
         .update(khataPages)
@@ -167,7 +171,7 @@ export class KhataScansRepository {
       if (!queued?.fileId) return false;
       await tx
         .update(files)
-        .set({ status: 'ready' })
+        .set({ ...checked, status: 'ready' })
         .where(and(eq(files.storeId, storeId), eq(files.id, queued.fileId)));
       return true;
     });

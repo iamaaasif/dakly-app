@@ -145,11 +145,11 @@ Route `/due-book`, in the "Physical shop" group of the menu. It shows for a memb
 
 Every route needs `customers.edit` and works on one page at a time. The list of past imports is in KHT-2's table below (added in KHT-3).
 
-| Route                              | What it does                                                                                                                |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `POST /khata-scans/pages`          | Takes the content type and size, returns `pageId` and a 15 minute upload URL. At most 100 pages an hour per shop.           |
-| `POST /khata-scans/pages/:id/read` | Checks the photo is stored and the plan has a page left, then queues the read. Retries a page that failed.                  |
-| `GET /khata-scans/pages/:id`       | Status, a 15 minute photo link while the photo is kept, and the rows with confidence, `needsCheck` and the suggested match. |
+| Route                              | What it does                                                                                                                        |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /khata-scans/pages`          | Takes the content type and size, returns `pageId` and a 15 minute upload URL. At most 100 pages an hour per shop.                   |
+| `POST /khata-scans/pages/:id/read` | Checks the plan, verifies the uploaded PDF or image and saves a screened copy before queueing the read. Retries a page that failed. |
+| `GET /khata-scans/pages/:id`       | Status, a 15 minute link to a retained screened copy, and the rows with confidence, `needsCheck` and the suggested match.           |
 
 - Page status: `uploaded`, `reading`, `read`, `unreadable`, `failed` (code `allowance` or `model`).
 - The read goes through `AiService` on the `handwriting` tier, so the model is whatever `AI_HANDWRITING_MODEL` names (default `gpt-6.1-terra`). The cheaper `gpt-6-luna` that other vision work uses invented names on a real handwritten page, so scans do not share its tier. The model returns each name, phone, date and amount as written. Code then converts Bangla and English digits, `৳`, `Tk`, `/-` and lakh grouping into poisha, validates the phone and date, and caps any row it could not fully place at 84 so it stays yellow (SHOP-R7). A row with no name or no readable amount is dropped.
