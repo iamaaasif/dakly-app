@@ -31,7 +31,10 @@ import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
 import { StoreTransaction } from '@dakly/core/platform/database/store-transaction';
-import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
+import {
+  type createFileStorageDriver,
+  FILE_STORAGE_DRIVER,
+} from '@dakly/core/platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
@@ -41,7 +44,6 @@ import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
 import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
-import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';
@@ -2863,7 +2865,7 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     own = await newKhataPage(a),
     foreign = await newKhataPage(a);
   await allowKhataPages();
-  const storage = app.get<FileStorageDriver>(FILE_STORAGE_DRIVER);
+  const storage = app.get<ReturnType<typeof createFileStorageDriver>>(FILE_STORAGE_DRIVER);
   const metadata = vi.spyOn(storage, 'getObjectMetadata').mockResolvedValue(khataPage);
   const read = vi
     .spyOn(storage, 'readBytes')
