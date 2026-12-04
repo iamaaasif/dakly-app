@@ -14,6 +14,7 @@ import { SocialModule } from '../social/social.module';
 import { StoresModule } from '../stores/stores.module';
 import { CommentAutomationRepliesService } from './comment-automation-replies.service';
 import { CommentPostProductsService } from './comment-post-products.service';
+import { CommentPrivateRepliesService } from './comment-private-replies.service';
 import { CommentsController } from './comments.controller';
 import { CommentsRepository } from './comments.repository';
 import { CommentsService } from './comments.service';
@@ -37,6 +38,7 @@ import { CommentsService } from './comments.service';
   providers: [
     CommentAutomationRepliesService,
     CommentPostProductsService,
+    CommentPrivateRepliesService,
     CommentsRepository,
     CommentsService,
   ],

@@ -244,68 +244,73 @@ it('sends one private reply per comment even when two staff press at once', asyn
   expect(items[0]).toMatchObject({ status: 'replied', canReplyPrivately: false });
 });
 
-it.each(['active', 'unlinked', 'stale'])('binds private post links only to an active identity (%s)', async (identity) => {
-  const storeId = await shop();
-  const postId = randomUUID();
-  const contactId = randomUUID();
-  await admin.pool.query('insert into posts (id, store_id) values ($1, $2)', [postId, storeId]);
-  await admin.pool.query(
-    `insert into post_targets (id, store_id, post_id, channel_connection_id,
+it.each(['active', 'unlinked', 'stale'])(
+  'binds private post links only to an active identity (%s)',
+  async (identity) => {
+    const storeId = await shop();
+    const postId = randomUUID();
+    const contactId = randomUUID();
+    await admin.pool.query('insert into posts (id, store_id) values ($1, $2)', [postId, storeId]);
+    await admin.pool.query(
+      `insert into post_targets (id, store_id, post_id, channel_connection_id,
         status, external_post_id, published_at)
       select gen_random_uuid(), $1, $2, id, 'published', 'post-1', $3
       from channel_connections where store_id = $1`,
-    [storeId, postId, new Date(now.getTime() - MINUTE_MS)],
-  );
-  if (identity !== 'unlinked') {
-    await admin.pool.query('insert into contacts (id, store_id, name) values ($1, $2, $3)', [
-      contactId,
-      storeId,
-      'Sadia Islam',
-    ]);
-  }
-  if (identity === 'active') {
-    await admin.pool.query(
-      `insert into contact_identities (id, store_id, contact_id, channel_connection_id,
+      [storeId, postId, new Date(now.getTime() - MINUTE_MS)],
+    );
+    if (identity !== 'unlinked') {
+      await admin.pool.query(
+        "insert into contacts (id, store_id, name, source, kind) values ($1, $2, $3, 'manual', 'customer')",
+        [contactId, storeId, 'Sadia Islam'],
+      );
+    }
+    if (identity === 'active') {
+      await admin.pool.query(
+        `insert into contact_identities (id, store_id, contact_id, channel_connection_id,
           channel, external_id)
         select gen_random_uuid(), $1, $2, id, 'messenger', 'author-1'
         from channel_connections where store_id = $1`,
-      [storeId, contactId],
+        [storeId, contactId],
+      );
+    }
+    const comment = await stored(storeId, 'c-private-link');
+    if (identity === 'stale') {
+      await admin.pool.query(
+        'update social_comments set contact_id = $1 where store_id = $2 and id = $3',
+        [contactId, storeId, comment.id],
+      );
+    }
+    const target = 'https://example.test/products/jamdani';
+    const body = `Dekhun (${target}).`;
+    const send = vi.spyOn(connections, 'sendMetaPrivateReply');
+    await comments.replyPrivately(storeId, staff, comment.id, { body });
+    const { rows } = await admin.pool.query(
+      'select code, contact_id, source_type, source_id, target_url from tracked_links where store_id = $1',
+      [storeId],
     );
-  }
-  const comment = await stored(storeId, 'c-private-link');
-  if (identity === 'stale') {
-    await admin.pool.query(
-      'update social_comments set contact_id = $1 where store_id = $2 and id = $3',
-      [contactId, storeId, comment.id],
-    );
-  }
-  const target = 'https://example.test/products/jamdani';
-  const body = `Dekhun (${target}).`;
-  const send = vi.spyOn(connections, 'sendMetaPrivateReply');
-  await comments.replyPrivately(storeId, staff, comment.id, { body });
-  const { rows } = await admin.pool.query(
-    'select code, contact_id, source_type, source_id, target_url from tracked_links where store_id = $1',
-    [storeId],
-  );
-  if (identity === 'active') {
-    expect(rows).toEqual([
-      {
-        code: expect.any(String),
-        contact_id: contactId,
-        source_type: 'post',
-        source_id: postId,
-        target_url: target,
-      },
-    ]);
-    const redirect = app.get(LinksService).redirectUrl(rows[0].code);
-    expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      text: `Dekhun (${redirect}).`,
-    }));
-  } else {
-    expect(rows).toEqual([]);
-    expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ text: body }));
-  }
-});
+    if (identity === 'active') {
+      expect(rows).toEqual([
+        {
+          code: expect.any(String),
+          contact_id: contactId,
+          source_type: 'post',
+          source_id: postId,
+          target_url: target,
+        },
+      ]);
+      const redirect = app.get(LinksService).redirectUrl(rows[0].code);
+      expect(send).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          text: `Dekhun (${redirect}).`,
+        }),
+      );
+    } else {
+      expect(rows).toEqual([]);
+      expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ text: body }));
+    }
+  },
+);
 
 it('refuses a private reply after Meta’s 7 days', async () => {
   const storeId = await shop();
