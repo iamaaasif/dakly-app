@@ -42,19 +42,15 @@ export function WhatsAppDigestSettings() {
 
 function WhatsAppDigestControls({ settings }: { settings: DigestSettings }) {
   const save = useSaveWhatsAppDigestSettings();
+  const unavailable = unavailableMessage(settings.availability);
   return (
     <div className="space-y-3">
       {settings.maskedPhone ? (
         <p className="text-sm text-text-muted">Verified account number: {settings.maskedPhone}</p>
       ) : null}
-      {settings.availability === 'unverified_phone' ? (
+      {unavailable ? (
         <p role="status" className="text-sm text-text-muted">
-          WhatsApp delivery requires a verified account phone. Phone verification is unavailable
-          right now.
-        </p>
-      ) : settings.availability === 'unconfigured' ? (
-        <p role="status" className="text-sm text-text-muted">
-          WhatsApp delivery is unavailable for this shop.
+          {unavailable}
         </p>
       ) : null}
       {settings.enabled ? (
@@ -78,11 +74,16 @@ function WhatsAppDigestControls({ settings }: { settings: DigestSettings }) {
             </p>
           ) : null}
         </>
-      ) : settings.availability === 'available' ? (
-        <EnableWhatsAppDigestForm />
       ) : null}
+      {!settings.enabled && !unavailable ? <EnableWhatsAppDigestForm /> : null}
     </div>
   );
+}
+
+function unavailableMessage(availability: DigestSettings['availability']) {
+  if (availability === 'unverified_phone')
+    return 'WhatsApp delivery requires a verified account phone. Phone verification is unavailable right now.';
+  if (availability === 'unconfigured') return 'WhatsApp delivery is unavailable for this shop.';
 }
 
 function EnableWhatsAppDigestForm() {

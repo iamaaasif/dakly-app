@@ -78,25 +78,28 @@ export class NotificationDigestDeliveryService {
     });
     if (!claimed) return;
 
-    let state = 'accepted';
-    try {
-      await this.channels.sendMetaMessage(claimed.connection, {
-        externalConversationId: `88${claimed.phone}`,
-        text: claimed.template.renderBody(parameters),
-        operationKey: `whatsapp-digest-${storeId}-${ownerUserId}-${period}`,
-        template: { name: claimed.template.name, language: claimed.template.language, parameters },
-      });
-    } catch (error) {
-      state =
-        error instanceof MetaRequestError && ['auth_error', 'rejected'].includes(error.code)
-          ? 'refused'
-          : 'unconfirmed';
-    }
+    const state = await this.submit(claimed.connection, {
+      externalConversationId: `88${claimed.phone}`,
+      text: claimed.template.renderBody(parameters),
+      operationKey: `whatsapp-digest-${storeId}-${ownerUserId}-${period}`,
+      template: { name: claimed.template.name, language: claimed.template.language, parameters },
+    });
     await this.audit.record(storeId, {
       ...attempt,
       actor: { kind: 'system' },
       reason: period,
       after: { state },
     });
+  }
+
+  private async submit(...args: Parameters<ChannelConnectionsService['sendMetaMessage']>) {
+    try {
+      await this.channels.sendMetaMessage(...args);
+      return 'accepted';
+    } catch (error) {
+      return error instanceof MetaRequestError && ['auth_error', 'rejected'].includes(error.code)
+        ? 'refused'
+        : 'unconfirmed';
+    }
   }
 }

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { NotificationDigestRecipientService } from './notification-digest-recipient.service';
 

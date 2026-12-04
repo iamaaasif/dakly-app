@@ -96,10 +96,11 @@ export class NotificationDigestRecipientService {
     const env = loadEnv();
     const phone = identity?.phoneVerifiedAt ? identity.phone : null;
     const configured = whatsappDigestConfig(env)?.storeId === storeId && Boolean(env.CODE_HASH_KEY);
+    if (!phone) return { enabled, maskedPhone: null, availability: 'unverified_phone' };
     return {
       enabled,
-      maskedPhone: phone ? maskPhone(phone) : null,
-      availability: !phone ? 'unverified_phone' : configured ? 'available' : 'unconfigured',
+      maskedPhone: maskPhone(phone),
+      availability: configured ? 'available' : 'unconfigured',
     };
   }
 }

@@ -73,3 +73,43 @@ test('saves notification choices and keeps them after a reload', async ({
   );
   await capture(page, 'saved');
 });
+
+test('an owner can turn WhatsApp delivery on and off on mobile', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const { token } = JSON.parse(process.env.BROWSER_FIXTURE!) as { token: string };
+  await context.addCookies([
+    { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  let enabled = false;
+  await page.route('**/api/notifications/whatsapp-digest', async (route) => {
+    const request = route.request();
+    const contextTag = request.headers()['x-session-context'];
+    if (!contextTag) throw new Error('Missing verified store context');
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as { enabled: boolean; phone?: string };
+      if (body.enabled) expect(body.phone).toBe('01712345678');
+      enabled = body.enabled;
+    }
+    await route.fulfill({
+      headers: { 'x-session-context': contextTag },
+      json: { enabled, maskedPhone: '01712-XXX678', availability: 'available' },
+    });
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/settings?tab=notifications');
+  const delivery = page.getByRole('region', { name: 'WhatsApp delivery' });
+  await expect(delivery.getByText(/01712-XXX678/)).toBeVisible();
+  await delivery.getByLabel('Confirm your verified mobile number').fill('1712345678');
+  await delivery.getByRole('button', { name: 'Turn on WhatsApp digest' }).click();
+  const turnOff = delivery.getByRole('button', { name: 'Turn off WhatsApp digest' });
+  await expect(turnOff).toBeVisible();
+  await delivery.screenshot({ path: testInfo.outputPath('whatsapp-digest-360.png') });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await delivery.screenshot({ path: testInfo.outputPath('whatsapp-digest-1440.png') });
+  await turnOff.click();
+  await expect(delivery.getByRole('button', { name: 'Turn on WhatsApp digest' })).toBeVisible();
+});
