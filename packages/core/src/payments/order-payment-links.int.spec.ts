@@ -27,10 +27,7 @@ describe('Order payment links (Postgres)', () => {
 
   beforeAll(async () => {
     await f.setup();
-    app = await NestFactory.createApplicationContext(TestModule, {
-      logger: false,
-      abortOnError: false,
-    });
+    app = await NestFactory.createApplicationContext(TestModule, { logger: false });
     links = app.get(OrderPaymentLinksService);
     payments = app.get(PaymentsService);
     repository = app.get(PaymentsRepository);

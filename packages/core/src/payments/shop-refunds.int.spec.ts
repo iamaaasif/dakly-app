@@ -26,10 +26,7 @@ let orderNumber = 1;
 
 beforeAll(async () => {
   await fixture.setup();
-  app = await NestFactory.createApplicationContext(TestModule, {
-    logger: false,
-    abortOnError: false,
-  });
+  app = await NestFactory.createApplicationContext(TestModule, { logger: false });
   refunds = app.get(ShopRefundsService);
   credentialId = randomUUID();
   await fixture.connection.pool.query(
