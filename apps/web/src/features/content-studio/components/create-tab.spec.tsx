@@ -57,12 +57,35 @@ function weeklyPlanRequests() {
   };
 }
 
+function generateResponse(
+  operation: string,
+  canWrite: () => boolean,
+  headers: Record<string, string>,
+) {
+  if (operation !== 'generate')
+    return Response.json({ aiRunId: editRunId, options: ['Edited option'] }, { headers });
+  if (!canWrite())
+    return Response.json(
+      {
+        error: {
+          code: 'CONTENT_CREDITS_UNAVAILABLE',
+          message: 'There are not enough AI credits',
+        },
+      },
+      { status: 409, headers },
+    );
+  return Response.json(
+    { aiRunId, options: ['First option', 'Second option', 'Third option'] },
+    { headers },
+  );
+}
+
 function show(
   brand: object = {},
   {
     remaining = 64,
     owner = false,
-    canWrite = () => true,
+    canWrite = (): boolean => true,
     eligibility = (): boolean | undefined => undefined,
   } = {},
 ) {
@@ -89,23 +112,8 @@ function show(
         },
         { headers },
       );
-    if (url.endsWith('/content-pieces/generate') && body.operation !== 'generate')
-      return Response.json({ aiRunId: editRunId, options: ['Edited option'] }, { headers });
-    if (url.endsWith('/content-pieces/generate') && !canWrite())
-      return Response.json(
-        {
-          error: {
-            code: 'CONTENT_CREDITS_UNAVAILABLE',
-            message: 'There are not enough AI credits',
-          },
-        },
-        { status: 409, headers },
-      );
     if (url.endsWith('/content-pieces/generate'))
-      return Response.json(
-        { aiRunId, options: ['First option', 'Second option', 'Third option'] },
-        { headers },
-      );
+      return generateResponse(body.operation, canWrite, headers);
     if (url.includes('/content-pieces/weekly-plan')) return serveWeeklyPlan(url, headers);
     if (url.endsWith('/content-pieces'))
       return Response.json({ id: '11111111-1111-4111-8111-111111111111' }, { headers });
