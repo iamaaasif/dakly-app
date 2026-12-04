@@ -140,8 +140,11 @@ export class ContentService {
   }
 
   async credits(storeId: string): Promise<ContentCredits> {
-    const { allowance, remaining, periodEnd } = await this.usage.summary(storeId, 'ai_content');
-    return { allowance, remaining, resetsAt: periodEnd.toISOString() };
+    const [{ allowance, remaining, periodEnd }, canWriteThreeOptions] = await Promise.all([
+      this.usage.summary(storeId, 'ai_content'),
+      this.usage.hasAllowance(storeId, 'ai_content', generatedOptionCount),
+    ]);
+    return { allowance, remaining, resetsAt: periodEnd.toISOString(), canWriteThreeOptions };
   }
 
   async write(
@@ -276,8 +279,10 @@ function ownerWords(input: ContentWriteInput, brand: BrandProfile, discountPerce
   };
 }
 
+const generatedOptionCount = 3;
+
 function optionCount(input: ContentWriteInput) {
-  return input.operation === 'generate' && !input.single ? 3 : 1;
+  return input.operation === 'generate' && !input.single ? generatedOptionCount : 1;
 }
 
 function normalize(text: string): string {

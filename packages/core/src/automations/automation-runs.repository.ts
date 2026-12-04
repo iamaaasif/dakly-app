@@ -20,6 +20,7 @@ import { DATABASE } from '../platform/database/database.tokens';
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import type { SkipReason } from '../sending/send-policy.service';
+import { hasMessengerReplyButton, type ReplyButtonQuery } from './workflow-reply-button.repository';
 import { workflowSchedulerTime } from './workflow-scheduler-time.repository';
 
 // A worker may change a run only while it holds this claim on this step.
@@ -186,7 +187,7 @@ export class AutomationRunsRepository {
     return row;
   }
 
-  async lockConfirmationSend(storeId: string, stepId: string, contactId: string) {
+  async lockMessengerButtonSend(storeId: string, stepId: string, contactId: string) {
     const [step] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -195,6 +196,8 @@ export class AutomationRunsRepository {
           stepKey: automationRunSteps.stepKey,
           graph: automationVersions.graph,
           tappedAt: automationRunSteps.tappedAt,
+          replyButtonKeys: automationRunSteps.replyButtonKeys,
+          templateKey: automations.templateKey,
         })
         .from(automationRunSteps)
         .innerJoin(
@@ -218,7 +221,6 @@ export class AutomationRunsRepository {
             eq(automationRunSteps.id, stepId),
             eq(automationRunSteps.contactId, contactId),
             eq(automationRuns.contactId, contactId),
-            eq(automations.templateKey, 'cod_order_confirmation'),
             eq(automationRunSteps.kind, 'send'),
             eq(automationRunSteps.channel, 'messenger'),
             inArray(automationRunSteps.outcome, [
@@ -233,6 +235,19 @@ export class AutomationRunsRepository {
         .for('update', { of: automationRunSteps }),
     );
     return step;
+  }
+
+  async recordReplyButtons(storeId: string, stepId: string, replyButtonKeys: string[]) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(automationRunSteps)
+        .set({ replyButtonKeys })
+        .where(and(eq(automationRunSteps.storeId, storeId), eq(automationRunSteps.id, stepId))),
+    );
+  }
+
+  hasReplyButton(storeId: string, query: ReplyButtonQuery) {
+    return this.database.forStore(storeId, (tx) => hasMessengerReplyButton(storeId, tx, query));
   }
 
   async recordConfirmationTap(storeId: string, stepId: string, tappedAt: Date): Promise<void> {

@@ -33,6 +33,7 @@ import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
 import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
+import { checkReplyButtons } from './automation-reply-buttons';
 import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { automationError } from './automations.errors';
 import { type Automation, AutomationsRepository } from './automations.repository';
@@ -374,6 +375,7 @@ function checkPublishable(graph: AutomationGraph) {
       throw automationError('AUTOMATION_CHANNEL_UNREACHABLE', [
         { path: `steps.${key}`, message: 'No channel on this step can send yet' },
       ]);
+    if (step.kind === 'condition') checkReplyButtons(graph, key, step);
     for (const sendKey of splitSendKeys(step))
       if (shortestWait(graph.steps, sendKey, key, new Map()) < MIN_WAIT_BEFORE_SPLIT_MINUTES)
         throw automationError('AUTOMATION_SPLIT_TOO_SOON', [

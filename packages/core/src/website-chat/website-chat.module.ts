@@ -4,6 +4,7 @@ import { MessagingModule } from '../messaging/messaging.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
+import { UploadSafetyModule } from '../platform/file-storage/upload-safety.module';
 import { VisitorStreamModule } from '../visitor-stream/visitor-stream.module';
 import { WebsiteChannelModule } from '../website-channel/website-channel.module';
 import { VISITOR_SIGNING_KEY, VisitorTokens, loadVisitorSigningKey } from './visitor-tokens';
@@ -17,6 +18,7 @@ import { WebsiteVisitorUploadsService } from './website-visitor-uploads.service'
     CacheModule,
     ClockModule,
     FileStorageModule,
+    UploadSafetyModule,
     MessagingModule,
     VisitorStreamModule,
     WebsiteChannelModule,

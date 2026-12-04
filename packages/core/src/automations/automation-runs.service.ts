@@ -38,7 +38,6 @@ import {
   failed,
   firstSendStop,
   type GateResult,
-  goOn,
   isChatChannel,
   holdOrEnd,
   holdsClaim,
@@ -184,16 +183,8 @@ export class AutomationRunsService {
           { stepKey, step, now, facts },
           { messaging: this.messaging, stores: this.stores, eventWaits: this.eventWaits },
         );
-      case 'condition': {
-        const choice = (await this.conditions.firstHoldingPath(step.paths, facts, now)) ?? {
-          outcome: 'else',
-          next: step.elseNext,
-        };
-        return {
-          ...goOn(choice.next, now),
-          step: { stepKey, kind: 'condition', outcome: choice.outcome },
-        };
-      }
+      case 'condition':
+        return this.conditions.resolveSplit(stepKey, { step, facts, now });
       case 'random_split':
         return runRandomSplit(claim.runId, stepKey, step, now);
       case 'send':

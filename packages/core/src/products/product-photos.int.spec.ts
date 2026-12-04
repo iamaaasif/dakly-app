@@ -13,16 +13,23 @@ import { S3FileStorageDriver } from '@dakly/providers/file-storage/s3/s3-file-st
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { TenantDatabase } from '../platform/database/tenant-database';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { OutboxRepository } from '../platform/outbox/outbox.repository';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { StoresService } from '../stores/stores.service';
+import { ProductMediaRepository } from './product-media.repository';
+import { ProductMediaService } from './product-media.service';
 import { ProductOrderVariantsRepository } from './product-order-variants.repository';
 import { ProductsRepository } from './products.repository';
 import { ProductsService } from './products.service';
 
 const instant = new Date();
 const clock = { now: () => instant };
-const upload = { contentType: 'image/png', sizeBytes: 4 } as const;
+const photoBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+  'base64',
+);
+const upload = { contentType: 'image/png', sizeBytes: photoBytes.byteLength } as const;
 
 describe('product photos with Postgres', () => {
   const f = new OwnerIsolationFixture();
@@ -43,7 +50,11 @@ describe('product photos with Postgres', () => {
   const storage: FileStorageDriver = {
     createUploadUrl: signed.createUploadUrl.bind(signed),
     deleteObject: signed.deleteObject.bind(signed),
-    readBytes: signed.readBytes.bind(signed),
+    readBytes: async () => ({ kind: 'found', bytes: photoBytes }),
+    writeBytes: async () => {
+      expect(tenant.isOpen()).toBe(false);
+    },
+    listObjects: signed.listObjects.bind(signed),
     writeText: signed.writeText.bind(signed),
     createDownloadUrl: signed.createDownloadUrl.bind(signed),
     getObjectMetadata: async (key) => {
@@ -51,6 +62,14 @@ describe('product photos with Postgres', () => {
       return objects.get(key) ?? null;
     },
   };
+  const media = new ProductMediaService(
+    new ProductsRepository(tenant),
+    new ProductMediaRepository(tenant),
+    new OutboxService(new OutboxRepository(app.db, tenant), transaction),
+    clock,
+    storage,
+    new UploadSafetyService({ scan: async () => 'clean' }),
+  );
   const service = new ProductsService(
     new ProductsRepository(tenant),
     new ProductOrderVariantsRepository(tenant),
@@ -86,7 +105,7 @@ describe('product photos with Postgres', () => {
     {} as never,
     { unitsToConfirm: async () => [] } as never,
     { save: async () => undefined } as never,
-    { attach: async () => undefined } as never,
+    media,
   );
   const actor = { kind: 'user', userId: f.userA } as const;
   beforeAll(() => f.setup());
@@ -134,7 +153,7 @@ describe('product photos with Postgres', () => {
       store_id: f.a,
       purpose: 'product_image',
       content_type: 'image/png',
-      size_bytes: 4,
+      size_bytes: expect.any(Number),
       status: 'ready',
       uploaded_by_user_id: f.userA,
     });

@@ -31,7 +31,10 @@ import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
 import { StoreTransaction } from '@dakly/core/platform/database/store-transaction';
-import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
+import {
+  type createFileStorageDriver,
+  FILE_STORAGE_DRIVER,
+} from '@dakly/core/platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
@@ -1008,8 +1011,8 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
     })
   ).json() as { id: string; amountPoisha: number };
   await f.admin.pool.query(
-    "update payment_intents set status='succeeded', verified_amount_poisha=amount_poisha where id=$1",
-    [link.id],
+    "update payment_intents set status='succeeded', verified_amount_poisha=amount_poisha, gateway_transaction_id=$2 where id=$1",
+    [link.id, `fake-nagad-${link.id}`],
   );
   const url = (id: string) => `/orders/${orderId}/payment-links/${id}/refunds`;
   const input = {
@@ -1018,6 +1021,12 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
     reason: 'Returned in the Nagad panel',
     gatewayReference: 'refund-42',
   };
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  const readOnlyLinks = await f.request(a.member, 'GET', `/orders/${orderId}/payment-links`);
+  expect(readOnlyLinks.statusCode).toBe(200);
+  expect(readOnlyLinks.json()).toMatchObject([{ refundablePoisha: 0, gatewayTransactionId: null }]);
   await hidden(b, 'POST', url, link.id, () => input);
   expect((await f.request(a.member, 'POST', url(link.id), input)).statusCode).toBe(403);
   await success(a, 'POST', url(link.id), 400, { ...input, approvedWithTwoFactor: true });
@@ -1027,7 +1036,11 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
   });
   expect(await f.row('orders', orderId)).toMatchObject({ cod_amount_poisha: 3000 });
   expect((await success(a, 'GET', `/orders/${orderId}/payment-links`, 200)).json()).toMatchObject([
-    { id: link.id, refundablePoisha: link.amountPoisha - 3000 },
+    {
+      id: link.id,
+      refundablePoisha: link.amountPoisha - 3000,
+      gatewayTransactionId: `fake-nagad-${link.id}`,
+    },
   ]);
 });
 
@@ -2835,7 +2848,8 @@ fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
   const rows = await f.admin.pool.query('select status from consents where contact_id=$1', [id]);
   expect(rows.rows).toEqual([{ status: 'granted' }]);
 });
-const khataPage = { contentType: 'image/jpeg', sizeBytes: 2_000_000 };
+const khataBytes = Buffer.from('%PDF-1.7\n%%EOF\n');
+const khataPage = { contentType: 'application/pdf', sizeBytes: khataBytes.length };
 async function newKhataPage(shop: Shop) {
   const created = await success(shop, 'POST', '/khata-scans/pages', 201, khataPage);
   expect(created.json().uploadUrl).toContain(`/khata/${shop.id}/`);
@@ -2861,10 +2875,12 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     own = await newKhataPage(a),
     foreign = await newKhataPage(a);
   await allowKhataPages();
-  const storage = app.get<{
-    getObjectMetadata(key: string): Promise<{ contentType: string; sizeBytes: number } | null>;
-  }>(FILE_STORAGE_DRIVER);
+  const storage = app.get<ReturnType<typeof createFileStorageDriver>>(FILE_STORAGE_DRIVER);
   const metadata = vi.spyOn(storage, 'getObjectMetadata').mockResolvedValue(khataPage);
+  const read = vi
+    .spyOn(storage, 'readBytes')
+    .mockResolvedValue({ kind: 'found', bytes: khataBytes });
+  const write = vi.spyOn(storage, 'writeBytes').mockResolvedValue();
   try {
     const queued = await success(a, 'POST', `/khata-scans/pages/${own}/read`, 202);
     expect(queued.json()).toMatchObject({ id: own, status: 'reading' });
@@ -2874,6 +2890,8 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
   } finally {
     await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     metadata.mockRestore();
+    read.mockRestore();
+    write.mockRestore();
   }
 });
 fixture('GET /khata-scans/pages/:pageId', async () => {
@@ -4841,6 +4859,90 @@ fixture('GET /audit-log', async () => {
   expect((await f.request(a.owner, 'GET', `/audit-log?storeId=${b.id}`)).statusCode).toBe(400);
 });
 
+fixture('GET /announcements', async () => {
+  const { a, b } = await pair();
+  const alternatePlan = randomUUID();
+  const ids: string[] = [];
+  const now = Date.now();
+  const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+  const add = async (
+    title: string,
+    audience:
+      { kind: 'all' } | { kind: 'shops'; storeIds: string[] } | { kind: 'plan'; planId: string },
+    window = { startsAt: at(-15), endsAt: at(15), cancelledAt: null as string | null },
+  ) => {
+    const id = randomUUID();
+    ids.push(`announcement:${id}`);
+    await f.admin.pool.query('insert into platform_settings(key,value) values($1,$2::jsonb)', [
+      `announcement:${id}`,
+      JSON.stringify({
+        id,
+        kind: 'announcement',
+        display: 'banner',
+        audience,
+        english: { title, body: title },
+        bangla: { title: 'ঘোষণা', body: 'একটি ঘোষণা' },
+        createdAt: at(-30),
+        ...window,
+      }),
+    ]);
+    return id;
+  };
+
+  try {
+    await f.admin.pool.query(
+      "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Announcement audience fixture',0,0,'{}',false)",
+      [alternatePlan],
+    );
+    await f.admin.pool.query('update subscriptions set plan_id=$2 where store_id=$1', [
+      b.id,
+      alternatePlan,
+    ]);
+    const all = await add('Every shop', { kind: 'all' });
+    const shopA = await add('Only A', { kind: 'shops', storeIds: [a.id.toUpperCase()] });
+    const shopB = await add('Only B', { kind: 'shops', storeIds: [b.id] });
+    const planB = await add('B’s current plan', {
+      kind: 'plan',
+      planId: alternatePlan.toUpperCase(),
+    });
+    const future = await add(
+      'Upcoming',
+      { kind: 'all' },
+      { startsAt: at(15), endsAt: at(30), cancelledAt: null },
+    );
+    const past = await add(
+      'Past',
+      { kind: 'all' },
+      { startsAt: at(-30), endsAt: at(-15), cancelledAt: null },
+    );
+    const cancelled = await add(
+      'Cancelled',
+      { kind: 'all' },
+      { startsAt: at(-15), endsAt: at(15), cancelledAt: at(-10) },
+    );
+
+    const responseA = await f.request(a.member, 'GET', `/announcements?storeId=${b.id}`);
+    expect(responseA.statusCode, responseA.body).toBe(200);
+    const responseB = await success(b, 'GET', '/announcements', 200);
+    for (const [response, allowed, excluded] of [
+      [responseA, [all, shopA], [shopB, planB, future, past, cancelled]],
+      [responseB, [all, shopB, planB], [shopA, future, past, cancelled]],
+    ] as const) {
+      const items = response.json().items as { id: string; audience?: unknown }[];
+      expect(items.map(({ id }) => id)).toEqual(expect.arrayContaining([...allowed]));
+      for (const id of excluded) expect(items.some((item) => item.id === id)).toBe(false);
+      expect(items.every((item) => !('audience' in item))).toBe(true);
+    }
+  } finally {
+    await f.admin.pool.query('delete from platform_settings where key=any($1::text[])', [ids]);
+    await f.admin.pool.query('update subscriptions set plan_id=$2 where store_id=$1', [
+      b.id,
+      f.plan,
+    ]);
+    await f.admin.pool.query('delete from plans where id=$1', [alternatePlan]);
+  }
+});
+
 fixture('GET /dashboard', async () => {
   const { a, b } = await pair();
   const reports = app.get(AnalyticsService);
@@ -5583,6 +5685,57 @@ fixture('PUT /notifications/preferences', async () => {
     [b.id],
   );
   expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
+});
+const digestSettingsUrl = '/notifications/whatsapp-digest';
+async function selectShopAsSupportAgent(actor: Actor, shop: Shop) {
+  await f.admin.pool.query(
+    `insert into memberships(id, store_id, user_id, built_in_role, status)
+     values(gen_random_uuid(), $1, $2, 'support_agent', 'active')`,
+    [shop.id, actor.id],
+  );
+  const selected = await f.request(actor, 'POST', '/me/active-store', { storeId: shop.id });
+  expect(selected.statusCode, selected.body).toBe(204);
+}
+fixture('GET /notifications/whatsapp-digest', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const result = await success(shop, 'GET', digestSettingsUrl, 200);
+    expect(result.json()).toMatchObject({
+      enabled: false,
+      maskedPhone: expect.stringMatching(/^[0-9]{5}-XXX[0-9]{3}$/),
+    });
+    expect(result.body).not.toContain(shop.owner.phone);
+  }
+  await selectShopAsSupportAgent(b.owner, a);
+  const otherOwner = await f.request(b.owner, 'GET', digestSettingsUrl);
+  expect(otherOwner.statusCode, otherOwner.body).toBe(403);
+});
+fixture('PUT /notifications/whatsapp-digest', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    await f.admin.pool.query(
+      `update memberships set notification_preferences =
+         notification_preferences || jsonb_build_object('whatsappDigestConsent', $2::text)
+       where id = $1`,
+      [shop.ownerMembership, shop.id],
+    );
+  }
+  const readConsent = async (shop: Shop) => {
+    const { rows } = await f.admin.pool.query<{ consent: string | null }>(
+      `select notification_preferences ->> 'whatsappDigestConsent' as consent
+       from memberships where id = $1`,
+      [shop.ownerMembership],
+    );
+    return rows[0]?.consent;
+  };
+  const optOut = { enabled: false };
+  await selectShopAsSupportAgent(b.owner, a);
+  const otherOwner = await f.request(b.owner, 'PUT', digestSettingsUrl, optOut);
+  expect(otherOwner.statusCode, otherOwner.body).toBe(403);
+  expect(await readConsent(a)).toBe(a.id);
+  expect((await success(a, 'PUT', digestSettingsUrl, 200, optOut)).json().enabled).toBe(false);
+  expect(await readConsent(a)).toBeNull();
+  expect(await readConsent(b)).toBe(b.id);
 });
 fixture('GET /push-subscriptions/public-key', async () => {
   const { a } = await pair();
@@ -7486,7 +7639,13 @@ fixture('GET /account-recovery-history', async () => {
   ).toEqual([bId]);
 });
 
-const photoInput = { contentType: 'image/png', sizeBytes: 4 };
+const photoBytes = new Uint8Array(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+    'base64',
+  ),
+);
+const photoInput = { contentType: 'image/png', sizeBytes: photoBytes.length };
 async function uploadedPhoto(shop: Shop, productId: string) {
   const issued = (
     await success(shop, 'POST', `/products/${productId}/photos/upload-url`, 200, photoInput)
@@ -7494,7 +7653,7 @@ async function uploadedPhoto(shop: Shop, productId: string) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7558,7 +7717,9 @@ fixture('POST /products/:productId/photos/confirm', async () => {
   expect(new URL(url).searchParams.get('X-Amz-Expires')).toBe('900');
   const download = await fetch(url);
   expect(download.status).toBe(200);
-  expect(new Uint8Array(await download.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+  expect(new Uint8Array(await download.arrayBuffer()).subarray(0, 8)).toEqual(
+    photoBytes.subarray(0, 8),
+  );
   const before = await f.row('products', foreignId);
   await hidden(
     b,
@@ -7625,7 +7786,7 @@ async function uploadedVariantPhoto(shop: Shop, ids: { id: string; variantId: st
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7753,7 +7914,7 @@ async function uploadedProductPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7799,7 +7960,7 @@ async function uploadedPostPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };

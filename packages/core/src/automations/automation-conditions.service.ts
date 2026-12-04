@@ -14,6 +14,8 @@ import { SendPolicyService } from '../sending/send-policy.service';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import {
   atLeastOrAtMost,
+  goOn,
+  type StepResult,
   type Condition,
   isTotalCondition,
   hasHappened,
@@ -155,6 +157,24 @@ export class AutomationConditionsService {
     );
   }
 
+  async resolveSplit(
+    stepKey: string,
+    {
+      step,
+      facts,
+      now,
+    }: { step: Extract<AutomationStep, { kind: 'condition' }>; facts: RunFacts; now: Date },
+  ): Promise<StepResult> {
+    const choice = (await this.firstHoldingPath(step.paths, facts, now)) ?? {
+      outcome: 'else',
+      next: step.elseNext,
+    };
+    return {
+      ...goOn(choice.next, now),
+      step: { stepKey, kind: 'condition', outcome: choice.outcome },
+    };
+  }
+
   async firstHoldingPath(
     paths: { condition: Condition; next: string }[],
     facts: RunFacts,
@@ -210,7 +230,8 @@ export class AutomationConditionsService {
     { storeId, contactId, runId }: RunFacts,
     { stepKey, buttonKeys }: Extract<Condition, { kind: 'replied' }>,
   ) {
-    if (buttonKeys.length > 0) return false;
+    if (buttonKeys.length > 0)
+      return this.repository.hasReplyButton(storeId, { runId, contactId, stepKey, buttonKeys });
     return this.messaging.hasInboundReplyAfterOperation(
       storeId,
       contactId,

@@ -210,16 +210,21 @@ export class MetaWebhookRoutingService {
   }
 
   private routeMessage(storeId: string, message: InboundMessage, receivedAt: Date) {
-    return this.messaging.receiveInboundMessage(storeId, {
-      kind: connectionKind[message.channel],
-      externalAccountId: message.accountExternalId,
-      externalSenderId: message.senderExternalId,
-      externalMessageId: message.externalMessageId,
-      content: message.text,
-      attachments: message.attachments.map(({ kind, url }) => ({ kind, sourceUrl: url })),
-      referral: message.referral,
-      sentAt: message.sentAt,
-      receivedAt,
-    });
+    return this.messaging.receiveInboundMessage(
+      storeId,
+      {
+        kind: connectionKind[message.channel],
+        externalAccountId: message.accountExternalId,
+        externalSenderId: message.senderExternalId,
+        externalMessageId: message.externalMessageId,
+        replyToExternalMessageId: message.replyToExternalMessageId,
+        content: message.text,
+        attachments: message.attachments.map(({ kind, url }) => ({ kind, sourceUrl: url })),
+        referral: message.referral,
+        sentAt: message.sentAt,
+        receivedAt,
+      },
+      (reply) => this.comments.recordPrivateReplyResponse(storeId, reply),
+    );
   }
 }

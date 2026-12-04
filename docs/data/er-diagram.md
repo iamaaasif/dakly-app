@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0174_snapshot.json`: **125 tables, 1618 columns, 484 explicit indexes and 380 foreign keys**.
+Built from `packages/db/migrations/meta/0177_snapshot.json`: **125 tables, 1622 columns, 486 explicit indexes and 380 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -835,6 +835,9 @@ erDiagram
         text status "NOT NULL; text"
         text public_reply_external_id "NULL; text"
         timestamp_with_time_zone private_replied_at "NULL; timestamp with time zone"
+        text private_reply_external_id "NULL; text"
+        text private_reply_recipient_external_id "NULL; text"
+        timestamp_with_time_zone private_reply_responded_at "NULL; timestamp with time zone"
         uuid conversation_id FK "NULL; uuid"
         timestamp_with_time_zone commented_at "NOT NULL; timestamp with time zone"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
@@ -1949,6 +1952,7 @@ erDiagram
         timestamp_with_time_zone delivered_at "NULL; timestamp with time zone"
         timestamp_with_time_zone read_at "NULL; timestamp with time zone"
         timestamp_with_time_zone tapped_at "NULL; timestamp with time zone"
+        jsonb reply_button_keys "NOT NULL; jsonb"
         timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
     }
 ```

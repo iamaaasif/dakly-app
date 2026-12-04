@@ -1,12 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": [
-    "scripts/lint-fixtures/**",
-    "apps/web/public/push-worker.js",
-    "docs/design/evidence/*/capture.mjs"
-  ],
+  "ignore": ["scripts/lint-fixtures/**", "apps/web/public/push-worker.js"],
   "workspaces": {
     ".": {
+      "entry": ["docs/design/evidence/*/capture.mjs"],
       "ignoreDependencies": ["vitest"]
     },
     "apps/api": {

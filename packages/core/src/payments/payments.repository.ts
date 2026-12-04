@@ -45,6 +45,7 @@ const intentColumns = {
   merchantReference: paymentIntents.merchantReference,
   shortCode: paymentIntents.shortCode,
   gatewayPaymentId: paymentIntents.gatewayPaymentId,
+  gatewayTransactionId: paymentIntents.gatewayTransactionId,
   redirectUrl: paymentIntents.redirectUrl,
   subscriptionTerms: paymentIntents.subscriptionTerms,
   status: paymentIntents.status,

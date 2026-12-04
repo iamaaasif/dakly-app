@@ -11,6 +11,7 @@ import { createDatabase } from '@dakly/db/client';
 import { S3FileStorageDriver } from '@dakly/providers/file-storage/s3/s3-file-storage-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { DatabaseModule } from '../platform/database/database.module';
 import { KhataImportsService } from './khata-imports.service';
@@ -96,13 +97,17 @@ const pagePhoto = new Uint8Array(
 );
 
 function storeObject(bytes = pagePhoto) {
-  vi.spyOn(S3FileStorageDriver.prototype, 'getObjectMetadata').mockImplementation(async () => ({
+  const screened = new Map<string, Uint8Array>();
+  vi.spyOn(S3FileStorageDriver.prototype, 'getObjectMetadata').mockImplementation(async (key) => ({
     contentType: 'image/jpeg',
-    sizeBytes: 3_000_000,
+    sizeBytes: (screened.get(key) ?? bytes).byteLength,
   }));
-  vi.spyOn(S3FileStorageDriver.prototype, 'readBytes').mockResolvedValue({
+  vi.spyOn(S3FileStorageDriver.prototype, 'readBytes').mockImplementation(async (key) => ({
     kind: 'found',
-    bytes,
+    bytes: screened.get(key) ?? bytes,
+  }));
+  vi.spyOn(S3FileStorageDriver.prototype, 'writeBytes').mockImplementation(async (key, data) => {
+    screened.set(key, data);
   });
 }
 
@@ -115,7 +120,7 @@ function modelReads(output: KhataModelOutput) {
 async function uploadedPage(storeId: string, userId: string) {
   const { pageId } = await service.createPage(storeId, userId, {
     contentType: 'image/jpeg',
-    sizeBytes: 3_000_000,
+    sizeBytes: pagePhoto.byteLength,
   });
   return pageId;
 }
@@ -253,6 +258,35 @@ describe('KhataScansService (Postgres)', () => {
     const pageId = await uploadedPage(storeId, userId);
     await expect(service.requestRead(storeId, pageId)).rejects.toMatchObject({
       code: 'KHATA_SCAN_ALLOWANCE_EXCEEDED',
+    });
+  });
+
+  it('screens a retained legacy review photo before exposing it', async () => {
+    const { storeId, userId } = await shop(5);
+    storeObject();
+    const pageId = await uploadedPage(storeId, userId);
+    await admin.pool.query("update khata_pages set status = 'read' where id = $1", [pageId]);
+
+    expect((await service.getPage(storeId, pageId)).photoUrl).toContain('/screened/');
+    const { rows } = await admin.pool.query(
+      'select f.object_key from files f join khata_pages p on p.file_id = f.id where p.id = $1',
+      [pageId],
+    );
+    expect(rows[0]?.object_key).toContain(`khata/${storeId}/${pageId}/screened/`);
+  });
+
+  it('keeps a rejected scan private and out of the handwriting queue', async () => {
+    const { storeId, userId } = await shop(5);
+    storeObject();
+    const pageId = await uploadedPage(storeId, userId);
+    vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+
+    await expect(service.requestRead(storeId, pageId)).rejects.toMatchObject({
+      code: 'KHATA_PAGE_NOT_UPLOADED',
+    });
+    expect(await service.getPage(storeId, pageId)).toMatchObject({
+      status: 'uploaded',
+      photoUrl: null,
     });
   });
 

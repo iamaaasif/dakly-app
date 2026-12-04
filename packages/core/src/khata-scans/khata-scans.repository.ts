@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import {
   type KhataFailureCode,
@@ -150,7 +150,11 @@ export class KhataScansRepository {
   }
 
   // Queues a page that was uploaded, or that failed earlier and is tried again.
-  async markQueued(storeId: string, pageId: string): Promise<boolean> {
+  async markQueued(
+    storeId: string,
+    pageId: string,
+    checked: { objectKey: string; sizeBytes: number },
+  ): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
       const updated = await tx
         .update(khataPages)
@@ -167,9 +171,44 @@ export class KhataScansRepository {
       if (!queued?.fileId) return false;
       await tx
         .update(files)
-        .set({ status: 'ready' })
+        .set({ ...checked, status: 'ready' })
         .where(and(eq(files.storeId, storeId), eq(files.id, queued.fileId)));
       return true;
+    });
+  }
+
+  async replaceReviewPhoto(
+    storeId: string,
+    {
+      pageId,
+      sourceKey,
+      screened,
+      now,
+    }: {
+      pageId: string;
+      sourceKey: string;
+      screened: { objectKey: string; sizeBytes: number };
+      now: Date;
+    },
+  ): Promise<boolean> {
+    return this.database.forStore(storeId, async (tx) => {
+      const pageFile = tx
+        .select({ fileId: khataPages.fileId })
+        .from(khataPages)
+        .where(and(eq(khataPages.storeId, storeId), eq(khataPages.id, pageId)));
+      const rows = await tx
+        .update(files)
+        .set(screened)
+        .where(
+          and(
+            eq(files.storeId, storeId),
+            inArray(files.id, pageFile),
+            eq(files.objectKey, sourceKey),
+            gt(files.expiresAt, now),
+          ),
+        )
+        .returning({ id: files.id });
+      return rows.length === 1;
     });
   }
 

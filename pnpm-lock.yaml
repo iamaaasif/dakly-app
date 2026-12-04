@@ -363,6 +363,9 @@ importers:
       fastify:
         specifier: 5.12.8
         version: 5.12.8
+      file-type:
+        specifier: 21.3.4
+        version: 21.3.4
       ioredis:
         specifier: 5.11.1
         version: 5.11.1

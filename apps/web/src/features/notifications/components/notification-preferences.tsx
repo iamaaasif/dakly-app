@@ -27,7 +27,9 @@ import {
   useSaveNotificationPreferences,
 } from '../api/notification-preferences';
 import { BrowserPushControl } from './browser-push-control';
+import { WhatsAppDigestSettings } from './whatsapp-digest-settings';
 import { smsAvailable } from '@/lib/messaging-channels';
+import { useSessionContext } from '@/lib/session-context';
 
 type PreferencesInput = z.input<typeof notificationPreferencesSchema>;
 const channelLabels = { push: 'Push on this phone or computer', sms: 'SMS' } as const;
@@ -35,6 +37,7 @@ const digestLabels = { daily: 'Every day', weekly: 'Every week', off: 'Off' } as
 
 export function NotificationPreferencesPanel() {
   const preferences = useNotificationPreferences();
+  const { data: session } = useSessionContext();
   return (
     <section
       aria-labelledby="notification-preferences-heading"
@@ -56,6 +59,7 @@ export function NotificationPreferencesPanel() {
         />
       ) : null}
       {preferences.data ? <PreferencesForm saved={preferences.data} /> : null}
+      {session?.currentStore?.canTransferOwnership ? <WhatsAppDigestSettings /> : null}
     </section>
   );
 }
@@ -153,7 +157,7 @@ function ChannelsField({
 function DigestField({ register }: { register: UseFormRegister<PreferencesInput> }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="font-semibold">Summary of your shop on WhatsApp</legend>
+      <legend className="font-semibold">WhatsApp digest frequency</legend>
       {(['daily', 'weekly', 'off'] as const).map((digest) => (
         <label key={digest} className="flex min-h-10 items-center gap-3">
           <input

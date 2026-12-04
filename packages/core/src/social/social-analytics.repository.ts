@@ -1,10 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, inArray, isNotNull, lt, min, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lt, lte, min, sql } from 'drizzle-orm';
 
 import { channelConnections } from '@dakly/db/schema/channels';
+import { socialComments } from '@dakly/db/schema/chats';
 import { posts, postTargets } from '@dakly/db/schema/social';
 
 import { TenantDatabase } from '../platform/database/tenant-database';
+
+export type PostAttributionRequest = {
+  orderId: string;
+  contactId: string;
+  fromAt: Date;
+  throughAt: Date;
+};
 
 @Injectable()
 export class SocialAnalyticsRepository {
@@ -24,6 +32,42 @@ export class SocialAnalyticsRepository {
         )
         .groupBy(postTargets.postId),
     );
+  }
+
+  privateReplyTouches(storeId: string, orders: PostAttributionRequest[]) {
+    return this.database.forStore(storeId, (tx) => {
+      const requests = sql`jsonb_to_recordset(${JSON.stringify(orders)}::jsonb) as request(
+        "orderId" uuid, "contactId" uuid, "fromAt" timestamptz, "throughAt" timestamptz
+      )`;
+      return tx
+        .select({
+          orderId: sql<string>`request."orderId"`,
+          id: socialComments.id,
+          sourceId: postTargets.postId,
+          eligibleAt: socialComments.privateReplyRespondedAt,
+        })
+        .from(requests)
+        .innerJoin(socialComments, eq(socialComments.contactId, sql`request."contactId"`))
+        .innerJoin(
+          postTargets,
+          and(
+            eq(postTargets.storeId, storeId),
+            eq(postTargets.id, socialComments.postTargetId),
+            eq(postTargets.channelConnectionId, socialComments.channelConnectionId),
+            eq(postTargets.externalPostId, socialComments.externalPostId),
+          ),
+        )
+        .where(
+          and(
+            eq(socialComments.storeId, storeId),
+            isNotNull(socialComments.conversationId),
+            eq(postTargets.status, 'published'),
+            gte(socialComments.privateReplyRespondedAt, postTargets.publishedAt),
+            gte(socialComments.privateReplyRespondedAt, sql`request."fromAt"`),
+            lte(socialComments.privateReplyRespondedAt, sql`request."throughAt"`),
+          ),
+        );
+    });
   }
 
   // Published targets in the shop-local day range, one row per target; the service groups them by post.

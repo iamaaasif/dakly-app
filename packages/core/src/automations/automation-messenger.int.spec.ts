@@ -435,6 +435,13 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       const event = await tapEvent(storeId, contactId, postback!);
       const handler = app.get(AnswerAutomationConfirmationTap);
       await handler.handle({ ...event, id: randomUUID() });
+      const {
+        rows: [buttonFact],
+      } = await admin.pool.query(
+        'select reply_button_keys from automation_run_steps where store_id=$1 and run_id=$2 and id=$3',
+        [storeId, runId, postback!.split(':')[1]],
+      );
+      expect(buttonFact.reply_button_keys).toEqual([key]);
       const result = await orderState(orderId);
       expect(result).toMatchObject({
         stage,
@@ -497,6 +504,13 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     );
     await handler.handle(await tapEvent(storeId, contactId, postback!, pages.older));
     expect(await orderState(orderId)).toMatchObject({ stage: 'to_confirm' });
+    const {
+      rows: [unmatched],
+    } = await admin.pool.query(
+      'select reply_button_keys from automation_run_steps where store_id=$1 and id=$2',
+      [storeId, postback!.split(':')[1]],
+    );
+    expect(unmatched.reply_button_keys).toEqual([]);
 
     await app.get(OrdersService).changeStage(
       storeId,

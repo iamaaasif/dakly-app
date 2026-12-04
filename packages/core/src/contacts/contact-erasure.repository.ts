@@ -46,8 +46,10 @@ function dependentStatements(storeId: string, contactId: string, chatList: SQL) 
     sql`
         delete from social_comments c using contact_identities i
         where c.store_id = ${storeId} and i.store_id = c.store_id and i.contact_id = ${contactId}
-          and c.contact_id is null and i.channel in ('messenger', 'instagram')
-          and c.channel_connection_id = i.channel_connection_id and c.author_external_id = i.external_id`,
+          and i.channel in ('messenger', 'instagram')
+          and c.channel_connection_id = i.channel_connection_id
+          and ((c.contact_id is null and c.author_external_id = i.external_id)
+            or c.private_reply_recipient_external_id = i.external_id)`,
   ];
 }
 

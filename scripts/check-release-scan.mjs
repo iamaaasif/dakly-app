@@ -23,6 +23,7 @@ function checkReport(path) {
   for (const { artifact, vulnerability } of blocking) {
     console.error(
       JSON.stringify({
+        report: path,
         package: artifact?.name,
         version: artifact?.version,
         path: artifact?.locations?.map(({ path }) => path),
@@ -34,9 +35,19 @@ function checkReport(path) {
   return blocking.length === 0 ? 0 : 1;
 }
 
-try {
-  process.exitCode = checkReport(process.argv[2]);
-} catch {
+const paths = process.argv.slice(2);
+if (paths.length === 0) {
   console.error('The release image scan did not produce a valid Grype report.');
   process.exitCode = 2;
+} else {
+  let status = 0;
+  for (const path of paths) {
+    try {
+      status = Math.max(status, checkReport(path));
+    } catch {
+      console.error(`The release image scan did not produce a valid Grype report: ${path}`);
+      status = 2;
+    }
+  }
+  process.exitCode = status;
 }

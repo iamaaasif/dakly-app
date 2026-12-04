@@ -21,7 +21,7 @@ export class AdminHomeRepository {
     const { rows } = await this.database.execute<{
       sign_ups: string;
       new_paying_shops: string;
-      mrr_poisha: string;
+      mrr_poisha: string | null;
     }>(sql`
       select sign_ups, new_paying_shops, mrr_poisha
       from public.admin_company_metrics(${from.toISOString()}::timestamptz, ${asOf.toISOString()}::timestamptz, ${billing})
@@ -31,7 +31,7 @@ export class AdminHomeRepository {
     return {
       signUps: Number(row.sign_ups),
       newPayingShops: Number(row.new_paying_shops),
-      mrrPoisha: Number(row.mrr_poisha),
+      mrrPoisha: row.mrr_poisha === null ? null : Number(row.mrr_poisha),
     };
   }
 

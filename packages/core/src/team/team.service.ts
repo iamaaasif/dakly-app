@@ -94,7 +94,9 @@ export class TeamService {
     userId: string,
   ): Promise<NotificationPreferences | undefined> {
     const stored = await this.repository.findNotificationPreferences(storeId, userId);
-    return stored === undefined ? undefined : notificationPreferencesSchema.parse(stored);
+    if (stored === undefined) return undefined;
+    const { preferences } = splitNotificationPreferences(stored);
+    return notificationPreferencesSchema.parse(preferences);
   }
 
   saveNotificationPreferences(
@@ -103,6 +105,15 @@ export class TeamService {
     preferences: NotificationPreferences,
   ): Promise<boolean> {
     return this.repository.saveNotificationPreferences(storeId, userId, preferences);
+  }
+
+  async whatsappDigestConsent(storeId: string, userId: string) {
+    const stored = await this.repository.findNotificationPreferences(storeId, userId);
+    return splitNotificationPreferences(stored).whatsappDigestConsent;
+  }
+
+  saveWhatsAppDigestConsent(storeId: string, userId: string, fingerprint: string | null) {
+    return this.repository.saveWhatsAppDigestConsent(storeId, userId, fingerprint);
   }
 
   async userIdsWithPermission(storeId: string, permission: Permission): Promise<string[]> {
@@ -154,6 +165,17 @@ export class TeamService {
     const items = rows.slice(0, query.limit);
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.storeId : null };
   }
+}
+
+function splitNotificationPreferences(stored: unknown) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored))
+    return { preferences: stored, whatsappDigestConsent: undefined };
+  const { whatsappDigestConsent, ...preferences } = stored as Record<string, unknown>;
+  return {
+    preferences,
+    whatsappDigestConsent:
+      typeof whatsappDigestConsent === 'string' ? whatsappDigestConsent : undefined,
+  };
 }
 
 function toStoreAccess(
