@@ -54,6 +54,37 @@ describe('WorkflowStepPanel', () => {
     });
   });
 
+  it('sets a split for one exact Messenger button', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onChange = open(
+      {
+        kind: 'condition',
+        paths: [{ condition: { kind: 'placed_order' }, next: 'yes' }],
+        elseNext: 'no',
+      },
+      [
+        {
+          event: 'replied',
+          key: 'intro',
+          number: 1,
+          buttons: [{ key: 'interested', label: 'Interested' }],
+        },
+      ],
+    );
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Condition' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('option', { name: 'Interested in step 1' }));
+    expect(onChange).toHaveBeenCalledWith({
+      kind: 'condition',
+      paths: [
+        {
+          condition: { kind: 'replied', stepKey: 'intro', buttonKeys: ['interested'] },
+          next: 'yes',
+        },
+      ],
+      elseNext: 'no',
+    });
+  });
+
   it('changes a message', () => {
     const onChange = open({
       kind: 'send',

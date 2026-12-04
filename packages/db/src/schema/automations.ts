@@ -258,6 +258,7 @@ export const automationRunSteps = pgTable(
     deliveredAt: timestamptz('delivered_at'),
     readAt: timestamptz('read_at'),
     tappedAt: timestamptz('tapped_at'),
+    replyButtonKeys: jsonb('reply_button_keys').$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (table): PgTableExtraConfigValue[] => [
