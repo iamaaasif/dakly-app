@@ -6,6 +6,7 @@ const errors = {
     status: 409,
     message: 'At least one enrolled super admin must remain active',
   },
+  STAFF_ACCOUNT_CHANGED: { status: 409, message: 'Staff account changed. Refresh and try again' },
   STAFF_ACCOUNT_ACCESS_CHANGED: {
     status: 403,
     message: 'An active super admin session is required',

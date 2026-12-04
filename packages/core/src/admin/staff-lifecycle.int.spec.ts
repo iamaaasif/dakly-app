@@ -229,3 +229,43 @@ describe('Staff account disabling over Fastify and Postgres', () => {
     expect([...(await audit(first.id)), ...(await audit(second.id))]).toHaveLength(1);
   });
 });
+
+describe('Staff role changes', () => {
+  function changeRole(
+    actor: Awaited<ReturnType<typeof staff>>,
+    id: string,
+    expectedRole: StaffIdentity['role'],
+    role: StaffIdentity['role'],
+  ) {
+    return app.inject({
+      method: 'POST',
+      url: `/admin/staff/${id}/role`,
+      headers: actor.headers,
+      payload: { expectedRole, role, reason },
+    });
+  }
+
+  it('audits the role transition, revokes the old session and refuses a stale edit', async () => {
+    const actor = await staff('super_admin');
+    const target = await staff('ops');
+    expect((await changeRole(target, target.id, 'ops', 'super_admin')).statusCode).toBe(403);
+    expect((await changeRole(actor, target.id, 'ops', 'support')).statusCode).toBe(204);
+    expect((await changeRole(target, target.id, 'support', 'ops')).statusCode).toBe(401);
+    expect((await changeRole(actor, target.id, 'ops', 'finance')).statusCode).toBe(409);
+    const { rows } = await database.pool.query(
+      "select action_details from staff_audit_log where action='staff.role_changed' and target_id=$1",
+      [target.id],
+    );
+    expect(rows).toEqual([
+      { action_details: { before: { role: 'ops' }, after: { role: 'support' } } },
+    ]);
+  });
+
+  it('refuses to demote the last enrolled super admin', async () => {
+    const actor = await staff('super_admin');
+    await staff('super_admin', false);
+    const response = await changeRole(actor, actor.id, 'super_admin', 'support');
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('STAFF_LAST_SUPER_ADMIN');
+  });
+});

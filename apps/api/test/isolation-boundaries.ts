@@ -102,7 +102,7 @@ const groups = [
   {
     evidence: 'admin/staff-lifecycle.int.spec.ts',
     boundary: 'super admin only, audited disabling and revocation for global staff accounts',
-    routes: ['POST /admin/staff/:staffId/disable'],
+    routes: ['POST /admin/staff/:staffId/disable', 'POST /admin/staff/:staffId/role'],
   },
   {
     evidence:

@@ -10,7 +10,9 @@ import {
 } from '@nestjs/common';
 
 import {
+  changeStaffRoleSchema,
   disableStaffAccountSchema,
+  type ChangeStaffRole,
   type DisableStaffAccount,
 } from '@dakly/contracts/staff-lifecycle';
 
@@ -32,5 +34,14 @@ export class StaffLifecycleController {
     @Body(new ZodValidationPipe(disableStaffAccountSchema)) input: DisableStaffAccount,
   ) {
     return this.lifecycle.disable(request.staff, staffId.toLowerCase(), input.reason, request.ip);
+  }
+  @Post(':staffId/role')
+  @HttpCode(204)
+  changeRole(
+    @Req() request: StaffRequest,
+    @Param('staffId', ParseUUIDPipe) staffId: string,
+    @Body(new ZodValidationPipe(changeStaffRoleSchema)) input: ChangeStaffRole,
+  ) {
+    return this.lifecycle.changeRole(request.staff, staffId.toLowerCase(), input, request.ip);
   }
 }

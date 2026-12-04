@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 
-import { staffAuditLog, staffSessions, staffUsers } from '@dakly/db/schema/admin';
+import { staffAuditLog, staffChallenges, staffSessions, staffUsers } from '@dakly/db/schema/admin';
 
 import { StaffDatabase } from '../platform/database/staff-database';
 
@@ -100,6 +100,45 @@ export class StaffLifecycleRepository {
         .update(staffUsers)
         .set({ status: 'disabled', updatedAt: now })
         .where(eq(staffUsers.id, target.id));
+    });
+  }
+
+  changeRole(
+    actorId: string,
+    target: StaffAccount,
+    {
+      role,
+      reason,
+      ip,
+      now,
+    }: { role: StaffAccount['role']; reason: string; ip: string; now: Date },
+  ) {
+    return this.database.inTransaction(actorId, async (tx) => {
+      await tx.insert(staffAuditLog).values({
+        staffUserId: actorId,
+        action: 'staff.role_changed',
+        targetType: 'staff_user',
+        targetId: target.id,
+        reason,
+        ip,
+        actionDetails: { before: { role: target.role }, after: { role } },
+        createdAt: now,
+      });
+      await tx.update(staffUsers).set({ role, updatedAt: now }).where(eq(staffUsers.id, target.id));
+      await tx
+        .update(staffSessions)
+        .set({ revokedAt: now })
+        .where(and(eq(staffSessions.staffUserId, target.id), isNull(staffSessions.revokedAt)));
+      await tx
+        .update(staffChallenges)
+        .set({ consumedAt: now })
+        .where(
+          and(
+            eq(staffChallenges.staffUserId, target.id),
+            ne(staffChallenges.purpose, 'enroll'),
+            isNull(staffChallenges.consumedAt),
+          ),
+        );
     });
   }
 }

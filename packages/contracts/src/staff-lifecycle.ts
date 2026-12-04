@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { staffRoles } from './admin';
+
 export const disableStaffAccountSchema = z.strictObject({
   reason: z
     .string()
@@ -11,3 +13,9 @@ export const disableStaffAccountSchema = z.strictObject({
 });
 
 export type DisableStaffAccount = z.infer<typeof disableStaffAccountSchema>;
+
+export const changeStaffRoleSchema = disableStaffAccountSchema.extend({
+  expectedRole: z.enum(staffRoles),
+  role: z.enum(staffRoles),
+});
+export type ChangeStaffRole = z.infer<typeof changeStaffRoleSchema>;
