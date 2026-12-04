@@ -18,9 +18,9 @@ export class AnswerAutomationConfirmationTap implements JobHandler {
   ) {}
 
   async handle(data: unknown) {
-    const { storeId, payload } = jobData.parse(data);
+    const { storeId, payload, occurredAt } = jobData.parse(data);
     const { channel, identityId, tapKey } = payload;
     if (channel === 'messenger' && identityId && tapKey)
-      await this.taps.answer(storeId, { ...payload, identityId, tapKey });
+      await this.taps.answer(storeId, { ...payload, identityId, tapKey }, new Date(occurredAt));
   }
 }

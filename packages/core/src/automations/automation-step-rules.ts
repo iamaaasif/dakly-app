@@ -112,6 +112,12 @@ export type StepResult = {
 
 type ExitCondition = AutomationGraph['exitConditions'][number];
 
+export function hasLocalChanges(result: StepResult): boolean {
+  return Boolean(
+    result.tagChange || result.followUpTitle || result.teamNotice || result.handToPerson,
+  );
+}
+
 export function operationKey({ runId, stepKey }: Pick<RunClaim, 'runId' | 'stepKey'>) {
   return `run:${runId}:${stepKey}`;
 }
@@ -236,6 +242,8 @@ export function ifNotReachable(step: SendStep, now: Date) {
 // not sent again.
 export const UNKNOWN_OUTCOME =
   'The SMS provider did not confirm this message, so its credits stay reserved until it is checked';
+
+export const CLOSED_RUN = 'This workflow run was retired when the shop closed';
 
 export function endWithUnknownOutcome(held: StepResult): StepResult {
   if (held.run.status === 'waiting') return held;
