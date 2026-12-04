@@ -252,6 +252,35 @@ describe('Campaign sender (Postgres)', () => {
     return campaign;
   }
 
+  it('holds a queued SMS when the shop closes just before the provider call', async () => {
+    const { id } = await sendingCampaign(1);
+    const repository = app.get(CampaignSendingRepository);
+    const authorize = repository.authorizeSubmission.bind(repository);
+    const gate = vi
+      .spyOn(repository, 'authorizeSubmission')
+      .mockImplementationOnce(async (...args) => {
+        const result = await authorize(...args);
+        await admin.pool.query(
+          "update stores set status='closing', delete_after=now() + interval '30 days' where id=$1",
+          [storeId],
+        );
+        return result;
+      });
+
+    try {
+      await sender.sendBatch(storeId, id);
+      expect(gate).toHaveBeenCalledOnce();
+      expect(calls).toHaveLength(0);
+      expect(await sendAttempts(id)).toEqual([0]);
+      expect((await recipients(id)).map(({ status }) => status)).toEqual(['queued']);
+    } finally {
+      await admin.pool.query("update stores set status='active', delete_after=null where id=$1", [
+        storeId,
+      ]);
+      await campaigns.cancel(storeId, id, actor);
+    }
+  });
+
   it('releases a sending campaign reservation when its first claim expires before authorization', async () => {
     const { id } = await sendingCampaign(1);
     const repository = app.get(CampaignSendingRepository);
@@ -1672,6 +1701,30 @@ describe('Campaign sender (Postgres)', () => {
       { kind: 'release', quantity_delta: 2 },
       { kind: 'charge', quantity_delta: -1 },
     ]);
+  });
+
+  it('skips an SMS when the phone changes after authorization', async () => {
+    const { id, phones } = await sendingCampaign(1);
+    const repository = app.get(CampaignSendingRepository);
+    const authorize = repository.authorizeSubmission.bind(repository);
+    vi.spyOn(repository, 'authorizeSubmission').mockImplementationOnce(async (...args) => {
+      const authorized = await authorize(...args);
+      expect(authorized).toBe(true);
+      await admin.pool.query(
+        "update contacts set phone = '01999007482' where store_id = $1 and phone = $2",
+        [storeId, phones[0]],
+      );
+      return authorized;
+    });
+
+    expect(await sender.sendBatch(storeId, id)).toBeNull();
+
+    expect(calls).toHaveLength(0);
+    const { rows } = await admin.pool.query(
+      'select status, skip_reason from campaign_recipients where campaign_id=$1 order by destination_address',
+      [id],
+    );
+    expect(rows).toEqual([{ status: 'skipped', skip_reason: 'no_address' }]);
   });
 
   it('never gives one recipient to two workers', async () => {

@@ -256,7 +256,7 @@ export class MessagingService {
     if (message.destination !== undefined && to !== message.destination)
       throw messagingError('MESSAGING_DESTINATION_CHANGED');
     if (!to) throw messagingError('MESSAGING_CONTACT_HAS_NO_PHONE');
-    if (await this.stores.isSuspended(storeId)) throw messagingError('MESSAGING_STORE_SUSPENDED');
+    if (!(await this.stores.isActive(storeId))) throw messagingError('MESSAGING_STORE_SUSPENDED');
     const parts = countSmsParts(message.body);
     const { providerMessageId } = await this.smsService.send({
       to,
@@ -339,14 +339,14 @@ export class MessagingService {
       category?: OutgoingChannelMessage['category'];
       imageUrl?: string;
       buttons?: { title: string; payload: string }[];
-      retryOnSuspension?: boolean;
+      retryWhenInactive?: boolean;
     },
   ) {
     const {
       imageUrl,
       buttons,
       category = 'marketing',
-      retryOnSuspension = false,
+      retryWhenInactive = false,
       ...message
     } = input;
     const { messageId } = await this.queueMessage(
@@ -355,7 +355,7 @@ export class MessagingService {
       false,
     );
     const content: CampaignMessageContent = { imageUrl, buttons };
-    return this.dispatch.sendCampaignMessage(storeId, messageId, content, retryOnSuspension);
+    return this.dispatch.sendCampaignMessage(storeId, messageId, content, retryWhenInactive);
   }
 
   private queueMessage(storeId: string, input: OutgoingChannelMessage, requestSend: boolean) {

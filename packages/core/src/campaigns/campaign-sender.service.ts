@@ -2,13 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { countSmsParts } from '@dakly/contracts/sms';
 
-import { MessagingService, type SentMessage } from '../messaging/messaging.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
-import { AppError } from '../platform/errors/app-error';
+import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { MINUTE_MS } from '../platform/time';
 import { SendPolicyService, type SkipReason } from '../sending/send-policy.service';
-import { SmsService } from '../sms/sms.service';
 import { type StoreSendingSettings, StoresService } from '../stores/stores.service';
 import { campaignText } from './campaign-content';
 import { CampaignCountsService } from './campaign-counts.service';
@@ -66,7 +65,6 @@ export class CampaignSenderService {
     @Inject(SendPolicyService) private readonly policy: SendPolicyService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(MessagingService) private readonly messaging: MessagingService,
-    @Inject(SmsService) private readonly sms: SmsService,
     @Inject(CampaignSmsService) private readonly smsText: CampaignSmsService,
     @Inject(CampaignFundingService) private readonly funding: CampaignFundingService,
     @Inject(CampaignCountsService) private readonly counts: CampaignCountsService,
@@ -80,7 +78,7 @@ export class CampaignSenderService {
   ) {}
 
   async sendBatch(storeId: string, campaignId: string): Promise<Date | null> {
-    if (!(await this.funding.prepare(storeId, campaignId))) return null;
+    if (!(await this.prepareBatch(storeId, campaignId))) return null;
     const deadline = performance.now() + MINUTE_MS / 4;
     for (let position = 0; position < BATCH_SIZE; position++) {
       const claim = await this.claimNext(storeId, campaignId);
@@ -104,6 +102,12 @@ export class CampaignSenderService {
     return this.clock.now();
   }
 
+  private prepareBatch(storeId: string, campaignId: string) {
+    if (this.transaction.isOpen())
+      throw new AppError('CAMPAIGN_SEND_INSIDE_TRANSACTION', PLATFORM_ERRORS.INTERNAL_ERROR);
+    return this.funding.prepare(storeId, campaignId);
+  }
+
   private async pauseForTemplate(storeId: string, campaignId: string, reason: TemplatePauseReason) {
     await this.templatePause.pause(storeId, campaignId, reason);
     return null;
@@ -113,7 +117,7 @@ export class CampaignSenderService {
   // Provider I/O happens after the transaction releases both locks.
   private claimNext(storeId: string, campaignId: string): Promise<Claim> {
     return this.transaction.run(storeId, async () => {
-      const suspended = await this.stores.isSuspended(storeId);
+      const active = await this.stores.isActive(storeId);
       const campaign = await this.campaigns.lockCampaign(storeId, campaignId, 'share');
       if (!campaign || !canProcess(campaign)) return { kind: 'stop' };
       const now = this.clock.now();
@@ -134,7 +138,7 @@ export class CampaignSenderService {
         )
           return this.skipSubmission(storeId, campaign, { recipient });
       }
-      if (suspended) return { kind: 'defer', until: new Date(now.getTime() + MINUTE_MS) };
+      if (!active) return { kind: 'defer', until: new Date(now.getTime() + MINUTE_MS) };
       return this.claimForSubmission(storeId, campaign, recipient);
     });
   }
@@ -311,7 +315,7 @@ export class CampaignSenderService {
           await this.recordRefusal(storeId, submission, true);
           throw error;
         }));
-    if (!authorized || !canSubmit() || (await this.stores.isSuspended(storeId))) {
+    if (!authorized || !canSubmit() || !(await this.stores.isActive(storeId))) {
       await this.recordRefusal(storeId, submission, true);
       return false;
     }
@@ -320,25 +324,19 @@ export class CampaignSenderService {
     const refused = whatsapp
       ? await this.whatsappSender.deliver(storeId, { ...submission, whatsapp })
       : await this.messengerSender.deliver(storeId, { ...submission, chat: messenger! });
-    if (refused) await this.recordRefusal(storeId, submission, refused === 'suspended');
-    return refused !== 'suspended';
+    if (refused) await this.recordRefusal(storeId, submission, refused === 'inactive');
+    return refused !== 'inactive';
   }
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
     const { id: recipientId, contactId } = recipient;
-    let receipt: SentMessage;
+    let receipt: Awaited<ReturnType<MessagingService['send']>>;
     try {
       receipt = await this.messaging.send(
         storeId,
-        {
-          channel: 'sms',
-          contactId,
-          body,
-          destination,
-          operationKey: `campaign-${recipientId}`,
-        },
-        { storeId, contactId, to: destination, sender },
+        { channel: 'sms', contactId, body, destination, operationKey: `campaign-${recipientId}` },
+        { storeId, name: sender },
       );
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
