@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type {
+  AnnouncementPlanChoices,
   AnnouncementsPage,
   AnnouncementsQuery,
   ScheduleAnnouncementInput,
@@ -22,6 +23,10 @@ export class AdminAnnouncementsService {
     const rows = await this.repository.list(staffId, query);
     const items = rows.slice(0, query.limit);
     return { items, nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null };
+  }
+
+  async plans(staffId: string): Promise<AnnouncementPlanChoices> {
+    return { plans: await this.repository.plans(staffId) };
   }
 
   schedule(staffId: string, ip: string, { reason, ...content }: ScheduleAnnouncementInput) {

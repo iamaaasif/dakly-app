@@ -7,6 +7,7 @@ import {
   type AnnouncementsQuery,
 } from '@dakly/contracts/admin-announcements';
 import { platformSettings, staffAuditLog } from '@dakly/db/schema/admin';
+import { plans } from '@dakly/db/schema/billing';
 
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { StaffDatabase } from '../platform/database/staff-database';
@@ -33,6 +34,16 @@ export class AdminAnnouncementsRepository {
         .limit(limit + 1);
       return rows.map(({ value }) => announcementSchema.parse(value));
     });
+  }
+
+  plans(staffId: string) {
+    return this.database.forStaff(staffId, (tx) =>
+      tx
+        .select({ id: plans.id, name: plans.name })
+        .from(plans)
+        .where(eq(plans.kind, 'plan'))
+        .orderBy(plans.position, plans.name, plans.id),
+    );
   }
 
   create(announcement: Announcement, actor: Actor) {
