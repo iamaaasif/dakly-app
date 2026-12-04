@@ -15,6 +15,7 @@ import { RateLimiter } from '../platform/cache/rate-limiter';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import {
   type CustomerImportRows,
@@ -52,10 +53,11 @@ export class ImportsService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(UploadSafetyService) uploads: UploadSafetyService,
     @Inject(UndoCustomerImport) private readonly undoImport: UndoCustomerImport,
   ) {
     this.runner = new ImportRunner(
-      { repository, transaction, outbox, clock, storage, limiter },
+      { repository, transaction, outbox, clock, storage, limiter, uploads },
       {
         name: 'customer-import',
         startedEvent: 'import.started',

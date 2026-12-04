@@ -2,6 +2,10 @@ import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const KHATA_SCAN_ERRORS = {
   KHATA_PAGE_NOT_FOUND: { status: 404, message: 'Khata page not found' },
+  KHATA_SCAN_CHECK_UNAVAILABLE: {
+    status: 503,
+    message: 'The upload check is unavailable. Try again',
+  },
   KHATA_PAGE_NOT_UPLOADED: {
     status: 400,
     message: 'The photo was not uploaded. Upload it again',

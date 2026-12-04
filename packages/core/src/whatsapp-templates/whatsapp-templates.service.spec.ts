@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
   MetaRequestError,
@@ -9,12 +10,14 @@ import {
   FakeMetaChannelDriver,
 } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-scan-driver';
 
 import type { AuditService } from '../audit/audit.service';
 import type { WhatsAppAccountService } from '../channels/whatsapp-account.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import type { TemplateToSave, WhatsAppTemplatesRepository } from './whatsapp-templates.repository';
 import { WhatsAppTemplatesService } from './whatsapp-templates.service';
 
@@ -34,7 +37,7 @@ const eidOffer = {
 
 type Row = TemplateToSave & { id: string };
 
-function build({ connected = true } = {}) {
+function build({ connected = true, verdict = 'clean' as MalwareScanVerdict } = {}) {
   const driver = new FakeMetaChannelDriver('https://shop.example.test/meta');
   const rows = new Map<string, Row>();
   const toRow = (row: Row) => ({
@@ -113,6 +116,7 @@ function build({ connected = true } = {}) {
     { record: async () => undefined } as unknown as AuditService,
     { now: () => now } as Clock,
     storage,
+    new UploadSafetyService({ scan: async () => verdict }),
   );
   return { service, driver, rows, objects };
 }
@@ -120,7 +124,17 @@ function build({ connected = true } = {}) {
 describe('WhatsAppTemplatesService', () => {
   describe('header image', () => {
     const fileId = '5f0b7a52-3a3b-4a6e-9d8b-2f2f2f2f2f2f';
-    const headerImage = { fileId, contentType: 'image/jpeg', sizeBytes: 3 } as const;
+    let photo: Buffer;
+    const tail = Buffer.from('trailing non-image content');
+    const headerImage = (bytes: Uint8Array = photo) =>
+      ({ fileId, contentType: 'image/jpeg', sizeBytes: bytes.byteLength }) as const;
+
+    beforeAll(async () => {
+      photo = await sharp({ create: { width: 3, height: 2, channels: 3, background: 'red' } })
+        .jpeg()
+        .withMetadata({ orientation: 6 })
+        .toBuffer();
+    });
     const key = `stores/store-1/whatsapp_template_headers/${fileId}`;
 
     it("asks the browser to upload into the shop's own folder", () => {
@@ -136,8 +150,26 @@ describe('WhatsAppTemplatesService', () => {
 
     it('submits the uploaded picture as an image header and removes the stored copy', async () => {
       const { service, objects, driver } = build();
-      objects.set(key, { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
-      const template = await service.submit('store-1', actor, { ...eidOffer, headerImage });
+      const bytes = Buffer.concat([photo, tail]);
+      objects.set(key, { bytes, contentType: 'image/jpeg' });
+      const uploadExample = driver.uploadTemplateExample.bind(driver);
+      const metaDriver: WhatsAppTemplateDriver = driver;
+      const examples: Uint8Array[] = [];
+      metaDriver.uploadTemplateExample = (token, image) => {
+        examples.push(image.bytes);
+        return uploadExample(token);
+      };
+      const template = await service.submit('store-1', actor, {
+        ...eidOffer,
+        headerImage: headerImage(bytes),
+      });
+      expect(examples).toHaveLength(1);
+      const [sent] = examples;
+      if (!sent) throw new Error('No template photo reached Meta');
+      expect(Buffer.from(sent).includes(tail)).toBe(false);
+      const metadata = await sharp(sent).metadata();
+      expect(metadata).toMatchObject({ width: 2, height: 3 });
+      expect(metadata.exif).toBeUndefined();
       expect(template).toMatchObject({
         hasMediaHeader: true,
         headerFormat: 'image',
@@ -152,22 +184,41 @@ describe('WhatsAppTemplatesService', () => {
     it('refuses a picture that is missing or differs from what the browser described', async () => {
       const { service, objects } = build();
       await expect(
-        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+        service.submit('store-1', actor, { ...eidOffer, headerImage: headerImage() }),
       ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
       objects.set(key, { bytes: new Uint8Array([1, 2]), contentType: 'image/jpeg' });
       await expect(
-        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+        service.submit('store-1', actor, { ...eidOffer, headerImage: headerImage() }),
       ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
     });
 
+    it.each(['clean', 'infected', 'unavailable'] as const)(
+      'with %s verdict, does not submit an unsafe or unchecked header',
+      async (verdict) => {
+        const { service, objects, driver } = build({ verdict });
+        const bytes = verdict === 'clean' ? Buffer.from('not a JPEG') : photo;
+        objects.set(key, { bytes, contentType: 'image/jpeg' });
+        await expect(
+          service.submit('store-1', actor, { ...eidOffer, headerImage: headerImage(bytes) }),
+        ).rejects.toMatchObject({
+          code:
+            verdict === 'unavailable'
+              ? 'WHATSAPP_TEMPLATES_UNAVAILABLE'
+              : 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID',
+        });
+        expect(await driver.listTemplates(business, fakeWhatsAppAccountId)).toEqual([]);
+        expect(objects.has(key)).toBe(false);
+      },
+    );
+
     it('removes the stored picture when Meta refuses the template', async () => {
       const { service, objects, driver } = build();
-      objects.set(key, { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' });
+      objects.set(key, { bytes: photo, contentType: 'image/jpeg' });
       driver.submitTemplate = async () => {
         throw new MetaRequestError('rejected', { code: 100, subcode: 2388024 });
       };
       await expect(
-        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+        service.submit('store-1', actor, { ...eidOffer, headerImage: headerImage() }),
       ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_NAME_TAKEN' });
       expect(objects.has(key)).toBe(false);
     });
@@ -179,7 +230,7 @@ describe('WhatsAppTemplatesService', () => {
         contentType: 'image/jpeg',
       });
       await expect(
-        service.submit('store-1', actor, { ...eidOffer, headerImage }),
+        service.submit('store-1', actor, { ...eidOffer, headerImage: headerImage() }),
       ).rejects.toMatchObject({ code: 'WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID' });
     });
   });

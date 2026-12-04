@@ -14,6 +14,8 @@ const IMPORT_ERRORS = {
   },
   IMPORT_COLUMN_MISSING: { status: 400, message: 'A mapped column is not in this file' },
   IMPORT_FILE_NOT_UPLOADED: { status: 400, message: 'The file was not uploaded. Upload it again' },
+  IMPORT_FILE_REJECTED: { status: 400, message: 'This file did not pass the upload check' },
+  IMPORT_SCAN_UNAVAILABLE: { status: 503, message: 'The file check is unavailable. Try again' },
   IMPORT_FILE_TOO_LARGE: { status: 400, message: 'A file can be at most 10 MB' },
   IMPORT_NOT_FOUND: { status: 404, message: 'Import not found' },
   IMPORT_ALREADY_STARTED: { status: 409, message: 'This import has already started' },

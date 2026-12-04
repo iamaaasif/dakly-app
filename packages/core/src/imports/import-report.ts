@@ -1,3 +1,4 @@
+import { csvCell } from '../platform/csv-cell';
 import type { ImportReportLine as ReportLine } from './imports.repository';
 
 // Every cell is quoted, so a message with a comma stays in one column.
@@ -6,7 +7,6 @@ export function reportCsv(
   omittedRows: number,
   labels: Record<string, string>,
 ): string {
-  const cell = (value: string) => `"${value.replaceAll('"', '""')}"`;
   const sorted = [...lines].sort((a, b) => (a.rowNumber ?? 0) - (b.rowNumber ?? 0));
   const records = sorted.map((line) =>
     [
@@ -14,12 +14,12 @@ export function reportCsv(
       line.field ? (labels[line.field] ?? line.field) : '',
       line.message,
     ]
-      .map(cell)
+      .map(csvCell)
       .join(','),
   );
   if (omittedRows > 0)
     records.push(
-      ['', '', `${omittedRows} more rows had notes that are not listed`].map(cell).join(','),
+      ['', '', `${omittedRows} more rows had notes that are not listed`].map(csvCell).join(','),
     );
   return `${['Row,Field,Problem', ...records].join('\r\n')}\r\n`;
 }

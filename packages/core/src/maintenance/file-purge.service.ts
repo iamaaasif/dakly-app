@@ -7,6 +7,7 @@ import type {
 
 import { Clock } from '../platform/clock';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { sourceOfScreenedUpload } from '../platform/file-storage/screened-upload';
 import { HOUR_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { FilePurgeRepository } from './file-purge.repository';
@@ -34,7 +35,13 @@ export class FilePurgeService {
       await this.repository.releaseExpiredKhataPhotos(storeId);
       for (;;) {
         const keys = await this.repository.deleteExpiredBatch(storeId, FILE_BATCH);
-        for (const key of keys) await this.storage.deleteObject(key);
+        for (const key of keys) {
+          const source = key.startsWith(`khata/${storeId}/`)
+            ? sourceOfScreenedUpload(key)
+            : undefined;
+          if (source) await this.storage.deleteObject(source);
+          await this.storage.deleteObject(key);
+        }
         if (keys.length < FILE_BATCH) return;
       }
     });

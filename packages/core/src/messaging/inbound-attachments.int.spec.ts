@@ -22,6 +22,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { MINUTE_MS } from '../platform/time';
 import { InboundAttachmentsModule } from './inbound-attachments.module';
+import { InboundAttachmentsService } from './inbound-attachments.service';
 import { InboundMediaReadingService } from './inbound-media-reading.service';
 import { CopyMessageAttachmentsJob } from './jobs/copy-message-attachments.job';
 import { MessagingModule } from './messaging.module';
@@ -131,7 +132,10 @@ function receive(
     kind,
   }: { storeId: string; connectionId: string; kind?: 'facebook_page' | 'whatsapp' },
   externalMessageId: string,
-  input: { content: string | null; attachments: { kind: 'image' | 'voice'; sourceUrl: string }[] },
+  input: {
+    content: string | null;
+    attachments: { kind: 'image' | 'voice' | 'video' | 'file'; sourceUrl: string }[];
+  },
 ) {
   return app.get(MessagingService).receiveInboundMessage(storeId, {
     kind: kind ?? 'facebook_page',
@@ -214,7 +218,7 @@ it('copies the media once and does not download it again on a second run', async
   await job.handle(data, false);
   await job.handle(data, false);
 
-  const key = `stores/${shopA.storeId}/messages/${id}/0`;
+  const key = `stores/${shopA.storeId}/messages/${id}/0/screened`;
   expect(download).toHaveBeenCalledTimes(1);
   expect(download.mock.calls[0]?.slice(0, 2)).toEqual([
     'fake-rina-page-credential',
@@ -354,6 +358,132 @@ it.each(['infected', 'false image type', 'too many bytes', 'scanner unavailable'
   },
 );
 
+const opus = Buffer.alloc(64);
+opus.write('OggS');
+opus.write('OpusHead', 28);
+
+const pdf = Buffer.from('%PDF-1.7\n%%EOF\n');
+const plainText = Buffer.from('অর্ডারের রসিদ');
+const documentAttachment = {
+  kind: 'file',
+  sourceUrl: 'https://scontent.xx.fbcdn.net/document',
+} as const;
+
+async function inboundDocument(contentType: string, bytes: Uint8Array) {
+  const store = await shop();
+  await receive(store, 'document', { content: null, attachments: [documentAttachment] });
+  const { id } = await onlyMessage(store.storeId);
+  download.mockResolvedValue(downloaded({ contentType, bytes }));
+  const service = app.get(InboundAttachmentsService);
+  return {
+    copy: (finalAttempt: boolean) => service.copy(store.storeId, id, finalAttempt),
+    message: () => onlyMessage(store.storeId),
+    key: `stores/${store.storeId}/messages/${id}/0/screened`,
+  };
+}
+
+it.each([
+  ['application/pdf', pdf],
+  ['text/plain', plainText],
+])('stores a clean %s attachment unchanged', async (contentType, bytes) => {
+  const { copy, message, key } = await inboundDocument(contentType, bytes);
+  await copy(true);
+  expect(stored.get(key)).toEqual({ bytes, contentType });
+  expect((await message()).attachments).toEqual([
+    { kind: 'file', status: 'stored', objectKey: key, contentType, sizeBytes: bytes.byteLength },
+  ]);
+});
+
+it.each([
+  ['a false PDF type', 'application/pdf', plainText, 'type_not_allowed'],
+  ['a PDF declared as text', 'text/plain', pdf, 'type_not_allowed'],
+  ['binary bytes declared as text', 'text/plain', Buffer.from([0xff]), 'type_not_allowed'],
+  ['an empty text attachment', 'text/plain', Buffer.alloc(0), 'type_not_allowed'],
+  ['an oversized PDF', 'application/pdf', Buffer.alloc(25 * 1024 * 1024 + 1), 'too_large'],
+])('keeps %s out of storage', async (_name, contentType, bytes, reason) => {
+  const { copy, message } = await inboundDocument(contentType, bytes);
+  await copy(true);
+  expect(stored.size).toBe(0);
+  expect((await message()).attachments).toEqual([{ kind: 'file', status: 'failed', reason }]);
+});
+
+it('keeps an infected PDF out of storage', async () => {
+  const eicar = Buffer.from(
+    'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+  );
+  const bytes = Buffer.concat([pdf, eicar]);
+  const { copy, message } = await inboundDocument('application/pdf', bytes);
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+  try {
+    await copy(true);
+    expect(scan).toHaveBeenCalledWith(bytes);
+    expect(stored.size).toBe(0);
+    expect((await message()).attachments).toEqual([
+      { kind: 'file', status: 'failed', reason: 'rejected' },
+    ]);
+  } finally {
+    scan.mockRestore();
+  }
+});
+
+it('retries a document when its scanner is unavailable and fails closed on the last try', async () => {
+  const { copy, message } = await inboundDocument('text/plain', plainText);
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValue('unavailable');
+  try {
+    await expect(copy(false)).rejects.toMatchObject({ code: 'ATTACHMENT_COPY_UNAVAILABLE' });
+    expect((await message()).attachments).toEqual([{ ...documentAttachment, status: 'pending' }]);
+    expect(stored.size).toBe(0);
+    await copy(true);
+    expect(stored.size).toBe(0);
+    expect((await message()).attachments).toEqual([
+      { kind: 'file', status: 'failed', reason: 'unavailable' },
+    ]);
+  } finally {
+    scan.mockRestore();
+  }
+});
+
+it.each([
+  ['voice', 'audio/ogg'],
+  ['video', 'video/mp4'],
+  ['file', 'application/msword'],
+  ['file', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['file', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+] as const)('rejects false %s attachment type %s', async (kind, contentType) => {
+  const store = await shop();
+  await receive(store, 'false-type', {
+    content: null,
+    attachments: [{ ...documentAttachment, kind }],
+  });
+  const { id } = await onlyMessage(store.storeId);
+  download.mockResolvedValue(downloaded({ contentType, bytes: plainText }));
+  await app.get(InboundAttachmentsService).copy(store.storeId, id, true);
+  expect(stored.size).toBe(0);
+  expect((await onlyMessage(store.storeId)).attachments).toEqual([
+    { kind, status: 'failed', reason: 'type_not_allowed' },
+  ]);
+});
+
+it('does not store a voice attachment the malware scanner rejects', async () => {
+  const store = await shop();
+  await receive(store, 'infected-voice', {
+    content: null,
+    attachments: [{ ...documentAttachment, kind: 'voice' }],
+  });
+  const { id } = await onlyMessage(store.storeId);
+  download.mockResolvedValue(downloaded({ contentType: 'audio/ogg', bytes: opus }));
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+  try {
+    await app.get(InboundAttachmentsService).copy(store.storeId, id, true);
+    expect(stored.size).toBe(0);
+    expect((await onlyMessage(store.storeId)).attachments).toEqual([
+      { kind: 'voice', status: 'failed', reason: 'rejected' },
+    ]);
+  } finally {
+    scan.mockRestore();
+  }
+});
+
 it("does not copy another store's message", async () => {
   const shopA = await shop();
   const shopB = await shop();
@@ -381,7 +511,7 @@ it('copies a WhatsApp voice note with the business credential', async () => {
   const voice = { kind: 'voice', sourceUrl: 'https://graph.facebook.com/v27.0/5551' } as const;
   await receive(shopA, 'wamid.voice-1', { content: null, attachments: [voice] });
   const { id } = await onlyMessage(shopA.storeId);
-  download.mockResolvedValue(downloaded({ contentType: 'audio/ogg' }));
+  download.mockResolvedValue(downloaded({ contentType: 'audio/ogg', bytes: opus }));
 
   await app.get(CopyMessageAttachmentsJob).handle(
     {

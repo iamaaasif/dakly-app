@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type {
@@ -15,8 +15,8 @@ import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
-import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { ProductMediaService } from './product-media.service';
 import { ProductVariantPhotosRepository } from './product-variant-photos.repository';
 import { productError } from './products.errors';
 import { ProductsRepository } from './products.repository';
@@ -28,7 +28,6 @@ type VariantIds = { productId: string; variantId: string };
 // A variant's photos are optional; the product's photos stand in when it has none.
 @Injectable()
 export class ProductVariantPhotosService {
-  private readonly logger = new Logger(ProductVariantPhotosService.name);
   constructor(
     @Inject(ProductsRepository) private readonly repository: ProductsRepository,
     @Inject(ProductVariantPhotosRepository)
@@ -38,6 +37,7 @@ export class ProductVariantPhotosService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(ProductMediaService) private readonly media: ProductMediaService,
   ) {}
 
   async requestUpload(
@@ -62,19 +62,7 @@ export class ProductVariantPhotosService {
     actor: Actor,
   ): Promise<ProductResponse> {
     await this.findVariant(storeId, ids);
-    const objectKey = `stores/${storeId}/products/${input.fileId}`;
-    const metadata = await measureVendorCall(
-      this.logger,
-      'product_photo_metadata',
-      'Product photo metadata request measured',
-      () => this.storage.getObjectMetadata(objectKey),
-    );
-    if (
-      !metadata ||
-      metadata.sizeBytes !== input.sizeBytes ||
-      metadata.contentType !== input.contentType
-    )
-      throw productError('PRODUCT_PHOTO_UPLOAD_INVALID');
+    const photo = await this.media.screenPhoto(storeId, input);
     return this.transaction.runLocked(storeId, async () => {
       const variant = await this.findVariant(storeId, ids);
       if (variant.imageFileIds.length >= MAX_PRODUCT_PHOTOS)
@@ -83,7 +71,7 @@ export class ProductVariantPhotosService {
       if (
         !(await this.repository.insertPhoto(storeId, {
           ...input,
-          objectKey,
+          ...photo,
           uploadedByUserId: actor.kind === 'user' ? actor.userId : null,
           createdAt: now,
         }))

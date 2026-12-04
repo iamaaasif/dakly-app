@@ -16,6 +16,7 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { TeamService } from '../team/team.service';
 import { type ImportRun, ImportRunner } from './import-runner';
@@ -48,9 +49,10 @@ export class PosImportsService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) storage: FileStorageDriver,
     @Inject(RateLimiter) limiter: RateLimiter,
+    @Inject(UploadSafetyService) uploads: UploadSafetyService,
   ) {
     this.runner = new ImportRunner(
-      { repository, transaction, outbox, clock, storage, limiter },
+      { repository, transaction, outbox, clock, storage, limiter, uploads },
       {
         name: 'pos-import',
         startedEvent: 'import.started',

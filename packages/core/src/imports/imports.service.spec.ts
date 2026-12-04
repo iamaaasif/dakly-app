@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ImportConsentEvidence } from '@dakly/contracts/contacts';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-scan-driver';
 
 import type { ConsentService } from '../consents/consent.service';
 import type {
@@ -12,6 +13,7 @@ import type {
 import type { RateLimiter } from '../platform/cache/rate-limiter';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import type { OutboxService } from '../platform/outbox/outbox.service';
 import type {
   Import,
@@ -46,6 +48,7 @@ describe('ImportsService', () => {
   let answers: { contactId: string; channel: string; status: string; source: string }[];
   let failReport: boolean;
   let service: ImportsService;
+  let scanVerdict: MalwareScanVerdict;
 
   const repository = {
     findById: async () => found,
@@ -217,6 +220,7 @@ describe('ImportsService', () => {
     published = [];
     pool = [];
     answers = [];
+    scanVerdict = 'clean';
     service = new ImportsService(
       repository as unknown as ImportsRepository,
       contacts as unknown as ContactsService,
@@ -228,6 +232,7 @@ describe('ImportsService', () => {
       { now: () => new Date('2026-11-17T04:30:00Z') } as Clock,
       storage,
       { consume: async () => ({ allowed: true, retryAfter: 0 }) } as unknown as RateLimiter,
+      new UploadSafetyService({ scan: async () => scanVerdict }),
       new UndoCustomerImport(
         repository as unknown as ImportsRepository,
         contacts as unknown as ContactsService,
@@ -239,6 +244,26 @@ describe('ImportsService', () => {
         { now: () => new Date('2026-11-17T04:30:00Z') } as Clock,
       ),
     );
+  });
+
+  it('fails a rejected upload without importing any rows', async () => {
+    importing({});
+    objects.set(UPLOAD, 'Name,Mobile\nRina,01700000001');
+    scanVerdict = 'infected';
+    await service.runCustomerImport(STORE_ID, IMPORT_ID);
+    expect(finished?.status).toBe('failed');
+    expect(knownPhones.size).toBe(0);
+  });
+
+  it('releases the import lease after a scanner outage', async () => {
+    importing({});
+    objects.set(UPLOAD, 'Name,Mobile\nRina,01700000001');
+    scanVerdict = 'unavailable';
+    await expect(service.runCustomerImport(STORE_ID, IMPORT_ID)).rejects.toMatchObject({
+      code: 'IMPORT_SCAN_UNAVAILABLE',
+    });
+    expect(lease).toBeNull();
+    expect(finished).toBeUndefined();
   });
 
   it('counts added, updated and failed rows and grants only the channels with evidence', async () => {
