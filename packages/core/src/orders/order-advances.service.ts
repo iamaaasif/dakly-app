@@ -39,7 +39,7 @@ export class OrderAdvancesService {
   requestAdvance(
     storeId: string,
     orderId: string,
-    hasPriorGatewayCheckout: () => Promise<boolean>,
+    hasUnreconciledCheckout: () => Promise<boolean>,
     buyerContactId?: string,
   ): Promise<OrderPaymentTarget> {
     return this.transaction.run(storeId, async () => {
@@ -48,7 +48,7 @@ export class OrderAdvancesService {
         throw orderError('ORDER_NOT_FOUND');
       assertAdvanceAvailable(order);
       const canRecoverManualAdvance =
-        order.manualAdvancePaidPoisha === null && !(await hasPriorGatewayCheckout());
+        order.manualAdvancePaidPoisha === null && !(await hasUnreconciledCheckout());
       if (order.manualAdvancePaidPoisha === null && !canRecoverManualAdvance)
         throw orderError('ORDER_ADVANCE_BREAKDOWN_REQUIRED');
       if (order.paymentStatus === 'cod_pending' || canRecoverManualAdvance) {
