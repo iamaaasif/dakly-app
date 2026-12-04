@@ -14,7 +14,11 @@ import { SendPolicyService } from '../sending/send-policy.service';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { operationKey } from './automation-step-rules';
 
-const confirmationTap = z.tuple([z.literal('workflow'), z.uuid(), orderConfirmationAnswerSchema]);
+const workflowTap = z.tuple([
+  z.literal('workflow'),
+  z.uuid(),
+  z.string().regex(/^[a-z][a-z0-9_]{0,19}$/u),
+]);
 const closedReply = 'এই অর্ডার এখন আর বদলানো যাবে না। দোকানের সঙ্গে যোগাযোগ করুন।';
 const tapReplies: Partial<Record<OrderStage, string>> = {
   on_hold: 'অর্ডারটি আপাতত স্থগিত আছে।',
@@ -54,15 +58,14 @@ export class AutomationConfirmationTapService {
       tapKey: string;
     },
   ): Promise<void> {
-    const tap = confirmationTap.safeParse(postback.split(':'));
+    const tap = workflowTap.safeParse(postback.split(':'));
     if (!tap.success) return;
-    const [, stepId, answer] = tap.data;
+    const [, stepId, buttonKey] = tap.data;
     await this.transaction.run(storeId, async () => {
       // Contact erasure locks the contact before it detaches orders and removes workflow steps.
       if (!(await this.sendPolicy.lockForDispatch(storeId, contactId))) return;
-      const send = await this.runs.lockConfirmationSend(storeId, stepId, contactId);
-      if (!send?.orderId) return;
-      if (!hasAnswerButton(send.graph.steps[send.stepKey], answer)) return;
+      const send = await this.runs.lockMessengerButtonSend(storeId, stepId, contactId);
+      if (!send || !hasAnswerButton(send.graph.steps[send.stepKey], buttonKey)) return;
       const target = await this.dispatch.messengerSendTarget(storeId, {
         operationKey: operationKey(send),
         conversationId,
@@ -70,12 +73,16 @@ export class AutomationConfirmationTapService {
         identityId,
       });
       if (!target) return;
+      if (!send.replyButtonKeys.includes(buttonKey))
+        await this.runs.recordReplyButtons(storeId, stepId, [...send.replyButtonKeys, buttonKey]);
+      const answer = orderConfirmationAnswerSchema.safeParse(buttonKey);
+      if (send.templateKey !== 'cod_order_confirmation' || !send.orderId || !answer.success) return;
 
       const stage = await this.orders.answerFromMessenger(
         storeId,
         send.orderId,
         contactId,
-        send.tappedAt ? undefined : answer,
+        send.tappedAt ? undefined : answer.data,
       );
       if (!stage) return;
       if (!send.tappedAt) await this.runs.recordConfirmationTap(storeId, stepId, this.clock.now());
@@ -96,6 +103,6 @@ export class AutomationConfirmationTapService {
   }
 }
 
-function hasAnswerButton(step: AutomationStep | undefined, answer: 'confirm' | 'cancel'): boolean {
+function hasAnswerButton(step: AutomationStep | undefined, answer: string): boolean {
   return step?.kind === 'send' && step.message.buttons.some(({ key }) => key === answer);
 }

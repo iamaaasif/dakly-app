@@ -26,12 +26,21 @@ export function WorkflowSplitFields({ step, eventSources, onChange }: SplitField
         const value =
           messageValue ?? (condition.kind === 'placed_order' ? 'placed_order' : 'existing');
         const selectedUnavailable =
-          messageValue && !eventSources.some((source) => sourceValue(source) === messageValue);
+          messageValue &&
+          !eventSources.some(
+            (source) =>
+              sourceValue(source) === messageValue ||
+              source.buttons?.some(({ key }) => `${sourceValue(source)}:${key}` === messageValue),
+          );
         function changeCondition(selected: string) {
-          const source = eventSources.find((candidate) => selected === sourceValue(candidate));
+          const [event, key, button] = selected.split(':');
+          const source = eventSources.find(
+            (candidate) => candidate.event === event && candidate.key === key,
+          );
           if (!source && selected !== 'placed_order') return;
+          if (button && !source?.buttons?.some(({ key }) => key === button)) return;
           const changed: typeof condition = source
-            ? messageCondition(source)
+            ? messageCondition(source, button)
             : { kind: 'placed_order' };
           const paths = step.paths.map((path, position) =>
             position === index ? { ...path, condition: changed } : path,
@@ -54,13 +63,21 @@ export function WorkflowSplitFields({ step, eventSources, onChange }: SplitField
                   </SelectItem>
                 )}
                 <SelectItem value="placed_order">Has placed an order</SelectItem>
-                {eventSources.map((source) => (
+                {eventSources.flatMap((source) => [
                   <SelectItem key={sourceValue(source)} value={sourceValue(source)}>
                     {source.event === 'replied'
                       ? `Replied after step ${source.number}`
                       : `Tapped the link in step ${source.number}`}
-                  </SelectItem>
-                ))}
+                  </SelectItem>,
+                  ...(source.buttons ?? []).map(({ key, label }) => (
+                    <SelectItem
+                      key={`${sourceValue(source)}:${key}`}
+                      value={`${sourceValue(source)}:${key}`}
+                    >
+                      {label} in step {source.number}
+                    </SelectItem>
+                  )),
+                ])}
               </SelectContent>
             </Select>
           </Field>
@@ -76,13 +93,13 @@ export function WorkflowSplitFields({ step, eventSources, onChange }: SplitField
 }
 
 function messageConditionValue(condition: SplitCondition) {
-  if (condition.kind === 'tapped' || (condition.kind === 'replied' && !condition.buttonKeys.length))
-    return `${condition.kind}:${condition.stepKey}`;
-  return undefined;
+  if (condition.kind === 'tapped') return `tapped:${condition.stepKey}`;
+  if (condition.kind !== 'replied' || condition.buttonKeys.length > 1) return undefined;
+  return ['replied', condition.stepKey, ...condition.buttonKeys].join(':');
 }
 
-function messageCondition({ event, key }: EventWaitSource): SplitCondition {
+function messageCondition({ event, key }: EventWaitSource, button?: string): SplitCondition {
   return event === 'replied'
-    ? { kind: 'replied', stepKey: key, buttonKeys: [] }
+    ? { kind: 'replied', stepKey: key, buttonKeys: button ? [button] : [] }
     : { kind: 'tapped', stepKey: key };
 }

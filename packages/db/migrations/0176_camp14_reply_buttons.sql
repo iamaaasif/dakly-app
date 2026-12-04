@@ -1,0 +1,1 @@
+ALTER TABLE "automation_run_steps" ADD COLUMN "reply_button_keys" jsonb DEFAULT '[]'::jsonb NOT NULL;

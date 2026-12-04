@@ -210,7 +210,8 @@ export class AutomationConditionsService {
     { storeId, contactId, runId }: RunFacts,
     { stepKey, buttonKeys }: Extract<Condition, { kind: 'replied' }>,
   ) {
-    if (buttonKeys.length > 0) return false;
+    if (buttonKeys.length > 0)
+      return this.repository.hasReplyButton(storeId, { runId, contactId, stepKey, buttonKeys });
     return this.messaging.hasInboundReplyAfterOperation(
       storeId,
       contactId,

@@ -186,7 +186,7 @@ export class AutomationRunsRepository {
     return row;
   }
 
-  async lockConfirmationSend(storeId: string, stepId: string, contactId: string) {
+  async lockMessengerButtonSend(storeId: string, stepId: string, contactId: string) {
     const [step] = await this.database.forStore(storeId, (tx) =>
       tx
         .select({
@@ -195,6 +195,8 @@ export class AutomationRunsRepository {
           stepKey: automationRunSteps.stepKey,
           graph: automationVersions.graph,
           tappedAt: automationRunSteps.tappedAt,
+          replyButtonKeys: automationRunSteps.replyButtonKeys,
+          templateKey: automations.templateKey,
         })
         .from(automationRunSteps)
         .innerJoin(
@@ -218,7 +220,6 @@ export class AutomationRunsRepository {
             eq(automationRunSteps.id, stepId),
             eq(automationRunSteps.contactId, contactId),
             eq(automationRuns.contactId, contactId),
-            eq(automations.templateKey, 'cod_order_confirmation'),
             eq(automationRunSteps.kind, 'send'),
             eq(automationRunSteps.channel, 'messenger'),
             inArray(automationRunSteps.outcome, [
@@ -233,6 +234,44 @@ export class AutomationRunsRepository {
         .for('update', { of: automationRunSteps }),
     );
     return step;
+  }
+
+  async recordReplyButtons(storeId: string, stepId: string, replyButtonKeys: string[]) {
+    await this.database.forStore(storeId, (tx) =>
+      tx
+        .update(automationRunSteps)
+        .set({ replyButtonKeys })
+        .where(and(eq(automationRunSteps.storeId, storeId), eq(automationRunSteps.id, stepId))),
+    );
+  }
+
+  async hasReplyButton(
+    storeId: string,
+    {
+      runId,
+      contactId,
+      stepKey,
+      buttonKeys,
+    }: { runId: string; contactId: string; stepKey: string; buttonKeys: string[] },
+  ): Promise<boolean> {
+    const [matched] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ id: automationRunSteps.id })
+        .from(automationRunSteps)
+        .where(
+          and(
+            eq(automationRunSteps.storeId, storeId),
+            eq(automationRunSteps.runId, runId),
+            eq(automationRunSteps.contactId, contactId),
+            eq(automationRunSteps.stepKey, stepKey),
+            eq(automationRunSteps.kind, 'send'),
+            eq(automationRunSteps.channel, 'messenger'),
+            sql`jsonb_exists_any(${automationRunSteps.replyButtonKeys}, ${sql.param(buttonKeys)}::text[])`,
+          ),
+        )
+        .limit(1),
+    );
+    return Boolean(matched);
   }
 
   async recordConfirmationTap(storeId: string, stepId: string, tappedAt: Date): Promise<void> {

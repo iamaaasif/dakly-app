@@ -36,6 +36,10 @@ const AUTOMATION_ERRORS = {
     status: 409,
     message: 'The store does not have this action yet',
   },
+  AUTOMATION_REPLY_BUTTON_UNAVAILABLE: {
+    status: 422,
+    message: 'The selected workflow reply button is unavailable',
+  },
   AUTOMATION_TAPS_UNAVAILABLE: {
     status: 409,
     message: 'Use a split after the message to check for a tap',

@@ -590,6 +590,8 @@ Messenger send steps (CAMP-7 part 3): a send step that lists Messenger tries it 
 
 `{first_name}` uses the first word of the recipient's saved name on Messenger, Instagram and WhatsApp. The field also works in approved WhatsApp template values. If there is no usable name, the greeting is `বন্ধু` for Bangla and `there` for other languages. Plain text uses the script of the message and approved templates use their configured language.
 
+A button-specific reply split checks the selected button on the exact Messenger send from the same workflow run. Dakly records a tap only after matching the shop, contact, conversation and outbound send. Text-reply checks and COD order confirmation continue to use their own rules.
+
 ### Last product in workflow chat messages (CAMP-14)
 
 Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approved WhatsApp template value. Dakly reads the name saved on the first delivered line of the customer’s most recent delivery. A partial delivery contributes only items the customer received. If the customer has no delivered product name the message can use, the step fails before dispatch.

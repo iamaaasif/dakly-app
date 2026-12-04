@@ -48,7 +48,12 @@ function shortestWait(graph: AutomationGraph, from: string, to: string) {
   return walk(from);
 }
 
-export type EventWaitSource = { key: string; number: number; event: 'replied' | 'tapped' };
+export type EventWaitSource = {
+  key: string;
+  number: number;
+  event: 'replied' | 'tapped';
+  buttons?: { key: string; label: string }[];
+};
 
 export function tracksLinks(step: AutomationStep): boolean {
   return (
@@ -77,7 +82,10 @@ export function eventWaitSources(
         (channel) => channel !== 'sms' && isChannelSendable(channel),
       );
       if (channels.length === 0) return [];
-      const sources: EventWaitSource[] = [{ key, number, event: 'replied' }];
+      const buttons = channels.includes('messenger') ? step.message.buttons : [];
+      const sources: EventWaitSource[] = [
+        { key, number, event: 'replied', ...(buttons.length ? { buttons } : {}) },
+      ];
       if (tracksLinks(step)) sources.push({ key, number, event: 'tapped' });
       return sources;
     })
