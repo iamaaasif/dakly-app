@@ -262,6 +262,11 @@ const groups = [
     routes: ['GET /admin/home'],
   },
   {
+    evidence: 'admin/ops-reports.int.spec.ts',
+    boundary: 'staff-only company counts with new paying shops and revenue scoped by staff role',
+    routes: ['GET /admin/company-reports'],
+  },
+  {
     evidence: 'admin/refund.int.spec.ts',
     boundary:
       'staff billing history in the selected shop and audited subscription changes in its transaction',

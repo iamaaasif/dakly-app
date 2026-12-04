@@ -4,7 +4,7 @@ import type { dataRequestKinds } from './platform';
 export type CompanyMetrics = {
   signUps: number;
   newPayingShops: number;
-  mrrPoisha: number;
+  mrrPoisha: number | null;
 };
 
 export type AssignedAdminRequest = {
