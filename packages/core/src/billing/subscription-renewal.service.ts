@@ -11,6 +11,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { StoreClosureService } from '../stores/store-closure.service';
 import { BillingRepository } from './billing.repository';
 import {
   DUNNING_DAYS,
@@ -40,6 +41,7 @@ export class SubscriptionRenewalService {
     @Inject(StaffAlertsService) private readonly alerts: StaffAlertsService,
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(StoreClosureService) private readonly closures: StoreClosureService,
   ) {}
 
   private readonly logger = new Logger(SubscriptionRenewalService.name);
@@ -87,12 +89,15 @@ export class SubscriptionRenewalService {
   async applyPayment(storeId: string, intentId: string) {
     const payment = await this.payments.succeededSubscriptionPayment(storeId, intentId);
     if (!payment || payment.invoiceId) return;
-    const shortfall = await this.transaction.run(storeId, async () => {
+    const shortfall = await this.transaction.runLocked(storeId, async () => {
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription || subscription.lastPaymentIntentId === intentId) return;
       // Recheck after the subscription lock in case another worker already applied it.
       const verified = await this.payments.succeededSubscriptionPayment(storeId, intentId);
       if (!verified || verified.invoiceId) return;
+      const window = await this.closures.subscriptionPaymentWindow(storeId);
+      if (!window.accepting || (window.after && verified.createdAt <= window.after))
+        return { blockedByClosure: true } as const;
       const quoted = verified.subscriptionTerms;
       if (quoted?.upgrade) {
         return this.applyUpgrade({
@@ -105,7 +110,12 @@ export class SubscriptionRenewalService {
       }
       return this.applyRenewal(storeId, intentId, subscription, verified);
     });
-    if (shortfall?.stale) {
+    if (shortfall && 'blockedByClosure' in shortfall) {
+      await this.alerts.notify(
+        `subscription-closure-${intentId}`,
+        `A plan payment was verified for a closed shop or an earlier checkout. Store ${storeId}, payment ${intentId}. Reconcile it by hand.`,
+      );
+    } else if (shortfall?.stale) {
       await this.alerts.notify(
         `subscription-stale-${intentId}`,
         `A paid plan checkout no longer matches the subscription. Store ${storeId}, payment ${intentId}. Settle it by hand.`,

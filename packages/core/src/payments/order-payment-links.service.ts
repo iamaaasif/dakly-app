@@ -34,7 +34,9 @@ export class OrderPaymentLinksService {
   async create(storeId: string, orderId: string, input: CreateOrderPaymentLink, userId: string) {
     this.payments.requireAvailableGateway(input.gateway);
     return this.transaction.run(storeId, async () => {
-      const order = await this.orders.requestAdvance(storeId, orderId);
+      const order = await this.orders.requestAdvance(storeId, orderId, () =>
+        this.hasUnreconciledCheckout(storeId, orderId),
+      );
       const amountPoisha = orderLinkAmount(input, order);
       const now = this.clock.now();
       await this.repository.voidUnpaid(storeId, { orderId }, now);
@@ -66,7 +68,12 @@ export class OrderPaymentLinksService {
           'PAYMENT_CREDENTIAL_UNAVAILABLE',
           PAYMENT_ERRORS.PAYMENT_CREDENTIAL_UNAVAILABLE,
         );
-      const order = await this.orders.requestAdvance(storeId, orderId, contactId);
+      const order = await this.orders.requestAdvance(
+        storeId,
+        orderId,
+        () => this.hasUnreconciledCheckout(storeId, orderId),
+        contactId,
+      );
       if (order.advancePaidPoisha > 0)
         throw new AppError('PAYMENT_LINK_NOT_FOUND', PAYMENT_ERRORS.PAYMENT_LINK_NOT_FOUND);
       const amountPoisha = orderLinkAmount({ kind: 'advance' }, order);
@@ -88,7 +95,15 @@ export class OrderPaymentLinksService {
   }
 
   async list(storeId: string, orderId: string): Promise<OrderPaymentLink[]> {
-    return (await this.repository.listForOrder(storeId, orderId)).map(toLink);
+    const intents = await this.repository.listForOrder(storeId, orderId);
+    if (!intents.length) return [];
+    const canRefund = await this.orders.hasAdvanceBreakdown(storeId, orderId);
+    return intents.map((intent) => toLink(intent, canRefund));
+  }
+
+  private async hasUnreconciledCheckout(storeId: string, orderId: string) {
+    const intents = await this.repository.listForOrder(storeId, orderId);
+    return intents.some((intent) => !hasNoGatewayAdvance(intent));
   }
 
   async void(storeId: string, orderId: string, intentId: string) {
@@ -107,11 +122,27 @@ export class OrderPaymentLinksService {
     return this.transaction.run(storeId, async () => {
       const intent = await this.repository.find(storeId, intentId);
       if (!intent?.orderId || !orderPurposes.includes(intent.purpose)) return;
-      const received = await this.repository.receivedForOrder(storeId, intent.orderId);
+      const { orderId } = intent;
       const actor: AuditEntry['actor'] = { kind: 'system' };
-      await this.orders.recordPaid(storeId, intent.orderId, received, actor);
+      await this.orders.recordPaid(
+        storeId,
+        orderId,
+        async () => ({
+          paidPoisha: await this.repository.receivedForOrder(storeId, orderId),
+          result: undefined,
+        }),
+        actor,
+      );
     });
   }
+}
+
+function hasNoGatewayAdvance(intent: Intent) {
+  if (intent.verifiedAmountPoisha !== null || intent.succeededAt || intent.refundedPoisha > 0)
+    return false;
+  if (intent.status === 'created') return intent.gatewayPaymentId === null;
+  // Nagad's Aborted or Cancelled is terminal. Failed and expired payments can still report paid.
+  return intent.gateway === 'nagad' && intent.status === 'cancelled' && !!intent.gatewayPaymentId;
 }
 
 function reusableAdvance(
@@ -151,7 +182,7 @@ function matchesAdvance(
   );
 }
 
-function toLink(intent: Intent): OrderPaymentLink {
+function toLink(intent: Intent, canRefund = true): OrderPaymentLink {
   return {
     id: intent.id,
     gateway: intent.gateway,
@@ -159,7 +190,18 @@ function toLink(intent: Intent): OrderPaymentLink {
     amountPoisha: intent.amountPoisha,
     status: intent.status,
     isVoided: intent.voidedAt !== null,
+    refundablePoisha: canRefund ? refundablePoisha(intent) : 0,
     expiresAt: intent.expiresAt.toISOString(),
     url: `${loadEnv().SHORT_LINK_BASE_URL}/pay/${intent.shortCode ?? ''}`,
   };
+}
+
+function refundablePoisha(intent: Intent) {
+  if (
+    intent.isSandbox ||
+    intent.gateway !== 'nagad' ||
+    (intent.status !== 'succeeded' && intent.status !== 'partially_refunded')
+  )
+    return 0;
+  return (intent.verifiedAmountPoisha ?? 0) - intent.refundedPoisha - intent.reservedRefundPoisha;
 }

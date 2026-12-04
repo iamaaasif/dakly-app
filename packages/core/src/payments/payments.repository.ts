@@ -36,9 +36,11 @@ const intentColumns = {
   orderId: paymentIntents.orderId,
   verifiedAmountPoisha: paymentIntents.verifiedAmountPoisha,
   refundedPoisha: paymentIntents.refundedPoisha,
+  reservedRefundPoisha: paymentIntents.reservedRefundPoisha,
   gateway: paymentIntents.gateway,
   credentialId: paymentIntents.credentialId,
   amountPoisha: paymentIntents.amountPoisha,
+  createdAt: paymentIntents.createdAt,
   currency: paymentIntents.currency,
   merchantReference: paymentIntents.merchantReference,
   shortCode: paymentIntents.shortCode,
@@ -86,16 +88,17 @@ export class PaymentsRepository {
     return intent;
   }
 
-  async subscriptionCheckout(storeId: string, now: Date) {
+  async subscriptionCheckout(storeId: string, now: Date, after?: Date) {
     const [intent] = await this.database.forStore(storeId, (tx) =>
       tx
-        .select({ ...intentColumns, createdAt: paymentIntents.createdAt })
+        .select(intentColumns)
         .from(paymentIntents)
         .where(
           and(
             eq(paymentIntents.storeId, storeId),
             eq(paymentIntents.flow, 'billing'),
             eq(paymentIntents.purpose, 'subscription'),
+            after ? gt(paymentIntents.createdAt, after) : undefined,
             isNull(paymentIntents.invoiceId),
             or(
               and(

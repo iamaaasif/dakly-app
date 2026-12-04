@@ -58,6 +58,11 @@ export const PAYMENT_ERRORS = {
     status: 409,
     message: 'Only a verified shop Nagad payment can be refunded here',
   },
+  SHOP_REFUND_LEGACY_BALANCE: {
+    status: 409,
+    message: 'This order has an earlier advance with no recorded payment breakdown',
+  },
+  SHOP_REFUND_FORBIDDEN: { status: 403, message: 'Only a shop owner or admin can record refunds' },
   SHOP_REFUND_DETAILS_INVALID: {
     status: 400,
     message: 'Enter a refund reason and the Nagad refund reference',
