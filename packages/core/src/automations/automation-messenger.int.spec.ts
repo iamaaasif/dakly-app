@@ -190,9 +190,9 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
      where c.store_id=$1 and c.contact_id=$2 and c.channel_connection_id=$3`,
     [shop, contactId, pageId],
   );
-  return {
+  return persistTapEvent({
     id: randomUUID(),
-    type: 'message.postback_received',
+    type: 'message.postback_received' as const,
     storeId: shop,
     occurredAt: noon.toISOString(),
     payload: {
@@ -203,7 +203,24 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
       identityId: conversation!.identityId,
       tapKey: randomBytes(32).toString('hex'),
     },
-  };
+  });
+}
+
+async function persistTapEvent<
+  T extends {
+    id: string;
+    storeId: string;
+    type: string;
+    occurredAt: string;
+    payload: object;
+  },
+>(event: T): Promise<T> {
+  const { id, storeId, type, occurredAt, payload } = event;
+  await admin.pool.query(
+    'insert into outbox_events (id,store_id,type,occurred_at,payload,published_at) values ($1,$2,$3,$4,$5,now())',
+    [id, storeId, type, occurredAt, payload],
+  );
+  return event;
 }
 
 async function orderState(orderId: string) {
@@ -297,7 +314,10 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from automation_versions where store_id=$1', [storeId]);
       await admin.pool.query('delete from automations where store_id=$1', [storeId]);
       await admin.pool.query('delete from wallet_ledger where store_id=$1', [storeId]);
-      await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
+      await admin.pool.query('delete from outbox_events where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
       await admin.pool.query('delete from tracked_links where store_id=$1', [storeId]);
       await admin.pool.query('delete from channel_connections where store_id=$1', [storeId]);
       await admin.pool.query('delete from contacts where store_id=$1', [storeId]);
@@ -434,7 +454,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       expect(postback).toMatch(new RegExp(`^workflow:[0-9a-f-]{36}:${key}$`, 'u'));
       const event = await tapEvent(storeId, contactId, postback!);
       const handler = app.get(AnswerAutomationConfirmationTap);
-      await handler.handle({ ...event, id: randomUUID() });
+      await handler.handle(await persistTapEvent({ ...event, id: randomUUID() }));
       const {
         rows: [buttonFact],
       } = await admin.pool.query(
@@ -447,7 +467,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
         stage,
         confirmation_method: key === 'confirm' ? 'chat_reply' : null,
       });
-      await handler.handle(event);
+      await handler.handle({ id: event.id, storeId: event.storeId, type: event.type });
       expect(await orderState(orderId)).toEqual(result);
       const { rows } = await admin.pool.query(
         "select body from messages where conversation_id=$1 and direction='out' and status='queued'",
@@ -877,15 +897,24 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     ]);
   });
 
-  it('ignores a queued tap after the buyer has been deleted', async () => {
-    const { orderId, contactId, runId } = await confirmationRun(1047);
+  it.each([
+    ['buyer deletion', 1047],
+    ['replay expiry', 1057],
+  ] as const)('ignores a queued tap after %s', async (reason, orderNumber) => {
+    const { orderId, contactId, runId } = await confirmationRun(orderNumber);
     const provider = vi
       .spyOn(FakeMetaChannelDriver.prototype, 'send')
       .mockResolvedValue({ externalMessageId: 'cod-deleted-buyer' });
     await runStep(runId);
     const postback = provider.mock.lastCall?.[1].buttons?.[0]?.payload;
     const event = await tapEvent(storeId, contactId, postback!);
-    await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    if (reason === 'buyer deletion')
+      await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    else
+      await admin.pool.query(
+        "update outbox_events set published_at=now()-interval '8 days' where id=$1 and store_id=$2",
+        [event.id, storeId],
+      );
     await app.get(AnswerAutomationConfirmationTap).handle(event);
     expect(await orderState(orderId)).toMatchObject({ stage: 'to_confirm' });
   });

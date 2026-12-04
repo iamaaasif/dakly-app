@@ -121,15 +121,17 @@ export class MessagingService {
           contactId: identity.contactId,
         }));
       if (!identity || !conversation) return 'unknown_contact';
-      await this.inbound.recordTap(
+      const recorded = await this.inbound.recordTap(
         storeId,
         {
           conversationId: conversation.id,
+          contactId: identity.contactId,
           at: input.sentAt,
           expiry: new Date(input.sentAt.getTime() + DAY_MS),
         },
         this.clock.now(),
       );
+      if (!recorded) return 'unknown_contact';
       await this.outbox.publish({
         type: 'message.postback_received',
         storeId,

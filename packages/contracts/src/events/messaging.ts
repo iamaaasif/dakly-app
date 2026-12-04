@@ -71,6 +71,10 @@ export const messagePostbackReceivedEventSchema = z.strictObject({
   }),
 });
 
+export const messagePostbackReferenceSchema = messagePostbackReceivedEventSchema
+  .pick({ type: true, storeId: true })
+  .extend({ id: z.uuid() });
+
 // Saved with the message in the same transaction, so the media copy is never lost.
 export const messageAttachmentsRequestedEventSchema = z.strictObject({
   type: z.literal('message.attachments_requested'),
