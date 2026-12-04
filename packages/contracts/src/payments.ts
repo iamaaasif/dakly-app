@@ -193,6 +193,7 @@ export type OrderPaymentLink = {
   status: (typeof paymentIntentStatuses)[number];
   isVoided: boolean;
   refundablePoisha: number;
+  gatewayTransactionId?: string | null;
   expiresAt: string;
   url: string;
 };
