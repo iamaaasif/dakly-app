@@ -510,6 +510,7 @@ describe('AutomationRunsService', () => {
         links as unknown as LinksService,
         stores as unknown as StoresService,
         buyerOrders,
+        { sameCategory: async () => undefined, boughtTogether: async () => undefined },
       ),
       conditions,
       automations as unknown as AutomationsService,

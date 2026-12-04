@@ -118,8 +118,24 @@ describe('order summaries without RLS assistance', () => {
        values(gen_random_uuid(),$1,$2,$3,'জামদানি','নীল',1,50000,false)`,
       [fixture.b, foreignOrder, variantId],
     );
-    expect(await buyerOrders.lastDeliveredProduct(fixture.b, foreignBuyer)).toBe('জামদানি');
-    expect(await buyerOrders.lastDeliveredProduct(fixture.a, foreignBuyer)).toBeUndefined();
+    expect(await buyerOrders.lastDeliveredItem(fixture.b, foreignBuyer)).toEqual({
+      name: 'জামদানি',
+      variantId,
+    });
+    expect(await buyerOrders.lastDeliveredItem(fixture.a, foreignBuyer)).toBeUndefined();
+    const companion = randomUUID();
+    await fixture.connection.pool.query(
+      "insert into product_variants(id,store_id,product_id,title) values($1,$2,$3,'সবুজ')",
+      [companion, fixture.b, productId],
+    );
+    await fixture.connection.pool.query(
+      `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,
+         quantity,unit_price_poisha,is_stock_tracked)
+       values(gen_random_uuid(),$1,$2,$3,'জামদানি','সবুজ',1,50000,false)`,
+      [fixture.b, foreignOrder, companion],
+    );
+    expect(await buyerOrders.coPurchasedVariants(fixture.b, variantId)).toEqual([companion]);
+    expect(await buyerOrders.coPurchasedVariants(fixture.a, variantId)).toEqual([]);
   });
   it('keeps buyer activity at both midnights of a retained local day', async () => {
     const localDay = '2026-10-25';
