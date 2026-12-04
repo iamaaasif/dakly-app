@@ -33,6 +33,7 @@ import { TeamService } from '../team/team.service';
 import { WalletService } from '../wallets/wallet.service';
 import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationAnalyticsRepository } from './automation-analytics.repository';
+import { checkReplyButtons } from './automation-reply-buttons';
 import { AutomationStepStatsRepository } from './automation-step-stats.repository';
 import { automationError } from './automations.errors';
 import { type Automation, AutomationsRepository } from './automations.repository';
@@ -380,27 +381,6 @@ function checkPublishable(graph: AutomationGraph) {
         throw automationError('AUTOMATION_SPLIT_TOO_SOON', [
           { path: `steps.${key}`, message: `Less than 2 hours after ${sendKey}` },
         ]);
-  }
-}
-
-function checkReplyButtons(
-  graph: AutomationGraph,
-  key: string,
-  step: Extract<AutomationStep, { kind: 'condition' }>,
-) {
-  for (const { condition } of step.paths) {
-    if (condition.kind !== 'replied' || !condition.buttonKeys.length) continue;
-    const send = graph.steps[condition.stepKey];
-    if (
-      send?.kind !== 'send' ||
-      !send.channels.includes('messenger') ||
-      !condition.buttonKeys.every((key) =>
-        send.message.buttons.some((button) => button.key === key),
-      )
-    )
-      throw automationError('AUTOMATION_REPLY_BUTTON_UNAVAILABLE', [
-        { path: `steps.${key}`, message: 'Choose buttons on the referenced Messenger send' },
-      ]);
   }
 }
 
