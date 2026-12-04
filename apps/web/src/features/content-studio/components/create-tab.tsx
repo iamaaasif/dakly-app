@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { ApiError } from '@dakly/ui/api-client';
 import { Button } from '@dakly/ui/button';
 
 import { useWriteContent } from '../api/write-content';
@@ -38,6 +39,8 @@ export function CreateTab() {
   });
   const [asked, setAsked] = useState<GenerateInput | null>(null);
   const write = useWriteContent();
+  const creditLimit =
+    write.error instanceof ApiError && write.error.code === 'CONTENT_CREDITS_UNAVAILABLE';
   const { errors } = form.formState;
   const isProduct = form.watch('kind') === 'product_description';
   const problem = errors.productId?.message ?? errors.notes?.message ?? write.error?.message;
@@ -71,7 +74,7 @@ export function CreateTab() {
           )}
           {submitLabel(Boolean(write.data), write.isError)}
         </Button>
-        <CreditsNote />
+        <CreditsNote creditLimit={creditLimit} />
       </form>
       <div className="space-y-6">
         <WrittenOptions result={write.data} asked={asked} form={form} />

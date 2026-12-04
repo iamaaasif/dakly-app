@@ -57,7 +57,7 @@ function weeklyPlanRequests() {
   };
 }
 
-function show(brand: object = {}) {
+function show(brand: object = {}, { remaining = 64, owner = false, canWrite = () => true } = {}) {
   const serveWeeklyPlan = weeklyPlanRequests();
   vi.stubGlobal(
     'ResizeObserver',
@@ -71,8 +71,23 @@ function show(brand: object = {}) {
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     requests.push({ method: init.method ?? 'GET', url, body });
     const headers = { 'x-session-context': 'verified' };
+    if (url.endsWith('/content-pieces/credits'))
+      return Response.json(
+        { allowance: 100, remaining, resetsAt: '2026-12-01T04:00:00.000Z' },
+        { headers },
+      );
     if (url.endsWith('/content-pieces/generate') && body.operation !== 'generate')
       return Response.json({ aiRunId: editRunId, options: ['Edited option'] }, { headers });
+    if (url.endsWith('/content-pieces/generate') && !canWrite())
+      return Response.json(
+        {
+          error: {
+            code: 'CONTENT_CREDITS_UNAVAILABLE',
+            message: 'There are not enough AI credits',
+          },
+        },
+        { status: 409, headers },
+      );
     if (url.endsWith('/content-pieces/generate'))
       return Response.json(
         { aiRunId, options: ['First option', 'Second option', 'Third option'] },
@@ -87,7 +102,13 @@ function show(brand: object = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     contextTag: 'verified',
-    currentStore: { canViewSocial: true, canEditSocial: true, canViewProducts: false },
+    currentStore: {
+      canViewSocial: true,
+      canEditSocial: true,
+      canViewProducts: false,
+      canViewBilling: owner,
+      canTransferOwnership: owner,
+    },
   });
   render(
     <QueryClientProvider client={client}>
@@ -293,6 +314,39 @@ it('shows the reason when the plan cannot be made', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Plan my week' }));
   expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+});
+
+it('offers the owner a top-up after a credit error and lets them retry the same form', async () => {
+  let funded = false;
+  show({}, { remaining: 0, owner: true, canWrite: () => funded });
+  await userEvent.type(screen.getByLabelText(/Anything else Dakly should know/), 'New stock');
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+  expect(await screen.findByText('Credits reset on Dec 1, 2026.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Add AI credits' }).getAttribute('href')).toBe(
+    '/billing#add-ai-credits',
+  );
+  funded = true;
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('First option')).toBeTruthy();
+  const attempts = posted().filter(({ url }) => url.endsWith('/content-pieces/generate'));
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]?.body).toEqual(attempts[1]?.body);
+});
+
+it('directs staff to the owner after a credit error', async () => {
+  show({}, { remaining: 0, canWrite: () => false });
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect(await screen.findByText('Ask the store owner to add AI credits.')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Add AI credits' })).toBeNull();
+});
+
+it('can write from purchased credits when the plan balance shows zero', async () => {
+  show({}, { remaining: 0 });
+  await screen.findByText('Uses 3 AI credits · 0 AI credits left');
+  expect(screen.queryByRole('link', { name: 'Add AI credits' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect(await screen.findByText('First option')).toBeTruthy();
 });
 
 it('shares every idea in one approval without generating or publishing a post', async () => {
