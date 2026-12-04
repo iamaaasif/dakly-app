@@ -13,6 +13,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { MINUTE_MS } from '../platform/time';
+import { StoreClosureService } from '../stores/store-closure.service';
 import { billingError } from './billing.errors';
 import { BillingRepository } from './billing.repository';
 import {
@@ -36,15 +37,17 @@ export class SubscriptionCheckoutService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(SUBSCRIPTION_CHECKOUT_ORIGIN) private readonly webOrigin: string,
+    @Inject(StoreClosureService) private readonly closures: StoreClosureService,
   ) {}
 
   previewUpgrade(storeId: string, planCode: string): Promise<SubscriptionUpgradeQuote> {
-    return this.transaction.run(storeId, async () => {
+    return this.transaction.runLocked(storeId, async () => {
+      const after = await this.requirePaymentWindow(storeId);
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
       const now = this.clock.now();
       const current = await this.upgradeQuote(storeId, subscription, planCode, now);
-      const existing = await this.payments.subscriptionCheckout(storeId, now);
+      const existing = await this.payments.subscriptionCheckout(storeId, now, after);
       if (!existing) {
         if (!current.amountPoisha) throw billingError('SUBSCRIPTION_UPGRADE_NOT_AVAILABLE');
         return current.preview;
@@ -69,14 +72,15 @@ export class SubscriptionCheckoutService {
     { gateway, upgradePlanCode, maximumAmountPoisha }: StartSubscriptionPayment,
   ): Promise<SubscriptionPaymentCheckout> {
     this.payments.requireAvailableGateway(gateway);
-    const reservation = await this.transaction.run(storeId, async () => {
+    const reservation = await this.transaction.runLocked(storeId, async () => {
+      const after = await this.requirePaymentWindow(storeId);
       const subscription = await this.repository.lockForRenewal(storeId);
       if (!subscription) throw billingError('SUBSCRIPTION_NOT_FOUND');
       const now = this.clock.now();
       const quote = upgradePlanCode
         ? await this.upgradeQuote(storeId, subscription, upgradePlanCode, now)
         : renewalQuote(subscription, now);
-      const existing = await this.payments.subscriptionCheckout(storeId, now);
+      const existing = await this.payments.subscriptionCheckout(storeId, now, after);
       const redirectUrl = existing ? existingRedirect(existing, quote) : undefined;
       if (
         maximumAmountPoisha !== undefined &&
@@ -101,6 +105,12 @@ export class SubscriptionCheckoutService {
     });
     if (reservation.kind === 'redirect') return { redirectUrl: reservation.redirectUrl };
     return this.openCheckout(storeId, reservation.intentId);
+  }
+
+  private async requirePaymentWindow(storeId: string) {
+    const window = await this.closures.subscriptionPaymentWindow(storeId);
+    if (!window.accepting) throw billingError('SUBSCRIPTION_CHECKOUT_STORE_CLOSING');
+    return window.after;
   }
 
   private async upgradeQuote(storeId: string, subscription: Subscription, code: string, now: Date) {
