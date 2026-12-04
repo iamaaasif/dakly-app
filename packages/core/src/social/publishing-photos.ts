@@ -9,7 +9,7 @@ import { AppError } from '../platform/errors/app-error';
 import { measureVendorCall } from '../platform/logging/vendor-call-metric';
 import { HOUR_MS } from '../platform/time';
 import { validateInstagramPhotos, validatePublishContent } from './post-content';
-import type { AccountKind, PendingPost } from './social-publishing.types';
+import type { AccountKind, PendingPost } from './social-publishing-targets';
 import { socialError } from './social.errors';
 
 const maximumPhotoBytes = 8 * 1024 * 1024;

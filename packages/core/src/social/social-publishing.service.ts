@@ -20,7 +20,7 @@ import { StoresService } from '../stores/stores.service';
 import { measureMetaCall } from './meta-request-log';
 import { publishedSchedule } from './next-metrics-at';
 import { checkPublishingPhotos, publishingContent } from './publishing-photos';
-import type * as Publishing from './social-publishing.types';
+import type * as Publishing from './social-publishing-targets';
 import { publishError, socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
 
