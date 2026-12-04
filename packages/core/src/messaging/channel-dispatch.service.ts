@@ -120,7 +120,8 @@ export class ChannelDispatchService {
     if (await this.deliverToVisitor(storeId, messageId)) return;
     const pending = await this.prepareChannelDispatch(storeId, messageId);
     if (!pending) return;
-    if (await this.stores.isSuspended(storeId)) {
+    // Recovery can commit after the claim releases its store lock and before submission.
+    if (!(await this.stores.isActive(storeId, pending.createdAt))) {
       await this.failed(storeId, pending, 'store_inactive');
       return;
     }
@@ -142,7 +143,7 @@ export class ChannelDispatchService {
         await this.recordChannelOutcome(storeId, message, errorCode);
         return { isWebsite: true };
       };
-      if (!(await this.stores.isActive(storeId))) return refuse('store_inactive');
+      if (!(await this.stores.isActive(storeId, row.createdAt))) return refuse('store_inactive');
       if (!identityId || !category || body === null) return refuse('send_intent_missing');
       const refusal = await this.visitorRefusal(storeId, category);
       if (refusal) return refuse(refusal);
@@ -217,13 +218,14 @@ export class ChannelDispatchService {
     storeId: string,
     messageId: string,
     content: CampaignMessageContent,
-    retryWhenInactive: boolean,
+    { retryWhenInactive, originatedAt }: { retryWhenInactive: boolean; originatedAt?: Date },
   ): Promise<CampaignSendResult> {
     if (this.transaction.isOpen()) throw messagingError('MESSAGING_INSIDE_TRANSACTION');
     const pending = await this.prepareCampaignDispatch(storeId, messageId);
     // Nothing was prepared: the message was already attempted, so its outcome is not known here.
     if (!pending) return { status: 'unconfirmed' };
-    if (await this.stores.isActive(storeId)) return this.submit(storeId, pending, content);
+    if (await this.stores.isActive(storeId, originatedAt ?? pending.createdAt))
+      return this.submit(storeId, pending, content);
     if (!retryWhenInactive) return this.failed(storeId, pending, 'store_inactive');
     await this.outbound.releaseAttempt(storeId, pending.id);
     return { status: 'failed', errorCode: 'store_inactive' };
@@ -308,7 +310,7 @@ export class ChannelDispatchService {
       if (!row || row.channel === 'website') return;
       const { identityId, category, body, channel } = row;
       const message = { ...row, channel };
-      if (!(await this.stores.isActive(storeId)))
+      if (!(await this.stores.isActive(storeId, row.createdAt)))
         return this.recordChannelOutcome(storeId, message, 'store_inactive');
       if (!identityId || !category || body === null)
         return this.recordChannelOutcome(storeId, message, 'send_intent_missing');

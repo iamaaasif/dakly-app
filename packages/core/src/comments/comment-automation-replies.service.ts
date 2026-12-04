@@ -18,19 +18,31 @@ export class CommentAutomationRepliesService {
     @Inject(ProductsService) private readonly products: ProductsService,
   ) {}
 
-  replyPublicly(storeId: string, commentId: string, body: string) {
-    return this.settle(() => this.comments.sendPublicReply(storeId, by, commentId, body));
+  replyPublicly(storeId: string, commentId: string, body: string, originatedAt: Date) {
+    return this.settle(() =>
+      this.comments.sendPublicReply(storeId, { ...by, originatedAt }, commentId, body),
+    );
   }
 
   async replyPrivately(
     storeId: string,
     commentId: string,
-    { text, includeProduct }: { text: string; includeProduct: boolean },
+    {
+      text,
+      includeProduct,
+      originatedAt,
+    }: {
+      text: string;
+      includeProduct: boolean;
+      originatedAt: Date;
+    },
   ) {
     const comment = await this.comments.triggerFacts(storeId, commentId);
     if (!comment) return 'skipped';
     const body = includeProduct ? await this.withProduct(storeId, comment, text) : text;
-    return this.settle(() => this.comments.sendPrivateReply(storeId, by, commentId, body));
+    return this.settle(() =>
+      this.comments.sendPrivateReply(storeId, { ...by, originatedAt }, commentId, body),
+    );
   }
 
   // The price comes from the catalogue and only when the post shows one product that can be sold
