@@ -114,12 +114,20 @@ export class StoresService {
   }
 
   // The share lock stays held only while the caller's transaction is open.
-  async isActive(storeId: string): Promise<boolean> {
-    return (await this.repository.lockedStatus(storeId)) === 'active';
+  async isActive(storeId: string, originatedAt?: Date): Promise<boolean> {
+    if (!originatedAt) return (await this.repository.lockedStatus(storeId)) === 'active';
+    const boundary = await this.repository.lockedWorkBoundary(storeId);
+    return boundary?.status === 'active' && !predatesRecovery(originatedAt, boundary.invalidBefore);
   }
 
   async isSuspended(storeId: string): Promise<boolean> {
     return (await this.repository.lockedStatus(storeId)) === 'suspended';
+  }
+
+  async isWorkObsolete(storeId: string, originatedAt: Date): Promise<boolean> {
+    const boundary = await this.repository.lockedWorkBoundary(storeId);
+    if (!boundary || boundary.status === 'closing') return true;
+    return predatesRecovery(originatedAt, boundary.invalidBefore);
   }
 
   async attributionRebuild(storeId: string) {
@@ -353,4 +361,8 @@ function toAttributionSettings(
     rebuilding: rebuild !== null,
     processedOrders: rebuild?.processedOrders ?? null,
   };
+}
+
+function predatesRecovery(originatedAt: Date, cutoff: string | null): boolean {
+  return cutoff !== null && originatedAt <= new Date(cutoff);
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -57,7 +57,38 @@ function weeklyPlanRequests() {
   };
 }
 
-function show(brand: object = {}) {
+function generateResponse(
+  operation: string,
+  canWrite: () => boolean,
+  headers: Record<string, string>,
+) {
+  if (operation !== 'generate')
+    return Response.json({ aiRunId: editRunId, options: ['Edited option'] }, { headers });
+  if (!canWrite())
+    return Response.json(
+      {
+        error: {
+          code: 'CONTENT_CREDITS_UNAVAILABLE',
+          message: 'There are not enough AI credits',
+        },
+      },
+      { status: 409, headers },
+    );
+  return Response.json(
+    { aiRunId, options: ['First option', 'Second option', 'Third option'] },
+    { headers },
+  );
+}
+
+function show(
+  brand: object = {},
+  {
+    remaining = 64,
+    owner = false,
+    canWrite = (): boolean => true,
+    eligibility = (): boolean | undefined => undefined,
+  } = {},
+) {
   const serveWeeklyPlan = weeklyPlanRequests();
   vi.stubGlobal(
     'ResizeObserver',
@@ -71,13 +102,18 @@ function show(brand: object = {}) {
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     requests.push({ method: init.method ?? 'GET', url, body });
     const headers = { 'x-session-context': 'verified' };
-    if (url.endsWith('/content-pieces/generate') && body.operation !== 'generate')
-      return Response.json({ aiRunId: editRunId, options: ['Edited option'] }, { headers });
-    if (url.endsWith('/content-pieces/generate'))
+    if (url.endsWith('/content-pieces/credits'))
       return Response.json(
-        { aiRunId, options: ['First option', 'Second option', 'Third option'] },
+        {
+          allowance: 100,
+          remaining,
+          resetsAt: '2026-12-01T04:00:00.000Z',
+          canWriteThreeOptions: eligibility(),
+        },
         { headers },
       );
+    if (url.endsWith('/content-pieces/generate'))
+      return generateResponse(body.operation, canWrite, headers);
     if (url.includes('/content-pieces/weekly-plan')) return serveWeeklyPlan(url, headers);
     if (url.endsWith('/content-pieces'))
       return Response.json({ id: '11111111-1111-4111-8111-111111111111' }, { headers });
@@ -87,7 +123,13 @@ function show(brand: object = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     contextTag: 'verified',
-    currentStore: { canViewSocial: true, canEditSocial: true, canViewProducts: false },
+    currentStore: {
+      canViewSocial: true,
+      canEditSocial: true,
+      canViewProducts: false,
+      canViewBilling: owner,
+      canTransferOwnership: owner,
+    },
   });
   render(
     <QueryClientProvider client={client}>
@@ -293,6 +335,59 @@ it('shows the reason when the plan cannot be made', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Plan my week' }));
   expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+});
+
+it('offers the owner a top-up after a credit error and lets them retry the same form', async () => {
+  let funded = false;
+  show({}, { remaining: 0, owner: true, canWrite: () => funded });
+  await userEvent.type(screen.getByLabelText(/Anything else Dakly should know/), 'New stock');
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('not enough AI credits');
+  expect(await screen.findByText('Credits reset on Dec 1, 2026.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Add AI credits' }).getAttribute('href')).toBe(
+    '/billing#add-ai-credits',
+  );
+  funded = true;
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('First option')).toBeTruthy();
+  const attempts = posted().filter(({ url }) => url.endsWith('/content-pieces/generate'));
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]?.body).toEqual(attempts[1]?.body);
+});
+
+it('directs staff to the owner after a credit error', async () => {
+  show({}, { remaining: 0, canWrite: () => false });
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect(await screen.findByText('Ask the store owner to add AI credits.')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Add AI credits' })).toBeNull();
+});
+
+it('can write from purchased credits when the plan balance shows zero', async () => {
+  show({}, { remaining: 0, eligibility: () => true });
+  await screen.findByText('Uses 3 AI credits · 0 AI credits left');
+  expect(screen.queryByRole('link', { name: 'Add AI credits' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect(await screen.findByText('First option')).toBeTruthy();
+});
+
+it('blocks a confirmed shortage and checks again without clearing the form', async () => {
+  let eligible = false;
+  show({}, { remaining: 0, owner: true, eligibility: () => eligible });
+  expect(
+    await screen.findByText('There are not enough AI credits to write 3 options.'),
+  ).toBeTruthy();
+  const write = screen.getByRole<HTMLButtonElement>('button', { name: 'Write 3 options' });
+  expect(write.disabled).toBe(true);
+  await userEvent.click(write);
+  expect(posted()).toEqual([]);
+  const notes = screen.getByLabelText<HTMLTextAreaElement>(/Anything else Dakly should know/);
+  await userEvent.type(notes, 'New stock');
+  eligible = true;
+  await userEvent.click(screen.getByRole('button', { name: 'Check credits again' }));
+  await waitFor(() => expect(write.disabled).toBe(false));
+  expect(notes.value).toBe('New stock');
+  await userEvent.click(write);
+  expect(await screen.findByText('First option')).toBeTruthy();
 });
 
 it('shares every idea in one approval without generating or publishing a post', async () => {

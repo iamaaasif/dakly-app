@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 
 import { stores } from '@dakly/db/schema/stores';
 
@@ -40,7 +40,12 @@ export class StoreClosureRepository {
     const rows = await this.tenant.forStore(storeId, (tx) =>
       tx
         .update(stores)
-        .set({ status: 'active', deleteAfter: null, updatedAt: now })
+        .set({
+          status: 'active',
+          deleteAfter: null,
+          updatedAt: now,
+          settings: sql`jsonb_set(${stores.settings}, '{workInvalidBefore}', to_jsonb(${now.toISOString()}::text))`,
+        })
         .where(
           and(eq(stores.id, storeId), eq(stores.status, 'closing'), gt(stores.deleteAfter, now)),
         )
