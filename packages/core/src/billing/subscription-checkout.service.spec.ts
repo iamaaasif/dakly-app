@@ -6,6 +6,7 @@ import type { BillingPaymentStartService } from '../payments/billing-payment-sta
 import { PaymentsService } from '../payments/payments.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
+import type { StoreClosureService } from '../stores/store-closure.service';
 import type { BillingRepository } from './billing.repository';
 import { SubscriptionCheckoutService } from './subscription-checkout.service';
 
@@ -13,7 +14,12 @@ const now = new Date('2026-12-03T03:00:00Z');
 const periodEnd = new Date('2026-12-02T03:00:00Z');
 const redirectUrl = 'https://example.com/nagad';
 
-function checkout() {
+function checkout(
+  window: Awaited<ReturnType<StoreClosureService['subscriptionPaymentWindow']>> = {
+    accepting: true,
+    after: undefined,
+  },
+) {
   let inTransaction = false;
   const create = vi.fn(async () => ({ id: 'intent' }));
   const find = vi.fn<PaymentsService['subscriptionCheckout']>().mockResolvedValue(undefined);
@@ -46,7 +52,7 @@ function checkout() {
     return redirectUrl;
   });
   const transaction = {
-    async run<T>(_storeId: string, work: () => Promise<T>) {
+    async runLocked<T>(_storeId: string, work: () => Promise<T>) {
       inTransaction = true;
       try {
         return await work();
@@ -68,11 +74,29 @@ function checkout() {
     transaction as StoreTransaction,
     { now: () => now } as Clock,
     'https://shop.example.com',
+    { subscriptionPaymentWindow: async () => window } as StoreClosureService,
   );
   return { service, create, start, find, lockForRenewal, abandon };
 }
 
 describe('SubscriptionCheckoutService', () => {
+  it('cannot start or reuse a checkout during closure', async () => {
+    const { service, create, find, start } = checkout({ accepting: false });
+    await expect(service.start('store', 'owner', { gateway: 'nagad' })).rejects.toMatchObject({
+      code: 'SUBSCRIPTION_CHECKOUT_STORE_CLOSING',
+    });
+    expect(find).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('requests only post-recovery checkout intents', async () => {
+    const { service, find, create } = checkout({ accepting: true, after: periodEnd });
+    await service.start('store', 'owner', { gateway: 'nagad' });
+    expect(find).toHaveBeenCalledWith('store', now, periodEnd);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it('charges a read-only shop the server-calculated bill including VAT', async () => {
     const { service, create } = checkout();
     await expect(service.start('store', 'owner', { gateway: 'nagad' })).resolves.toEqual({
