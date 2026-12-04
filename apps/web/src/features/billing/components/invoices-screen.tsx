@@ -1,27 +1,23 @@
 'use client';
 
-import { CalendarDays, Download } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import type { InvoiceSummary, PlanOverview } from '@dakly/contracts/billing';
+import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
-import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@dakly/ui/table';
 
 import { useInvoices } from '../api/invoices';
 import { usePlanOverview } from '../api/plan-overview';
 import { cycleLabels } from '../billing-data';
-import { invoicePaymentDetails, invoicePeriod } from './payment-history';
+import { InvoiceList } from './invoice-list';
 import { PaymentMethods } from './payment-methods';
 import { SettingsWorkspace } from '@/components/settings-workspace';
 import { formatLongDate } from '@/lib/format-date';
-
-const statusLabels = { paid: 'Paid', open: 'Open', void: 'Void' } as const;
 
 export function InvoicesScreen({ billingInformation }: { billingInformation: ReactNode }) {
   const overview = usePlanOverview();
@@ -32,7 +28,7 @@ export function InvoicesScreen({ billingInformation }: { billingInformation: Rea
       {overview.data ? <NextPayment overview={overview.data} /> : null}
       <PaymentMethods />
       {billingInformation}
-      <Card className="space-y-4">
+      <Card className="@container/invoices space-y-4">
         <div>
           <h2 className="text-md font-semibold">Invoices</h2>
           <p className="text-sm text-text-muted">All amounts include applicable VAT.</p>
@@ -46,7 +42,7 @@ export function InvoicesScreen({ billingInformation }: { billingInformation: Rea
             Your invoices appear here after your first payment.
           </p>
         )}
-        {rows && rows.length > 0 && <InvoiceTable invoices={rows} />}
+        {rows && rows.length > 0 && <InvoiceList invoices={rows} />}
         {invoices.hasNextPage && (
           <Button
             variant="secondary"
@@ -88,65 +84,5 @@ function NextPayment({ overview }: { overview: PlanOverview }) {
         View plan
       </Link>
     </Card>
-  );
-}
-
-function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
-  const hasVat = invoices.some(({ vatPoisha }) => vatPoisha > 0);
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Invoice</TableHead>
-          <TableHead>Date</TableHead>
-          <TableHead>Item</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
-          {hasVat && <TableHead className="text-right">VAT</TableHead>}
-          <TableHead>Status</TableHead>
-          <TableHead>
-            <span className="sr-only">PDF</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {invoices.map((invoice) => (
-          <TableRow key={invoice.id}>
-            <TableCell className="font-medium">{invoice.number}</TableCell>
-            <TableCell>{formatLongDate(invoice.issuedAt)}</TableCell>
-            <TableCell>
-              <p>{invoice.description}</p>
-              <p className="text-xs text-text-muted">
-                {[invoicePeriod(invoice), ...invoicePaymentDetails(invoice)]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            </TableCell>
-            <TableCell className="text-right">{formatMoney(invoice.totalPoisha)}</TableCell>
-            {hasVat && (
-              <TableCell className="text-right">
-                {invoice.vatPoisha > 0 ? formatMoney(invoice.vatPoisha) : '—'}
-              </TableCell>
-            )}
-            <TableCell>
-              <Badge variant={invoice.status === 'paid' ? 'success' : 'neutral'}>
-                {statusLabels[invoice.status]}
-              </Badge>
-            </TableCell>
-            <TableCell>
-              <a
-                href={`/billing/invoices/${invoice.id}/print#print`}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Download invoice ${invoice.number}`}
-                className="inline-flex items-center gap-1 text-action hover:underline"
-              >
-                <Download size={16} aria-hidden="true" />
-                PDF
-              </a>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
   );
 }
