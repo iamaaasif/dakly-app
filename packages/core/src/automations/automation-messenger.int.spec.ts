@@ -28,6 +28,7 @@ import { toRedisConnection } from '../platform/queue/redis-connection';
 import { AutomationPriorityRepository } from './automation-priority.repository';
 import { AutomationRunsModule } from './automation-runs.module';
 import { AutomationsModule } from './automations.module';
+import { AutomationsService } from './automations.service';
 import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confirmation-tap.job';
 import { ContinueAutomationRunJob } from './jobs/continue-automation-run.job';
 import { WakeDueRunsJob } from './jobs/wake-due-runs.job';
@@ -469,6 +470,66 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     expect(provider).toHaveBeenCalledTimes(3);
     expect((await outcome(first)).steps).toMatchObject([{ outcome: 'sent' }]);
     expect((await outcome(second)).steps).toMatchObject([{ outcome: 'sent' }]);
+  });
+
+  it('sends the next transactional update after priority skips marketing set to exit when unreachable', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'priority-mixed', hoursAgo: 1 }]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+    const marketing = sendStep(['messenger']);
+    const orderId = await seedOrder(contactId, 9003, 'with_courier');
+    const mixed = await dueRun(
+      { ...marketing, ifNotReachable: 'exit', next: 'shipped' },
+      contactId,
+      orderId,
+      { templateKey: 'shipped_order' },
+    );
+    const higher = await dueRun(marketing, contactId, undefined, { templateKey: 'chat_follow_up' });
+
+    const workflows = app.get(AutomationsService);
+    const date = noon.toISOString().slice(0, 10);
+    const range = { from: date, through: date, timeZone: 'UTC' };
+    const before =
+      (await workflows.messageTotals(storeId, range)).find((row) => row.channel === 'messenger')
+        ?.sent ?? 0;
+
+    await runStep(higher);
+    await runStep(mixed);
+
+    expect(provider).toHaveBeenCalledOnce();
+    expect(await outcome(mixed)).toMatchObject({
+      run: { status: 'running', current_step_key: 'shipped' },
+      steps: [{ outcome: 'lower_priority', skip_reason: null }],
+    });
+
+    // The first job queues the next step. This runs that job under its renewed claim.
+    await runStep(mixed);
+
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(provider.mock.lastCall?.[1].text).toContain('#9003');
+    expect(await outcome(mixed)).toMatchObject({
+      run: { status: 'running', current_step_key: 'end' },
+      steps: expect.arrayContaining([
+        expect.objectContaining({ outcome: 'lower_priority', skip_reason: null }),
+        expect.objectContaining({ outcome: 'sent', skip_reason: null }),
+      ]),
+    });
+    const {
+      rows: [{ automation_id: automationId }],
+    } = await admin.pool.query<{ automation_id: string }>(
+      'select automation_id from automation_runs where store_id=$1 and id=$2',
+      [storeId, mixed],
+    );
+    expect(await workflows.stepStats(storeId, automationId)).toMatchObject({
+      steps: {
+        first: { reached: 1, skipped: 1, sent: 0, delivered: 0, read: 0, tapped: 0, orders: 0 },
+        shipped: { reached: 1, skipped: 0, sent: 1 },
+      },
+    });
+    expect(await workflows.messageTotals(storeId, range)).toContainEqual(
+      expect.objectContaining({ channel: 'messenger', sent: before + 1 }),
+    );
   });
 
   it('uses Welcome ahead of other due sends and keeps both candidate reads in the shop and contact', async () => {

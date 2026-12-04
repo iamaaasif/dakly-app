@@ -39,6 +39,10 @@ export class AutomationStepStatsRepository {
         stepKey: automationRunSteps.stepKey,
         reached: countDistinct(automationRunSteps.runId),
         sent: count(automationRunSteps.sentAt),
+        skipped: sql<number>`count(*) filter (
+          where ${automationRunSteps.kind} = 'send'
+            and ${automationRunSteps.outcome} in ('skipped', 'lower_priority')
+        )::int`,
         delivered: count(automationRunSteps.deliveredAt),
         read: count(automationRunSteps.readAt),
         tapped: count(automationRunSteps.tappedAt),

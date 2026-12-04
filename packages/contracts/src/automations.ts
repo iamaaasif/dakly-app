@@ -77,7 +77,7 @@ export type AutomationSendResults = {
 // splits holds, per random split step, the results of the messages each path's people got
 // after the split, so the paths can be compared side by side.
 export type AutomationStepStats = {
-  steps: Record<string, { reached: number } & AutomationSendResults>;
+  steps: Record<string, { reached: number; skipped: number } & AutomationSendResults>;
   splits: Record<string, ({ path: number; people: number } & AutomationSendResults)[]>;
 };
 

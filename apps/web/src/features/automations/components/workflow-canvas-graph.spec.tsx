@@ -85,6 +85,7 @@ describe('WorkflowCanvasGraph', () => {
       message: {
         reached: 1200,
         sent: 1100,
+        skipped: 100,
         delivered: 1050,
         read: 700,
         tapped: 90,
@@ -93,6 +94,7 @@ describe('WorkflowCanvasGraph', () => {
       },
       pause: {
         reached: 1300,
+        skipped: 0,
         sent: 0,
         delivered: 0,
         read: 0,
@@ -105,9 +107,33 @@ describe('WorkflowCanvasGraph', () => {
     const steps = within(screen.getByRole('list', { name: 'Workflow steps' }));
 
     expect(
-      steps.getByText(/^1,100 sent · 1,050 delivered · 700 read · 90 tapped · 12 orders · ৳4,500/),
+      steps.getByText(
+        /^1,100 sent · 100 skipped · 1,050 delivered · 700 read · 90 tapped · 12 orders · ৳4,500/,
+      ),
     ).toBeTruthy();
     expect(steps.getByText(/^1,300 entries/)).toBeTruthy();
     expect(steps.getAllByText(/^0 entries/).length).toBeGreaterThan(0);
+  });
+  it('shows a skipped message separately from sends', () => {
+    render(
+      <WorkflowCanvasGraph
+        graph={graph}
+        layout={layoutWorkflow(graph)}
+        stats={{
+          message: {
+            reached: 1,
+            skipped: 1,
+            sent: 0,
+            delivered: 0,
+            read: 0,
+            tapped: 0,
+            orders: 0,
+            revenuePoisha: 0,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('0 sent · 1 skipped')).toBeTruthy();
   });
 });
