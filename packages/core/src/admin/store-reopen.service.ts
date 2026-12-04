@@ -4,6 +4,8 @@ import type { ReopenStoreInput } from '@dakly/contracts/admin-shops';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import type { StoreClosureResponse } from '@dakly/contracts/stores';
 
+import { CampaignRecoveryService } from '../campaigns/campaign-recovery.service';
+import { QueuedMessageRecoveryService } from '../messaging/queued-message-recovery.service';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { StoreClosureService } from '../stores/store-closure.service';
 import { StaffAuditService } from './staff-audit.service';
@@ -20,6 +22,8 @@ export class StoreReopenService {
     @Inject(StaffAuditService) private readonly audit: StaffAuditService,
     @Inject(StoreClosureService) private readonly closure: StoreClosureService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
+    @Inject(CampaignRecoveryService) private readonly campaigns: CampaignRecoveryService,
+    @Inject(QueuedMessageRecoveryService) private readonly messages: QueuedMessageRecoveryService,
   ) {}
 
   reopen(
@@ -38,7 +42,11 @@ export class StoreReopenService {
         reason: input.reason,
         ip,
       });
-      return this.closure.reopen(storeId, staff.id, input.reason);
+      const reopened = await this.closure.reopen(storeId, staff.id, input.reason);
+      // The outer transaction keeps the active status hidden until both queues are safe.
+      await this.campaigns.cancelBeforeRecovery(storeId);
+      await this.messages.cancelBeforeRecovery(storeId);
+      return reopened;
     });
   }
 }
