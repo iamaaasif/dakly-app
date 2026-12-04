@@ -20,69 +20,22 @@ export function WorkflowSplitFields({ step, eventSources, onChange }: SplitField
   const canCheckTap = eventSources.some(({ event }) => event === 'tapped');
   return (
     <>
-      {step.paths.map(({ condition, next }, index) => {
-        const label = step.paths.length === 1 ? 'Condition' : `Condition ${index + 1}`;
-        const messageValue = messageConditionValue(condition);
-        const value =
-          messageValue ?? (condition.kind === 'placed_order' ? 'placed_order' : 'existing');
-        const selectedUnavailable =
-          messageValue &&
-          !eventSources.some(
-            (source) =>
-              sourceValue(source) === messageValue ||
-              source.buttons?.some(({ key }) => `${sourceValue(source)}:${key}` === messageValue),
-          );
-        function changeCondition(selected: string) {
-          const [event, key, button] = selected.split(':');
-          const source = eventSources.find(
-            (candidate) => candidate.event === event && candidate.key === key,
-          );
-          if (!source && selected !== 'placed_order') return;
-          if (button && !source?.buttons?.some(({ key }) => key === button)) return;
-          const changed: typeof condition = source
-            ? messageCondition(source, button)
-            : { kind: 'placed_order' };
-          const paths = step.paths.map((path, position) =>
-            position === index ? { ...path, condition: changed } : path,
-          );
-          onChange({ ...step, paths });
-        }
-        return (
-          <Field key={`${next}:${index}`} label={label}>
-            <Select value={value} onValueChange={changeCondition}>
-              <SelectTrigger aria-label={label}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {value === 'existing' && (
-                  <SelectItem value="existing">Existing condition</SelectItem>
-                )}
-                {selectedUnavailable && (
-                  <SelectItem value={value} disabled>
-                    Earlier message unavailable
-                  </SelectItem>
-                )}
-                <SelectItem value="placed_order">Has placed an order</SelectItem>
-                {eventSources.flatMap((source) => [
-                  <SelectItem key={sourceValue(source)} value={sourceValue(source)}>
-                    {source.event === 'replied'
-                      ? `Replied after step ${source.number}`
-                      : `Tapped the link in step ${source.number}`}
-                  </SelectItem>,
-                  ...(source.buttons ?? []).map(({ key, label }) => (
-                    <SelectItem
-                      key={`${sourceValue(source)}:${key}`}
-                      value={`${sourceValue(source)}:${key}`}
-                    >
-                      {label} in step {source.number}
-                    </SelectItem>
-                  )),
-                ])}
-              </SelectContent>
-            </Select>
-          </Field>
-        );
-      })}
+      {step.paths.map(({ condition, next }, index) => (
+        <SplitConditionField
+          key={`${next}:${index}`}
+          label={step.paths.length === 1 ? 'Condition' : `Condition ${index + 1}`}
+          condition={condition}
+          eventSources={eventSources}
+          onChange={(changed) =>
+            onChange({
+              ...step,
+              paths: step.paths.map((path, position) =>
+                position === index ? { ...path, condition: changed } : path,
+              ),
+            })
+          }
+        />
+      ))}
       {!canCheckTap && (
         <p className="text-sm text-text-muted">
           Turn on link tracking in an earlier chat message to split on a tap.
@@ -90,6 +43,76 @@ export function WorkflowSplitFields({ step, eventSources, onChange }: SplitField
       )}
     </>
   );
+}
+
+function SplitConditionField({
+  label,
+  condition,
+  eventSources,
+  onChange,
+}: {
+  label: string;
+  condition: SplitCondition;
+  eventSources: EventWaitSource[];
+  onChange: (condition: SplitCondition) => void;
+}) {
+  const messageValue = messageConditionValue(condition);
+  const value = messageValue ?? (condition.kind === 'placed_order' ? 'placed_order' : 'existing');
+  const selectedUnavailable =
+    messageValue &&
+    !eventSources.some(
+      (source) =>
+        sourceValue(source) === messageValue ||
+        source.buttons?.some(({ key }) => `${sourceValue(source)}:${key}` === messageValue),
+    );
+  return (
+    <Field label={label}>
+      <Select
+        value={value}
+        onValueChange={(selected) => selectCondition(selected, eventSources, onChange)}
+      >
+        <SelectTrigger aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {value === 'existing' && <SelectItem value="existing">Existing condition</SelectItem>}
+          {selectedUnavailable && (
+            <SelectItem value={value} disabled>
+              Earlier message unavailable
+            </SelectItem>
+          )}
+          <SelectItem value="placed_order">Has placed an order</SelectItem>
+          {eventSources.flatMap((source) => [
+            <SelectItem key={sourceValue(source)} value={sourceValue(source)}>
+              {source.event === 'replied'
+                ? `Replied after step ${source.number}`
+                : `Tapped the link in step ${source.number}`}
+            </SelectItem>,
+            ...(source.buttons ?? []).map(({ key, label }) => (
+              <SelectItem
+                key={`${sourceValue(source)}:${key}`}
+                value={`${sourceValue(source)}:${key}`}
+              >
+                {label} in step {source.number}
+              </SelectItem>
+            )),
+          ])}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+function selectCondition(
+  selected: string,
+  sources: EventWaitSource[],
+  onChange: (condition: SplitCondition) => void,
+) {
+  if (selected === 'placed_order') return onChange({ kind: 'placed_order' });
+  const [event, key, button] = selected.split(':');
+  const source = sources.find((candidate) => candidate.event === event && candidate.key === key);
+  if (!source || (button && !source.buttons?.some(({ key }) => key === button))) return;
+  onChange(messageCondition(source, button));
 }
 
 function messageConditionValue(condition: SplitCondition) {

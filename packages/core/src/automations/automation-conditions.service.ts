@@ -14,6 +14,8 @@ import { SendPolicyService } from '../sending/send-policy.service';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import {
   atLeastOrAtMost,
+  goOn,
+  type StepResult,
   type Condition,
   isTotalCondition,
   hasHappened,
@@ -153,6 +155,24 @@ export class AutomationConditionsService {
       graph.trigger.key === 'message_received' &&
       (await this.messaging.hasStaffReplySince(storeId, contactId, enteredAt))
     );
+  }
+
+  async resolveSplit(
+    stepKey: string,
+    {
+      step,
+      facts,
+      now,
+    }: { step: Extract<AutomationStep, { kind: 'condition' }>; facts: RunFacts; now: Date },
+  ): Promise<StepResult> {
+    const choice = (await this.firstHoldingPath(step.paths, facts, now)) ?? {
+      outcome: 'else',
+      next: step.elseNext,
+    };
+    return {
+      ...goOn(choice.next, now),
+      step: { stepKey, kind: 'condition', outcome: choice.outcome },
+    };
   }
 
   async firstHoldingPath(

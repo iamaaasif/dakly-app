@@ -20,6 +20,7 @@ import { DATABASE } from '../platform/database/database.tokens';
 import type { Transaction } from '../platform/database/scoped-transactions';
 import { TenantDatabase } from '../platform/database/tenant-database';
 import type { SkipReason } from '../sending/send-policy.service';
+import { hasMessengerReplyButton, type ReplyButtonQuery } from './workflow-reply-button.repository';
 import { workflowSchedulerTime } from './workflow-scheduler-time.repository';
 
 // A worker may change a run only while it holds this claim on this step.
@@ -245,33 +246,8 @@ export class AutomationRunsRepository {
     );
   }
 
-  async hasReplyButton(
-    storeId: string,
-    {
-      runId,
-      contactId,
-      stepKey,
-      buttonKeys,
-    }: { runId: string; contactId: string; stepKey: string; buttonKeys: string[] },
-  ): Promise<boolean> {
-    const [matched] = await this.database.forStore(storeId, (tx) =>
-      tx
-        .select({ id: automationRunSteps.id })
-        .from(automationRunSteps)
-        .where(
-          and(
-            eq(automationRunSteps.storeId, storeId),
-            eq(automationRunSteps.runId, runId),
-            eq(automationRunSteps.contactId, contactId),
-            eq(automationRunSteps.stepKey, stepKey),
-            eq(automationRunSteps.kind, 'send'),
-            eq(automationRunSteps.channel, 'messenger'),
-            sql`jsonb_exists_any(${automationRunSteps.replyButtonKeys}, ${sql.param(buttonKeys)}::text[])`,
-          ),
-        )
-        .limit(1),
-    );
-    return Boolean(matched);
+  hasReplyButton(storeId: string, query: ReplyButtonQuery) {
+    return this.database.forStore(storeId, (tx) => hasMessengerReplyButton(storeId, tx, query));
   }
 
   async recordConfirmationTap(storeId: string, stepId: string, tappedAt: Date): Promise<void> {

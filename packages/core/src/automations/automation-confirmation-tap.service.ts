@@ -75,31 +75,50 @@ export class AutomationConfirmationTapService {
       if (!target) return;
       if (!send.replyButtonKeys.includes(buttonKey))
         await this.runs.recordReplyButtons(storeId, stepId, [...send.replyButtonKeys, buttonKey]);
-      const answer = orderConfirmationAnswerSchema.safeParse(buttonKey);
-      if (send.templateKey !== 'cod_order_confirmation' || !send.orderId || !answer.success) return;
-
-      const stage = await this.orders.answerFromMessenger(
-        storeId,
-        send.orderId,
-        contactId,
-        send.tappedAt ? undefined : answer.data,
-      );
-      if (!stage) return;
-      if (!send.tappedAt) await this.runs.recordConfirmationTap(storeId, stepId, this.clock.now());
-      await this.messaging
-        .queueChannelMessage(storeId, {
-          ...target,
-          content: tapReplies[stage] ?? closedReply,
-          category: 'transactional',
-          actor: { kind: 'system' },
-          operationKey: `order-confirmation-tap:${tapKey}`,
-        })
-        .catch((error: unknown) => {
-          // A replay can read a newer stage after the original event already queued its reply.
-          if (!(error instanceof AppError) || error.code !== 'MESSAGE_OPERATION_CONFLICT')
-            throw error;
-        });
+      await this.answerConfirmation(storeId, { send, target, buttonKey, contactId, tapKey });
     });
+  }
+
+  private async answerConfirmation(
+    storeId: string,
+    {
+      send,
+      target,
+      buttonKey,
+      contactId,
+      tapKey,
+    }: {
+      send: NonNullable<Awaited<ReturnType<AutomationRunsRepository['lockMessengerButtonSend']>>>;
+      target: NonNullable<Awaited<ReturnType<ChannelDispatchService['messengerSendTarget']>>>;
+      buttonKey: string;
+      contactId: string;
+      tapKey: string;
+    },
+  ) {
+    const answer = orderConfirmationAnswerSchema.safeParse(buttonKey);
+    if (send.templateKey !== 'cod_order_confirmation' || !send.orderId || !answer.success) return;
+
+    const stage = await this.orders.answerFromMessenger(
+      storeId,
+      send.orderId,
+      contactId,
+      send.tappedAt ? undefined : answer.data,
+    );
+    if (!stage) return;
+    if (!send.tappedAt) await this.runs.recordConfirmationTap(storeId, stepId, this.clock.now());
+    await this.messaging
+      .queueChannelMessage(storeId, {
+        ...target,
+        content: tapReplies[stage] ?? closedReply,
+        category: 'transactional',
+        actor: { kind: 'system' },
+        operationKey: `order-confirmation-tap:${tapKey}`,
+      })
+      .catch((error: unknown) => {
+        // A replay can read a newer stage after the original event already queued its reply.
+        if (!(error instanceof AppError) || error.code !== 'MESSAGE_OPERATION_CONFLICT')
+          throw error;
+      });
   }
 }
 
