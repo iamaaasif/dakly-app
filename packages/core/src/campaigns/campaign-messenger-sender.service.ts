@@ -87,6 +87,7 @@ export class CampaignMessengerSender {
         ...chat,
         operationKey: `campaign-${recipientId}`,
         retryWhenInactive: true,
+        originatedAt: claimedAt,
       });
     } catch (error) {
       if (error instanceof AppError) return true;

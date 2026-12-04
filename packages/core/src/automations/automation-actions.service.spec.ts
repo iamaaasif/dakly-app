@@ -9,7 +9,8 @@ import type { RunFacts } from './automation-step-rules';
 
 const now = new Date('2026-11-27T10:00:00.000Z');
 const lines = ['ইনবক্সে দাম জানিয়ে দিয়েছি', 'Inbox e details dilam', 'Sent you the details'];
-const facts = { storeId: 's', runId: 'run-1', commentId: 'c-1' } as RunFacts;
+const enteredAt = new Date('2026-11-27T09:55:00.000Z');
+const facts = { storeId: 's', runId: 'run-1', commentId: 'c-1', enteredAt } as RunFacts;
 
 function service(replies: Partial<CommentAutomationRepliesService>) {
   return new AutomationActionsService(
@@ -42,6 +43,12 @@ describe('comment reply steps', () => {
     const replyPublicly = vi.fn(async () => 'sent' as const);
     const result = await service({ replyPublicly }).run('reply', publicStep(), facts, now);
     expect(lines).toContain(replyPublicly.mock.calls[0]![2]);
+    expect(replyPublicly).toHaveBeenCalledWith(
+      facts.storeId,
+      facts.commentId,
+      expect.any(String),
+      enteredAt,
+    );
     expect(result).toMatchObject({
       step: { kind: 'action', outcome: 'replied_publicly' },
       next: { stepKey: 'end' },
@@ -58,6 +65,16 @@ describe('comment reply steps', () => {
       step: { outcome: 'skipped' },
       next: { stepKey: 'end' },
     });
+  });
+
+  it('uses the original workflow run time for the private reply dispatch', async () => {
+    const replyPrivately = vi.fn(async () => 'sent' as const);
+    await service({ replyPrivately }).run('dm', privateStep, facts, now);
+    expect(replyPrivately).toHaveBeenCalledWith(
+      facts.storeId,
+      facts.commentId,
+      expect.objectContaining({ originatedAt: enteredAt }),
+    );
   });
 
   it('never posts a wording that holds a price, even from an older saved version', async () => {

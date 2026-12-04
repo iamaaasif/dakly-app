@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
+import { OutboxRelayService } from '../platform/outbox/outbox-relay.service';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { StorePurgeService } from '../stores/store-purge.service';
@@ -24,6 +25,7 @@ export class MaintenanceService {
     @Inject(RetentionPurgeService) private readonly retention: RetentionPurgeService,
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(OutboxRelayService) private readonly outboxRelay: OutboxRelayService,
     @Inject(UsageService) private readonly usage: UsageService,
     @Inject(StorePurgeService) private readonly storePurge: StorePurgeService,
   ) {}
@@ -42,6 +44,7 @@ export class MaintenanceService {
       ['purge expired store rows', () => this.retention.purgeStoreTables()],
       ['purge expired sessions', () => this.sessions.purgeExpired()],
       ['purge published outbox events', () => this.outbox.purgePublished()],
+      ['scrub legacy postback jobs', () => this.outboxRelay.scrubLegacyPostbacks()],
       ['purge expired usage events', () => this.usage.purgeExpired()],
       ['purge account history', () => this.accountEvents.purgeExpired()],
       ['purge closed stores', () => this.storePurge.purgeDueStores()],

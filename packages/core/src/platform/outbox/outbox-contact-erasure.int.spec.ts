@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
@@ -33,6 +34,8 @@ describe('contact tag event erasure (Postgres)', () => {
         storeId,
         otherStoreId,
       ]);
+      await admin.pool.query('delete from conversations where store_id = $1', [storeId]);
+      await admin.pool.query('delete from channel_connections where store_id = $1', [storeId]);
       await admin.pool.query('delete from contacts where store_id = $1', [storeId]);
       await admin.pool.query('delete from stores where id = $1', [storeId]);
     } finally {
@@ -60,14 +63,14 @@ describe('contact tag event erasure (Postgres)', () => {
     return rows[0];
   }
 
-  function publishErasure(contactId: string) {
+  function publishErasure(contactId: string, conversationIds: string[] = []) {
     return outbox.publishAll([
       { type: 'contact.deleted', storeId, occurredAt, payload: { contactId } },
       {
         type: 'contact.erased',
         storeId,
         occurredAt,
-        payload: { contactId, conversationIds: [], attachmentKeys: [] },
+        payload: { contactId, conversationIds, attachmentKeys: [] },
       },
     ]);
   }
@@ -142,5 +145,98 @@ describe('contact tag event erasure (Postgres)', () => {
       }),
     ).rejects.toThrow('Roll back erasure');
     expect((await row(target)).payload).toEqual({ contactId: removedContact, tag });
+  });
+
+  async function createChat(contactId: string) {
+    const connectionId = randomUUID();
+    const conversationId = randomUUID();
+    await admin.pool.query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name,connected_at)
+       values($1::uuid,$2,'facebook_page',$1::text,'Page',now())`,
+      [connectionId, storeId],
+    );
+    await admin.pool.query(
+      `insert into conversations(id,store_id,contact_id,channel_connection_id,channel)
+       values($1,$2,$3,$4,'messenger')`,
+      [conversationId, storeId, contactId, connectionId],
+    );
+    return conversationId;
+  }
+
+  async function eraseChatContact(contactId: string, conversationId: string) {
+    await transaction.run(storeId, async () => {
+      await tenant.inTransaction(storeId, (tx) =>
+        tx.execute(sql`delete from conversations where id = ${conversationId}`),
+      );
+      await tenant.inTransaction(storeId, (tx) =>
+        tx.execute(sql`delete from contacts where id = ${contactId}`),
+      );
+      await publishErasure(contactId, [conversationId]);
+    });
+  }
+
+  it('retires a pre-merge postback when erasure deletes its chat from the keeper', async () => {
+    const sourceContactId = randomUUID();
+    const erasedKeeperId = randomUUID();
+    await admin.pool.query(
+      `insert into contacts (id, store_id, source, kind)
+       values ($1, $3, 'manual', 'customer'), ($2, $3, 'manual', 'customer')`,
+      [sourceContactId, erasedKeeperId, storeId],
+    );
+    const conversationId = await createChat(sourceContactId);
+    const type = 'message.postback_received';
+    const payload = { contactId: sourceContactId, conversationId, postback: 'workflow:private' };
+    const target = await event(storeId, type, payload, false);
+    const foreign = await event(otherStoreId, type, payload, false);
+    const unrelated = { ...payload, conversationId: randomUUID() };
+    const otherChat = await event(storeId, type, unrelated, false);
+
+    // Reproduce the ownership changes a merge commits before the keeper's erasure.
+    await admin.pool.query('update conversations set contact_id = $1 where id = $2', [
+      erasedKeeperId,
+      conversationId,
+    ]);
+    await admin.pool.query('update contacts set deleted_at = now() where id = $1', [
+      sourceContactId,
+    ]);
+    await eraseChatContact(erasedKeeperId, conversationId);
+
+    expect((await row(target)).payload).toEqual({ postbackQueueCleanup: true });
+    expect((await row(foreign)).payload).toEqual(payload);
+    expect((await row(otherChat)).payload).toEqual(unrelated);
+  });
+
+  it('resolves either active envelope and ignores it after expiry and exact erasure', async () => {
+    const contactId = randomUUID();
+    await admin.pool.query(
+      "insert into contacts(id,store_id,source,kind) values ($1,$2,'manual','customer')",
+      [contactId, storeId],
+    );
+    const conversationId = await createChat(contactId);
+    const type = 'message.postback_received' as const;
+    const payload = { conversationId, contactId, postback: 'card:human', channel: 'messenger' };
+    const id = await event(storeId, type, payload, false);
+    const reference = { id, storeId, type };
+    const legacy = {
+      ...reference,
+      payload: { ...payload, postback: 'stale snapshot' },
+      occurredAt,
+    };
+    const resolved = { ...reference, payload, occurredAt: new Date(occurredAt).toISOString() };
+    expect(await outbox.readPostbackJob(legacy)).toEqual(resolved);
+    expect(await outbox.readPostbackJob(reference)).toEqual(resolved);
+    expect(await outbox.readPostbackJob({ ...reference, storeId: otherStoreId })).toBeUndefined();
+
+    await admin.pool.query(
+      "update outbox_events set published_at = now() - interval '8 days' where id = $1",
+      [id],
+    );
+    expect(await outbox.readPostbackJob(legacy)).toBeUndefined();
+    expect(await outbox.readPostbackJob(reference)).toBeUndefined();
+
+    await eraseChatContact(contactId, conversationId);
+    expect(await outbox.readPostbackJob(legacy)).toBeUndefined();
+    expect(await outbox.readPostbackJob(reference)).toBeUndefined();
+    expect((await row(id)).payload).toEqual({ postbackQueueCleanup: true });
   });
 });

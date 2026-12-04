@@ -308,7 +308,17 @@ export class AutomationMessengerSendService {
   }
 
   async deliver(
-    { storeId, contactId, step }: { storeId: string; contactId: string; step: SendStep },
+    {
+      storeId,
+      contactId,
+      originatedAt,
+      step,
+    }: {
+      storeId: string;
+      contactId: string;
+      originatedAt: Date;
+      step: SendStep;
+    },
     { claim, at, body, chat }: PlannedSend,
   ): Promise<StepResult> {
     const { channel, connectionId, identityId, stepId, template } = chat;
@@ -321,6 +331,7 @@ export class AutomationMessengerSendService {
         content: body,
         category: step.category,
         operationKey: operationKey(claim),
+        originatedAt,
         template,
         // The Instagram driver sends text and cards only, so a reply button is a Messenger feature.
         buttons:

@@ -12,6 +12,7 @@ import {
   type SendingStep,
 } from './automation-runs.repository';
 import {
+  CLOSED_RUN,
   endWithUnknownOutcome,
   exited,
   failed,
@@ -89,10 +90,15 @@ export class AutomationSendRetryService {
     facts: RunFacts,
     preparedPhone: string | null = null,
   ) {
-    const gated = await this.claimDispatch(claim, step, facts, preparedPhone);
+    const { storeId } = facts;
+    const gated = await this.transaction.run(storeId, async () => {
+      if (!(await this.stores.isWorkObsolete(storeId, facts.enteredAt)))
+        return this.claimDispatch(claim, step, facts, preparedPhone);
+      const at = await this.repository.schedulerTime(storeId);
+      return { claim, at, result: endWithUnknownOutcome(failed(CLOSED_RUN, at)) };
+    });
     if (gated?.result) return { stop: { ...gated.result, claim: gated.claim } };
     if (gated) return gated;
-    const { storeId } = facts;
     const run = await this.repository.findRun(storeId, claim.runId);
     const held = holdOwnedClaim(run, claim, await this.repository.schedulerTime(storeId));
     return { stop: held && endWithUnknownOutcome(held) };

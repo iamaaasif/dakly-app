@@ -56,6 +56,40 @@ export class OutboxRepository {
     });
   }
 
+  async retireContactPostbacks(storeId: string, contactId: string, conversationIds: string[]) {
+    await this.tenant.inTransaction(storeId, (tx) =>
+      tx.execute(sql`select public.retire_erased_postbacks(
+        ${contactId}::uuid, ${sql.param(conversationIds)}::uuid[]
+      )`),
+    );
+  }
+
+  async readPostback(storeId: string, id: string) {
+    return this.tenant.forStore(storeId, async (tx) => {
+      const { rows } = await tx.execute<Pick<ClaimedOutboxEvent, 'payload' | 'occurredAt'>>(sql`
+        select payload,
+          to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt"
+        from public.read_outbox_postback(${id}::uuid)`);
+      return rows[0];
+    });
+  }
+
+  async preparePostbackCleanup() {
+    await this.database.execute(sql`select public.prepare_outbox_postback_queue_cleanup()`);
+  }
+
+  async postbacksToClean(limit: number) {
+    const { rows } = await this.database.execute<{ id: string; storeId: string }>(sql`
+      select id, store_id as "storeId" from public.outbox_postback_queue_cleanup(${limit})`);
+    return rows;
+  }
+
+  async finishPostbackCleanup(storeId: string, id: string) {
+    await this.database.execute(sql`select public.finish_outbox_postback_queue_cleanup(
+      ${id}::uuid, ${storeId}::uuid
+    )`);
+  }
+
   // One autocommit statement, so the claim's row locks end before the relay talks to Valkey.
   async claim(limit: number) {
     return (
@@ -78,11 +112,11 @@ export class OutboxRepository {
     );
   }
 
-  // The SQL function removes only events published over 7 days ago. Returns the rows deleted.
+  // Counts expired events deleted or reduced to a pending queue-cleanup marker.
   async purgePublishedBatch(limit: number): Promise<number> {
-    const { rows } = await this.database.execute<{ deleted: number }>(
-      sql`select public.purge_published_outbox_batch(${limit}) as deleted`,
+    const { rows } = await this.database.execute<{ processed: number }>(
+      sql`select public.purge_published_outbox_batch(${limit}) as processed`,
     );
-    return rows[0]?.deleted ?? 0;
+    return rows[0]?.processed ?? 0;
   }
 }
