@@ -292,6 +292,7 @@ describe('Payment intents (Postgres)', () => {
       redirectUrl,
       subscriptionTerms,
     });
+    await expect(payments.subscriptionCheckout(storeB, now, now)).resolves.toBeUndefined();
     await expect(payments.subscriptionCheckout(storeA, now)).resolves.toBeUndefined();
     await expect(payments.subscriptionCheckout(storeB, expiresAt)).resolves.toBeUndefined();
   });
