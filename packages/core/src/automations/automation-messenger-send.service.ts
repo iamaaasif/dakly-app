@@ -32,8 +32,6 @@ const CHAT_CHANNELS: readonly ChatChannel[] = ['whatsapp', 'messenger', 'instagr
 const FIRST_NAME = '{first_name}';
 const STOREFRONT_LINK = '{link}';
 const LAST_PRODUCT = '{last_product}';
-const RECOMMENDED_PRODUCT = '{recommended_product}';
-const BOUGHT_TOGETHER = '{bought_together_product}';
 const CHANNEL_NAMES = {
   whatsapp: 'WhatsApp',
   messenger: 'Messenger',
@@ -57,10 +55,7 @@ export class AutomationMessengerSendService {
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
     @Inject(AutomationProductRecommendation)
-    private readonly recommendations: Pick<
-      AutomationProductRecommendation,
-      'sameCategory' | 'boughtTogether'
-    >,
+    private readonly recommendations: Pick<AutomationProductRecommendation, 'replacementsFor'>,
   ) {}
 
   // Prefer a live chat so a closed window can fall through to another available chat.
@@ -304,7 +299,7 @@ export class AutomationMessengerSendService {
     const lastProduct = await this.lastProductForText(storeId, contactId, texts);
     if (lastProduct === undefined)
       return { problem: 'No delivered product to use in this message' };
-    const related = await this.relatedProductsForText(storeId, contactId, texts);
+    const related = await this.recommendations.replacementsFor(storeId, contactId, texts);
     if ('problem' in related) return related;
     const recipient = texts.some((text) => text.includes(FIRST_NAME))
       ? await this.contacts.findRecipient(storeId, contactId)
@@ -328,27 +323,6 @@ export class AutomationMessengerSendService {
           (field) => replacements.get(field) ?? field,
         );
       },
-    };
-  }
-
-  private async relatedProductsForText(
-    storeId: string,
-    contactId: string,
-    texts: string[],
-  ): Promise<{ problem: string } | { replacements: readonly (readonly [string, string])[] }> {
-    const recommended = texts.some((text) => text.includes(RECOMMENDED_PRODUCT))
-      ? await this.recommendations.sameCategory(storeId, contactId)
-      : '';
-    if (recommended === undefined) return { problem: 'No in-stock product to recommend' };
-    const boughtTogether = texts.some((text) => text.includes(BOUGHT_TOGETHER))
-      ? await this.recommendations.boughtTogether(storeId, contactId)
-      : '';
-    if (boughtTogether === undefined) return { problem: 'No in-stock product bought together' };
-    return {
-      replacements: [
-        [RECOMMENDED_PRODUCT, recommended],
-        [BOUGHT_TOGETHER, boughtTogether],
-      ] as const,
     };
   }
 

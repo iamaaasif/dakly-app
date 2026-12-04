@@ -37,12 +37,37 @@ function offerName(item: Candidate, purchasedProductId: string): string | undefi
     : undefined;
 }
 
+const RECOMMENDED_PRODUCT = '{recommended_product}';
+const BOUGHT_TOGETHER = '{bought_together_product}';
+
 @Injectable()
 export class AutomationProductRecommendation {
   constructor(
     @Inject(BuyerOrdersService) private readonly orders: BuyerOrdersService,
     @Inject(ProductsService) private readonly products: ProductsService,
   ) {}
+
+  // Message fields this send uses, or the problem that stops the step before dispatch.
+  async replacementsFor(
+    storeId: string,
+    contactId: string,
+    texts: string[],
+  ): Promise<{ problem: string } | { replacements: readonly (readonly [string, string])[] }> {
+    const recommended = texts.some((text) => text.includes(RECOMMENDED_PRODUCT))
+      ? await this.sameCategory(storeId, contactId)
+      : '';
+    if (recommended === undefined) return { problem: 'No in-stock product to recommend' };
+    const boughtTogether = texts.some((text) => text.includes(BOUGHT_TOGETHER))
+      ? await this.boughtTogether(storeId, contactId)
+      : '';
+    if (boughtTogether === undefined) return { problem: 'No in-stock product bought together' };
+    return {
+      replacements: [
+        [RECOMMENDED_PRODUCT, recommended],
+        [BOUGHT_TOGETHER, boughtTogether],
+      ] as const,
+    };
+  }
 
   async sameCategory(storeId: string, contactId: string): Promise<string | undefined> {
     const item = await this.orders.lastDeliveredItem(storeId, contactId);
