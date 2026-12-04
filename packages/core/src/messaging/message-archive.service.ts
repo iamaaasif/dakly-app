@@ -27,7 +27,7 @@ const identifier = z.uuid();
 const archiveDigest = (key: string) => createHash('sha256').update(key).digest('hex');
 
 type PendingArchive = { key: string; month: string; digest: string; attemptId: string };
-type SettledArchive = { key: string; conversationId: string };
+type SettledArchive = { pendingKey: string; archiveKey: string; conversationId: string };
 
 // One object per conversation and month, kept for the life of the store: the store purge deletes
 // everything under stores/<id>/ (D39).
@@ -75,9 +75,16 @@ export class MessageArchiveService {
       }
       token = page.nextToken ?? undefined;
     } while (token);
+    let failure: { error: unknown } | undefined;
     for (const [month, pending] of byMonth) {
-      await this.recoverMonth(storeId, month, pending);
+      try {
+        await this.recoverMonth(storeId, month, pending);
+      } catch (error) {
+        // Keep the failed month's checkpoints and still reconcile independent erasures.
+        failure ??= { error };
+      }
     }
+    if (failure) throw failure.error;
   }
 
   private async recoverMonth(storeId: string, month: string, pending: PendingArchive[]) {
@@ -89,6 +96,7 @@ export class MessageArchiveService {
       byDigest.set(attempt.digest, attempts);
     }
 
+    let confirmedArchiveRemains = false;
     let token: string | undefined;
     do {
       const page = await this.storage.listObjects(prefix, token);
@@ -97,9 +105,10 @@ export class MessageArchiveService {
         const result = await this.settledArchive(prefix, key, byDigest);
         if (result) settled.push(result);
       }
-      await this.clearSettledAttempts(storeId, settled);
+      if (await this.clearSettledAttempts(storeId, settled)) confirmedArchiveRemains = true;
       token = page.nextToken ?? undefined;
     } while (token);
+    if (confirmedArchiveRemains) throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
   }
 
   private async settledArchive(
@@ -116,7 +125,7 @@ export class MessageArchiveService {
     const match = attempts.find(
       ({ attemptId }) => object?.contentType === archiveContentType(attemptId),
     );
-    if (match) return { key: match.key, conversationId };
+    if (match) return { pendingKey: match.key, archiveKey: key, conversationId };
   }
 
   private async clearSettledAttempts(storeId: string, settled: SettledArchive[]) {
@@ -124,7 +133,15 @@ export class MessageArchiveService {
     const existing = new Set(await this.repository.existingConversations(storeId, ids));
     const erased = ids.filter((id) => !existing.has(id));
     if (erased.length) await this.erasedFiles.deleteFiles(storeId, erased, []);
-    for (const { key } of settled) await this.storage.deleteObject(key);
+    let confirmedArchiveRemains = false;
+    for (const { pendingKey, archiveKey, conversationId } of settled) {
+      if (!existing.has(conversationId) && (await this.storage.getObjectMetadata(archiveKey))) {
+        confirmedArchiveRemains = true;
+        continue;
+      }
+      await this.storage.deleteObject(pendingKey);
+    }
+    return confirmedArchiveRemains;
   }
 
   private async archiveGroup(storeId: string, group: ArchiveGroup) {
@@ -141,12 +158,19 @@ export class MessageArchiveService {
     if (stored?.sizeBytes !== body.byteLength || stored.contentType !== contentType) {
       const existing = await this.repository.existingConversations(storeId, [group.conversationId]);
       if (existing.length) throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
-    } else if (await this.repository.deleteGroup(storeId, group, rows)) {
+      await this.erasedFiles.deleteFiles(storeId, [group.conversationId], []);
+      // A successful response does not prove that this attempt was visible to cleanup.
+      return;
+    }
+    if (await this.repository.deleteGroup(storeId, group, rows)) {
       await this.storage.deleteObject(pending);
       return;
     }
 
     await this.erasedFiles.deleteFiles(storeId, [group.conversationId], []);
+    // Cleanup lists archives to recover attachments. Retry if the confirmed object remains.
+    if (await this.storage.getObjectMetadata(key))
+      throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
     await this.storage.deleteObject(pending);
   }
 

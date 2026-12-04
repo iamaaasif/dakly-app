@@ -5,21 +5,18 @@ import type { CommentListQuery, CommentReplyInput } from '@dakly/contracts/comme
 
 import { AuditService } from '../audit/audit.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
-import { ConsentService } from '../consents/consent.service';
 import { ContactIdentitiesService } from '../contacts/contact-identities.service';
-import { ContactsService } from '../contacts/contacts.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { MINUTE_MS } from '../platform/time';
-import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
+import { CommentPrivateRepliesService } from './comment-private-replies.service';
 import {
   automaticReplySkips,
   type ReplyBy,
   staffBy,
-  canReplyPrivately,
   channelOf,
   privateReplyClosesAt,
   toResponse,
@@ -58,14 +55,13 @@ export class CommentsService {
     @Inject(CommentsRepository) private readonly repository: CommentsRepository,
     @Inject(ChannelConnectionsService) private readonly connections: ChannelConnectionsService,
     @Inject(ContactIdentitiesService) private readonly identities: ContactIdentitiesService,
-    @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
-    @Inject(ConsentService) private readonly consent: ConsentService,
-    @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(CommentPrivateRepliesService)
+    private readonly privateReplies: CommentPrivateRepliesService,
   ) {}
 
   receive(storeId: string, input: ReceiveCommentInput): Promise<ReceiveOutcome> {
@@ -133,16 +129,7 @@ export class CommentsService {
   // so a comment nobody can answer is left to the AI agent.
   async canAnswerAutomatically(storeId: string, id: string): Promise<boolean> {
     const row = await this.repository.find(storeId, id);
-    if (!row) return false;
-    const contactId = await this.currentContactId(storeId, row);
-    if (!contactId) return true;
-    const { decision } = await this.sendPolicy.checkForSend(storeId, {
-      contactId,
-      channel: channelOf(row.kind),
-      category: 'staff_reply',
-      windowClosesAt: privateReplyClosesAt(row),
-    });
-    return decision.action === 'send' && (await this.mayReplyAutomatically(storeId, contactId));
+    return row ? this.privateReplies.canAnswerAutomatically(storeId, row) : false;
   }
 
   async list(storeId: string, query: CommentListQuery) {
@@ -293,83 +280,7 @@ export class CommentsService {
   }
 
   async sendPrivateReply(storeId: string, by: ReplyBy, id: string, body: string) {
-    const row = await this.require(storeId, id);
-    const now = this.clock.now();
-    if (row.privateRepliedAt) throw commentError('COMMENT_PRIVATE_REPLY_USED');
-    if (!canReplyPrivately(row, now)) throw commentError('COMMENT_PRIVATE_REPLY_EXPIRED');
-    const channel = channelOf(row.kind);
-    const prepared = await this.connections.prepareMetaSend(
-      storeId,
-      row.channelConnectionId,
-      channel,
-    );
-    await this.claimPrivateReply(storeId, row, by.scope);
-    if (await this.stores.isSuspended(storeId)) {
-      await this.repository.releasePrivateReply(storeId, id, this.clock.now());
-      throw commentError('COMMENT_STORE_SUSPENDED');
-    }
-    try {
-      await this.connections.sendMetaPrivateReply(prepared, {
-        channel,
-        externalCommentId: row.externalCommentId,
-        text: body,
-      });
-    } catch (error) {
-      // Only a refusal proves nothing was sent; after an outage the reply may have gone out.
-      if (isDefiniteRejection(error))
-        await this.repository.releasePrivateReply(storeId, id, this.clock.now());
-      throw providerError(error);
-    }
-    await this.transaction.run(storeId, async () => {
-      await this.repository.markReplied(storeId, id, {}, this.clock.now());
-      await this.record(storeId, by.actor, {
-        action: 'comment.replied_privately',
-        id,
-        state: 'replied',
-      });
-    });
-  }
-
-  private claimPrivateReply(storeId: string, row: CommentRow, scope: ReplyBy['scope']) {
-    return this.transaction.runLocked(storeId, async () => {
-      const windowClosesAt = privateReplyClosesAt(row);
-      const contactId = await this.currentContactId(storeId, row);
-      if (contactId) {
-        const { decision } = await this.sendPolicy.checkForSend(storeId, {
-          contactId,
-          channel: channelOf(row.kind),
-          category: 'staff_reply',
-          windowClosesAt,
-        });
-        if (
-          decision.action !== 'send' ||
-          (scope !== 'staff' && !(await this.mayReplyAutomatically(storeId, contactId)))
-        )
-          throw commentError('COMMENT_PRIVATE_REPLY_BLOCKED');
-      }
-      const now = this.clock.now();
-      if (now >= windowClosesAt) throw commentError('COMMENT_PRIVATE_REPLY_EXPIRED');
-      if (!(await this.repository.claimPrivateReply(storeId, row.id, now, scope)))
-        throw commentError('COMMENT_PRIVATE_REPLY_USED');
-    });
-  }
-
-  // A comment can arrive before its author has a contact, so the contact saved on it may be missing or old.
-  private async currentContactId(storeId: string, row: CommentRow) {
-    if (!row.authorExternalId) return row.contactId;
-    const identity = await this.identities.findActiveChannelIdentity(storeId, {
-      channel: channelOf(row.kind),
-      connectionId: row.channelConnectionId,
-      externalId: row.authorExternalId,
-    });
-    return identity?.contactId ?? row.contactId;
-  }
-
-  private async mayReplyAutomatically(storeId: string, contactId: string) {
-    const contact = await this.contacts.findRecipient(storeId, contactId);
-    if (!contact || contact.kind === 'not_customer') return false;
-    const consent = await this.consent.current(storeId, [contactId], 'messenger');
-    return !consent.some(({ status }) => status === 'withdrawn');
+    return this.privateReplies.send(storeId, by, await this.require(storeId, id), body);
   }
 
   async setHidden(storeId: string, userId: string, id: string, hidden: boolean) {
