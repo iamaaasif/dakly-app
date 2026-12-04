@@ -313,9 +313,9 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     try {
       await database.pool.query(
         `insert into subscriptions
-           (store_id, plan_id, status, billing_cycle, current_period_price_poisha,
+           (id, store_id, plan_id, status, billing_cycle, current_period_price_poisha,
             current_period_start, current_period_end, coupon_id, coupon_ends_at)
-         select shop, plans.id, 'active', 'yearly', 240000,
+         select gen_random_uuid(), shop, plans.id, 'active', 'yearly', 240000,
            case when shop = $2 then $3::timestamptz else $4::timestamptz end,
            case when shop = $2 then '2054-01-15T00:00:00Z'::timestamptz else $3::timestamptz end,
            case when shop = $2 then $5::uuid end,
@@ -357,10 +357,10 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
           ],
         );
         await database.pool.query(
-          `insert into payment_intents (store_id, flow, purpose, gateway, amount_poisha,
+          `insert into payment_intents (id, store_id, flow, purpose, gateway, amount_poisha,
              merchant_reference, status, verified_amount_poisha, expires_at, succeeded_at,
              invoice_id, subscription_terms)
-           values ($1,'billing','subscription','nagad',$2,$3::uuid::text,'succeeded',$2,$4,$4,$3::uuid,$5)`,
+           values (gen_random_uuid(),$1,'billing','subscription','nagad',$2,$3::uuid::text,'succeeded',$2,$4,$4,$3::uuid,$5)`,
           [storeId, subtotal, invoice, paidAt, terms],
         );
       }

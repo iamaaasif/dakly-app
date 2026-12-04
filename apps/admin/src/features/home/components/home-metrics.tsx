@@ -42,6 +42,8 @@ export function HomeMetrics({ home }: { home: AdminHomeResponse }) {
 }
 
 function homeFigures(home: AdminHomeResponse) {
+  const revenue = home.mrrPoisha;
+  const formattedRevenue = typeof revenue === 'number' ? formatMoney(revenue) : revenue;
   return [
     { label: 'New sign-ups', value: formatCount(home.signUps) },
     {
@@ -50,12 +52,7 @@ function homeFigures(home: AdminHomeResponse) {
     },
     {
       label: 'Monthly recurring revenue',
-      value:
-        typeof home.mrrPoisha === 'number'
-          ? formatMoney(home.mrrPoisha)
-          : home.mrrPoisha === null
-            ? 'Unavailable'
-            : undefined,
+      value: formattedRevenue === null ? 'Unavailable' : formattedRevenue,
     },
     {
       label: 'Failed renewals',
