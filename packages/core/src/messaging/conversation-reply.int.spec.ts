@@ -3,17 +3,23 @@ import { randomUUID } from 'node:crypto';
 
 import { Module, type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { createDatabase } from '@dakly/db/client';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { DatabaseModule } from '../platform/database/database.module';
 import { StoreTransaction } from '../platform/database/store-transaction';
+import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { ConversationReplyService } from './conversation-reply.service';
 import { InboxModule } from './inbox.module';
 import { InboxService } from './inbox.service';
 import { MessagingModule } from './messaging.module';
 import { MessagingService } from './messaging.service';
+
+const maxStaffPhotoBytes = 5 * 1024 * 1024;
 
 class TestModule {}
 Module({ imports: [DatabaseModule, InboxModule, MessagingModule] })(TestModule);
@@ -24,7 +30,10 @@ const users: string[] = [];
 let app: INestApplicationContext;
 
 beforeAll(async () => {
-  app = await NestFactory.createApplicationContext(TestModule, { logger: false });
+  app = await NestFactory.createApplicationContext(TestModule, {
+    logger: false,
+    abortOnError: false,
+  });
 });
 
 afterAll(async () => {
@@ -299,7 +308,7 @@ it('does not reply in a chat of another shop', async () => {
   ).rejects.toMatchObject({ code: 'CONVERSATION_NOT_FOUND' });
 });
 
-it('sends an uploaded photo on its own, and refuses one that does not match what was stored', async () => {
+async function staffPhotoFixture() {
   const { storeId, conversationId } = await chatWithCustomer();
   const userId = randomUUID();
   await admin.pool.query("insert into users (id, name, email) values ($1, 'Staff', $2)", [
@@ -308,39 +317,115 @@ it('sends an uploaded photo on its own, and refuses one that does not match what
   ]);
   users.push(userId);
   const replies = app.get(ConversationReplyService);
-  const bytes = new Uint8Array(1200).fill(7);
-  const photo = { contentType: 'image/jpeg' as const, sizeBytes: bytes.byteLength };
-  const { fileId, uploadUrl } = await replies.requestPhotoUpload(storeId, conversationId, photo);
-  const put = await fetch(uploadUrl, {
-    method: 'PUT',
-    body: bytes,
-    headers: { 'content-type': photo.contentType },
-  });
-  expect(put.ok).toBe(true);
-  await expect(
+  const storage = app.get<FileStorageDriver>(FILE_STORAGE_DRIVER);
+  const contentType = 'image/jpeg';
+  const jpeg = await sharp({
+    create: { width: 3, height: 2, channels: 3, background: 'red' },
+  })
+    .jpeg()
+    .withMetadata({ orientation: 6 })
+    .toBuffer();
+  async function upload(bytes: Uint8Array) {
+    const photo = { contentType, sizeBytes: bytes.byteLength } as const;
+    const { fileId, uploadUrl } = await replies.requestPhotoUpload(storeId, conversationId, photo);
+    const put = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: new Uint8Array(bytes),
+      headers: { 'content-type': contentType },
+    });
+    expect(put.ok).toBe(true);
+    return { ...photo, fileId };
+  }
+  const sendPhoto = (photo: Awaited<ReturnType<typeof upload>>) =>
     replies.reply(storeId, conversationId, userId, {
       body: '',
       operationKey: randomUUID(),
-      photo: { ...photo, fileId, sizeBytes: 999 },
-    }),
-  ).rejects.toMatchObject({ code: 'CONVERSATION_PHOTO_INVALID' });
+      photo,
+    });
+  const uploadKey = (fileId: string) => `stores/${storeId}/chat_photos/${fileId}`;
+  const queued = () =>
+    admin.pool.query(
+      "select kind, body, attachments from messages where store_id = $1 and direction = 'out'",
+      [storeId],
+    );
+  return { jpeg, upload, uploadKey, sendPhoto, queued, storage, contentType };
+}
 
-  await replies.reply(storeId, conversationId, userId, {
-    body: '',
-    operationKey: randomUUID(),
-    photo: { ...photo, fileId },
-  });
-  const { rows } = await admin.pool.query(
-    "select kind, body, attachments from messages where store_id = $1 and direction = 'out'",
-    [storeId],
-  );
+it('queues a screened staff photo that a signed upload cannot replace', async () => {
+  const { jpeg, upload, uploadKey, sendPhoto, queued, storage, contentType } =
+    await staffPhotoFixture();
+  const tail = Buffer.from('<html>trailing non-image content</html>');
+  const photo = await upload(Buffer.concat([jpeg, tail]));
+
+  await sendPhoto(photo);
+
+  const { rows } = await queued();
   expect(rows).toMatchObject([
     {
       kind: 'image',
       body: '',
-      attachments: [
-        { kind: 'image', status: 'stored', objectKey: `stores/${storeId}/chat_photos/${fileId}` },
-      ],
+      attachments: [{ kind: 'image', status: 'stored', objectKey: expect.any(String) }],
     },
   ]);
+  const key = rows[0]!.attachments[0].objectKey;
+  expect(key).not.toBe(uploadKey(photo.fileId));
+  await storage.writeBytes(
+    uploadKey(photo.fileId),
+    Buffer.from('raw upload replaced'),
+    contentType,
+  );
+  const stored = await storage.readBytes(key, maxStaffPhotoBytes);
+  expect(stored.kind).toBe('found');
+  if (stored.kind !== 'found') throw new Error('The queued photo was not stored');
+  const metadata = await sharp(stored.bytes).metadata();
+  expect(metadata).toMatchObject({ format: 'jpeg', width: 2, height: 3 });
+  expect(metadata.exif).toBeUndefined();
+  expect(Buffer.from(stored.bytes).includes(tail)).toBe(false);
+});
+
+const invalidPhoto = { code: 'CONVERSATION_PHOTO_INVALID' };
+
+it('does not queue a staff photo with false size or media type', async () => {
+  const { jpeg, upload, sendPhoto, queued } = await staffPhotoFixture();
+  const photo = await upload(jpeg);
+  await expect(sendPhoto({ ...photo, sizeBytes: 999 })).rejects.toMatchObject(invalidPhoto);
+  await expect(sendPhoto(await upload(await sharp(jpeg).png().toBuffer()))).rejects.toMatchObject(
+    invalidPhoto,
+  );
+  expect((await queued()).rows).toHaveLength(0);
+});
+
+it.each(['infected', 'unavailable'] as const)(
+  'does not queue a staff photo when the scanner returns %s',
+  async (verdict) => {
+    const { jpeg, upload, sendPhoto, queued } = await staffPhotoFixture();
+    const eicar = Buffer.from(
+      'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+    );
+    const photo = await upload(Buffer.concat([jpeg, eicar]));
+    const scan = vi
+      .spyOn(FakeMalwareScanDriver.prototype, 'scan')
+      .mockImplementationOnce(async (bytes) =>
+        Buffer.from(bytes).includes(eicar) ? verdict : 'clean',
+      );
+    try {
+      await expect(sendPhoto(photo)).rejects.toMatchObject(invalidPhoto);
+      expect((await queued()).rows).toHaveLength(0);
+    } finally {
+      scan.mockRestore();
+    }
+  },
+);
+
+it('does not queue an oversized stored staff photo', async () => {
+  const { jpeg, upload, uploadKey, sendPhoto, queued, storage, contentType } =
+    await staffPhotoFixture();
+  const photo = await upload(jpeg);
+  await storage.writeBytes(
+    uploadKey(photo.fileId),
+    Buffer.alloc(maxStaffPhotoBytes + 1),
+    contentType,
+  );
+  await expect(sendPhoto(photo)).rejects.toMatchObject(invalidPhoto);
+  expect((await queued()).rows).toHaveLength(0);
 });

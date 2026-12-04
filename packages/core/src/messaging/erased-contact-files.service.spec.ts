@@ -75,6 +75,20 @@ describe('ErasedContactFilesService', () => {
     expect(deleted).toEqual([]);
   });
 
+  it('erases the original upload of both live and archived screened staff photos', async () => {
+    const folder = `stores/${store}/chat_photos`;
+    const liveId = 'c9216941-9f4d-43ab-a622-57f08d17dde5';
+    const archivedId = '71cceb87-7caa-4066-b88f-a1f7883c60a4';
+    const live = `${folder}/screened/${liveId}/${'a'.repeat(64)}`;
+    const archived = `${folder}/screened/${archivedId}/${'b'.repeat(64)}`;
+    const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
+    const { instance, deleted } = service([archive], new Map([[archive, [archived]]]));
+    await instance.deleteFiles(store, ['chat-a'], [live]);
+    expect(new Set(deleted)).toEqual(
+      new Set([live, `${folder}/${liveId}`, archived, `${folder}/${archivedId}`, archive]),
+    );
+  });
+
   it('deletes attachments listed in the erased chat archives', async () => {
     const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
     const otherArchive = `stores/${store}/archive/messages/2026-01/chat-b.jsonl.gz`;
