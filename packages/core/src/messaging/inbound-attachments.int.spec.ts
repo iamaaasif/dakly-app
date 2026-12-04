@@ -22,6 +22,7 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { MINUTE_MS } from '../platform/time';
 import { InboundAttachmentsModule } from './inbound-attachments.module';
+import { InboundAttachmentsService } from './inbound-attachments.service';
 import { InboundMediaReadingService } from './inbound-media-reading.service';
 import { CopyMessageAttachmentsJob } from './jobs/copy-message-attachments.job';
 import { MessagingModule } from './messaging.module';
@@ -131,7 +132,10 @@ function receive(
     kind,
   }: { storeId: string; connectionId: string; kind?: 'facebook_page' | 'whatsapp' },
   externalMessageId: string,
-  input: { content: string | null; attachments: { kind: 'image' | 'voice'; sourceUrl: string }[] },
+  input: {
+    content: string | null;
+    attachments: { kind: 'image' | 'voice' | 'file'; sourceUrl: string }[];
+  },
 ) {
   return app.get(MessagingService).receiveInboundMessage(storeId, {
     kind: kind ?? 'facebook_page',
@@ -353,6 +357,87 @@ it.each(['infected', 'false image type', 'too many bytes', 'scanner unavailable'
     ]);
   },
 );
+
+const pdf = Buffer.from('%PDF-1.7\n%%EOF\n');
+const plainText = Buffer.from('অর্ডারের রসিদ');
+const documentAttachment = {
+  kind: 'file',
+  sourceUrl: 'https://scontent.xx.fbcdn.net/document',
+} as const;
+
+async function inboundDocument(contentType: string, bytes: Uint8Array) {
+  const store = await shop();
+  await receive(store, 'document', { content: null, attachments: [documentAttachment] });
+  const { id } = await onlyMessage(store.storeId);
+  download.mockResolvedValue(downloaded({ contentType, bytes }));
+  const service = app.get(InboundAttachmentsService);
+  return {
+    copy: (finalAttempt: boolean) => service.copy(store.storeId, id, finalAttempt),
+    message: () => onlyMessage(store.storeId),
+    key: `stores/${store.storeId}/messages/${id}/0`,
+  };
+}
+
+it.each([
+  ['application/pdf', pdf],
+  ['text/plain', plainText],
+])('stores a clean %s attachment unchanged', async (contentType, bytes) => {
+  const { copy, message, key } = await inboundDocument(contentType, bytes);
+  await copy(true);
+  expect(stored.get(key)).toEqual({ bytes, contentType });
+  expect((await message()).attachments).toEqual([
+    { kind: 'file', status: 'stored', objectKey: key, contentType, sizeBytes: bytes.byteLength },
+  ]);
+});
+
+it.each([
+  ['a false PDF type', 'application/pdf', plainText, 'type_not_allowed'],
+  ['a PDF declared as text', 'text/plain', pdf, 'type_not_allowed'],
+  ['binary bytes declared as text', 'text/plain', Buffer.from([0xff]), 'type_not_allowed'],
+  ['an empty text attachment', 'text/plain', Buffer.alloc(0), 'type_not_allowed'],
+  ['an oversized PDF', 'application/pdf', Buffer.alloc(25 * 1024 * 1024 + 1), 'too_large'],
+])('keeps %s out of storage', async (_name, contentType, bytes, reason) => {
+  const { copy, message } = await inboundDocument(contentType, bytes);
+  await copy(true);
+  expect(stored.size).toBe(0);
+  expect((await message()).attachments).toEqual([{ kind: 'file', status: 'failed', reason }]);
+});
+
+it('keeps an infected PDF out of storage', async () => {
+  const eicar = Buffer.from(
+    'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+  );
+  const bytes = Buffer.concat([pdf, eicar]);
+  const { copy, message } = await inboundDocument('application/pdf', bytes);
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+  try {
+    await copy(true);
+    expect(scan).toHaveBeenCalledWith(bytes);
+    expect(stored.size).toBe(0);
+    expect((await message()).attachments).toEqual([
+      { kind: 'file', status: 'failed', reason: 'rejected' },
+    ]);
+  } finally {
+    scan.mockRestore();
+  }
+});
+
+it('retries a document when its scanner is unavailable and fails closed on the last try', async () => {
+  const { copy, message } = await inboundDocument('text/plain', plainText);
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValue('unavailable');
+  try {
+    await expect(copy(false)).rejects.toMatchObject({ code: 'ATTACHMENT_COPY_UNAVAILABLE' });
+    expect((await message()).attachments).toEqual([{ ...documentAttachment, status: 'pending' }]);
+    expect(stored.size).toBe(0);
+    await copy(true);
+    expect(stored.size).toBe(0);
+    expect((await message()).attachments).toEqual([
+      { kind: 'file', status: 'failed', reason: 'unavailable' },
+    ]);
+  } finally {
+    scan.mockRestore();
+  }
+});
 
 it("does not copy another store's message", async () => {
   const shopA = await shop();
