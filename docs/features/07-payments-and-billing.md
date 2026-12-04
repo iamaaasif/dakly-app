@@ -144,7 +144,7 @@ Used for flow A (one-time payments only at launch) and flow B. Nagad gives its A
 2. **Initialise.** Server sends merchant ID, order ID (the merchant reference), date-time (Asia/Dhaka) and a random challenge, encrypted with Nagad's public key and signed with the merchant's private key. Nagad returns a payment reference ID and its own challenge, encrypted and signed the other way. Dakly verifies Nagad's signature before continuing.
 3. **Complete order.** Server sends amount, currency code 050 (BDT), the challenge and the callback URL, encrypted and signed the same way. Nagad returns the URL of its payment page, and the customer is redirected there.
 4. **Callback.** Nagad redirects to Dakly's callback URL with the payment reference ID and a status.
-5. **Verify.** Server calls Nagad's verify endpoint with the payment reference ID and accepts the payment only if status is Success and amount and order ID match.
+5. **Verify.** Server calls Nagad's verify endpoint with the payment reference ID and accepts the payment only if status is Success and amount and order ID match. If the response includes a payment reference ID that differs from the one queried, the attempt returns a provider error and leaves settlement for a later check.
 
 Refunds: through the Nagad API where the merchant account allows it, otherwise the shop does it in the Nagad merchant panel and records it in Dakly (the refund is then marked "Recorded manually").
 
