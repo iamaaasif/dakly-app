@@ -10,6 +10,7 @@ import type { InboxService } from '../messaging/inbox.service';
 import { AppError } from '../platform/errors/app-error';
 import type { StoresService } from '../stores/stores.service';
 import type { TeamService } from '../team/team.service';
+import { PrepareNotificationDigestJob } from './jobs/prepare-notification-digest.job';
 import { NotificationDigestService } from './notification-digest.service';
 
 const storeId = '019c01ea-cf15-7d31-a7f5-d73d66007ad8';
@@ -175,5 +176,25 @@ describe('NotificationDigestService', () => {
       .mockResolvedValueOnce(preferences)
       .mockResolvedValue({ ...preferences, digest: 'off' });
     await expect(optedOut.service.prepareWhatsApp(storeId)).resolves.toBeNull();
+  });
+
+  it('skips a queued job after the report day or cadence changes', async () => {
+    const { analytics, service } = fixture();
+    await expect(
+      service.prepareWhatsApp(storeId, { ownerUserId, cadence: 'daily', day: '2026-12-02' }),
+    ).resolves.toBeNull();
+    await expect(
+      service.prepareWhatsApp(storeId, { ownerUserId, cadence: 'weekly', day: '2026-12-03' }),
+    ).resolves.toBeNull();
+    expect(analytics.orders).not.toHaveBeenCalled();
+  });
+
+  it('does not return private figures to the queue after a valid preparation', async () => {
+    const { analytics, service } = fixture();
+    const job = new PrepareNotificationDigestJob(service);
+    await expect(
+      job.handle({ storeId, ownerUserId, cadence: 'daily', day: '2026-12-03' }),
+    ).resolves.toBeUndefined();
+    expect(analytics.orders).toHaveBeenCalledWith(storeId, yesterday);
   });
 });

@@ -9,6 +9,8 @@ import { AppError } from '../platform/errors/app-error';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 
+type DigestTarget = { ownerUserId: string; cadence: 'daily' | 'weekly'; day: string };
+
 @Injectable()
 export class NotificationDigestService {
   constructor(
@@ -24,8 +26,7 @@ export class NotificationDigestService {
     private readonly team: Pick<TeamService, 'enabledOwnerId' | 'notificationPreferences'>,
   ) {}
 
-  // The delivery path must recheck eligibility because a shop can change owners after preparation.
-  async prepare(storeId: string) {
+  async queuedTarget(storeId: string): Promise<DigestTarget | null> {
     if (!(await this.stores.isActive(storeId))) return null;
     const ownerUserId = await this.team.enabledOwnerId(storeId);
     if (!ownerUserId) return null;
@@ -33,16 +34,21 @@ export class NotificationDigestService {
     if (!preferences || preferences.digest === 'off') return null;
 
     const { current } = await this.analytics.calendarPeriods(storeId, 'yesterday');
+    return { ownerUserId, cadence: preferences.digest, day: current.through };
+  }
+
+  async prepare(storeId: string, expected?: DigestTarget) {
+    const target = await this.queuedTarget(storeId);
+    if (!target || (expected && !sameDigestTarget(target, expected))) return null;
+    const period = { from: target.day, through: target.day };
     const [orders, marketing, due, chatsNeedingAttention] = await Promise.all([
-      this.analytics.orders(storeId, current),
-      this.analytics.marketingRevenue(storeId, current),
+      this.analytics.orders(storeId, period),
+      this.analytics.marketingRevenue(storeId, period),
       this.dues.summary(storeId),
-      this.chatsNeedingAttention(storeId, ownerUserId),
+      this.chatsNeedingAttention(storeId, target.ownerUserId),
     ]);
     return {
-      ownerUserId,
-      cadence: preferences.digest,
-      day: current.through,
+      ...target,
       orders: orders.total.toString(),
       marketingRevenuePoisha: marketing.total.toString(),
       chatsNeedingAttention,
@@ -50,16 +56,14 @@ export class NotificationDigestService {
     };
   }
 
-  async prepareWhatsApp(storeId: string) {
-    const digest = await this.prepare(storeId);
+  async prepareWhatsApp(storeId: string, expected?: DigestTarget) {
+    const digest = await this.prepare(storeId, expected);
     if (!digest) return null;
     const { ownerUserId, cadence, day, orders, marketingRevenuePoisha, chatsNeedingAttention } =
       digest;
     const { totalOwedPoisha } = digest;
-    if (!(await this.stores.isActive(storeId))) return null;
-    if ((await this.team.enabledOwnerId(storeId)) !== ownerUserId) return null;
-    if ((await this.team.notificationPreferences(storeId, ownerUserId))?.digest !== cadence)
-      return null;
+    const current = await this.queuedTarget(storeId);
+    if (!current || !sameDigestTarget(current, digest)) return null;
 
     return {
       ownerUserId,
@@ -84,6 +88,14 @@ export class NotificationDigestService {
       throw error;
     }
   }
+}
+
+function sameDigestTarget(current: DigestTarget, expected: DigestTarget) {
+  return (
+    current.ownerUserId === expected.ownerUserId &&
+    current.cadence === expected.cadence &&
+    current.day === expected.day
+  );
 }
 
 function digestSuggestion(chatsNeedingAttention: number | null, totalOwedPoisha: number) {
