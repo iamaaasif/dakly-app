@@ -5584,6 +5584,57 @@ fixture('PUT /notifications/preferences', async () => {
   );
   expect(before.rows.every((row) => row.notification_preferences.digest !== 'weekly')).toBe(true);
 });
+const digestSettingsUrl = '/notifications/whatsapp-digest';
+async function selectShopAsSupportAgent(actor: Actor, shop: Shop) {
+  await f.admin.pool.query(
+    `insert into memberships(id, store_id, user_id, built_in_role, status)
+     values(gen_random_uuid(), $1, $2, 'support_agent', 'active')`,
+    [shop.id, actor.id],
+  );
+  const selected = await f.request(actor, 'POST', '/me/active-store', { storeId: shop.id });
+  expect(selected.statusCode, selected.body).toBe(204);
+}
+fixture('GET /notifications/whatsapp-digest', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    const result = await success(shop, 'GET', digestSettingsUrl, 200);
+    expect(result.json()).toMatchObject({
+      enabled: false,
+      maskedPhone: expect.stringMatching(/^[0-9]{5}-XXX[0-9]{3}$/),
+    });
+    expect(result.body).not.toContain(shop.owner.phone);
+  }
+  await selectShopAsSupportAgent(b.owner, a);
+  const otherOwner = await f.request(b.owner, 'GET', digestSettingsUrl);
+  expect(otherOwner.statusCode, otherOwner.body).toBe(403);
+});
+fixture('PUT /notifications/whatsapp-digest', async () => {
+  const { a, b } = await pair();
+  for (const shop of [a, b]) {
+    await f.admin.pool.query(
+      `update memberships set notification_preferences =
+         notification_preferences || jsonb_build_object('whatsappDigestConsent', $2::text)
+       where id = $1`,
+      [shop.ownerMembership, shop.id],
+    );
+  }
+  const readConsent = async (shop: Shop) => {
+    const { rows } = await f.admin.pool.query<{ consent: string | null }>(
+      `select notification_preferences ->> 'whatsappDigestConsent' as consent
+       from memberships where id = $1`,
+      [shop.ownerMembership],
+    );
+    return rows[0]?.consent;
+  };
+  const optOut = { enabled: false };
+  await selectShopAsSupportAgent(b.owner, a);
+  const otherOwner = await f.request(b.owner, 'PUT', digestSettingsUrl, optOut);
+  expect(otherOwner.statusCode, otherOwner.body).toBe(403);
+  expect(await readConsent(a)).toBe(a.id);
+  expect((await success(a, 'PUT', digestSettingsUrl, 200, optOut)).json().enabled).toBe(false);
+  expect(await readConsent(a)).toBeNull();
+  expect(await readConsent(b)).toBe(b.id);
+});
 fixture('GET /push-subscriptions/public-key', async () => {
   const { a } = await pair();
   const { publicKey } = (await success(a, 'GET', '/push-subscriptions/public-key', 200)).json();
