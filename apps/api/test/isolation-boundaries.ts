@@ -200,6 +200,15 @@ const groups = [
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
   },
   {
+    evidence: 'admin/admin-announcements.int.spec.ts',
+    boundary: 'audited staff scheduling of platform announcements, which hold no shop data',
+    routes: [
+      'GET /admin/announcements',
+      'POST /admin/announcements',
+      'POST /admin/announcements/:id/cancel',
+    ],
+  },
+  {
     evidence: 'admin/data-requests.int.spec.ts',
     boundary:
       'audited staff handling of data requests across shops through definer functions, and store reopen inside the shop transaction',

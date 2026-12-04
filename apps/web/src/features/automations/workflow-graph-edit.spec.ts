@@ -28,6 +28,16 @@ function pathFrom(graph: AutomationGraph) {
 }
 
 describe('editing a workflow graph', () => {
+  it('offers handover with Chats access and inserts a valid action', () => {
+    expect(canAddKind(cart, 'handover', false)).toBe(false);
+    expect(canAddKind(cart, 'handover', true)).toBe(true);
+    const graph = automationGraphSchema.parse(appendStep(cart, 'handover'));
+    expect(graph.steps.handover_1).toMatchObject({
+      kind: 'action',
+      action: { action: 'hand_to_person' },
+    });
+  });
+
   it('puts a step after a merge so every path goes through it', () => {
     const split: AutomationGraph = {
       ...cart,
