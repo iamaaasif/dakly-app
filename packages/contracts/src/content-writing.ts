@@ -110,6 +110,7 @@ export const contentCreditsSchema = z.strictObject({
   remaining: z.number().int().nonnegative(),
   allowance: z.number().int().nonnegative(),
   resetsAt: z.iso.datetime(),
+  canWriteThreeOptions: z.boolean().optional(),
 });
 
 export type ContentCredits = z.infer<typeof contentCreditsSchema>;

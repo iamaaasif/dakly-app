@@ -153,30 +153,42 @@ describe('ContentService writing', () => {
     });
   });
 
-  it('reports the credits left and when they reset', async () => {
-    const periodEnd = new Date('2028-02-15T04:00:00Z');
-    const service = new ContentService(
-      {} as ContentRepository,
-      new Clock(),
-      {} as StoreTransaction,
-      {} as AuditService,
-      {} as AiService,
-      {} as ProductsService,
-      {
-        summary: async (store: string, unit: string) =>
-          store === storeId && unit === 'ai_content'
-            ? { allowance: 100, remaining: 64, periodEnd }
-            : undefined,
-      } as unknown as UsageService,
-      {} as TeamService,
-      {} as AiRunsService,
-    );
-    await expect(service.credits(storeId)).resolves.toEqual({
-      allowance: 100,
-      remaining: 64,
-      resetsAt: '2028-02-15T04:00:00.000Z',
-    });
-  });
+  it.each([true, false])(
+    'reports write eligibility %s alongside the plan balance',
+    async (eligible) => {
+      const periodEnd = new Date('2028-02-15T04:00:00Z');
+      const service = new ContentService(
+        {} as ContentRepository,
+        new Clock(),
+        {} as StoreTransaction,
+        {} as AuditService,
+        {} as AiService,
+        {} as ProductsService,
+        {
+          summary: async (store: string, unit: string) =>
+            store === storeId && unit === 'ai_content'
+              ? { allowance: 100, remaining: 0, periodEnd }
+              : undefined,
+          hasAllowance: async (store: string, unit: string, quantity: number) => {
+            expect({ store, unit, quantity }).toEqual({
+              store: storeId,
+              unit: 'ai_content',
+              quantity: 3,
+            });
+            return eligible;
+          },
+        } as unknown as UsageService,
+        {} as TeamService,
+        {} as AiRunsService,
+      );
+      await expect(service.credits(storeId)).resolves.toEqual({
+        allowance: 100,
+        remaining: 0,
+        resetsAt: '2028-02-15T04:00:00.000Z',
+        canWriteThreeOptions: eligible,
+      });
+    },
+  );
 
   it('returns one option for an edit', async () => {
     const service = writing((request) => modelResponse(request, ['New scarves']));
