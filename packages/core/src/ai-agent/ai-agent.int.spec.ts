@@ -915,7 +915,7 @@ it('replays 20 inbox conversations for the fake-driver launch smoke', async ({ a
 
     const countDispatches = () =>
       sentMeta.mock.calls.filter(
-        ([, message]) => message.recipientExternalId === event.externalSenderId,
+        ([, message]) => message.externalConversationId === event.externalSenderId,
       ).length;
     const model = new FakeLlmDriver([...priceResponses, ...priceResponses]);
     const replyToInbound = () =>
