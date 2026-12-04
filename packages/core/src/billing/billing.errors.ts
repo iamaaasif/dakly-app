@@ -40,6 +40,10 @@ const BILLING_ERRORS = {
     status: 409,
     message: 'Choose a later date for a subscription still on trial',
   },
+  SUBSCRIPTION_CHECKOUT_STORE_CLOSING: {
+    status: 409,
+    message: 'Store recovery is required before starting a plan payment',
+  },
   SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'This store has no plan' },
   STORE_READ_ONLY: {
     status: 402,
