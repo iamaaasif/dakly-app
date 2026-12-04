@@ -197,6 +197,8 @@ Release 1, CSV or Excel:
 3. Import creates orders with source POS. Rows without phone are walk-in sales. Customers created get no marketing consent unless the file has a consent column with "yes" and the owner ticks "My customers agreed to receive messages".
 4. A downloadable report lists failed rows with reasons, which can be fixed and re-uploaded; duplicates are skipped.
 
+The Contacts CSV import uses native column selectors inside the dialog so a phone user can choose long column names without widening the dialog.
+
 Release 2 adds: API key connection to listed POS systems, webhook at `hooks.dakly.app/pos/{store}/` with signed requests (HMAC secret), sync every 15 minutes plus Sync now, branch mapping, a sync history log and failed-sale fixing in the app.
 
 ### Business rules
