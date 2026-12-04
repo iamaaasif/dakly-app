@@ -89,6 +89,16 @@ describe('ErasedContactFilesService', () => {
     );
   });
 
+  it('erases the visitor upload behind a screened widget photo', async () => {
+    const visitor = 'c9216941-9f4d-43ab-a622-57f08d17dde5';
+    const upload = '71cceb87-7caa-4066-b88f-a1f7883c60a4';
+    const source = `stores/${store}/website-chat/${visitor}/${upload}`;
+    const key = `${source}/screened/${'a'.repeat(64)}`;
+    const { instance, deleted } = service([]);
+    await instance.deleteFiles(store, [], [key]);
+    expect(deleted).toEqual([source, key]);
+  });
+
   it('deletes attachments listed in the erased chat archives', async () => {
     const archive = `stores/${store}/archive/messages/2026-01/chat-a.jsonl.gz`;
     const otherArchive = `stores/${store}/archive/messages/2026-01/chat-b.jsonl.gz`;

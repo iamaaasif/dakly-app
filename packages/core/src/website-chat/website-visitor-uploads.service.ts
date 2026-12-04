@@ -13,7 +13,8 @@ import { RateLimiter } from '../platform/cache/rate-limiter';
 import { ValkeyClient } from '../platform/cache/valkey-client';
 import { newId } from '../platform/database/new-id';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
-import { matchesImageType } from './image-signature';
+import { screenStoredImage } from '../platform/file-storage/screened-upload';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import type { VisitorIdentity } from './visitor-tokens';
 import { chatError } from './website-chat.errors';
 
@@ -42,6 +43,7 @@ export class WebsiteVisitorUploadsService {
     @Inject(ValkeyClient) private readonly valkey: ValkeyClient,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   // A visitor who has not passed the bot check gets a few photos, so a script cannot fill the bucket.
@@ -77,9 +79,7 @@ export class WebsiteVisitorUploadsService {
     };
   }
 
-  // Each id must have been issued to this visitor, the object must be what was declared, and its
-  // first bytes must match the type. A bad object is deleted. Claiming twice is allowed, so a
-  // retried send finds its photos again.
+  // Each upload must belong to this visitor. A retry can claim the same screened image again.
   async claim(identity: VisitorIdentity, uploadIds: string[]): Promise<VisitorPhoto[]> {
     const photos: VisitorPhoto[] = [];
     for (const uploadId of uploadIds) photos.push(await this.claimOne(identity, uploadId));
@@ -94,18 +94,17 @@ export class WebsiteVisitorUploadsService {
     // The key is rebuilt from the token, never read back, so a claim cannot point outside this
     // visitor's folder.
     const key = objectKey(storeId, visitorId, uploadId);
-    const metadata = await this.storage.getObjectMetadata(key);
-    const file = await this.storage.readBytes(key, WEBSITE_CHAT_PHOTO_MAX_BYTES);
-    const isValid =
-      metadata?.contentType === declared.contentType &&
-      metadata.sizeBytes === declared.sizeBytes &&
-      file.kind === 'found' &&
-      matchesImageType(file.bytes, declared.contentType);
-    if (!isValid) {
-      await this.storage.deleteObject(key);
+    const photo = await screenStoredImage(this.storage, this.uploads, {
+      sourceKey: key,
+      declared,
+      maxBytes: WEBSITE_CHAT_PHOTO_MAX_BYTES,
+    });
+    if (photo.kind !== 'stored') {
+      if (photo.kind !== 'unavailable') await this.storage.deleteObject(key);
       throw chatError('WEBSITE_CHAT_UPLOAD_INVALID');
     }
-    return { objectKey: key, contentType: declared.contentType, sizeBytes: declared.sizeBytes };
+    const { objectKey: screenedKey, contentType, sizeBytes } = photo;
+    return { objectKey: screenedKey, contentType, sizeBytes };
   }
 
   private async limit(key: string, limit: number) {

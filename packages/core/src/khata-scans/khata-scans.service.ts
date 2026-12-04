@@ -19,6 +19,11 @@ import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import {
+  sourceOfScreenedUpload,
+  storeScreenedUpload,
+} from '../platform/file-storage/screened-upload';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { UsageService } from '../usage/usage.service';
 import { addKhataTurn, MAX_KHATA_READS, prepareKhataPhoto, type KhataTurn } from './khata-photo';
@@ -63,6 +68,7 @@ export class KhataScansService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   async createPage(
@@ -94,14 +100,19 @@ export class KhataScansService {
   // rather than after a model call.
   async requestRead(storeId: string, pageId: string): Promise<KhataPageResponse> {
     const page = await this.findPage(storeId, pageId);
-    if (!page.objectKey) throw khataScanError('KHATA_PAGE_NOT_UPLOADED');
-    const stored = await this.storage.getObjectMetadata(page.objectKey);
-    if (!stored || stored.contentType !== page.contentType || stored.sizeBytes !== page.sizeBytes)
+    if (!page.objectKey || !page.contentType || page.sizeBytes === null)
+      throw khataScanError('KHATA_PAGE_NOT_UPLOADED');
+    if (page.status !== 'uploaded' && page.status !== 'failed')
+      throw khataScanError('KHATA_PAGE_ALREADY_READ');
+    const { objectKey, contentType, sizeBytes } = page;
+    const stored = await this.storage.getObjectMetadata(objectKey);
+    if (stored?.contentType !== contentType || stored.sizeBytes !== sizeBytes)
       throw khataScanError('KHATA_PAGE_NOT_UPLOADED');
     if (!(await this.usage.hasAllowance(storeId, 'ai_scan', 1)))
       throw khataScanError('KHATA_SCAN_ALLOWANCE_EXCEEDED');
+    const checked = await this.screenQueuedPhoto(page, { objectKey, sizeBytes });
     await this.transaction.run(storeId, async () => {
-      if (!(await this.repository.markQueued(storeId, pageId)))
+      if (!(await this.repository.markQueued(storeId, pageId, checked)))
         throw khataScanError('KHATA_PAGE_ALREADY_READ');
       await this.outbox.publish({
         type: 'khata_page.queued',
@@ -113,10 +124,60 @@ export class KhataScansService {
     return this.getPage(storeId, pageId);
   }
 
+  private async screenQueuedPhoto(
+    page: KhataPage,
+    current: { objectKey: string; sizeBytes: number },
+  ) {
+    if (sourceOfScreenedUpload(current.objectKey)) return current;
+    const photo = await this.readPhoto(page);
+    if (!photo) throw khataScanError('KHATA_PAGE_NOT_UPLOADED');
+    return storeScreenedUpload(this.storage, current.objectKey, photo.bytes, photo.contentType);
+  }
+
   async getPage(storeId: string, pageId: string): Promise<KhataPageResponse> {
     const page = await this.findPage(storeId, pageId);
     const rows = await this.repository.rowsForPages(storeId, [pageId]);
-    return this.toResponse(page, rows);
+    return this.toResponse(await this.screenLegacyReviewPhoto(storeId, page), rows);
+  }
+
+  private async screenLegacyReviewPhoto(storeId: string, page: KhataPage): Promise<KhataPage> {
+    const { objectKey, photoExpiresAt, status } = page;
+    const now = this.clock.now();
+    if (
+      (status !== 'read' && status !== 'unreadable') ||
+      !objectKey ||
+      sourceOfScreenedUpload(objectKey) ||
+      !photoExpiresAt ||
+      photoExpiresAt <= now
+    )
+      return page;
+
+    const photo = await this.readPhotoForReview(page);
+    if (!photo) return page;
+    const screened = await storeScreenedUpload(
+      this.storage,
+      objectKey,
+      photo.bytes,
+      photo.contentType,
+    );
+    const replaced = await this.repository.replaceReviewPhoto(storeId, {
+      pageId: page.id,
+      sourceKey: objectKey,
+      screened,
+      now,
+    });
+    return replaced
+      ? { ...page, objectKey: screened.objectKey, sizeBytes: screened.sizeBytes }
+      : this.findPage(storeId, page.id);
+  }
+
+  private async readPhotoForReview(page: KhataPage) {
+    try {
+      return await this.readPhoto(page);
+    } catch (error) {
+      if (isScanUnavailable(error)) return undefined;
+      throw error;
+    }
   }
 
   // The job's entry point. A page that is read, unreadable or failed is left alone, so a
@@ -126,7 +187,7 @@ export class KhataScansService {
     if (!(await this.repository.claim(storeId, pageId, now, new Date(now.getTime() - LEASE_MS))))
       return;
     const page = await this.findPage(storeId, pageId);
-    const original = await this.readPhoto(page);
+    const original = await this.readClaimedPhoto(storeId, page, finalAttempt);
     if (!original) {
       await this.repository.finish(storeId, pageId, { status: 'failed', failureCode: 'model' });
       return;
@@ -160,12 +221,37 @@ export class KhataScansService {
     await this.repository.saveRead(storeId, pageId, await this.withMatches(storeId, read));
   }
 
+  private async readClaimedPhoto(storeId: string, page: KhataPage, finalAttempt: boolean) {
+    try {
+      return await this.readPhoto(page);
+    } catch (error) {
+      if (!isScanUnavailable(error)) throw error;
+      if (finalAttempt) return undefined;
+      await this.repository.releaseClaim(storeId, page.id);
+      throw error;
+    }
+  }
+
   // Undefined when the photo is gone, was purged or is not a readable image.
   private async readPhoto(page: KhataPage) {
     if (!page.objectKey || !page.contentType) return undefined;
     const file = await this.storage.readBytes(page.objectKey, KHATA_PAGE_MAX_BYTES);
-    if (file.kind !== 'found') return undefined;
-    return { contentType: page.contentType, bytes: file.bytes };
+    if (file.kind !== 'found' || !file.bytes.byteLength || file.bytes.byteLength !== page.sizeBytes)
+      return undefined;
+    const { contentType, objectKey } = page;
+    if (sourceOfScreenedUpload(objectKey)) return { contentType, bytes: file.bytes };
+    return this.screenPhotoBytes(file.bytes, contentType);
+  }
+
+  private async screenPhotoBytes(bytes: Uint8Array, contentType: string) {
+    if (contentType === 'application/pdf') {
+      const result = await this.uploads.screenDocument(bytes, contentType);
+      if (result.kind === 'unavailable') throw khataScanError('KHATA_SCAN_CHECK_UNAVAILABLE');
+      return result.kind === 'pdf' ? { contentType, bytes } : undefined;
+    }
+    const result = await this.uploads.screenImage(bytes, contentType, KHATA_PAGE_MAX_BYTES);
+    if (result.kind === 'unavailable') throw khataScanError('KHATA_SCAN_CHECK_UNAVAILABLE');
+    return result.kind === 'image' ? { contentType, bytes: result.bytes } : undefined;
   }
 
   private async readWithModel(
@@ -262,7 +348,7 @@ export class KhataScansService {
       status: page.status,
       failureCode: page.failureCode,
       photoUrl:
-        photoKept && objectKey
+        photoKept && objectKey && sourceOfScreenedUpload(objectKey)
           ? this.storage.createDownloadUrl(objectKey, PHOTO_LINK_SECONDS)
           : null,
       createdAt: page.createdAt.toISOString(),
@@ -304,4 +390,8 @@ function sharesName(contactName: string | null, rowName: string): boolean {
       .filter(Boolean);
   const contactWords = new Set(words(contactName));
   return words(rowName).some((word) => contactWords.has(word));
+}
+
+function isScanUnavailable(error: unknown): boolean {
+  return error instanceof AppError && error.code === 'KHATA_SCAN_CHECK_UNAVAILABLE';
 }

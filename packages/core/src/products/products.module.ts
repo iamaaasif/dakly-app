@@ -7,6 +7,7 @@ import { MessagingModule } from '../messaging/messaging.module';
 import { OrderProductSalesModule } from '../orders/order-product-sales.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
+import { UploadSafetyModule } from '../platform/file-storage/upload-safety.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
@@ -63,6 +64,7 @@ import { StockAdjustmentsController } from './stock-adjustments.controller';
     StoresModule,
     TeamModule,
     FileStorageModule,
+    UploadSafetyModule,
   ],
   controllers: [
     ProductBulkEditsController,

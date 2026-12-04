@@ -385,7 +385,7 @@ undo the contacts it added and the consent grants it recorded.
   per store per sweep. Queueing and progress renew `last_progress_at`; concurrent sweeps skip
   claimed work. Recovery has no seven-day cutoff once undo was accepted. Fully undone imports
   are never requeued.
-- Not built yet: upload scanning (OPS-4).
+- The worker screens uploaded CSV files before reading rows. An unavailable scanner leaves the import eligible for retry. Error reports escape spreadsheet formulas.
 
 Customer export (CUS-16, CUS-R3): `GET /contacts/export` returns the customers the list filters
 match (`kind`, `tag`, `search`, `type`, `source`, the spend range and `lastPurchase`; no page,

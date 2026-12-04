@@ -6,6 +6,7 @@ import { OrdersModule } from '../orders/orders.module';
 import { CacheModule } from '../platform/cache/cache.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
+import { UploadSafetyModule } from '../platform/file-storage/upload-safety.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { ProductsModule } from '../products/products.module';
 import { TeamModule } from '../team/team.module';
@@ -28,6 +29,7 @@ import { UndoCustomerImport } from './undo-customer-import';
     ConsentsModule,
     OutboxModule,
     FileStorageModule,
+    UploadSafetyModule,
     OrdersModule,
     ProductsModule,
     TeamModule,

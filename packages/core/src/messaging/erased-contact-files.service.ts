@@ -11,6 +11,7 @@ import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provi
 import { messagingError } from './messaging.errors';
 
 const chatFolders = ['messages', 'chat_photos', 'website-chat', 'files'];
+const screenedVisitorPhoto = /^([0-9a-f-]{36})\/([0-9a-f-]{36})\/screened\/[0-9a-f]{64}$/u;
 const screenedStaffPhoto = /^screened\/([0-9a-f-]{36})\/[0-9a-f]{64}$/u;
 
 function withinFolder(key: string, folder: string): boolean {
@@ -76,6 +77,12 @@ export class ErasedContactFilesService {
       const uploadId = screenedStaffPhoto.exec(key.slice(photoFolder.length))?.[1];
       if (uploadId && z.uuid().safeParse(uploadId).success)
         await this.storage.deleteObject(`${photoFolder}${uploadId}`);
+    }
+    const visitorFolder = `${storeFolder}website-chat/`;
+    if (withinFolder(key, visitorFolder)) {
+      const [, visitor, upload] = screenedVisitorPhoto.exec(key.slice(visitorFolder.length)) ?? [];
+      if (z.uuid().safeParse(visitor).success && z.uuid().safeParse(upload).success)
+        await this.storage.deleteObject(`${visitorFolder}${visitor}/${upload}`);
     }
     await this.storage.deleteObject(key);
   }

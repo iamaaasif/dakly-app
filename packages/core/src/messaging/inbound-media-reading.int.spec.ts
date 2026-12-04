@@ -47,6 +47,9 @@ let transcribe: ReturnType<typeof vi.spyOn<FakeLlmDriver, 'transcribe'>>;
 let download: ReturnType<typeof vi.spyOn<FakeMetaChannelDriver, 'downloadMedia'>>;
 const files = new Map<string, Uint8Array>();
 const photoBytes = new Map<string, Uint8Array>();
+const opus = Buffer.alloc(64);
+opus.write('OggS');
+opus.write('OpusHead', 28);
 
 beforeAll(async () => {
   vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
@@ -200,7 +203,7 @@ async function aiRuns(storeId: string) {
 const downloaded = (contentType: string) =>
   ({
     kind: 'downloaded',
-    bytes: photoBytes.get(contentType) ?? new Uint8Array([1, 2, 3]),
+    bytes: photoBytes.get(contentType) ?? opus,
     contentType,
   }) as const;
 
@@ -228,7 +231,7 @@ it('describes a customer photo for a product search and reads it only once', asy
   await run(shopA.storeId, id);
 
   expect(respond).toHaveBeenCalledTimes(1);
-  const saved = files.get(`stores/${shopA.storeId}/messages/${id}/0`);
+  const saved = files.get(`stores/${shopA.storeId}/messages/${id}/0/screened`);
   expect(saved).toBeDefined();
   expect(respond.mock.calls[0]?.[0].images).toEqual([{ contentType: 'image/jpeg', bytes: saved }]);
   expect(await messageRow(id)).toMatchObject({
@@ -303,6 +306,38 @@ it('transcribes a Banglish voice note onto the message', async () => {
     { tier: 'transcribe', purpose: 'transcribe', outcome: 'completed' },
   ]);
   expect(await usageRows(shopA.storeId)).toEqual([{ unit: 'ai_conversation', quantity: 1 }]);
+});
+
+it('screens an old stored voice note before sending it to the model', async () => {
+  const shopA = await shop();
+  const id = await receive(shopA, null, voice);
+  const key = `stores/${shopA.storeId}/messages/${id}/0`;
+  files.set(key, opus);
+  await admin.pool.query('update messages set attachments = $2 where id = $1', [
+    id,
+    JSON.stringify([
+      {
+        kind: 'voice',
+        status: 'stored',
+        objectKey: key,
+        contentType: 'audio/ogg',
+        sizeBytes: opus.length,
+      },
+    ]),
+  ]);
+  const scan = vi.spyOn(FakeMalwareScanDriver.prototype, 'scan').mockResolvedValueOnce('infected');
+  try {
+    await run(shopA.storeId, id);
+    expect(scan).toHaveBeenCalledWith(opus);
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(await messageRow(id)).toMatchObject({
+      media_text: null,
+      attachments: [{ read: 'failed' }],
+    });
+    expect(await usageRows(shopA.storeId)).toEqual([]);
+  } finally {
+    scan.mockRestore();
+  }
 });
 
 it('does not read or bill a voice note when the allowance is used up', async () => {

@@ -51,6 +51,10 @@ export class UploadSafetyService {
     }
   }
 
+  scan(bytes: Uint8Array) {
+    return this.scanner.scan(bytes);
+  }
+
   async screenDocument(bytes: Uint8Array, contentType: string): Promise<SafeDocument> {
     const document = documentOf(bytes, contentType);
     if (document.kind === 'invalid') return document;

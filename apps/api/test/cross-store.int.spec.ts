@@ -31,7 +31,10 @@ import { loadEnv, resetEnvForTests } from '@dakly/core/platform/config/env';
 import { EnvelopeEncryption } from '@dakly/core/platform/crypto/envelope-encryption';
 import { DATABASE_CONNECTION } from '@dakly/core/platform/database/database.tokens';
 import { StoreTransaction } from '@dakly/core/platform/database/store-transaction';
-import { FILE_STORAGE_DRIVER } from '@dakly/core/platform/file-storage/file-storage.provider';
+import {
+  type createFileStorageDriver,
+  FILE_STORAGE_DRIVER,
+} from '@dakly/core/platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '@dakly/core/platform/file-storage/upload-safety.service';
 import { createHttpServer } from '@dakly/core/platform/http/http-server';
 import { registerSessionCookies, SESSION_COOKIE } from '@dakly/core/platform/http/session-cookie';
@@ -2845,7 +2848,8 @@ fixture('PUT /contacts/:contactId/marketing-preferences/:channel', async () => {
   const rows = await f.admin.pool.query('select status from consents where contact_id=$1', [id]);
   expect(rows.rows).toEqual([{ status: 'granted' }]);
 });
-const khataPage = { contentType: 'image/jpeg', sizeBytes: 2_000_000 };
+const khataBytes = Buffer.from('%PDF-1.7\n%%EOF\n');
+const khataPage = { contentType: 'application/pdf', sizeBytes: khataBytes.length };
 async function newKhataPage(shop: Shop) {
   const created = await success(shop, 'POST', '/khata-scans/pages', 201, khataPage);
   expect(created.json().uploadUrl).toContain(`/khata/${shop.id}/`);
@@ -2871,10 +2875,12 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
     own = await newKhataPage(a),
     foreign = await newKhataPage(a);
   await allowKhataPages();
-  const storage = app.get<{
-    getObjectMetadata(key: string): Promise<{ contentType: string; sizeBytes: number } | null>;
-  }>(FILE_STORAGE_DRIVER);
+  const storage = app.get<ReturnType<typeof createFileStorageDriver>>(FILE_STORAGE_DRIVER);
   const metadata = vi.spyOn(storage, 'getObjectMetadata').mockResolvedValue(khataPage);
+  const read = vi
+    .spyOn(storage, 'readBytes')
+    .mockResolvedValue({ kind: 'found', bytes: khataBytes });
+  const write = vi.spyOn(storage, 'writeBytes').mockResolvedValue();
   try {
     const queued = await success(a, 'POST', `/khata-scans/pages/${own}/read`, 202);
     expect(queued.json()).toMatchObject({ id: own, status: 'reading' });
@@ -2884,6 +2890,8 @@ fixture('POST /khata-scans/pages/:pageId/read', async () => {
   } finally {
     await f.admin.pool.query("update plans set limits=limits - 'ai_credits' where id=$1", [f.plan]);
     metadata.mockRestore();
+    read.mockRestore();
+    write.mockRestore();
   }
 });
 fixture('GET /khata-scans/pages/:pageId', async () => {
@@ -7496,7 +7504,13 @@ fixture('GET /account-recovery-history', async () => {
   ).toEqual([bId]);
 });
 
-const photoInput = { contentType: 'image/png', sizeBytes: 4 };
+const photoBytes = new Uint8Array(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC',
+    'base64',
+  ),
+);
+const photoInput = { contentType: 'image/png', sizeBytes: photoBytes.length };
 async function uploadedPhoto(shop: Shop, productId: string) {
   const issued = (
     await success(shop, 'POST', `/products/${productId}/photos/upload-url`, 200, photoInput)
@@ -7504,7 +7518,7 @@ async function uploadedPhoto(shop: Shop, productId: string) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7568,7 +7582,9 @@ fixture('POST /products/:productId/photos/confirm', async () => {
   expect(new URL(url).searchParams.get('X-Amz-Expires')).toBe('900');
   const download = await fetch(url);
   expect(download.status).toBe(200);
-  expect(new Uint8Array(await download.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+  expect(new Uint8Array(await download.arrayBuffer()).subarray(0, 8)).toEqual(
+    photoBytes.subarray(0, 8),
+  );
   const before = await f.row('products', foreignId);
   await hidden(
     b,
@@ -7635,7 +7651,7 @@ async function uploadedVariantPhoto(shop: Shop, ids: { id: string; variantId: st
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7763,7 +7779,7 @@ async function uploadedProductPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
@@ -7809,7 +7825,7 @@ async function uploadedPostPhoto(shop: Shop) {
   const response = await fetch(issued.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': photoInput.contentType },
-    body: new Uint8Array([137, 80, 78, 71]),
+    body: photoBytes,
   });
   expect(response.status).toBe(200);
   return { ...photoInput, fileId: issued.fileId as string };
