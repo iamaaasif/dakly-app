@@ -12,6 +12,7 @@ import { ChannelConnectionsService } from '../channels/channel-connections.servi
 import { AppError } from '../platform/errors/app-error';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
 import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
+import { matchesInboundBinaryType } from './inbound-binary-type';
 import { InboundAttachmentsRepository } from './inbound-attachments.repository';
 import { messagingError } from './messaging.errors';
 
@@ -116,14 +117,18 @@ export class InboundAttachmentsService {
       return screened.kind === 'image' ? screened.bytes : screeningFailures[screened.kind];
     }
 
-    if (kind !== 'file' || (contentType !== 'application/pdf' && contentType !== 'text/plain'))
-      return bytes;
     if (bytes.byteLength > maxBytes) return 'too_large';
     if (bytes.byteLength === 0) return 'type_not_allowed';
-    const screened = await this.uploads.screenDocument(bytes, contentType);
-    return screened.kind === 'pdf' || screened.kind === 'text'
-      ? bytes
-      : screeningFailures[screened.kind];
+    if (kind === 'file' && (contentType === 'application/pdf' || contentType === 'text/plain')) {
+      const screened = await this.uploads.screenDocument(bytes, contentType);
+      return screened.kind === 'pdf' || screened.kind === 'text'
+        ? bytes
+        : screeningFailures[screened.kind];
+    }
+
+    if (!(await matchesInboundBinaryType(bytes, contentType))) return 'type_not_allowed';
+    const verdict = await this.uploads.scan(bytes);
+    return verdict === 'clean' ? bytes : screeningFailures[verdict];
   }
 
   private async fail({ storeId, messageId, index, attachment }: Target, reason: Failure) {
