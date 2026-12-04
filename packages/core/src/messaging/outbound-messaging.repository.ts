@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { conversations, messages } from '@dakly/db/schema/chats';
 
@@ -164,6 +164,33 @@ export class OutboundMessagingRepository {
         ),
       );
     return existing;
+  }
+
+  failUnclaimedForRecovery(storeId: string) {
+    return this.database.inTransaction(storeId, (tx) =>
+      tx
+        .update(messages)
+        .set({ status: 'failed', errorCode: 'store_inactive' })
+        .from(conversations)
+        .where(
+          and(
+            eq(messages.storeId, storeId),
+            eq(conversations.storeId, storeId),
+            eq(conversations.id, messages.conversationId),
+            eq(messages.direction, 'out'),
+            eq(messages.status, 'queued'),
+            isNull(messages.errorCode),
+            // A system Meta row can belong to a synchronous campaign or workflow send.
+            or(inArray(messages.authorType, ['user', 'ai']), eq(conversations.channel, 'website')),
+          ),
+        )
+        .returning({
+          messageId: messages.id,
+          conversationId: messages.conversationId,
+          contactId: conversations.contactId,
+          channel: conversations.channel,
+        }),
+    );
   }
 
   async findForDispatch(storeId: string, messageId: string) {
