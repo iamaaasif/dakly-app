@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { MetaAuthorizationModule } from '../channels/meta-authorization.module';
 import { ConsentsModule } from '../consents/consents.module';
 import { ContactsModule } from '../contacts/contacts.module';
+import { LinksModule } from '../links/links.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { ProductSearchModule } from '../product-search/product-search.module';
@@ -23,6 +24,7 @@ import { CommentsService } from './comments.service';
     ClockModule,
     ConsentsModule,
     ContactsModule,
+    LinksModule,
     MetaAuthorizationModule,
     OutboxModule,
     ProductSearchModule,

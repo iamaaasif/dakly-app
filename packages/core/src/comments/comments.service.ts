@@ -2,12 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { CommentListQuery, CommentReplyInput } from '@dakly/contracts/comments';
+import { messageUrls, replaceMessageUrls } from '@dakly/contracts/message-urls';
 
 import { AuditService } from '../audit/audit.service';
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
 import { ConsentService } from '../consents/consent.service';
 import { ContactIdentitiesService } from '../contacts/contact-identities.service';
 import { ContactsService } from '../contacts/contacts.service';
+import { LinksService } from '../links/links.service';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
@@ -66,6 +68,7 @@ export class CommentsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(LinksService) private readonly links: LinksService,
   ) {}
 
   receive(storeId: string, input: ReceiveCommentInput): Promise<ReceiveOutcome> {
@@ -303,7 +306,7 @@ export class CommentsService {
       row.channelConnectionId,
       channel,
     );
-    await this.claimPrivateReply(storeId, row, by.scope);
+    const text = await this.claimPrivateReply(storeId, row, by, body);
     if (await this.stores.isSuspended(storeId)) {
       await this.repository.releasePrivateReply(storeId, id, this.clock.now());
       throw commentError('COMMENT_STORE_SUSPENDED');
@@ -312,7 +315,7 @@ export class CommentsService {
       await this.connections.sendMetaPrivateReply(prepared, {
         channel,
         externalCommentId: row.externalCommentId,
-        text: body,
+        text,
       });
     } catch (error) {
       // Only a refusal proves nothing was sent; after an outage the reply may have gone out.
@@ -330,7 +333,7 @@ export class CommentsService {
     });
   }
 
-  private claimPrivateReply(storeId: string, row: CommentRow, scope: ReplyBy['scope']) {
+  private claimPrivateReply(storeId: string, row: CommentRow, by: ReplyBy, body: string) {
     return this.transaction.runLocked(storeId, async () => {
       const windowClosesAt = privateReplyClosesAt(row);
       const contactId = await this.currentContactId(storeId, row);
@@ -343,15 +346,47 @@ export class CommentsService {
         });
         if (
           decision.action !== 'send' ||
-          (scope !== 'staff' && !(await this.mayReplyAutomatically(storeId, contactId)))
+          (by.scope !== 'staff' && !(await this.mayReplyAutomatically(storeId, contactId)))
         )
           throw commentError('COMMENT_PRIVATE_REPLY_BLOCKED');
       }
       const now = this.clock.now();
       if (now >= windowClosesAt) throw commentError('COMMENT_PRIVATE_REPLY_EXPIRED');
-      if (!(await this.repository.claimPrivateReply(storeId, row.id, now, scope)))
+      if (!(await this.repository.claimPrivateReply(storeId, row.id, now, by.scope)))
         throw commentError('COMMENT_PRIVATE_REPLY_USED');
+      if (by.scope !== 'staff' || !contactId || !row.publishedPostId) return body;
+      return this.trackPostLinks(storeId, row, row.publishedPostId, contactId, body, by.actor);
     });
+  }
+
+  private async trackPostLinks(
+    storeId: string,
+    row: CommentRow,
+    postId: string,
+    contactId: string,
+    body: string,
+    actor: AuditEntry['actor'],
+  ): Promise<string> {
+    const sample = this.links.sampleRedirectUrl();
+    const ownOrigin = new URL(sample).origin;
+    const urls = messageUrls(body).filter(({ target }) => new URL(target).origin !== ownOrigin);
+    const limit = row.kind === 'facebook_page' ? 640 : 1024;
+    if (!urls.length || replaceMessageUrls(body, urls, () => sample).length > limit) return body;
+
+    const saved = await this.links.create(
+      storeId,
+      urls.map(({ target }) => ({
+        kind: 'redirect',
+        targetUrl: target,
+        contactId,
+        sourceType: 'post',
+        sourceId: postId,
+      })),
+      actor,
+    );
+    return replaceMessageUrls(body, urls, (index, link) =>
+      saved[index]?.url ?? body.slice(link.start, link.end),
+    );
   }
 
   // A comment can arrive before its author has a contact, so the contact saved on it may be missing or old.

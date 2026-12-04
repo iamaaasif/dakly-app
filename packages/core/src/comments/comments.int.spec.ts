@@ -9,6 +9,7 @@ import { createDatabase } from '@dakly/db/client';
 import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
 
 import { ChannelConnectionsService } from '../channels/channel-connections.service';
+import { LinksService } from '../links/links.service';
 import { Clock } from '../platform/clock';
 import { resetEnvForTests } from '../platform/config/env';
 import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
@@ -43,7 +44,17 @@ beforeAll(async () => {
 });
 
 async function clean() {
-  for (const table of ['audit_log', 'outbox_events', 'social_comments', 'channel_connections'])
+  for (const table of [
+    'audit_log',
+    'outbox_events',
+    'social_comments',
+    'tracked_links',
+    'contact_identities',
+    'contacts',
+    'post_targets',
+    'posts',
+    'channel_connections',
+  ])
     await admin.pool.query(`delete from ${table} where store_id = any($1::uuid[])`, [fixtures]);
 }
 
@@ -231,6 +242,61 @@ it('sends one private reply per comment even when two staff press at once', asyn
   ).rejects.toMatchObject({ code: 'COMMENT_PRIVATE_REPLY_USED' });
   const { items } = await comments.list(storeId, { limit: 50 });
   expect(items[0]).toMatchObject({ status: 'replied', canReplyPrivately: false });
+});
+
+it.each([true, false])('binds private post links only with a known contact (%s)', async (known) => {
+  const storeId = await shop();
+  const postId = randomUUID();
+  const contactId = randomUUID();
+  await admin.pool.query('insert into posts (id, store_id) values ($1, $2)', [postId, storeId]);
+  await admin.pool.query(
+    `insert into post_targets (id, store_id, post_id, channel_connection_id,
+        status, external_post_id, published_at)
+      select gen_random_uuid(), $1, $2, id, 'published', 'post-1', $3
+      from channel_connections where store_id = $1`,
+    [storeId, postId, new Date(now.getTime() - MINUTE_MS)],
+  );
+  if (known) {
+    await admin.pool.query('insert into contacts (id, store_id, name) values ($1, $2, $3)', [
+      contactId,
+      storeId,
+      'Sadia Islam',
+    ]);
+    await admin.pool.query(
+      `insert into contact_identities (id, store_id, contact_id, channel_connection_id,
+          channel, external_id)
+        select gen_random_uuid(), $1, $2, id, 'messenger', 'author-1'
+        from channel_connections where store_id = $1`,
+      [storeId, contactId],
+    );
+  }
+  const comment = await stored(storeId, 'c-private-link');
+  const target = 'https://example.test/products/jamdani';
+  const body = `Dekhun (${target}).`;
+  const send = vi.spyOn(connections, 'sendMetaPrivateReply');
+  await comments.replyPrivately(storeId, staff, comment.id, { body });
+  const { rows } = await admin.pool.query(
+    'select code, contact_id, source_type, source_id, target_url from tracked_links where store_id = $1',
+    [storeId],
+  );
+  if (known) {
+    expect(rows).toEqual([
+      {
+        code: expect.any(String),
+        contact_id: contactId,
+        source_type: 'post',
+        source_id: postId,
+        target_url: target,
+      },
+    ]);
+    const redirect = app.get(LinksService).redirectUrl(rows[0].code);
+    expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      text: `Dekhun (${redirect}).`,
+    }));
+  } else {
+    expect(rows).toEqual([]);
+    expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ text: body }));
+  }
 });
 
 it('refuses a private reply after Meta’s 7 days', async () => {
