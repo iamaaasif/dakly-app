@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportConsentEvidence } from '@dakly/contracts/contacts';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-scan-driver';
-import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 
 import type { ConsentService } from '../consents/consent.service';
 import type {
@@ -14,6 +13,7 @@ import type {
 import type { RateLimiter } from '../platform/cache/rate-limiter';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import type { OutboxService } from '../platform/outbox/outbox.service';
 import type {
   Import,

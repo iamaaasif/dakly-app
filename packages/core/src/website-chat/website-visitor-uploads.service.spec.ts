@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
-
 import type { MalwareScanVerdict } from '@dakly/providers/malware-scan/malware-scan-driver';
-import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
+
 import { AppError } from '../platform/errors/app-error';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { WebsiteVisitorUploadsService } from './website-visitor-uploads.service';
 
 const identity = { storeId: 'store-1', visitorId: 'visitor-1', channelConnectionId: 'conn-1' };

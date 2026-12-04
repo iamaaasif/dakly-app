@@ -179,10 +179,17 @@ export class KhataScansRepository {
 
   async replaceReviewPhoto(
     storeId: string,
-    pageId: string,
-    sourceKey: string,
-    screened: { objectKey: string; sizeBytes: number },
-    now: Date,
+    {
+      pageId,
+      sourceKey,
+      screened,
+      now,
+    }: {
+      pageId: string;
+      sourceKey: string;
+      screened: { objectKey: string; sizeBytes: number };
+      now: Date;
+    },
   ): Promise<boolean> {
     return this.database.forStore(storeId, async (tx) => {
       const pageFile = tx

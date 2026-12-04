@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
-
 import { createProductSchema } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 import type {
@@ -13,15 +11,16 @@ import { S3FileStorageDriver } from '@dakly/providers/file-storage/s3/s3-file-st
 import { OwnerIsolationFixture } from '../../test/owner-isolation-fixture';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { TenantDatabase } from '../platform/database/tenant-database';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { OutboxRepository } from '../platform/outbox/outbox.repository';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { StoresService } from '../stores/stores.service';
+import { ProductMediaRepository } from './product-media.repository';
+import { ProductMediaService } from './product-media.service';
 import { ProductOrderVariantsRepository } from './product-order-variants.repository';
 import { ProductVariantPhotosRepository } from './product-variant-photos.repository';
 import { ProductVariantPhotosService } from './product-variant-photos.service';
 import { ProductsRepository } from './products.repository';
-import { ProductMediaRepository } from './product-media.repository';
-import { ProductMediaService } from './product-media.service';
 import { ProductsService } from './products.service';
 
 const instant = new Date();

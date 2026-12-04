@@ -29,6 +29,15 @@ export async function screenInboundAttachment(
   if (!allowedTypes.includes(contentType) || bytes.byteLength === 0) return 'type_not_allowed';
   if (bytes.byteLength > maxBytes) return 'too_large';
 
+  return screenAllowedType(uploads, kind, { bytes, contentType }, maxBytes);
+}
+
+async function screenAllowedType(
+  uploads: UploadSafetyService,
+  kind: MessageAttachment['kind'],
+  { bytes, contentType }: { bytes: Uint8Array; contentType: string },
+  maxBytes: number,
+): Promise<Uint8Array | Failure> {
   if (kind === 'image') {
     const screened = await uploads.screenImage(bytes, contentType, maxBytes);
     return screened.kind === 'image' ? screened.bytes : screeningFailures[screened.kind];

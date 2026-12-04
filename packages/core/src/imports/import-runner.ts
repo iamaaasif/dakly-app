@@ -256,7 +256,7 @@ export class ImportRunner<Row> {
       read = await this.readImportFile(storeId, found);
     } catch (error) {
       // A file that cannot be read fails the import with the reason in its report; nothing to retry.
-      if (!(error instanceof AppError) || error.code === 'IMPORT_SCAN_UNAVAILABLE') throw error;
+      if (!isPermanentImportError(error)) throw error;
       return this.finishRun(run, {
         status: 'failed',
         lines: [...saved.report, { message: error.message }],
@@ -365,4 +365,8 @@ export class ImportRunner<Row> {
     await this.services.storage.writeText(report.objectKey, body, CSV);
     return report;
   }
+}
+
+function isPermanentImportError(error: unknown): error is AppError {
+  return error instanceof AppError && error.code !== 'IMPORT_SCAN_UNAVAILABLE';
 }

@@ -9,7 +9,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { WebSocket } from 'ws';
 
 import { LLM_DRIVER } from '@dakly/core/ai/ai.config';
-import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import { AiService } from '@dakly/core/ai/ai.service';
 import { KnowledgeIndexService } from '@dakly/core/ai/knowledge/knowledge-index.service';
 import { KnowledgeRepository } from '@dakly/core/ai/knowledge/knowledge.repository';
@@ -42,6 +41,7 @@ import { SessionsService } from '@dakly/core/sessions/sessions.service';
 import { SmsService } from '@dakly/core/sms/sms.service';
 import { UsageService } from '@dakly/core/usage/usage.service';
 import { WebsiteChannelService } from '@dakly/core/website-channel/website-channel.service';
+import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 
 import { AppModule } from '../src/app.module';
 import { isolationBoundaries } from './isolation-boundaries';

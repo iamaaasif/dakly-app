@@ -9,9 +9,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { KhataModelOutput } from '@dakly/contracts/khata-scans';
 import { createDatabase } from '@dakly/db/client';
 import { S3FileStorageDriver } from '@dakly/providers/file-storage/s3/s3-file-storage-driver';
-import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
+import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 
 import { DatabaseModule } from '../platform/database/database.module';
 import { KhataImportsService } from './khata-imports.service';

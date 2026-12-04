@@ -82,12 +82,25 @@ export class InboundMediaReadingService {
       !(await this.usage.hasAllowance(storeId, 'ai_conversation', 1))
     )
       return { kind: 'failed' };
+    const bytes = await this.readScreenedMedia({ storeId, messageId, index, attachment });
+    if (typeof bytes === 'string') return { kind: bytes };
+    const media = { contentType: attachment.contentType, bytes };
+    return attachment.kind === 'voice'
+      ? this.transcribe(storeId, media, usageReference)
+      : this.describe(storeId, media, caption, usageReference);
+  }
+
+  private async readScreenedMedia({
+    storeId,
+    messageId,
+    index,
+    attachment,
+  }: Target): Promise<Uint8Array | 'retry' | 'failed'> {
     const file = await this.storage.readBytes(
       attachment.objectKey,
       inboundAttachmentLimits[attachment.kind].maxBytes,
     );
-    if (file.kind !== 'found' || file.bytes.byteLength !== attachment.sizeBytes)
-      return { kind: 'failed' };
+    if (file.kind !== 'found' || file.bytes.byteLength !== attachment.sizeBytes) return 'failed';
     const { objectKey, contentType } = attachment;
     const alreadyScreened =
       objectKey === screenedInboundAttachmentKey(storeId, messageId, index) ||
@@ -101,12 +114,8 @@ export class InboundMediaReadingService {
           bytes: file.bytes,
           contentType,
         });
-    if (typeof bytes === 'string') return { kind: bytes === 'unavailable' ? 'retry' : 'failed' };
-
-    const media = { contentType, bytes };
-    return attachment.kind === 'voice'
-      ? this.transcribe(storeId, media, usageReference)
-      : this.describe(storeId, media, caption, usageReference);
+    if (typeof bytes === 'string') return bytes === 'unavailable' ? 'retry' : 'failed';
+    return bytes;
   }
 
   private async transcribe(
