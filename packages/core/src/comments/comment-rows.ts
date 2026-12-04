@@ -3,6 +3,7 @@ import type { CommentResponse } from '@dakly/contracts/comments';
 import { privateReplyWindowDays } from '@dakly/contracts/comments';
 
 import { DAY_MS } from '../platform/time';
+import type { StoresService } from '../stores/stores.service';
 import type { CommentRow } from './comments.repository';
 
 export function channelOf(kind: CommentRow['kind']): 'instagram' | 'messenger' {
@@ -47,8 +48,22 @@ export const automaticReplySkips = [
 
 // Who sends decides which claims apply: the AI agent yields to an automation that claimed the
 // comment, an automation answers its own claim, and staff always may.
-export type ReplyBy = { actor: AuditEntry['actor']; scope: 'staff' | 'ai' | 'automation' };
+export type ReplyBy = {
+  actor: AuditEntry['actor'];
+  scope: 'staff' | 'ai' | 'automation';
+  originatedAt?: Date;
+};
 export const staffBy = (userId: string): ReplyBy => ({
   actor: { kind: 'user', userId },
   scope: 'staff',
 });
+
+export async function storeAllowsCommentReply(
+  stores: Pick<StoresService, 'isActive' | 'isSuspended'>,
+  storeId: string,
+  by: ReplyBy,
+): Promise<boolean> {
+  return by.originatedAt
+    ? stores.isActive(storeId, by.originatedAt)
+    : !(await stores.isSuspended(storeId));
+}

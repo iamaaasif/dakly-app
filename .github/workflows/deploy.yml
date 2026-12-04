@@ -54,7 +54,11 @@ jobs:
           TAG: ${{ github.event.workflow_run.head_sha }}
         run: |
           read -r main_sha _ < <(git ls-remote --exit-code origin refs/heads/main)
-          if [ "$TAG" = "$main_sha" ] && [ -n "$REGISTRY" ]; then
+          if [ "$TAG" != "$main_sha" ]; then
+            echo "::notice::Main has advanced. Skipping image publication for the older commit."
+          elif [ -z "$REGISTRY" ]; then
+            echo "::notice::DAKLY_REGISTRY is unset. Skipping image publication and automatic staging."
+          else
             echo "ready=true" >>"$GITHUB_OUTPUT"
           fi
       - name: Build and scan release images
@@ -97,22 +101,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Check the server is set up
-        id: server
-        env:
-          HOST: ${{ vars.DEPLOY_HOST }}
-        run: echo "ready=$([ -n "$HOST" ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
-      - name: Say what is missing
-        if: steps.server.outputs.ready != 'true'
-        run: echo "::notice::DEPLOY_HOST is not set for this environment, so nothing was deployed."
       - name: Deploy or roll back over SSH
-        if: steps.server.outputs.ready == 'true'
         env:
-          HOST: ${{ vars.DEPLOY_HOST }}
-          HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          REGISTRY: ${{ vars.DAKLY_REGISTRY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DAKLY_REGISTRY: ${{ vars.DAKLY_REGISTRY }}
           EVENT_NAME: ${{ github.event_name }}
           ACTION: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.action }}
           TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.tag }}
@@ -127,12 +122,13 @@ jobs:
               exit 0
             fi
           fi
+          bash ops/check-deploy-config.sh
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" >~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s %s\n' "$HOST" "$HOST_KEY" >~/.ssh/known_hosts
-          target="$DEPLOY_USER@$HOST"
+          printf '%s\n' "$DEPLOY_SSH_KEY" >~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s %s\n' "$DEPLOY_HOST" "$DEPLOY_HOST_KEY" >~/.ssh/known_hosts
+          target="$DEPLOY_USER@$DEPLOY_HOST"
           ssh_options=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes)
           scp "${ssh_options[@]}" deploy/compose.yml "$target:/opt/dakly/compose.yml"
           scp "${ssh_options[@]}" ops/deploy.sh ops/rollback.sh "$target:/opt/dakly/"
           if [ "$ACTION" = deploy ]; then script="deploy.sh $TAG"; else script="rollback.sh"; fi
-          ssh "${ssh_options[@]}" "$target" "cd /opt/dakly && DAKLY_REGISTRY='$REGISTRY' bash $script"
+          ssh "${ssh_options[@]}" "$target" "cd /opt/dakly && DAKLY_REGISTRY='$DAKLY_REGISTRY' bash $script"

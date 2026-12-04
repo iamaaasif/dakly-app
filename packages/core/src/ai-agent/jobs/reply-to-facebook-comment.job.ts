@@ -17,7 +17,7 @@ export class ReplyToFacebookCommentJob implements JobHandler {
   ) {}
 
   async handle(data: unknown) {
-    const { storeId, payload } = event.parse(data);
-    await this.comments.reply(storeId, payload.commentId);
+    const { storeId, payload, occurredAt } = event.parse(data);
+    await this.comments.reply(storeId, payload.commentId, new Date(occurredAt));
   }
 }

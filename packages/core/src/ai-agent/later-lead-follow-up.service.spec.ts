@@ -104,7 +104,10 @@ function fake(
             }
           : undefined,
     } as unknown as WhatsAppTemplatesService,
-    { settings: async () => ({ extensions: ['chats'] }) } as unknown as StoresService,
+    {
+      settings: async () => ({ extensions: ['chats'] }),
+      isWorkObsolete: async () => false,
+    } as unknown as StoresService,
     { isReadOnly: async () => false } as unknown as BillingService,
     { isPaused: async () => false } as unknown as KillSwitchesService,
     {
