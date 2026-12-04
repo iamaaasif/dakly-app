@@ -9,8 +9,13 @@ import { LinksService } from '../links/links.service';
 import { OrderAttributionService } from '../orders/order-attribution.service';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { DAY_MS } from '../platform/time';
+import { SocialAnalyticsService } from '../social/social-analytics.service';
 import { StoresService } from '../stores/stores.service';
-import { selectAttributionTouch, type AttributionTouch } from './attribution-touch';
+import {
+  POST_ATTRIBUTION_WINDOW_DAYS,
+  selectAttributionTouch,
+  type AttributionTouch,
+} from './attribution-touch';
 
 type AttributionOrder = NonNullable<Awaited<ReturnType<OrderAttributionService['find']>>>;
 
@@ -22,6 +27,7 @@ export class OrderAttributionEngine {
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(OrderAttributionService) private readonly orders: OrderAttributionService,
+    @Inject(SocialAnalyticsService) private readonly social: SocialAnalyticsService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
   ) {}
@@ -69,12 +75,14 @@ export class OrderAttributionEngine {
         {
           orderId: order.id,
           contactId: buyer.id,
-          fromAt: new Date(order.createdAt.getTime() - windowDays * DAY_MS),
+          fromAt: new Date(order.createdAt.getTime() - POST_ATTRIBUTION_WINDOW_DAYS * DAY_MS),
           throughAt: order.createdAt,
         },
       ];
     });
     const taps = await this.links.attributionTaps(storeId, requests);
+    const posts = await this.social.firstPublishedAt(storeId, sourceIds(taps, 'post'));
+    const postById = new Map(posts.map(({ postId, publishedAt }) => [postId, publishedAt]));
     const tapsByBuyer = new Map<string, Tap[]>();
     for (const tap of taps) {
       const buyerTaps = tapsByBuyer.get(tap.contactId);
@@ -84,7 +92,7 @@ export class OrderAttributionEngine {
     const touches = new Map<string, AttributionTouch[]>();
     for (const buyer of buyers.values()) {
       const buyerTaps = tapsByBuyer.get(buyer.id);
-      if (buyerTaps) await this.readTouches(storeId, buyer, buyerTaps, touches);
+      if (buyerTaps) await this.readTouches(storeId, buyer, buyerTaps, { postById, touches });
     }
     return orders.map((order) => {
       const touch = selectAttributionTouch(
@@ -99,7 +107,7 @@ export class OrderAttributionEngine {
             channel: touch.channel,
             touchId: touch.id,
             touchAt: touch.eligibleAt,
-            windowDays,
+            windowDays: touch.sourceType === 'post' ? POST_ATTRIBUTION_WINDOW_DAYS : windowDays,
           }
         : null;
       return { order, reference };
@@ -110,7 +118,10 @@ export class OrderAttributionEngine {
     storeId: string,
     buyer: { id: string; phone: string },
     taps: Tap[],
-    touches: Map<string, AttributionTouch[]>,
+    {
+      postById,
+      touches,
+    }: { postById: Map<string, Date | null>; touches: Map<string, AttributionTouch[]> },
   ) {
     const campaigns = await this.campaigns.attributionSources(
       storeId,
@@ -125,7 +136,10 @@ export class OrderAttributionEngine {
     const campaignById = new Map(campaigns.map((source) => [source.id, source]));
     const stepById = new Map(workflows.map((source) => [source.id, source]));
     for (const tap of taps) {
-      const touch = toTouch(tap, campaignById, stepById);
+      const touch =
+        tap.sourceType === 'post'
+          ? toPostTouch(tap, postById)
+          : toTouch(tap, campaignById, stepById);
       if (!touch) continue;
       const prior = touches.get(tap.orderId);
       if (prior) prior.push(touch);
@@ -156,4 +170,14 @@ function toTouch(
   const source = (sourceType === 'campaign' ? campaigns : steps).get(sourceId);
   if (!source?.channel || !source.sentAt || eligibleAt < source.sentAt) return;
   return { id, eligibleAt, sourceType, sourceId: source.sourceId, channel: source.channel };
+}
+
+function toPostTouch(
+  { id, eligibleAt, sourceId }: Tap,
+  posts: Map<string, Date | null>,
+): AttributionTouch | undefined {
+  if (!sourceId) return;
+  const publishedAt = posts.get(sourceId);
+  if (publishedAt && eligibleAt >= publishedAt)
+    return { id, eligibleAt, sourceType: 'post', sourceId, channel: 'social' };
 }
