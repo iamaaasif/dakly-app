@@ -19,13 +19,11 @@ function fixture(bytes: Uint8Array, verdict: MalwareScanVerdict = 'clean') {
   } as unknown as FileStorageDriver;
   const uploads = new UploadSafetyService({ scan: async () => verdict });
   const check = (maxBytes = 500_000) =>
-    screenStoredImage(
-      storage,
-      uploads,
-      key,
-      { contentType, sizeBytes: bytes.byteLength },
+    screenStoredImage(storage, uploads, {
+      sourceKey: key,
+      declared: { contentType, sizeBytes: bytes.byteLength },
       maxBytes,
-    );
+    });
   return { files, check };
 }
 

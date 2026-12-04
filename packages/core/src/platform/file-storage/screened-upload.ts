@@ -7,11 +7,11 @@ import type {
 
 import type { UploadSafetyService } from './upload-safety.service';
 
-export async function storeScreenedUpload(
+export async function storeScreenedUpload<ContentType extends string>(
   storage: FileStorageDriver,
   sourceKey: string,
   bytes: Uint8Array,
-  contentType: string,
+  contentType: ContentType,
 ) {
   // The original can still be overwritten through its signed URL.
   const digest = createHash('sha256').update(bytes).digest('hex');
@@ -25,12 +25,18 @@ export function sourceOfScreenedUpload(key: string) {
   return source || undefined;
 }
 
-export async function screenStoredImage(
+export async function screenStoredImage<ContentType extends string>(
   storage: FileStorageDriver,
   uploads: UploadSafetyService,
-  sourceKey: string,
-  declared: FileObjectMetadata,
-  maxBytes: number,
+  {
+    sourceKey,
+    declared,
+    maxBytes,
+  }: {
+    sourceKey: string;
+    declared: Pick<FileObjectMetadata, 'sizeBytes'> & { contentType: ContentType };
+    maxBytes: number;
+  },
 ) {
   if (declared.sizeBytes <= 0 || declared.sizeBytes > maxBytes) return { kind: 'invalid' } as const;
   const stored = await storage.getObjectMetadata(sourceKey);

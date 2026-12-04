@@ -76,7 +76,7 @@ export class ProductMediaService {
       this.logger,
       'product_photo_screening',
       'Product photo screening measured',
-      () => screenStoredImage(this.storage, this.uploads, sourceKey, input, maxBytes),
+      () => screenStoredImage(this.storage, this.uploads, { sourceKey, declared: input, maxBytes }),
     );
     if (photo.kind !== 'stored') throw productError('PRODUCT_PHOTO_UPLOAD_INVALID');
     const { objectKey, contentType, sizeBytes } = photo;

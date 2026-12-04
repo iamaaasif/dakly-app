@@ -9,7 +9,6 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 import { FakeMetaChannelDriver } from '@dakly/providers/channel/meta/fake-meta-channel-driver';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
-import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';
 import { FakeLlmDriver } from '@dakly/providers/llm/fake-llm-driver';
 import { LlmError } from '@dakly/providers/llm/llm-driver';
 import { FakeMalwareScanDriver } from '@dakly/providers/malware-scan/fake-malware-scan-driver';

@@ -94,13 +94,11 @@ export class WebsiteVisitorUploadsService {
     // The key is rebuilt from the token, never read back, so a claim cannot point outside this
     // visitor's folder.
     const key = objectKey(storeId, visitorId, uploadId);
-    const photo = await screenStoredImage(
-      this.storage,
-      this.uploads,
-      key,
+    const photo = await screenStoredImage(this.storage, this.uploads, {
+      sourceKey: key,
       declared,
-      WEBSITE_CHAT_PHOTO_MAX_BYTES,
-    );
+      maxBytes: WEBSITE_CHAT_PHOTO_MAX_BYTES,
+    });
     if (photo.kind !== 'stored') {
       if (photo.kind !== 'unavailable') await this.storage.deleteObject(key);
       throw chatError('WEBSITE_CHAT_UPLOAD_INVALID');
