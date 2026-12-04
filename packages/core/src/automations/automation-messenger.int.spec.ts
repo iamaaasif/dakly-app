@@ -287,6 +287,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
       await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
       await admin.pool.query('delete from products where store_id=$1', [storeId]);
+      await admin.pool.query('delete from product_categories where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
       await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
@@ -672,6 +673,81 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       steps: [{ outcome: 'failed' }],
     });
   });
+
+  it('fills related product names and skips the send when eligible stock is gone', async () => {
+    const buyer = await shopper([{ pageId: pages.newer, psid: 'related-customer', hoursAgo: 2 }]);
+    const category = randomUUID();
+    await admin.pool.query(
+      "insert into product_categories(id, store_id, name) values($1,$2,'Jamdani')",
+      [category, storeId],
+    );
+    const anchor = await relatedProduct('নীল জামদানি', category);
+    const related = await relatedProduct('সবুজ জামদানি', category);
+    const companion = await relatedProduct('Cotton dupatta', null);
+    await deliveredBasket(9461, buyer, [anchor]);
+    await deliveredBasket(9462, await shopper([]), [anchor, companion]);
+
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const offer = {
+      ...step,
+      message: {
+        ...step.message,
+        text: 'দেখুন {recommended_product} and {bought_together_product}.',
+      },
+    };
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'related-products' });
+    await runStep(await dueRun(offer, buyer));
+    expect(provider.mock.lastCall?.[1].text).toBe('দেখুন সবুজ জামদানি and Cotton dupatta.');
+
+    await admin.pool.query(
+      'update product_variants set reserved=on_hand where store_id=$1 and id=$2',
+      [storeId, related],
+    );
+    provider.mockClear();
+    const freshBuyer = await shopper([
+      { pageId: pages.newer, psid: 'related-out-of-stock', hoursAgo: 2 },
+    ]);
+    await deliveredBasket(9463, freshBuyer, [anchor]);
+    const blocked = await dueRun(offer, freshBuyer);
+    await runStep(blocked);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(blocked)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  async function relatedProduct(name: string, categoryId: string | null) {
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await admin.pool.query(
+      'insert into products(id,store_id,name,category_id) values($1,$2,$3,$4)',
+      [productId, storeId, name, categoryId],
+    );
+    await admin.pool.query(
+      "insert into product_variants(id,store_id,product_id,title,on_hand) values($1,$2,$3,'Default',1)",
+      [variantId, storeId, productId],
+    );
+    return variantId;
+  }
+
+  async function deliveredBasket(number: number, buyer: string, variantIds: string[]) {
+    const orderId = randomUUID();
+    await admin.pool.query(
+      `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,
+        recipient_name,recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
+        delivery_charge_poisha,cod_amount_poisha,delivered_at)
+        values($1,$2,$3,$4,'manual','user','delivered','সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000,$5)`,
+      [orderId, storeId, number, buyer, new Date(noon.getTime() - HOUR)],
+    );
+    for (const variantId of variantIds)
+      await admin.pool.query(
+        `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+          delivered_quantity,unit_price_poisha,is_stock_tracked)
+          values(gen_random_uuid(),$1,$2,$3,'Delivered product','Default',1,1,60000,false)`,
+        [storeId, orderId, variantId],
+      );
+  }
 
   it('ends a queued automation without sending when the shop is suspended', async () => {
     const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-held', hoursAgo: 2 }]);
