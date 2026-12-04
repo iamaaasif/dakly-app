@@ -48,7 +48,13 @@ import {
   stageWrite,
 } from './order-stage';
 import { isoTime } from './order-time';
-import { editedOrderTotals, orderTotalPoisha, orderTotals } from './order-totals';
+import {
+  editedOrderTotals,
+  newManualAdvance,
+  orderAdvanceFields,
+  orderTotalPoisha,
+  orderTotals,
+} from './order-totals';
 import { orderError } from './orders.errors';
 import { OrdersRepository, type OrderItemWrite, type OrderWrite } from './orders.repository';
 
@@ -145,7 +151,7 @@ export class OrdersService {
         ...delivery,
         ...totals,
         ...createdStageWrite(input.confirm, now),
-        paymentStatus: input.advancePaidPoisha > 0 ? 'advance_paid' : 'cod_pending',
+        ...orderAdvanceFields(input.advancePaidPoisha),
         possibleDuplicateOfOrderId: duplicate,
         note: input.note ?? null,
         teamNote: input.teamNote ?? null,
@@ -194,6 +200,7 @@ export class OrdersService {
       await this.repository.updateOrder(storeId, orderId, {
         ...delivery,
         ...totals,
+        ...newManualAdvance(order, input),
         possibleDuplicateOfOrderId,
         paymentStatus: totals.advancePaidPoisha > 0 ? 'advance_paid' : 'cod_pending',
         note: input.note,

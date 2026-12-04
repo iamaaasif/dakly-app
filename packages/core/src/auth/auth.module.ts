@@ -95,7 +95,7 @@ import { UsersModule } from './users.module';
     SignInCodeFlowService,
     EmailChangeService,
   ],
-  exports: [AuthService, CodesModule],
+  exports: [AuthService, CodesModule, TotpService],
 })
 export class AuthModule implements OnModuleInit {
   constructor(@InjectQueue(QUEUES.transactional) private readonly queue: Queue) {}

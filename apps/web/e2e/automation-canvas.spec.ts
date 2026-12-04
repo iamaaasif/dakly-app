@@ -302,6 +302,71 @@ test('adds and saves an in-app team notice on the canvas', async ({ page, contex
   }
 });
 
+test('offers workflow handover when Chats is enabled and saves the action', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers, storeIds } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Pass the conversation to staff', templateKey: 'welcome_new_subscriber' },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const {
+    rows: [shop],
+  } = await db.pool.query<{ extensions: string[] }>('select extensions from stores where id=$1', [
+    storeIds[0],
+  ]);
+  try {
+    await db.pool.query(
+      "update stores set extensions=array_remove(extensions,'chats') where id=$1",
+      [storeIds[0]],
+    );
+    await page.goto(`/automations/${id}/canvas`);
+    await expect(page.getByRole('button', { name: 'Notify team', exact: true })).toBeVisible();
+    const handover = page.getByRole('button', { name: 'Hand to a person', exact: true });
+    await expect(handover).toHaveCount(0);
+
+    await db.pool.query('update stores set extensions=$2 where id=$1', [
+      storeIds[0],
+      shop!.extensions,
+    ]);
+    await page.reload();
+    await handover.click();
+    const step = page
+      .getByRole('list', { name: 'Workflow steps' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Hand to a person' });
+    await step.getByRole('button', { name: /^Edit step / }).click();
+    await expect(
+      page.getByText('Moves the customer’s active conversation to Needs you in Chats.'),
+    ).toBeVisible();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-handover');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'handover');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await expect(step).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: { steps: { handover_1: { kind: 'action', action: { action: 'hand_to_person' } } } },
+    });
+  } finally {
+    await db.pool.query('update stores set extensions=$2 where id=$1', [
+      storeIds[0],
+      shop!.extensions,
+    ]);
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
 test('shows the Messenger-only message in a COD confirmation', async ({
   page,
   context,
@@ -550,6 +615,61 @@ test('saves a split on a reply after the selected chat send', async ({
     await page.reload();
     await page.getByRole('button', { name: 'Edit step 3' }).click();
     await expect(picker).toHaveText('Replied after step 1');
+  } finally {
+    await db.pool.query('delete from automations where id=$1', [id]);
+    await db.pool.end();
+  }
+});
+
+test('saves a reply goal and exit for a message-triggered workflow', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const graph: AutomationGraph = {
+    ...branching,
+    trigger: { key: 'message_received', filters: [] },
+    goal: null,
+    exitConditions: [],
+    firstStepKey: 'pause',
+    steps: {
+      pause: { kind: 'wait', wait: { until: 'duration', minutes: 120 }, next: 'end' },
+      end: { kind: 'exit' },
+    },
+  };
+  const created = await context.request.post('/api/automations', {
+    headers,
+    data: { name: 'Stop a follow-up when the customer replies', graph },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  const settings = page.getByRole('dialog', { name: 'Workflow settings' });
+  async function openSettings() {
+    await page.getByRole('button', { name: 'Workflow options' }).click();
+    await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
+  }
+  try {
+    await page.goto(`/automations/${id}/canvas`);
+    await openSettings();
+    await settings.getByRole('button', { name: 'Set reply goal' }).click();
+    await settings.getByRole('button', { name: 'Add reply exit rule' }).click();
+    const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-reply-rules');
+    await mkdir(evidence, { recursive: true });
+    await screenshotBoth(page, evidence, 'reply-rules');
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const saved = await context.request.get(`/api/automations/${id}`, { headers });
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({
+      graph: { goal: { kind: 'replied' }, exitConditions: [{ kind: 'replied' }] },
+    });
+    await page.reload();
+    await openSettings();
+    await expect(settings.getByRole('button', { name: 'Remove reply goal' })).toBeVisible();
+    await expect(settings.getByText('Customer replies', { exact: true })).toHaveCount(2);
   } finally {
     await db.pool.query('delete from automations where id=$1', [id]);
     await db.pool.end();

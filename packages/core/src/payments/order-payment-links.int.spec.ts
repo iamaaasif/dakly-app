@@ -127,6 +127,65 @@ describe('Order payment links (Postgres)', () => {
     });
   });
 
+  it('keeps a legacy manual advance when replacing a link never sent to Nagad', async () => {
+    const orderId = await order();
+    const old = await link(orderId);
+    await f.connection.pool.query(
+      'update orders set advance_paid_poisha=3000, manual_advance_paid_poisha=null, cod_amount_poisha=378000 where id=$1',
+      [orderId],
+    );
+
+    const replacement = await link(orderId, { kind: 'full' });
+    expect(replacement.amountPoisha).toBe(378000);
+    expect(await f.row('orders', orderId)).toMatchObject({ manual_advance_paid_poisha: 3000 });
+    expect(await f.row('payment_intents', old.id)).toMatchObject({ voided_at: expect.any(String) });
+    await pay(replacement.id, 378000);
+    expect(await f.row('orders', orderId)).toMatchObject({
+      payment_status: 'paid',
+      advance_paid_poisha: 381000,
+      cod_amount_poisha: 0,
+    });
+  });
+
+  it('leaves a legacy balance untouched when the earlier link reached Nagad', async () => {
+    const orderId = await order();
+    const old = await link(orderId);
+    await payments.redirected(f.a, old.id, `gw-${old.id}`);
+    await f.connection.pool.query('update orders set manual_advance_paid_poisha=null where id=$1', [
+      orderId,
+    ]);
+
+    await expect(link(orderId)).rejects.toMatchObject({ code: 'ORDER_ADVANCE_BREAKDOWN_REQUIRED' });
+    expect(await f.row('orders', orderId)).toMatchObject({ manual_advance_paid_poisha: null });
+    expect(await f.row('payment_intents', old.id)).toMatchObject({ voided_at: null });
+  });
+
+  it.each(['cancelled', 'failed'] as const)(
+    'recovers a legacy manual advance only after a definite Nagad cancellation (%s)',
+    async (status) => {
+      const orderId = await order();
+      const old = await link(orderId);
+      await payments.redirected(f.a, old.id, `gw-${old.id}`);
+      const pending = (await repository.find(f.a, old.id))!;
+      await payments.applyStatus(f.a, old.id, { status }, pending.nextCheckAt!);
+      await f.connection.pool.query(
+        'update orders set advance_paid_poisha=3000, manual_advance_paid_poisha=null, cod_amount_poisha=378000 where id=$1',
+        [orderId],
+      );
+
+      const replacement = link(orderId, { kind: 'full' });
+      if (status === 'cancelled') {
+        await expect(replacement).resolves.toMatchObject({ amountPoisha: 378000 });
+        expect(await f.row('orders', orderId)).toMatchObject({ manual_advance_paid_poisha: 3000 });
+      } else {
+        await expect(replacement).rejects.toMatchObject({
+          code: 'ORDER_ADVANCE_BREAKDOWN_REQUIRED',
+        });
+        expect(await f.row('orders', orderId)).toMatchObject({ manual_advance_paid_poisha: null });
+      }
+    },
+  );
+
   it('records a verified advance on the order once, however often the job runs', async () => {
     const orderId = await order();
     const created = await link(orderId);

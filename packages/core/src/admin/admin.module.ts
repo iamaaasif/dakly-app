@@ -10,11 +10,13 @@ import { CodesModule } from '../auth/codes.module';
 import { SecurityNoticesModule } from '../auth/security-notices.module';
 import { UsersModule } from '../auth/users.module';
 import { BillingModule } from '../billing/billing.module';
+import { CampaignsModule } from '../campaigns/campaigns.module';
 import { ContactErasureModule } from '../contacts/contact-erasure.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { DataRequestsModule } from '../data-requests/data-requests.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
+import { MessagingModule } from '../messaging/messaging.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
@@ -33,6 +35,9 @@ import { WalletsModule } from '../wallets/wallets.module';
 import { AbuseReportsController } from './abuse-reports.controller';
 import { AbuseReportsRepository } from './abuse-reports.repository';
 import { AbuseReportsService } from './abuse-reports.service';
+import { AdminAnnouncementsController } from './admin-announcements.controller';
+import { AdminAnnouncementsRepository } from './admin-announcements.repository';
+import { AdminAnnouncementsService } from './admin-announcements.service';
 import { AdminHomeController } from './admin-home.controller';
 import { AdminHomeRepository } from './admin-home.repository';
 import { AdminHomeService, AI_DAILY_PLATFORM_BUDGET } from './admin-home.service';
@@ -73,10 +78,16 @@ import { StaffFactorsService } from './staff-factors.service';
 import { StaffHistoryController } from './staff-history.controller';
 import { StaffHistoryModule } from './staff-history.module';
 import { StaffIdentityModule } from './staff-identity.module';
+import { StaffLifecycleController } from './staff-lifecycle.controller';
+import { StaffLifecycleRepository } from './staff-lifecycle.repository';
+import { StaffLifecycleService } from './staff-lifecycle.service';
 import { StaffRecoveryHistoryService } from './staff-recovery-history.service';
 import { StaffRecoveryController } from './staff-recovery.controller';
 import { StaffRecoveryRepository } from './staff-recovery.repository';
 import { StaffRecoveryService } from './staff-recovery.service';
+import { StaffRosterController } from './staff-roster.controller';
+import { StaffRosterRepository } from './staff-roster.repository';
+import { StaffRosterService } from './staff-roster.service';
 import { StaffSessionsService } from './staff-sessions.service';
 import { StaffSupportController } from './staff-support.controller';
 import { StaffTokens } from './staff-tokens';
@@ -119,6 +130,8 @@ import { WalletCreditService } from './wallet-credit.service';
     ProviderHealthModule,
     AiCreditsModule,
     BillingModule,
+    CampaignsModule,
+    MessagingModule,
     InvoicesModule,
     ReconciliationModule,
     PaymentsModule,
@@ -129,8 +142,10 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   controllers: [
     AbuseReportsController,
+    AdminAnnouncementsController,
     AdminHomeController,
     AiRateController,
+    StaffLifecycleController,
     StaffRecoveryController,
     OwnerRecoveryHistoryController,
     StaffAuthController,
@@ -140,6 +155,7 @@ import { WalletCreditService } from './wallet-credit.service';
     OwnerSupportController,
     SupportController,
     StaffHistoryController,
+    StaffRosterController,
     WalletCreditController,
     AdminRefundController,
     SmsSenderReviewController,
@@ -156,6 +172,8 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   providers: [
     AbuseReportsRepository,
+    AdminAnnouncementsRepository,
+    AdminAnnouncementsService,
     AdminHomeRepository,
     AdminHomeService,
     {
@@ -164,6 +182,8 @@ import { WalletCreditService } from './wallet-credit.service';
     },
     AbuseReportsService,
     AdminPricingService,
+    StaffLifecycleRepository,
+    StaffLifecycleService,
     StaffRecoveryService,
     StaffRecoveryHistoryService,
     StaffRecoveryRepository,
@@ -190,6 +210,8 @@ import { WalletCreditService } from './wallet-credit.service';
     StaffFactorsService,
     StaffSessionsService,
     StaffAccessService,
+    StaffRosterRepository,
+    StaffRosterService,
     StaffAuditService,
     StaffAuditRepository,
     StaffAttempts,

@@ -8,12 +8,14 @@ import { AuditService } from '../audit/audit.service';
 import { CommentAutomationRepliesService } from '../comments/comment-automation-replies.service';
 import { ContactFollowUpsService } from '../contacts/contact-follow-ups.service';
 import { ContactsService } from '../contacts/contacts.service';
+import { InboxService } from '../messaging/inbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppError } from '../platform/errors/app-error';
 import type { ClaimedRun, RunClaim } from './automation-runs.repository';
 import { failed, goOn, runAction, type RunFacts, type StepResult } from './automation-step-rules';
 
 type ActionStep = Extract<AutomationStep, { kind: 'action' }>;
+type HandoverRun = Pick<ClaimedRun, 'contactId' | 'graph' | 'triggerKey'>;
 
 // A person gets one wording and keeps it on a retry; the next person's run id picks another, so the
 // lines rotate across the shop's commenters.
@@ -39,6 +41,7 @@ export class AutomationActionsService {
     private readonly followUps: Pick<ContactFollowUpsService, 'createFromAutomation'>,
     @Inject(NotificationsService)
     private readonly notifications: Pick<NotificationsService, 'notify'>,
+    @Inject(InboxService) private readonly inbox: Pick<InboxService, 'handOverFromWorkflow'>,
   ) {}
 
   // Comment replies call Meta outside the transaction that writes the step.
@@ -51,8 +54,8 @@ export class AutomationActionsService {
 
   async applyChanges(
     storeId: string,
-    run: Pick<ClaimedRun, 'automationId' | 'contactId'> & Pick<RunClaim, 'runId'>,
-    { followUpTitle, tagChange, teamNotice, step }: StepResult,
+    run: HandoverRun & Pick<ClaimedRun, 'automationId'> & Pick<RunClaim, 'runId'>,
+    { followUpTitle, handToPerson, tagChange, teamNotice, step }: StepResult,
     actor: AuditEntry['actor'],
   ): Promise<StepResult['step']> {
     if (tagChange) await this.applyTagChange(storeId, run, tagChange, actor);
@@ -74,7 +77,16 @@ export class AutomationActionsService {
         body: teamNotice,
         actionUrl: `/automations/${run.automationId}/canvas`,
       });
+    if (step && handToPerson && (await this.handOver(storeId, run)) === 'no_active_chat')
+      return { ...step, outcome: 'skipped' };
     return step;
+  }
+
+  private async handOver(storeId: string, { contactId, graph, triggerKey }: HandoverRun) {
+    if (graph.trigger.key !== 'message_received')
+      return this.inbox.handOverFromWorkflow(storeId, { contactId });
+    if (!triggerKey) return 'no_active_chat';
+    return this.inbox.handOverFromWorkflow(storeId, { contactId, inboundMessageId: triggerKey });
   }
 
   private async applyTagChange(

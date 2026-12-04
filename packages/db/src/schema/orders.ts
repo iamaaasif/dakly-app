@@ -173,6 +173,8 @@ export const orders = pgTable(
     deliveryChargePoisha: poisha('delivery_charge_poisha').notNull().default(0),
     isDeliveryChargeOverridden: boolean('is_delivery_charge_overridden').notNull().default(false),
     advancePaidPoisha: poisha('advance_paid_poisha').notNull().default(0),
+    // Null means an older order has no reliable split between manual advances and gateway funds.
+    manualAdvancePaidPoisha: poisha('manual_advance_paid_poisha'),
     // ORD-R5: computed by the service, never typed.
     codAmountPoisha: poisha('cod_amount_poisha').notNull(),
     codCollectedPoisha: poisha('cod_collected_poisha'),

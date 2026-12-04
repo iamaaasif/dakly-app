@@ -213,6 +213,7 @@ describe('AutomationRunsService', () => {
       automationId: AUTOMATION_ID,
       templateKey: null,
       contactId: CONTACT_ID,
+      triggerKey: 'trigger-1',
       status: 'running',
       currentStepKey: 'first',
       claimedAt,
@@ -509,6 +510,7 @@ describe('AutomationRunsService', () => {
         { record: async () => undefined } as AuditService,
         { createFromAutomation: async () => true },
         { notify: async () => undefined },
+        { handOverFromWorkflow: async () => 'no_active_chat' },
       ),
       { scheduleEventWait: async () => undefined },
     );

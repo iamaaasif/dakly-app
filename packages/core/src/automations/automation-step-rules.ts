@@ -37,6 +37,7 @@ export type RunFacts = {
   storeId: string;
   runId: string;
   contactId: string;
+  triggerKey?: string;
   tags: string[];
   tappedStepKeys: string[];
   wakeAt: Date | null;
@@ -105,6 +106,7 @@ export type StepResult = {
   tagChange?: TagChange;
   followUpTitle?: string;
   teamNotice?: string;
+  handToPerson?: true;
   next?: Omit<RunClaim, 'runId'>;
 };
 
@@ -175,6 +177,7 @@ export function runAction(
   } satisfies StepResult;
   if (action.action === 'create_task') return { ...done, followUpTitle: action.title };
   if (action.action === 'notify_team') return { ...done, teamNotice: action.text };
+  if (action.action === 'hand_to_person') return { ...done, handToPerson: true };
   if (action.action !== 'add_tag' && action.action !== 'remove_tag')
     return failed('This action is not available yet', now);
   const change = action.action === 'add_tag' ? 'add' : 'remove';
@@ -184,9 +187,7 @@ export function runAction(
   };
 }
 
-// Order confirmed and cancelled read the order that started the run. Paid and replies are not
-// built yet, so those exits cannot happen; publish
-// refuses the tap exit until taps on workflow messages are recorded. Tags carry no time, so a tag
+// Order confirmed and cancelled read the order that started the run. Tags carry no time, so a tag
 // the person already had counts as got.
 export type OrderProgress = {
   isConfirmed: boolean;
@@ -197,9 +198,17 @@ export type OrderProgress = {
 export function hasHappened(
   exit: ExitCondition,
   facts: RunFacts,
-  order: OrderProgress | undefined,
-  placedOrder: boolean,
+  {
+    order,
+    placedOrder,
+    replied,
+  }: {
+    order: OrderProgress | undefined;
+    placedOrder: boolean;
+    replied: boolean;
+  },
 ): boolean {
+  if (exit.kind === 'replied') return replied;
   if (exit.kind === 'placed_order') return placedOrder;
   if (exit.kind === 'order_confirmed') return !!order?.isConfirmed;
   if (exit.kind === 'order_cancelled') return !!order?.isCancelled;

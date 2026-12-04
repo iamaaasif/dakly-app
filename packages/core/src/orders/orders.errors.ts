@@ -22,6 +22,10 @@ const ORDER_ERRORS = {
     message: 'This order changed. Close the form and reopen it to edit.',
   },
   ORDER_NOT_EDITABLE: { status: 409, message: 'This order can no longer be edited' },
+  ORDER_ADVANCE_BREAKDOWN_REQUIRED: {
+    status: 409,
+    message: 'Reconcile the earlier payment link before making a new one',
+  },
   ORDER_ADVANCE_ALREADY_PAID: { status: 409, message: 'An advance has already been recorded' },
   ORDER_DELIVERED_QUANTITY_INVALID: {
     status: 400,

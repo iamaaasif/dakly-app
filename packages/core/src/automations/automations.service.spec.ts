@@ -60,7 +60,7 @@ class FakeAutomationsRepository {
   }
 }
 
-function serviceFor(graph: AutomationGraph) {
+function serviceFor(graph: AutomationGraph, { chatsEnabled = true } = {}) {
   const repository = new FakeAutomationsRepository();
   repository.automation = {
     id: AUTOMATION_ID,
@@ -81,6 +81,7 @@ function serviceFor(graph: AutomationGraph) {
     { now: () => now } as Clock,
     {
       sendingSettings: async () => ({ onlyOwnersAndAdminsApprove: true }),
+      settings: async () => ({ extensions: chatsEnabled ? ['chats'] : [] }),
     } as unknown as StoresService,
     {
       canApproveSends: () => true,
@@ -207,12 +208,16 @@ describe('AutomationsService publish checks', () => {
       'workflowFilters',
     ],
     [
-      'handing to a person',
+      'issuing a coupon',
       {
         ...welcome,
         firstStepKey: 'act',
         steps: {
-          act: { kind: 'action', action: { action: 'hand_to_person' }, next: 'end' },
+          act: {
+            kind: 'action',
+            action: { action: 'give_coupon', discount: { kind: 'free_delivery' }, validDays: 7 },
+            next: 'end',
+          },
           end: { kind: 'exit' },
         },
       },
@@ -229,6 +234,7 @@ describe('AutomationsService publish checks', () => {
     { action: 'add_tag', tag: 'vip' },
     { action: 'create_task', title: 'ফোন করুন' },
     { action: 'notify_team', text: 'একজন ক্রেতা অর্ডার করতে চান।' },
+    { action: 'hand_to_person' },
   ] as const)('publishes the $action action', async (action) => {
     const graph: AutomationGraph = {
       ...welcome,
@@ -239,6 +245,23 @@ describe('AutomationsService publish checks', () => {
       },
     };
     expect((await serviceFor(graph).publish(STORE_ID, AUTOMATION_ID, owner)).status).toBe('active');
+  });
+
+  it('refuses a handover workflow while Chats is disabled', async () => {
+    const graph: AutomationGraph = {
+      ...welcome,
+      firstStepKey: 'act',
+      steps: {
+        act: { kind: 'action', action: { action: 'hand_to_person' }, next: 'end' },
+        end: { kind: 'exit' },
+      },
+    };
+    await expect(
+      serviceFor(graph, { chatsEnabled: false }).publish(STORE_ID, AUTOMATION_ID, owner),
+    ).rejects.toMatchObject({
+      code: 'AUTOMATION_ACTION_UNAVAILABLE',
+      fields: [expect.objectContaining({ path: 'steps.act' })],
+    });
   });
 
   it('publishes a birthday workflow, whose dates live on contacts', async () => {

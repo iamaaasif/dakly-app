@@ -38,6 +38,7 @@ import { CampaignMessageTotalsRepository } from './campaign-message-totals.repos
 import { CampaignMessengerSender } from './campaign-messenger-sender.service';
 import { CampaignReceiptReconciler } from './campaign-receipt-reconciler.service';
 import { CampaignRecommendedTimeService } from './campaign-recommended-time.service';
+import { CampaignRecoveryService } from './campaign-recovery.service';
 import { CampaignResultsRepository } from './campaign-results.repository';
 import { CampaignResultsService } from './campaign-results.service';
 import { CampaignSenderService } from './campaign-sender.service';
@@ -108,6 +109,7 @@ import { CampaignsService } from './campaigns.service';
     CampaignsService,
     CampaignMessengerSender,
     CampaignReceiptReconciler,
+    CampaignRecoveryService,
     CampaignSenderService,
     CampaignFundingService,
   ],
@@ -115,6 +117,7 @@ import { CampaignsService } from './campaigns.service';
     CampaignApprovalService,
     CampaignCountsService,
     CampaignFundingService,
+    CampaignRecoveryService,
     CampaignsService,
   ],
 })
