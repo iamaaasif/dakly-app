@@ -29,6 +29,7 @@ import { ReconciliationModule } from '../reconciliation/reconciliation.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SmsModule } from '../sms/sms.module';
 import { SmsSendersModule } from '../sms-senders/sms-senders.module';
+import { SocialRecoveryModule } from '../social/social-recovery.module';
 import { StoresModule } from '../stores/stores.module';
 import { TeamModule } from '../team/team.module';
 import { WalletsModule } from '../wallets/wallets.module';
@@ -46,6 +47,8 @@ import { AdminPricingService } from './admin-pricing.service';
 import { AiRateController } from './ai-rate.controller';
 import { BreakGlassController } from './break-glass.controller';
 import { BreakGlassService } from './break-glass.service';
+import { CompanyReportsController } from './company-reports.controller';
+import { CompanyReportsService } from './company-reports.service';
 import { DataRequestAdminController } from './data-request-admin.controller';
 import { DataRequestAdminService } from './data-request-admin.service';
 import { KillSwitchAdminService } from './kill-switch-admin.service';
@@ -137,6 +140,7 @@ import { WalletCreditService } from './wallet-credit.service';
     PaymentsModule,
     DataRequestsModule,
     ContactErasureModule,
+    SocialRecoveryModule,
     StoresModule,
     NotificationsModule,
   ],
@@ -144,6 +148,7 @@ import { WalletCreditService } from './wallet-credit.service';
     AbuseReportsController,
     AdminAnnouncementsController,
     AdminHomeController,
+    CompanyReportsController,
     AiRateController,
     StaffLifecycleController,
     StaffRecoveryController,
@@ -176,6 +181,7 @@ import { WalletCreditService } from './wallet-credit.service';
     AdminAnnouncementsService,
     AdminHomeRepository,
     AdminHomeService,
+    CompanyReportsService,
     {
       provide: AI_DAILY_PLATFORM_BUDGET,
       useFactory: () => loadEnv().AI_DAILY_PLATFORM_BUDGET_MICRO_USD ?? null,

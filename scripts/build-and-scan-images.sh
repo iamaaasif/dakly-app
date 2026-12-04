@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-prefix="${1:?usage: build-and-scan-images.sh <image-prefix> <tag>}"
-tag="${2:?usage: build-and-scan-images.sh <image-prefix> <tag>}"
+prefix="${1:?usage: build-and-scan-images.sh <image-prefix> <tag> [reports-dir]}"
+tag="${2:?usage: build-and-scan-images.sh <image-prefix> <tag> [reports-dir]}"
 scanner_dir="$(mktemp -d)"
 trap 'rm -rf "$scanner_dir"' EXIT
+reports_dir="${3:-$scanner_dir}"
+mkdir -p "$reports_dir"
 
 grype_release=0.122.1
 artifact="grype_${grype_release}_linux_amd64.tar.gz"
@@ -16,10 +18,13 @@ printf '%s  %s\n' "$checksum" "$scanner_dir/$artifact" | sha256sum --check --sta
 tar --extract --gzip --file "$scanner_dir/$artifact" --directory "$scanner_dir" grype
 printf 'ignore: []\n' >"$scanner_dir/grype.yml"
 
+reports=()
 for target in api worker web migrate; do
   image="${prefix}-${target}:${tag}"
   echo "Building and scanning $image"
   docker build --pull --target "$target" -f deploy/Dockerfile -t "$image" .
-  "$scanner_dir/grype" --config "$scanner_dir/grype.yml" "docker:$image" --output json >"$scanner_dir/scan.json"
-  node scripts/check-release-scan.mjs "$scanner_dir/scan.json"
+  report="$reports_dir/$target.json"
+  "$scanner_dir/grype" --config "$scanner_dir/grype.yml" "docker:$image" --output json >"$report"
+  reports+=("$report")
 done
+node scripts/check-release-scan.mjs "${reports[@]}"

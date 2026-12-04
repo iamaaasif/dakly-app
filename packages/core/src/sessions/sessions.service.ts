@@ -82,6 +82,7 @@ export class SessionsService {
       canExportOrders: canViewOrders && access.exportLists,
       canPrintShippingLabels: canViewOrders && access.seeFullPhone,
       canEditOrders: can('sales', 'orders', 'edit'),
+      canRecordShopRefund: can('sales', 'orders', 'edit') && this.team.canRecordShopRefund(access),
       canViewDueBook: can('physical_shop', 'dueBook', 'view'),
       canViewBilling: this.team.canAccess(access, 'billing', 'view'),
       canEditDueBook: can('physical_shop', 'dueBook', 'edit'),

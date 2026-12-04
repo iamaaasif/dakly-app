@@ -1008,8 +1008,8 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
     })
   ).json() as { id: string; amountPoisha: number };
   await f.admin.pool.query(
-    "update payment_intents set status='succeeded', verified_amount_poisha=amount_poisha where id=$1",
-    [link.id],
+    "update payment_intents set status='succeeded', verified_amount_poisha=amount_poisha, gateway_transaction_id=$2 where id=$1",
+    [link.id, `fake-nagad-${link.id}`],
   );
   const url = (id: string) => `/orders/${orderId}/payment-links/${id}/refunds`;
   const input = {
@@ -1018,6 +1018,12 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
     reason: 'Returned in the Nagad panel',
     gatewayReference: 'refund-42',
   };
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  const readOnlyLinks = await f.request(a.member, 'GET', `/orders/${orderId}/payment-links`);
+  expect(readOnlyLinks.statusCode).toBe(200);
+  expect(readOnlyLinks.json()).toMatchObject([{ refundablePoisha: 0, gatewayTransactionId: null }]);
   await hidden(b, 'POST', url, link.id, () => input);
   expect((await f.request(a.member, 'POST', url(link.id), input)).statusCode).toBe(403);
   await success(a, 'POST', url(link.id), 400, { ...input, approvedWithTwoFactor: true });
@@ -1027,7 +1033,11 @@ fixture('POST /orders/:orderId/payment-links/:intentId/refunds', async () => {
   });
   expect(await f.row('orders', orderId)).toMatchObject({ cod_amount_poisha: 3000 });
   expect((await success(a, 'GET', `/orders/${orderId}/payment-links`, 200)).json()).toMatchObject([
-    { id: link.id, refundablePoisha: link.amountPoisha - 3000 },
+    {
+      id: link.id,
+      refundablePoisha: link.amountPoisha - 3000,
+      gatewayTransactionId: `fake-nagad-${link.id}`,
+    },
   ]);
 });
 

@@ -62,7 +62,13 @@ jobs:
         env:
           REGISTRY: ${{ vars.DAKLY_REGISTRY }}
           TAG: ${{ github.event.workflow_run.head_sha }}
-        run: bash scripts/build-and-scan-images.sh "$REGISTRY/dakly" "$TAG"
+        run: bash scripts/build-and-scan-images.sh "$REGISTRY/dakly" "$TAG" "$RUNNER_TEMP/release-scan"
+      - name: Keep release image scan reports
+        if: ${{ !cancelled() && steps.registry.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-image-scan-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/release-scan/*.json
       - if: steps.registry.outputs.ready == 'true'
         uses: docker/login-action@v3
         with:
