@@ -43,6 +43,18 @@ export class StoreClosureService {
     return toResponse(store.status, store.deleteAfter);
   }
 
+  // Callers hold the store lock so recovery and checkout use the same ordering.
+  async subscriptionPaymentWindow(storeId: string) {
+    const store = await this.repository.find(storeId);
+    if (!store || store.status === 'closing') return { accepting: false } as const;
+    const recovery = await this.audit.history(storeId, {
+      entityType: 'store',
+      entityId: storeId,
+      action: 'store.closure_undone',
+    });
+    return { accepting: true, after: recovery.at(-1)?.createdAt } as const;
+  }
+
   async close(
     storeId: string,
     input: CloseStoreInput,
