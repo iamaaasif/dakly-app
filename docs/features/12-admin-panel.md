@@ -174,6 +174,8 @@ The queue lists verified live Dakly billing payments with no settlement confirma
 
 Super admins and Ops can list, schedule and cancel announcements through `/admin/announcements`. Both translations, the audience and a start and end time are required. Scheduling and cancellation each write one staff audit entry with a reason. Shop display and the staff editor follow in separate slices.
 
+The shop announcement API returns active notices using the signed-in shop and its current plan. It excludes cancelled notices, notices outside their scheduled window and notices for other audiences. The shop response contains the bilingual messages and their display settings. The shop workspace displays banners and presents modals one at a time. Staff on the shop account can switch between Bangla and English. A modal dismissal applies to the current shop workspace.
+
 #### Metrics
 
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.

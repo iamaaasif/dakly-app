@@ -4798,6 +4798,90 @@ fixture('GET /audit-log', async () => {
   expect((await f.request(a.owner, 'GET', `/audit-log?storeId=${b.id}`)).statusCode).toBe(400);
 });
 
+fixture('GET /announcements', async () => {
+  const { a, b } = await pair();
+  const alternatePlan = randomUUID();
+  const ids: string[] = [];
+  const now = Date.now();
+  const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+  const add = async (
+    title: string,
+    audience:
+      { kind: 'all' } | { kind: 'shops'; storeIds: string[] } | { kind: 'plan'; planId: string },
+    window = { startsAt: at(-15), endsAt: at(15), cancelledAt: null as string | null },
+  ) => {
+    const id = randomUUID();
+    ids.push(`announcement:${id}`);
+    await f.admin.pool.query('insert into platform_settings(key,value) values($1,$2::jsonb)', [
+      `announcement:${id}`,
+      JSON.stringify({
+        id,
+        kind: 'announcement',
+        display: 'banner',
+        audience,
+        english: { title, body: title },
+        bangla: { title: 'ঘোষণা', body: 'একটি ঘোষণা' },
+        createdAt: at(-30),
+        ...window,
+      }),
+    ]);
+    return id;
+  };
+
+  try {
+    await f.admin.pool.query(
+      "insert into plans(id,code,name,monthly_price_poisha,yearly_price_poisha,limits,is_public) values($1::uuid,$1::text,'Announcement audience fixture',0,0,'{}',false)",
+      [alternatePlan],
+    );
+    await f.admin.pool.query('update subscriptions set plan_id=$2 where store_id=$1', [
+      b.id,
+      alternatePlan,
+    ]);
+    const all = await add('Every shop', { kind: 'all' });
+    const shopA = await add('Only A', { kind: 'shops', storeIds: [a.id.toUpperCase()] });
+    const shopB = await add('Only B', { kind: 'shops', storeIds: [b.id] });
+    const planB = await add('B’s current plan', {
+      kind: 'plan',
+      planId: alternatePlan.toUpperCase(),
+    });
+    const future = await add(
+      'Upcoming',
+      { kind: 'all' },
+      { startsAt: at(15), endsAt: at(30), cancelledAt: null },
+    );
+    const past = await add(
+      'Past',
+      { kind: 'all' },
+      { startsAt: at(-30), endsAt: at(-15), cancelledAt: null },
+    );
+    const cancelled = await add(
+      'Cancelled',
+      { kind: 'all' },
+      { startsAt: at(-15), endsAt: at(15), cancelledAt: at(-10) },
+    );
+
+    const responseA = await f.request(a.member, 'GET', `/announcements?storeId=${b.id}`);
+    expect(responseA.statusCode, responseA.body).toBe(200);
+    const responseB = await success(b, 'GET', '/announcements', 200);
+    for (const [response, allowed, excluded] of [
+      [responseA, [all, shopA], [shopB, planB, future, past, cancelled]],
+      [responseB, [all, shopB, planB], [shopA, future, past, cancelled]],
+    ] as const) {
+      const items = response.json().items as { id: string; audience?: unknown }[];
+      expect(items.map(({ id }) => id)).toEqual(expect.arrayContaining([...allowed]));
+      for (const id of excluded) expect(items.some((item) => item.id === id)).toBe(false);
+      expect(items.every((item) => !('audience' in item))).toBe(true);
+    }
+  } finally {
+    await f.admin.pool.query('delete from platform_settings where key=any($1::text[])', [ids]);
+    await f.admin.pool.query('update subscriptions set plan_id=$2 where store_id=$1', [
+      b.id,
+      f.plan,
+    ]);
+    await f.admin.pool.query('delete from plans where id=$1', [alternatePlan]);
+  }
+});
+
 fixture('GET /dashboard', async () => {
   const { a, b } = await pair();
   const reports = app.get(AnalyticsService);
