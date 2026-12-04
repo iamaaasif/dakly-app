@@ -1711,7 +1711,7 @@ describe('Campaign sender (Postgres)', () => {
       const authorized = await authorize(...args);
       expect(authorized).toBe(true);
       await admin.pool.query(
-        "update contacts set phone = '01999000001' where store_id = $1 and phone = $2",
+        "update contacts set phone = '01999007482' where store_id = $1 and phone = $2",
         [storeId, phones[0]],
       );
       return authorized;
