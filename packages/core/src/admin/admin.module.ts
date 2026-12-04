@@ -10,11 +10,13 @@ import { CodesModule } from '../auth/codes.module';
 import { SecurityNoticesModule } from '../auth/security-notices.module';
 import { UsersModule } from '../auth/users.module';
 import { BillingModule } from '../billing/billing.module';
+import { CampaignsModule } from '../campaigns/campaigns.module';
 import { ContactErasureModule } from '../contacts/contact-erasure.module';
 import { ContactsModule } from '../contacts/contacts.module';
 import { DataRequestsModule } from '../data-requests/data-requests.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
+import { MessagingModule } from '../messaging/messaging.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { CacheModule } from '../platform/cache/cache.module';
@@ -119,6 +121,8 @@ import { WalletCreditService } from './wallet-credit.service';
     ProviderHealthModule,
     AiCreditsModule,
     BillingModule,
+    CampaignsModule,
+    MessagingModule,
     InvoicesModule,
     ReconciliationModule,
     PaymentsModule,

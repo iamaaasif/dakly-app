@@ -15,6 +15,10 @@ import { createDatabase } from '@dakly/db/client';
 import { AiModule } from '../ai/ai.module';
 import { AiService } from '../ai/ai.service';
 import { AuthModule } from '../auth/auth.module';
+import { CampaignApprovalService } from '../campaigns/campaign-approval.service';
+import { CampaignSenderService } from '../campaigns/campaign-sender.service';
+import { ChannelDispatchService } from '../messaging/channel-dispatch.service';
+import { QueuedMessageRecoveryService } from '../messaging/queued-message-recovery.service';
 import { DatabaseModule } from '../platform/database/database.module';
 import { StaffTransaction } from '../platform/database/staff-transaction';
 import { AppErrorFilter } from '../platform/errors/app-error.filter';
@@ -112,6 +116,87 @@ const auditActions = async (storeId: string) =>
       [storeId],
     )
   ).rows.map((row) => row.action);
+async function queueReply(
+  storeId: string,
+  {
+    errorCode = null,
+    channel = 'website',
+  }: { errorCode?: string | null; channel?: 'website' | 'messenger' } = {},
+) {
+  const [connectionId, contactId, identityId, conversationId, messageId] = Array.from(
+    { length: 5 },
+    () => randomUUID(),
+  );
+  const pool = database.pool;
+  const kind = channel === 'website' ? 'website' : 'facebook_page';
+  await pool.query(
+    "insert into channel_connections(id, store_id, kind, external_account_id, display_name, connected_at) values($1::uuid,$2,$3,$1::text,'Fixture connection',now()) on conflict do nothing",
+    [connectionId, storeId, kind],
+  );
+  const {
+    rows: [connection],
+  } = await pool.query<{ id: string }>(
+    "select id from channel_connections where store_id=$1 and (id=$2 or ($3='website' and kind='website'))",
+    [storeId, connectionId, channel],
+  );
+  await pool.query(
+    "insert into contacts(id, store_id, name, source, kind) values($1,$2,'Visitor',$3,'customer')",
+    [contactId, storeId, channel],
+  );
+  await pool.query(
+    'insert into contact_identities(id,store_id,contact_id,channel_connection_id,channel,external_id) values($1::uuid,$2,$3,$4,$5,$1::text)',
+    [identityId, storeId, contactId, connection!.id, channel],
+  );
+  await pool.query(
+    'insert into conversations(id,store_id,contact_id,channel_connection_id,channel) values($1,$2,$3,$4,$5)',
+    [conversationId, storeId, contactId, connection!.id, channel],
+  );
+  await pool.query(
+    `insert into messages(id,store_id,conversation_id,direction,author_type,kind,body,recipient_identity_id,send_category,status,error_code)
+     values($1,$2,$3,'out','system','text','Test reply',$4,$5,'queued',$6)`,
+    [
+      messageId,
+      storeId,
+      conversationId,
+      identityId,
+      channel === 'website' ? 'transactional' : 'marketing',
+      errorCode,
+    ],
+  );
+  return { messageId, contactId };
+}
+
+async function queueCampaign(
+  storeId: string,
+  state: 'approving' | 'scheduled' | 'sending' | 'paused' | 'draft' | 'cancelled',
+) {
+  const id = randomUUID();
+  const connectionId = randomUUID();
+  await database.pool.query(
+    "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values($1::uuid,$2,'facebook_page',$1::text,'Page')",
+    [connectionId, storeId],
+  );
+  const {
+    rows: [row],
+  } = await database.pool.query<{ approved_at: Date }>(
+    `insert into campaigns(id,store_id,name,status,channel,content,approved_at,scheduled_for,channel_connection_id,pause_reason,settlement_pending_at)
+     values($1,$2,'Campaign fixture',$3,'messenger','{"text":"An offer","buttons":[]}',
+       case when $3='draft' then null else now() end,
+       case when $3='scheduled' then now() + interval '1 day' else null end,
+       $4,case when $3='paused' then 'manual' else null end,case when $3='cancelled' then now() else null end)
+     returning approved_at`,
+    [id, storeId, state, connectionId],
+  );
+  return { id, approvedAt: row!.approved_at };
+}
+
+async function rowState(table: 'campaigns' | 'campaign_recipients' | 'messages', id: string) {
+  const {
+    rows: [row],
+  } = await database.pool.query(`select * from ${table} where id=$1`, [id]);
+  return row;
+}
+
 const errorCode = (response: { json: () => { error: { code: string } } }) =>
   response.json().error.code;
 
@@ -139,7 +224,17 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await database.pool.query('delete from data_requests where store_id=any($1::uuid[])', [storeIds]);
-  for (const table of ['audit_log', 'subscriptions', 'contacts'])
+  for (const table of [
+    'audit_log',
+    'subscriptions',
+    'campaigns',
+    'messages',
+    'conversations',
+    'contact_identities',
+    'contacts',
+    'channel_connections',
+    'outbox_events',
+  ])
     await database.pool.query(`delete from ${table} where store_id=any($1::uuid[])`, [storeIds]);
   for (const table of [
     'staff_identity_contacts',
@@ -260,6 +355,159 @@ describe('Staff reopening of a closing store', () => {
     expect(response.json()).toEqual({ status: 'active', deleteAfter: null });
     expect(await storeStatus(f.storeId)).toBe('active');
     expect(await auditActions(f.storeId)).toEqual(['store.reopened']);
+  });
+
+  it('retires pre-closure campaign work and widget replies before the store can send again', async () => {
+    const f = await fixture('super_admin');
+    const other = await fixture();
+    const old = await queueReply(f.storeId);
+    const uncertain = await queueReply(f.storeId, { errorCode: 'send_unconfirmed' });
+    const foreign = await queueReply(other.storeId);
+    const claimed = await queueReply(f.storeId);
+    const ambiguous = await queueReply(f.storeId);
+    const approving = await queueCampaign(f.storeId, 'approving');
+    const scheduled = await queueCampaign(f.storeId, 'scheduled');
+    const sending = await queueCampaign(f.storeId, 'sending');
+    const paused = await queueCampaign(f.storeId, 'paused');
+    const draft = await queueCampaign(f.storeId, 'draft');
+    const alreadyCancelled = await queueCampaign(f.storeId, 'cancelled');
+    const foreignCampaign = await queueCampaign(other.storeId, 'sending');
+    const queuedRecipient = randomUUID();
+    const acceptedRecipient = randomUUID();
+    const claimedRecipient = randomUUID();
+    const retryingRecipient = randomUUID();
+    await database.pool.query(
+      `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,claimed_at,provider_message_id)
+       values($1,$3,$4,$5,'queued',null,null),($2,$3,$4,$6,'sending',now(),'accepted')`,
+      [
+        queuedRecipient,
+        acceptedRecipient,
+        f.storeId,
+        sending.id,
+        old.contactId,
+        uncertain.contactId,
+      ],
+    );
+
+    const {
+      rows: [, retry],
+    } = await database.pool.query<{ dispatch_started_at: Date }>(
+      `insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,claimed_at,dispatch_started_at)
+       values($1,$3,$4,$5,'sending',now(),null),
+             ($2,$3,$4,$6,'sending',now(),now() - interval '2 minutes')
+       returning dispatch_started_at`,
+      [
+        claimedRecipient,
+        retryingRecipient,
+        f.storeId,
+        sending.id,
+        claimed.contactId,
+        ambiguous.contactId,
+      ],
+    );
+    const cancelledCampaignClaim = randomUUID();
+    await database.pool.query(
+      "insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,claimed_at) values($1,$2,$3,$4,'sending',now())",
+      [cancelledCampaignClaim, f.storeId, alreadyCancelled.id, old.contactId],
+    );
+    const synchronous = await queueReply(f.storeId, { channel: 'messenger' });
+    const inFlightRecipient = randomUUID();
+    await database.pool.query(
+      "insert into campaign_recipients(id,store_id,campaign_id,contact_id,status,claimed_at,dispatch_started_at) values($1,$2,$3,$4,'sending',now(),now())",
+      [inFlightRecipient, f.storeId, sending.id, synchronous.contactId],
+    );
+
+    const close = await request(f.storeId, 'store_delete');
+    expect((await claim(f, close)).statusCode).toBe(204);
+    expect((await complete(f, close)).statusCode).toBe(204);
+    expect(await storeStatus(f.storeId)).toBe('closing');
+    expect((await reopen(f)).statusCode).toBe(201);
+    expect(await storeStatus(f.storeId)).toBe('active');
+
+    expect(await rowState('messages', old.messageId)).toMatchObject({
+      status: 'failed',
+      error_code: 'store_inactive',
+    });
+    for (const campaign of [approving, scheduled, sending, paused])
+      expect(await rowState('campaigns', campaign.id)).toMatchObject({ status: 'cancelled' });
+    expect(await rowState('campaign_recipients', queuedRecipient)).toMatchObject({
+      status: 'cancelled',
+    });
+    expect(await rowState('campaign_recipients', claimedRecipient)).toMatchObject({
+      status: 'cancelled',
+      claimed_at: null,
+    });
+    expect(await rowState('campaign_recipients', retryingRecipient)).toMatchObject({
+      status: 'sending',
+      claimed_at: retry!.dispatch_started_at,
+      dispatch_started_at: retry!.dispatch_started_at,
+    });
+    expect(await rowState('campaign_recipients', acceptedRecipient)).toMatchObject({
+      status: 'sending',
+      provider_message_id: 'accepted',
+    });
+    expect(await rowState('campaigns', sending.id)).toMatchObject({
+      settlement_pending_at: expect.any(Date),
+    });
+    expect(await rowState('campaigns', draft.id)).toMatchObject({ status: 'draft' });
+    expect(await rowState('campaigns', foreignCampaign.id)).toMatchObject({ status: 'sending' });
+
+    const dispatch = app.get(ChannelDispatchService);
+    await dispatch.sendQueuedMessage(f.storeId, old.messageId);
+    await app.get(CampaignApprovalService).build(f.storeId, approving);
+    await app.get(CampaignSenderService).sendBatch(f.storeId, sending.id);
+    expect(await rowState('campaigns', approving.id)).toMatchObject({ status: 'cancelled' });
+    expect(await rowState('campaign_recipients', queuedRecipient)).toMatchObject({
+      status: 'cancelled',
+    });
+    expect(await rowState('campaign_recipients', cancelledCampaignClaim)).toMatchObject({
+      status: 'cancelled',
+      claimed_at: null,
+    });
+    const authorized = await rowState('campaign_recipients', inFlightRecipient);
+    expect(authorized).toMatchObject({ status: 'sending', claimed_at: expect.any(Date) });
+    expect(authorized.claimed_at).toEqual(authorized.dispatch_started_at);
+    const failures = await database.pool.query(
+      "select id from outbox_events where store_id=$1 and type='message.failed' and payload->>'messageId'=$2",
+      [f.storeId, old.messageId],
+    );
+    expect(failures.rowCount).toBe(1);
+    expect(await rowState('messages', synchronous.messageId)).toMatchObject({ status: 'queued' });
+    expect(await rowState('messages', old.messageId)).toMatchObject({ status: 'failed' });
+    expect(await rowState('messages', uncertain.messageId)).toMatchObject({
+      status: 'queued',
+      error_code: 'send_unconfirmed',
+    });
+    expect(errorCode(await reopen(f))).toBe('STORE_REOPEN_NOT_ALLOWED');
+    expect(await rowState('messages', foreign.messageId)).toMatchObject({ status: 'queued' });
+    const fresh = await queueReply(f.storeId);
+    await dispatch.sendQueuedMessage(f.storeId, fresh.messageId);
+    expect(await rowState('messages', fresh.messageId)).toMatchObject({ status: 'sent' });
+  });
+
+  it('rolls back reopening and cancellations when retiring queued work fails', async () => {
+    const f = await fixture();
+    const campaign = await queueCampaign(f.storeId, 'scheduled');
+    const pending = await queueReply(f.storeId);
+    await database.pool.query(
+      "update stores set status='closing', delete_after = now() + interval '10 days' where id=$1",
+      [f.storeId],
+    );
+    const failure = vi
+      .spyOn(app.get(QueuedMessageRecoveryService), 'cancelBeforeRecovery')
+      .mockRejectedValueOnce(new Error('Queue update failed'));
+    try {
+      expect((await reopen(f)).statusCode).toBe(500);
+      expect(await storeStatus(f.storeId)).toBe('closing');
+      expect(await auditActions(f.storeId)).toEqual([]);
+      expect(await rowState('campaigns', campaign.id)).toMatchObject({ status: 'scheduled' });
+      expect(await rowState('messages', pending.messageId)).toMatchObject({ status: 'queued' });
+    } finally {
+      failure.mockRestore();
+    }
+    expect((await reopen(f)).statusCode).toBe(201);
+    expect(await rowState('campaigns', campaign.id)).toMatchObject({ status: 'cancelled' });
+    expect(await rowState('messages', pending.messageId)).toMatchObject({ status: 'failed' });
   });
 
   it('refuses a store that is not closing, or a missing confirmation', async () => {
