@@ -117,6 +117,50 @@ describe('Meta webhook messages', () => {
     ]);
   });
 
+  it.each(['page', 'instagram'] as const)(
+    'keeps only an explicit customer message parent from %s',
+    (object) => {
+      const parent = 'm_private-exact';
+      const received = (mid: string, reply_to?: unknown, flags: object = {}) => ({
+        ...message,
+        message: { ...message.message, mid, reply_to, ...flags },
+      });
+      const parsed = parseMetaWebhook({
+        object,
+        entry: [
+          {
+            id: '10001',
+            messaging: [
+              received('quoted', { mid: parent }),
+              received('ordinary'),
+              received('story', { mid: parent, story: { id: 'story-id' } }),
+              received('self-reply', { mid: parent, is_self_reply: true }),
+              received('empty-parent', { mid: '' }),
+              received('invalid-parent', { mid: 42 }),
+              received('same-id', { mid: 'same-id' }),
+              received('echo', { mid: parent }, { is_echo: true }),
+              received('self', { mid: parent }, { is_self: true }),
+            ],
+          },
+        ],
+      });
+      expect(
+        parsed.map(({ externalMessageId, replyToExternalMessageId }) => [
+          externalMessageId,
+          replyToExternalMessageId,
+        ]),
+      ).toEqual([
+        ['quoted', parent],
+        ['ordinary', undefined],
+        ['story', undefined],
+        ['self-reply', undefined],
+        ['empty-parent', undefined],
+        ['invalid-parent', undefined],
+        ['same-id', undefined],
+      ]);
+    },
+  );
+
   it('maps audio to a voice note and skips shares and locations', () => {
     const attachments = [
       { type: 'audio', payload: { url: 'https://cdn.example.test/voice' } },

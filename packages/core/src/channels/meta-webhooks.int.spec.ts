@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDatabase } from '@dakly/db/client';
 import type { ChannelDriver } from '@dakly/providers/channel/channel-driver';
 
+import { CommentsService } from '../comments/comments.service';
 import { Clock } from '../platform/clock';
 import { resetEnvForTests } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
@@ -602,6 +603,95 @@ describe('Meta webhook intake', () => {
       await admin.pool.query('delete from stores where id = $1', [storeId]);
     }
   });
+
+  it.each([
+    ['page', 'facebook_page', 'messenger'],
+    ['instagram', 'instagram', 'instagram'],
+  ] as const)(
+    'routes a signed %s quote to the exact scoped reply and leaves an ordinary answer alone',
+    async (object, kind, channel) => {
+      const storeId = randomUUID();
+      const account = randomUUID();
+      const eventTime = Date.now() - 30_000;
+      const original = 'm_private_reply';
+      const [quotedId, ordinaryId] = [randomUUID(), randomUUID()];
+      await admin.pool.query('insert into stores (id, name) values ($1, $2)', [
+        storeId,
+        'Quote shop',
+      ]);
+      const record = vi.spyOn(app.get(CommentsService), 'recordPrivateReplyResponse');
+
+      try {
+        await admin.pool.query(
+          `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+           values ($1::uuid, $2, $3, $1::text, 'Quote channel', $4)`,
+          [account, storeId, kind, new Date(eventTime - 120_000)],
+        );
+        const address = {
+          sender: { id: 'quote-sender' },
+          recipient: { id: account },
+          timestamp: eventTime,
+        };
+        const body = JSON.stringify({
+          object,
+          entry: [
+            {
+              id: account,
+              messaging: [
+                {
+                  ...address,
+                  message: { mid: quotedId, text: 'এটা নেব', reply_to: { mid: original } },
+                },
+                { ...address, message: { mid: ordinaryId, text: 'ধন্যবাদ' } },
+              ],
+            },
+          ],
+        });
+        expect((await post(body)).statusCode).toBe(200);
+        const [received] = await stored(body);
+        await app.get(ProcessWebhookEventJob).handle({ webhookEventId: received!.id }, true);
+
+        const {
+          rows: [quote],
+        } = await admin.pool.query(
+          `select m.id, m.sender_identity_id, m.conversation_id, c.contact_id
+             from messages m join conversations c on c.store_id = m.store_id and c.id = m.conversation_id
+            where m.store_id = $1 and m.external_id = $2`,
+          [storeId, quotedId],
+        );
+        const { rows: events } = await admin.pool.query(
+          "select payload from outbox_events where store_id = $1 and type = 'message.received'",
+          [storeId],
+        );
+        const reply = {
+          messageId: quote.id,
+          conversationId: quote.conversation_id,
+          contactId: quote.contact_id,
+          connectionId: account,
+          identityId: quote.sender_identity_id,
+          replyToExternalMessageId: original,
+        };
+        expect(record).toHaveBeenCalledTimes(1);
+        expect(record).toHaveBeenCalledWith(storeId, reply);
+        expect(events).toHaveLength(2);
+        expect(events.filter(({ payload }) => 'replyToExternalMessageId' in payload)).toEqual([
+          { payload: { channel, ...reply } },
+        ]);
+      } finally {
+        record.mockRestore();
+        for (const table of [
+          'outbox_events',
+          'messages',
+          'conversations',
+          'contact_identities',
+          'contacts',
+          'channel_connections',
+        ])
+          await admin.pool.query(`delete from ${table} where store_id = $1`, [storeId]);
+        await admin.pool.query('delete from stores where id = $1', [storeId]);
+      }
+    },
+  );
 
   it('turns a signed button tap into a postback event for the store', async () => {
     const storeId = randomUUID();

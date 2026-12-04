@@ -25,6 +25,7 @@ import {
   inboundAttachments,
   inboundPreview,
 } from './inbound-attachment-input';
+import { publishInboundMessage, type RecordQuotedReply } from './inbound-message-events';
 import { InboundMessagingRepository } from './inbound-messaging.repository';
 import { messagingError } from './messaging.errors';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
@@ -65,7 +66,11 @@ export class MessagingService {
     @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
-  receiveInboundMessage(storeId: string, input: InboundMessageInput): Promise<ReceiveOutcome> {
+  receiveInboundMessage(
+    storeId: string,
+    input: InboundMessageInput,
+    recordQuotedReply?: RecordQuotedReply,
+  ): Promise<ReceiveOutcome> {
     return this.transaction.run(storeId, async () => {
       const connection = await this.connections.findInbound(storeId, input);
       if (!connection) return 'unknown_account';
@@ -80,7 +85,12 @@ export class MessagingService {
       const externalIdentity = [connection.id, input.externalMessageId];
       const idempotencyKey = `inbound:${hashToken(JSON.stringify(externalIdentity)).toString('hex')}`;
       if (!(await this.inbound.claimMessageKey(storeId, idempotencyKey))) return 'duplicate';
-      return this.storeInbound(storeId, input, { ...connection, idempotencyKey });
+      return this.storeInbound(
+        storeId,
+        input,
+        { ...connection, idempotencyKey },
+        recordQuotedReply,
+      );
     });
   }
 
@@ -146,6 +156,7 @@ export class MessagingService {
     storeId: string,
     input: InboundMessageInput,
     delivery: { id: string; channel: (typeof chatChannels)[number]; idempotencyKey: string },
+    recordQuotedReply?: RecordQuotedReply,
   ): Promise<ReceiveOutcome> {
     const { id: connectionId, channel, idempotencyKey } = delivery;
     const { id: senderIdentityId, contactId } = await this.contactsService.findOrCreateByIdentity(
@@ -188,55 +199,16 @@ export class MessagingService {
       },
       now,
     );
+    const sender = { channel, contactId, connectionId, identityId: senderIdentityId };
     if (input.content)
-      await this.applyConsentKeyword(
-        storeId,
-        { channel, contactId, connectionId, identityId: senderIdentityId },
-        { id: message.id, text: input.content },
-      );
-    await this.publishInbound(
-      storeId,
+      await this.applyConsentKeyword(storeId, sender, { id: message.id, text: input.content });
+    await publishInboundMessage(this.outbox, storeId, {
       input,
-      { message, conversation, contactId, connectionId, channel },
+      saved: { message, conversation, ...sender },
       now,
-    );
-    return 'stored';
-  }
-
-  private async publishInbound(
-    storeId: string,
-    input: InboundMessageInput,
-    saved: {
-      message: { id: string };
-      conversation: { id: string; started: boolean };
-      contactId: string;
-      connectionId: string;
-      channel: (typeof chatChannels)[number];
-    },
-    now: Date,
-  ) {
-    const { message, conversation, contactId, connectionId, channel } = saved;
-    const occurredAt = now.toISOString();
-    if (conversation.started)
-      await this.outbox.publish({
-        type: 'conversation.started',
-        storeId,
-        occurredAt,
-        payload: { conversationId: conversation.id, contactId, connectionId, channel },
-      });
-    if (inboundAttachments(input).length)
-      await this.outbox.publish({
-        type: 'message.attachments_requested',
-        storeId,
-        occurredAt,
-        payload: { messageId: message.id },
-      });
-    await this.outbox.publish({
-      type: 'message.received',
-      storeId,
-      occurredAt,
-      payload: { messageId: message.id, conversationId: conversation.id, contactId, channel },
+      recordQuotedReply,
     });
+    return 'stored';
   }
 
   // The caller records status and cost in its own short transaction, before and after this.

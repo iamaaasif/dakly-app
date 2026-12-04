@@ -50,6 +50,7 @@ export type InboundMessageInput = InboundAttachmentInput & {
   externalAccountId: string;
   externalSenderId: string;
   externalMessageId: string;
+  replyToExternalMessageId?: string;
   // The Meta ad or post the customer came from, when the message carried one.
   referral?: {
     adId: string | null;
@@ -63,7 +64,7 @@ export type InboundMessageInput = InboundAttachmentInput & {
 
 export type PostbackInput = Omit<
   InboundMessageInput,
-  'externalMessageId' | 'content' | 'attachments' | 'referral' | 'kind'
+  'externalMessageId' | 'replyToExternalMessageId' | 'content' | 'attachments' | 'referral' | 'kind'
 > & {
   kind: 'facebook_page' | 'instagram';
   payload: string;

@@ -94,24 +94,23 @@ export class OrderAttributionEngine {
       const buyerTaps = tapsByBuyer.get(buyer.id);
       if (buyerTaps) await this.readTouches(storeId, buyer, buyerTaps, { postById, touches });
     }
-    return orders.map((order) => {
-      const touch = selectAttributionTouch(
-        touches.get(order.id) ?? [],
-        order.createdAt,
-        windowDays,
-      );
-      const reference = touch
-        ? {
-            sourceType: touch.sourceType,
-            sourceId: touch.sourceId,
-            channel: touch.channel,
-            touchId: touch.id,
-            touchAt: touch.eligibleAt,
-            windowDays: touch.sourceType === 'post' ? POST_ATTRIBUTION_WINDOW_DAYS : windowDays,
-          }
-        : null;
-      return { order, reference };
-    });
+    for (const { orderId, id, sourceId, eligibleAt } of await this.social.privateReplyTouches(
+      storeId,
+      requests,
+    )) {
+      if (eligibleAt)
+        addTouch(touches, orderId, {
+          id,
+          sourceId,
+          eligibleAt,
+          sourceType: 'post',
+          channel: 'social',
+        });
+    }
+    return orders.map((order) => ({
+      order,
+      reference: attributionReference(touches.get(order.id) ?? [], order.createdAt, windowDays),
+    }));
   }
 
   private async readTouches(
@@ -141,11 +140,36 @@ export class OrderAttributionEngine {
           ? toPostTouch(tap, postById)
           : toTouch(tap, campaignById, stepById);
       if (!touch) continue;
-      const prior = touches.get(tap.orderId);
-      if (prior) prior.push(touch);
-      else touches.set(tap.orderId, [touch]);
+      addTouch(touches, tap.orderId, touch);
     }
   }
+}
+
+function attributionReference(
+  touches: AttributionTouch[],
+  orderAt: Date,
+  windowDays: AttributionWindow,
+) {
+  const touch = selectAttributionTouch(touches, orderAt, windowDays);
+  if (!touch) return null;
+  return {
+    sourceType: touch.sourceType,
+    sourceId: touch.sourceId,
+    channel: touch.channel,
+    touchId: touch.id,
+    touchAt: touch.eligibleAt,
+    windowDays: touch.sourceType === 'post' ? POST_ATTRIBUTION_WINDOW_DAYS : windowDays,
+  };
+}
+
+function addTouch(
+  touches: Map<string, AttributionTouch[]>,
+  orderId: string,
+  touch: AttributionTouch,
+) {
+  const prior = touches.get(orderId);
+  if (prior) prior.push(touch);
+  else touches.set(orderId, [touch]);
 }
 
 type Tap = Awaited<ReturnType<LinksService['attributionTaps']>>[number];

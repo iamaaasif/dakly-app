@@ -49,6 +49,8 @@ import { ChannelTokenHealthModule } from '@dakly/core/channels/channel-token-hea
 import { MetaPageReconciliationModule } from '@dakly/core/channels/meta-page-reconciliation.module';
 import { MetaWebhookMaintenanceModule } from '@dakly/core/channels/meta-webhook-maintenance.module';
 import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-routing.module';
+import { CommentsModule } from '@dakly/core/comments/comments.module';
+import { RecordPrivateReplyResponse } from '@dakly/core/comments/jobs/record-private-reply-response.job';
 import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
@@ -152,6 +154,7 @@ import { JobSchedulers, WORKER_SCHEDULING } from './job-schedulers';
     UndoContactImport,
     StreamNotificationOnCreated,
     StreamInboxOnMessageReceived,
+    RecordPrivateReplyResponse,
     StreamInboxOnMessageSent,
     StreamInboxOnHandedOver,
     StreamInboxOnMessageDelivered,
@@ -209,6 +212,7 @@ import { JobSchedulers, WORKER_SCHEDULING } from './job-schedulers';
     NotificationsModule,
     ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,
+    CommentsModule,
     PaymentCallbackWorkerModule,
     MetaWebhookMaintenanceModule,
     MessagingModule,

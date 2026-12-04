@@ -15,9 +15,11 @@ import { resetEnvForTests } from '../platform/config/env';
 import { EnvelopeEncryption } from '../platform/crypto/envelope-encryption';
 import { DatabaseModule } from '../platform/database/database.module';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
+import { SocialAnalyticsService } from '../social/social-analytics.service';
 import { CommentAutomationRepliesService } from './comment-automation-replies.service';
 import { CommentsModule } from './comments.module';
 import { CommentsService, type ReceiveCommentInput } from './comments.service';
+import { RecordPrivateReplyResponse } from './jobs/record-private-reply-response.job';
 
 class TestModule {}
 Module({ imports: [DatabaseModule, CommentsModule] })(TestModule);
@@ -48,6 +50,8 @@ async function clean() {
     'audit_log',
     'outbox_events',
     'social_comments',
+    'messages',
+    'conversations',
     'tracked_links',
     'contact_identities',
     'contacts',
@@ -311,6 +315,99 @@ it.each(['active', 'unlinked', 'stale'])(
     }
   },
 );
+
+it('credits a private reply only to a customer quoting its exact receipt', async () => {
+  const storeId = await shop();
+  const otherStoreId = await shop(['chats'], false);
+  const postId = randomUUID();
+  await admin.pool.query('insert into posts (id, store_id) values ($1, $2)', [postId, storeId]);
+  const {
+    rows: [{ channel_connection_id: connectionId }],
+  } = await admin.pool.query(
+    `insert into post_targets (id, store_id, post_id, channel_connection_id,
+        status, external_post_id, published_at)
+      select gen_random_uuid(), $1, $2, id, 'published', 'post-1', $3
+      from channel_connections where store_id = $1 returning channel_connection_id`,
+    [storeId, postId, new Date(now.getTime() - MINUTE_MS)],
+  );
+  const comment = await stored(storeId, 'c-exact-quote');
+  vi.spyOn(connections, 'sendMetaPrivateReply').mockResolvedValue({
+    externalMessageId: 'private-meta-receipt',
+    recipientExternalId: 'author-1',
+  });
+  await comments.replyPrivately(storeId, staff, comment.id, { body: 'Apnar jonno ache.' });
+
+  const quoteAt = new Date(now.getTime() + MINUTE_MS);
+  async function inbound(author: string) {
+    const contactId = randomUUID();
+    const identityId = randomUUID();
+    const conversationId = randomUUID();
+    const messageId = randomUUID();
+    await admin.pool.query(
+      "insert into contacts (id, store_id, name, source, kind) values ($1, $2, $3, 'manual', 'customer')",
+      [contactId, storeId, 'Sadia Islam'],
+    );
+    await admin.pool.query(
+      `insert into contact_identities (id, store_id, contact_id, channel_connection_id,
+         channel, external_id) values ($1, $2, $3, $4, 'messenger', $5)`,
+      [identityId, storeId, contactId, connectionId, author],
+    );
+    await admin.pool.query(
+      `insert into conversations (id, store_id, contact_id, channel_connection_id, channel)
+         values ($1, $2, $3, $4, 'messenger')`,
+      [conversationId, storeId, contactId, connectionId],
+    );
+    await admin.pool.query(
+      `insert into messages (id, store_id, conversation_id, direction, author_type, kind,
+        status, sender_identity_id, sent_at)
+        values ($1, $2, $3, 'in', 'customer', 'text', 'received', $4, $5)`,
+      [messageId, storeId, conversationId, identityId, quoteAt],
+    );
+    return { contactId, conversationId, messageId, connectionId, identityId };
+  }
+  const right = await inbound('author-1');
+  const other = await inbound('different-customer');
+  const orderId = randomUUID();
+  const analytics = app.get(SocialAnalyticsService);
+  const query = { orderId, contactId: right.contactId, fromAt: now, throughAt: quoteAt };
+  const exact = { ...right, replyToExternalMessageId: 'private-meta-receipt' };
+  const job = new RecordPrivateReplyResponse(comments);
+  const event = {
+    id: randomUUID(),
+    type: 'message.received',
+    storeId,
+    occurredAt: quoteAt.toISOString(),
+  };
+  await job.handle({
+    ...event,
+    payload: {
+      messageId: right.messageId,
+      conversationId: right.conversationId,
+      contactId: right.contactId,
+      channel: 'messenger',
+    },
+  });
+  await comments.recordPrivateReplyResponse(storeId, {
+    ...right,
+    replyToExternalMessageId: 'some-other-message',
+  });
+  await comments.recordPrivateReplyResponse(storeId, { ...exact, connectionId: randomUUID() });
+  await comments.recordPrivateReplyResponse(otherStoreId, exact);
+  await comments.recordPrivateReplyResponse(storeId, {
+    ...other,
+    replyToExternalMessageId: exact.replyToExternalMessageId,
+  });
+  expect(
+    await analytics.privateReplyTouches(storeId, [query, { ...query, contactId: other.contactId }]),
+  ).toEqual([]);
+
+  await job.handle({ ...event, payload: { ...exact, channel: 'messenger' } });
+  await comments.recordPrivateReplyResponse(storeId, exact);
+  expect(await analytics.privateReplyTouches(storeId, [query])).toEqual([
+    { orderId, id: comment.id, sourceId: postId, eligibleAt: quoteAt },
+  ]);
+  expect(await analytics.privateReplyTouches(otherStoreId, [query])).toEqual([]);
+});
 
 it('refuses a private reply after Meta’s 7 days', async () => {
   const storeId = await shop();
