@@ -50,31 +50,27 @@ function fixture() {
     }),
   };
   const channels = {
-    prepareMetaSend: vi
-      .fn<ChannelConnectionsService['prepareMetaSend']>()
-      .mockResolvedValue({
-        storeId,
-        connectionId,
-        channel: 'whatsapp',
-        ciphertext: Buffer.alloc(0),
-        externalAccountId: '1',
-        keyVersion: 1,
-      }),
+    prepareMetaSend: vi.fn<ChannelConnectionsService['prepareMetaSend']>().mockResolvedValue({
+      storeId,
+      connectionId,
+      channel: 'whatsapp',
+      ciphertext: Buffer.alloc(0),
+      externalAccountId: '1',
+      keyVersion: 1,
+    }),
     sendMetaMessage: vi
       .fn<ChannelConnectionsService['sendMetaMessage']>()
       .mockResolvedValue({ externalMessageId: 'fake-receipt' }),
   };
   const templates = {
-    check: vi
-      .fn<WhatsAppTemplateLookupService['check']>()
-      .mockResolvedValue({
-        template: {
-          templateId,
-          name: 'owner_digest',
-          language: 'bn',
-          renderBody: () => 'Bangla digest',
-        },
-      }),
+    check: vi.fn<WhatsAppTemplateLookupService['check']>().mockResolvedValue({
+      template: {
+        templateId,
+        name: 'owner_digest',
+        language: 'bn',
+        renderBody: () => 'Bangla digest',
+      },
+    }),
   };
   const recipients = {
     authorizeDispatch: async <T>(
