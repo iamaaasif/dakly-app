@@ -3,6 +3,8 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import type { JobsOptions, Queue } from 'bullmq';
 
+import { messagePostbackReferenceSchema } from '@dakly/contracts/events/messaging';
+
 import { loadEnv } from '../config/env';
 import { AppError, PLATFORM_ERRORS } from '../errors/app-error';
 import { HandlesJob } from '../queue/job-handler';
@@ -14,6 +16,8 @@ import { OutboxRepository } from './outbox.repository';
 const RELAY_BATCH_SIZE = 100;
 // claim_outbox_events stops claiming a row at the same number of attempts.
 const RELAY_ATTEMPT_LIMIT = 10;
+const postbackType = 'message.postback_received';
+const postbackEnvelope = messagePostbackReferenceSchema.strip();
 
 const subscriberJobOptions = {
   attempts: 3,
@@ -31,6 +35,7 @@ type Subscriber = { queue: QueueName; name: string; retryBackoffMs?: number };
 export class OutboxRelayService implements OnModuleInit {
   private readonly logger = new Logger(OutboxRelayService.name);
   private readonly contactTagReferences = loadEnv().OUTBOX_CONTACT_TAG_REFERENCES;
+  private readonly postbackReferences = loadEnv().OUTBOX_POSTBACK_REFERENCES;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private readonly queues: Record<QueueName, Queue>;
 
@@ -93,11 +98,10 @@ export class OutboxRelayService implements OnModuleInit {
       for (const { queue, name, retryBackoffMs } of this.subscribers.get(type) ?? [])
         jobs[queue].push({
           name,
-          // A claim snapshot can predate erasure. The tag subscriber reads current outbox data.
-          data:
-            this.contactTagReferences && type === 'contact.tag_added'
-              ? { id, storeId, type }
-              : { id, storeId, type, payload, occurredAt },
+          // A claim snapshot can predate erasure. Reference subscribers read current outbox data.
+          data: this.usesReference(type)
+            ? { id, storeId, type }
+            : { id, storeId, type, payload, occurredAt },
           opts: {
             ...subscriberJobOptions,
             jobId: `${id}-${name}`,
@@ -120,5 +124,46 @@ export class OutboxRelayService implements OnModuleInit {
       );
       throw new AppError('OUTBOX_EVENTS_PARKED', PLATFORM_ERRORS.OUTBOX_EVENTS_PARKED);
     }
+  }
+
+  private usesReference(type: string) {
+    return (
+      (type === 'contact.tag_added' && this.contactTagReferences) ||
+      (type === postbackType && this.postbackReferences)
+    );
+  }
+
+  async scrubLegacyPostbacks() {
+    if (!this.postbackReferences) return;
+    const subscribers = this.subscribers.get(postbackType);
+    if (!subscribers?.length) return;
+    await this.repository.preparePostbackCleanup();
+    let events = await this.repository.postbacksToClean(RELAY_BATCH_SIZE);
+    while (events.length) {
+      for (const { id, storeId } of events) {
+        const reference = { id, storeId, type: postbackType } as const;
+        for (const subscriber of subscribers) await this.scrubPostbackJob(subscriber, reference);
+        await this.repository.finishPostbackCleanup(storeId, id);
+      }
+      events = await this.repository.postbacksToClean(RELAY_BATCH_SIZE);
+    }
+  }
+
+  private async scrubPostbackJob(
+    { queue, name }: Subscriber,
+    reference: { id: string; storeId: string; type: typeof postbackType },
+  ) {
+    const job = await this.queues[queue].getJob(`${reference.id}-${name}`);
+    if (!job) return;
+    const parsed = postbackEnvelope.safeParse(job.data);
+    if (
+      !parsed.success ||
+      parsed.data.id !== reference.id ||
+      parsed.data.storeId !== reference.storeId
+    )
+      return;
+    if (messagePostbackReferenceSchema.safeParse(job.data).success) return;
+    // Keep the job id and state for dedupe. Already-running handlers also re-read the outbox.
+    await job.updateData(reference);
   }
 }
