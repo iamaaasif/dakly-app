@@ -8,9 +8,24 @@ import type { InboxService } from '../messaging/inbox.service';
 import { MINUTE_MS } from '../platform/time';
 import { productDiscountRequest, requestedDiscountPoisha } from './manipulation-screen';
 import { MESSAGE_LENGTH, shorten } from './message-shortening';
+import type { ShopRules } from './shop-rules';
 import type { ToolScope } from './tool-scope';
 
-type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
+export type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
+export type EligibleTurn = {
+  turn: Turn;
+  target: {
+    contactId: string;
+    channel: Turn['channel'];
+    connectionId: string;
+    identityId: string;
+  };
+  recipientExternalId: string;
+  debounceSeconds: number;
+  claimTimeoutMinutes: number | null;
+  productCardStyle: 'buttons' | 'text';
+  rules: ShopRules;
+};
 
 export const MEDIA_WAIT_MS = 3000;
 const MEDIA_WAIT_LIMIT_MS = 3 * MINUTE_MS;

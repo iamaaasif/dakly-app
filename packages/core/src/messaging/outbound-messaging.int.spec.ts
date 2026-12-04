@@ -22,6 +22,7 @@ import { OutboxRelayService } from '../platform/outbox/outbox-relay.service';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { DAY_MS, MINUTE_MS } from '../platform/time';
+import { StoresService } from '../stores/stores.service';
 import { ChannelDispatchService } from './channel-dispatch.service';
 import { SendMessageJob } from './jobs/send-message.job';
 import { MessagingModule } from './messaging.module';
@@ -143,7 +144,21 @@ async function queuedReply(
     operationKey: randomUUID(),
     actor,
   });
-  return { connectionId, messageId };
+  return { connectionId, messageId, contactId: identity!.contact_id, identityId: identity!.id };
+}
+
+async function recordRecovery() {
+  await f.connection.pool.query(
+    "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+    [f.a, now.toISOString()],
+  );
+}
+
+async function clearRecovery() {
+  await f.connection.pool.query(
+    "update stores set settings=settings-'workInvalidBefore' where id=$1",
+    [f.a],
+  );
 }
 
 async function queuedWidgetReply(storeId: string, existingConnectionId?: string) {
@@ -361,7 +376,9 @@ it.each(['staff_reply', 'transactional'] as const)(
 );
 
 it('fails a queued widget reply during closure and never delivers its retry after recovery', async () => {
+  vi.spyOn(app.get(Clock), 'now').mockReturnValue(now);
   const { messageId, connectionId } = await queuedWidgetReply(f.a);
+  const delayed = await queuedWidgetReply(f.a, connectionId);
   const other = await queuedWidgetReply(f.b);
   const signals = vi.spyOn(app.get(WebsiteVisitorSignalsService), 'replyDelivered');
   const { pool } = f.connection;
@@ -386,15 +403,155 @@ it('fails a queued widget reply during closure and never delivers its retry afte
     ]);
   }
 
-  const fresh = await queuedWidgetReply(f.a, connectionId);
-  await dispatch.sendQueuedMessage(f.a, messageId);
-  await dispatch.sendQueuedMessage(f.a, fresh.messageId);
-  expect(await f.row('messages', messageId)).toMatchObject({ status: 'failed' });
-  expect(await f.row('messages', fresh.messageId)).toMatchObject({ status: 'sent' });
-  expect(signals.mock.calls.map(([shop, , id]) => ({ shop, id }))).toEqual([
-    { shop: f.b, id: other.messageId },
-    { shop: f.a, id: fresh.messageId },
-  ]);
+  await recordRecovery();
+  try {
+    vi.mocked(app.get(Clock).now).mockReturnValue(new Date(now.getTime() + MINUTE_MS));
+    const fresh = await queuedWidgetReply(f.a, connectionId);
+    await dispatch.sendQueuedMessage(f.a, messageId);
+    await dispatch.sendQueuedMessage(f.a, delayed.messageId);
+    await dispatch.sendQueuedMessage(f.a, fresh.messageId);
+    expect(await f.row('messages', messageId)).toMatchObject({ status: 'failed' });
+    expect(await f.row('messages', delayed.messageId)).toMatchObject({
+      status: 'failed',
+      error_code: 'store_inactive',
+    });
+    expect(await f.row('messages', fresh.messageId)).toMatchObject({ status: 'sent' });
+    expect(signals.mock.calls.map(([shop, , id]) => ({ shop, id }))).toEqual([
+      { shop: f.b, id: other.messageId },
+      { shop: f.a, id: fresh.messageId },
+    ]);
+  } finally {
+    await clearRecovery();
+  }
+});
+
+it('fails a delayed system Meta reply after recovery without submitting to Meta', async () => {
+  const { messageId } = await queuedReply({ kind: 'system' }, 'transactional');
+  const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+  await recordRecovery();
+  try {
+    await dispatch.sendQueuedMessage(f.b, messageId);
+    expect(await f.row('messages', messageId)).toMatchObject({ status: 'queued' });
+    await app.get(OutboxRelayService).relay();
+    const job = (await queue.getWaiting()).find(({ data }) => data.payload.messageId === messageId);
+    expect(job?.data).toMatchObject({ storeId: f.a, payload: { messageId } });
+    const handler = app.get(SendMessageJob);
+    await handler.handle(job!.data);
+    await handler.handle(job!.data);
+    expect(await f.row('messages', messageId)).toMatchObject({
+      status: 'failed',
+      error_code: 'store_inactive',
+    });
+    expect(provider).not.toHaveBeenCalled();
+  } finally {
+    await clearRecovery();
+  }
+});
+
+it.each(['before submission', 'after submission'] as const)(
+  'handles recovery %s of a queued system Meta reply',
+  async (recovery) => {
+    const { messageId } = await queuedReply({ kind: 'system' }, 'transactional');
+    const transaction = app.get(StoreTransaction);
+    const stores = app.get(StoresService);
+    const isActive = stores.isActive.bind(stores);
+    vi.spyOn(stores, 'isActive').mockImplementation(async (storeId, originatedAt) => {
+      if (recovery === 'before submission' && !transaction.isOpen()) await recordRecovery();
+      return isActive(storeId, originatedAt);
+    });
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => {
+        if (recovery === 'after submission') await recordRecovery();
+        return { externalMessageId: `fake-${messageId}` };
+      });
+    try {
+      await dispatch.sendQueuedMessage(f.a, messageId);
+      await dispatch.sendQueuedMessage(f.a, messageId);
+      if (recovery === 'before submission') {
+        expect(provider).not.toHaveBeenCalled();
+        expect(await f.row('messages', messageId)).toMatchObject({
+          status: 'failed',
+          error_code: 'store_inactive',
+        });
+      } else {
+        expect(provider).toHaveBeenCalledTimes(1);
+        expect(await f.row('messages', messageId)).toMatchObject({
+          status: 'sent',
+          external_id: `fake-${messageId}`,
+        });
+      }
+    } finally {
+      await clearRecovery();
+    }
+  },
+);
+
+it('records a synchronous system Meta receipt across recovery without queuing a send job', async () => {
+  const { connectionId, contactId, identityId } = await queuedReply();
+  const input = {
+    channel: 'messenger' as const,
+    category: 'transactional' as const,
+    connectionId,
+    contactId,
+    identityId,
+    originatedAt: now,
+    operationKey: randomUUID(),
+    content: 'Your order is ready.',
+  };
+  const externalMessageId = randomUUID();
+  const provider = vi
+    .spyOn(FakeMetaChannelDriver.prototype, 'send')
+    .mockImplementation(async () => {
+      await recordRecovery();
+      return { externalMessageId };
+    });
+  try {
+    await expect(messaging.sendCampaignMessage(f.a, input)).resolves.toEqual({
+      status: 'sent',
+      externalMessageId,
+    });
+    const { operationKey: messageId } = provider.mock.calls[0]![1];
+    expect(await f.row('messages', messageId)).toMatchObject({
+      status: 'sent',
+      external_id: externalMessageId,
+    });
+    const { rowCount } = await f.connection.pool.query(
+      "select 1 from outbox_events where store_id=$1 and type='message.send_requested' and payload->>'messageId'=$2",
+      [f.a, messageId],
+    );
+    expect(rowCount).toBe(0);
+    await expect(messaging.sendCampaignMessage(f.a, input)).resolves.toEqual({
+      status: 'unconfirmed',
+    });
+    expect(provider).toHaveBeenCalledTimes(1);
+  } finally {
+    await clearRecovery();
+  }
+});
+
+it('refuses an old synchronous Meta submission even if its message row was saved after recovery', async () => {
+  const { connectionId, contactId, identityId } = await queuedReply();
+  const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+  await recordRecovery();
+  try {
+    vi.mocked(app.get(Clock).now).mockReturnValue(new Date(now.getTime() + MINUTE_MS));
+    await expect(
+      messaging.sendCampaignMessage(f.a, {
+        channel: 'messenger',
+        connectionId,
+        contactId,
+        identityId,
+        originatedAt: now,
+        content: 'Your order is ready.',
+        operationKey: randomUUID(),
+        category: 'transactional',
+      }),
+    ).resolves.toEqual({ status: 'failed', errorCode: 'store_inactive' });
+    expect(provider).not.toHaveBeenCalled();
+  } finally {
+    await clearRecovery();
+  }
 });
 
 it('checks the reply window again at dispatch', async () => {

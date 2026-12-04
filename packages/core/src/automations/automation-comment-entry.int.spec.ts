@@ -17,6 +17,7 @@ import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { SegmentsModule } from '../segments/segments.module';
 import { SendPolicyService } from '../sending/send-policy.service';
+import { StoresModule } from '../stores/stores.module';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
 
@@ -113,7 +114,7 @@ describe('comment_on_post entry (Postgres)', () => {
     );
     class TestModule {}
     Module({
-      imports: [DatabaseModule, ContactsModule, OrdersModule, SegmentsModule],
+      imports: [StoresModule, DatabaseModule, ContactsModule, OrdersModule, SegmentsModule],
       providers: [
         AutomationEntryService,
         AutomationEntryRepository,

@@ -7,7 +7,8 @@ Use the staging environment in the [Deploy workflow](../../.github/workflows/dep
 - Confirm that the candidate commit passed CI and that the registry contains its API, worker, web and migration images.
 - Record the healthy build from `/opt/dakly/state/current-tag`. Confirm that its images are still in the registry.
 - Check that the candidate migration is compatible with this build. Rollback swaps images while keeping the migrated database.
-- Confirm that the staging Deploy environment has its host, SSH host key, deploy user and SSH credential. Check the expected host on the staging job before starting.
+- Confirm the repository has `DAKLY_REGISTRY` and the `REGISTRY_TOKEN` secret for publishing images. An automatic run without the registry variable reports that it skipped publication and staging.
+- Confirm that the staging environment has `DEPLOY_HOST`, `DEPLOY_HOST_KEY`, `DEPLOY_USER` and the `DEPLOY_SSH_KEY` secret. Check the expected host before starting. A deploy or rollback with missing settings fails before SSH and prints the missing variable names.
 
 ## Rehearsal
 

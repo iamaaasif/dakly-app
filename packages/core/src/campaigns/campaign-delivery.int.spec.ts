@@ -18,6 +18,7 @@ import { runApprovalJob } from '../../test/approve-campaign';
 import { BillingModule } from '../billing/billing.module';
 import { KillSwitchesModule } from '../kill-switches/kill-switches.module';
 import { LinksService } from '../links/links.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { Clock } from '../platform/clock';
 import { loadEnv, resetEnvForTests } from '../platform/config/env';
 import { DatabaseModule } from '../platform/database/database.module';
@@ -277,6 +278,34 @@ describe('Campaign sender (Postgres)', () => {
       await admin.pool.query("update stores set status='active', delete_after=null where id=$1", [
         storeId,
       ]);
+      await campaigns.cancel(storeId, id, actor);
+    }
+  });
+
+  it('holds an authorized SMS when the shop recovers during the final phone check', async () => {
+    const { id } = await sendingCampaign(1);
+    const messaging = app.get(MessagingService);
+    const prepare = messaging.prepareSms.bind(messaging);
+    const recovery = vi.spyOn(messaging, 'prepareSms').mockImplementationOnce(async (...args) => {
+      const prepared = await prepare(...args);
+      await admin.pool.query(
+        "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+        [storeId, clockNow.toISOString()],
+      );
+      return prepared;
+    });
+    try {
+      await sender.sendBatch(storeId, id);
+      expect(recovery).toHaveBeenCalledOnce();
+      expect(calls).toHaveLength(0);
+      expect(await sendAttempts(id)).toEqual([0]);
+      expect((await recipients(id)).map(({ status }) => status)).toEqual(['queued']);
+    } finally {
+      recovery.mockRestore();
+      await admin.pool.query(
+        "update stores set settings=settings-'workInvalidBefore' where id=$1",
+        [storeId],
+      );
       await campaigns.cancel(storeId, id, actor);
     }
   });
