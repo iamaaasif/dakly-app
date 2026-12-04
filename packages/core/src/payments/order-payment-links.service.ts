@@ -182,6 +182,7 @@ function toLink(intent: Intent, canRefund = true): OrderPaymentLink {
     status: intent.status,
     isVoided: intent.voidedAt !== null,
     refundablePoisha: canRefund ? refundablePoisha(intent) : 0,
+    gatewayTransactionId: intent.gatewayTransactionId,
     expiresAt: intent.expiresAt.toISOString(),
     url: `${loadEnv().SHORT_LINK_BASE_URL}/pay/${intent.shortCode ?? ''}`,
   };
