@@ -48,6 +48,10 @@ const CONTACT_ERRORS = {
     status: 400,
     message: 'Choose an active team member with customer access',
   },
+  CONTACT_VOICE_TYPE: {
+    status: 400,
+    message: 'Choose a supported WebM, M4A, MP3, WAV or OGG recording',
+  },
   CONTACT_VOICE_SIZE: { status: 400, message: 'Choose a voice recording up to 650 KB' },
   CONTACT_VOICE_CREDITS: { status: 409, message: 'Your shop has used its AI conversation credits' },
   CONTACT_VOICE_UNAVAILABLE: {
