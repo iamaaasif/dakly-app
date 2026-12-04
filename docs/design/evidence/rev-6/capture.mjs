@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 
 import { requireFreePort } from '../../../../scripts/browser-process.mjs';
+import { capturePosCsv } from './pos-csv.mjs';
 
 const web = new URL('../../../../apps/web/', import.meta.url);
 const admin = new URL('../../../../apps/admin/', import.meta.url);
@@ -101,9 +102,11 @@ const replies = {
       canEditSocial: true,
       canViewAnalytics: true,
       canViewCustomers: true,
+      canCreateCustomer: true,
       canViewSegments: true,
       canEditSegments: true,
       canViewOrders: true,
+      canEditOrders: true,
       canViewChats: true,
       canViewDueBook: true,
       canEditDueBook: true,
@@ -115,6 +118,20 @@ const replies = {
   '/me/stores': { items: [store], nextCursor: null },
   '/notifications': empty,
   '/store/closure': { status: 'active', deleteAfter: null },
+  '/contacts': { ...empty, total: 0 },
+  '/contacts/counts': {
+    all: 0,
+    customers: 0,
+    new: 0,
+    returning: 0,
+    vip: 0,
+    inactive: 0,
+    highValue: 0,
+    atRisk: 0,
+    boughtMoreThanOnce: 0,
+    canReceiveMarketing: 0,
+  },
+  '/contacts/tags': [],
   '/segments': empty,
   '/segments/counts': { all: 0, active: 0, archived: 0 },
   '/content-pieces/credits': { allowance: 50, remaining: 50, resetsAt: '2027-01-01T00:00:00Z' },
@@ -384,6 +401,8 @@ try {
   await page.goto(`${webOrigin}/due-book`);
   await page.getByRole('button', { name: 'Add baki', exact: true }).waitFor();
   await capture('due-book-empty', page.getByText('No one owes you here.', { exact: false }));
+
+  await capturePosCsv(page, webOrigin, capture);
 
   await page.goto(`${webOrigin}/dashboard`);
   await page.getByText('0 of 3 done', { exact: true }).waitFor();

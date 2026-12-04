@@ -3,7 +3,6 @@ import { Controller, type UseFormReturn } from 'react-hook-form';
 import type { PosImportMapping, StartPosImportInput } from '@dakly/contracts/pos-imports';
 import { Button } from '@dakly/ui/button';
 import { Label } from '@dakly/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 
 const labels = {
   reference: 'Sale reference',
@@ -39,7 +38,7 @@ export function PosImportMappingForm({ form, header, onPreview, pending, error }
   return (
     <form onSubmit={form.handleSubmit(onPreview)} className="space-y-4">
       <p className="text-sm text-text-muted">Match the CSV columns to the sale fields.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {fields.map((field) => (
           <MappingField key={field} name={field} header={header} control={form.control} />
         ))}
@@ -78,31 +77,30 @@ function MappingField({
         control={control}
         render={({ field, fieldState }) => (
           <>
-            <Select
-              value={field.value === undefined ? 'unmapped' : String(field.value)}
-              onValueChange={(value) =>
-                field.onChange(value === 'unmapped' ? undefined : Number(value))
+            <select
+              id={id}
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              value={field.value ?? ''}
+              onChange={({ currentTarget: { value } }) =>
+                field.onChange(value === '' ? undefined : Number(value))
               }
+              aria-invalid={Boolean(fieldState.error)}
+              aria-describedby={fieldState.error ? `${id}-error` : undefined}
+              className="min-h-10 w-full min-w-0 rounded-md border border-input-border bg-surface px-3 py-2 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-danger"
             >
-              <SelectTrigger
-                id={id}
-                ref={field.ref}
-                onBlur={field.onBlur}
-                aria-invalid={Boolean(fieldState.error)}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unmapped">Choose a column</SelectItem>
-                {header.map((label, index) => (
-                  <SelectItem key={index} value={String(index)}>
-                    {label || `Column ${index + 1}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <option value="">Choose a column</option>
+              {header.map((label, index) => (
+                <option key={index} value={index}>
+                  {label || `Column ${index + 1}`}
+                </option>
+              ))}
+            </select>
             {fieldState.error && (
-              <p className="text-sm text-danger">Choose the {labels[name].toLowerCase()} column.</p>
+              <p id={`${id}-error`} className="text-sm text-danger">
+                Choose the {labels[name].toLowerCase()} column.
+              </p>
             )}
           </>
         )}
