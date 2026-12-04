@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { trackedLinkSourceTypes } from '../campaigns';
-import { chatChannels } from '../channels';
+import { chatChannels, isMetaChatChannel } from '../channels';
 import { chatIntents, handoverReasons } from '../chats';
 
 const messagePayloadSchema = z.strictObject({
@@ -27,7 +27,19 @@ export const messageReceivedEventSchema = z.strictObject({
   type: z.literal('message.received'),
   storeId: z.uuid(),
   occurredAt: z.iso.datetime(),
-  payload: messagePayloadSchema,
+  payload: messagePayloadSchema
+    .extend({
+      replyToExternalMessageId: z.string().min(1).max(2048).optional(),
+      connectionId: z.uuid().optional(),
+      identityId: z.uuid().optional(),
+    })
+    .refine(
+      ({ channel, replyToExternalMessageId, connectionId, identityId }) =>
+        replyToExternalMessageId === undefined
+          ? connectionId === undefined && identityId === undefined
+          : isMetaChatChannel(channel) && connectionId !== undefined && identityId !== undefined,
+      { message: 'A Meta reply parent needs its connection and sender identity' },
+    ),
 });
 
 // One per burst of customer messages, whether or not the AI agent reads the chat. Events carry no

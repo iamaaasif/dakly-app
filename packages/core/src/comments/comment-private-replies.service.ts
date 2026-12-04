@@ -55,8 +55,9 @@ export class CommentPrivateRepliesService {
       await this.repository.releasePrivateReply(storeId, id, this.clock.now());
       throw commentError('COMMENT_STORE_SUSPENDED');
     }
+    let receipt: Awaited<ReturnType<ChannelConnectionsService['sendMetaPrivateReply']>>;
     try {
-      await this.connections.sendMetaPrivateReply(prepared, {
+      receipt = await this.connections.sendMetaPrivateReply(prepared, {
         channel,
         externalCommentId: row.externalCommentId,
         text,
@@ -68,7 +69,15 @@ export class CommentPrivateRepliesService {
       throw providerError(error);
     }
     await this.transaction.run(storeId, async () => {
-      await this.repository.markReplied(storeId, id, {}, this.clock.now());
+      await this.repository.markReplied(
+        storeId,
+        id,
+        {
+          privateReplyExternalId: receipt.externalMessageId,
+          privateReplyRecipientExternalId: receipt.recipientExternalId,
+        },
+        this.clock.now(),
+      );
       await this.audit.record(storeId, {
         actor: by.actor,
         action: 'comment.replied_privately',

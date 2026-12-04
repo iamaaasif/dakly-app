@@ -40,6 +40,7 @@ Module({
 
 const admin = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const storeId = randomUUID();
+const otherStoreId = randomUUID();
 const userId = randomUUID();
 const actor = { kind: 'user', userId } as const;
 const owner: { access: StoreAccess; actor: typeof actor } = {
@@ -155,7 +156,10 @@ describe('Messenger campaign sends (Postgres)', () => {
     vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
     vi.stubEnv('META_OAUTH_REDIRECT_URI', 'http://localhost:3000/integrations/meta');
     resetEnvForTests();
-    await admin.pool.query("insert into stores(id,name) values($1,'রিনার দোকান')", [storeId]);
+    await admin.pool.query(
+      "insert into stores(id,name) values($1,'রিনার দোকান'),($2,'Other shop')",
+      [storeId, otherStoreId],
+    );
     await admin.pool.query(
       "insert into users(id,name,email) values($1::uuid,'রিনা',$1::text || '@example.test')",
       [userId],
@@ -188,7 +192,7 @@ describe('Messenger campaign sends (Postgres)', () => {
       await reset();
       await admin.pool.query('delete from segments where store_id=$1', [storeId]);
       await admin.pool.query('delete from channel_connections where store_id=$1', [storeId]);
-      await admin.pool.query('delete from stores where id=$1', [storeId]);
+      await admin.pool.query('delete from stores where id in ($1, $2)', [storeId, otherStoreId]);
     } finally {
       vi.unstubAllEnvs();
       resetEnvForTests();
@@ -262,6 +266,55 @@ describe('Messenger campaign sends (Postgres)', () => {
     expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'sent' })]);
     expect(provider).toHaveBeenCalledOnce();
   });
+
+  it.each(['before claim', 'after claim'] as const)(
+    'holds a queued campaign when the shop closes %s',
+    async (when) => {
+      await shopper('psid-closing-shop', pages.second, 2);
+      const id = await sendingCampaign(pages.second);
+      const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send').mockResolvedValue({
+        externalMessageId: 'recovered-campaign-send',
+      });
+      const close = () =>
+        admin.pool.query(
+          "update stores set status='closing', delete_after=now() + interval '30 days' where id=$1",
+          [storeId],
+        );
+      await sender.sendBatch(otherStoreId, id);
+      expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'queued' })]);
+      expect(provider).not.toHaveBeenCalled();
+
+      if (when === 'before claim') await close();
+      else {
+        const messaging = app.get(MessagingService);
+        const send = messaging.sendCampaignMessage.bind(messaging);
+        vi.spyOn(messaging, 'sendCampaignMessage').mockImplementationOnce(async (...args) => {
+          await close();
+          return send(...args);
+        });
+      }
+
+      try {
+        await sender.sendBatch(storeId, id);
+        expect(provider).not.toHaveBeenCalled();
+        expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'queued' })]);
+        await campaigns.cancel(storeId, id, actor);
+      } finally {
+        await admin.pool.query("update stores set status='active', delete_after=null where id=$1", [
+          storeId,
+        ]);
+      }
+
+      await sender.sendBatch(storeId, id);
+      expect(await recipients(id)).toEqual([expect.objectContaining({ status: 'cancelled' })]);
+      expect(provider).not.toHaveBeenCalled();
+
+      const fresh = await sendingCampaign(pages.second);
+      await sender.sendBatch(storeId, fresh);
+      expect(await recipients(fresh)).toEqual([expect.objectContaining({ status: 'sent' })]);
+      expect(provider).toHaveBeenCalledOnce();
+    },
+  );
 
   it('skips a contact whose window closed after approval', async () => {
     await shopper('psid-open', pages.first, 2);

@@ -76,7 +76,7 @@ export class CampaignMessengerSender {
   // The message is queued and sent in one call, so an uncertain result is final: sending again
   // could show the shopper the image twice. Returns true when the send was refused before
   // reaching Meta and the recipient should be put back.
-  async deliver(storeId: string, submission: ChatSubmission): Promise<boolean | 'suspended'> {
+  async deliver(storeId: string, submission: ChatSubmission): Promise<boolean | 'inactive'> {
     const { campaignId, recipient, body, claimedAt, chat } = submission;
     const recipientId = recipient.id;
     let result: CampaignSendResult;
@@ -86,13 +86,13 @@ export class CampaignMessengerSender {
         content: body,
         ...chat,
         operationKey: `campaign-${recipientId}`,
-        retryOnSuspension: true,
+        retryWhenInactive: true,
       });
     } catch (error) {
       if (error instanceof AppError) return true;
       throw error;
     }
-    if (result.status === 'failed' && result.errorCode === 'store_inactive') return 'suspended';
+    if (result.status === 'failed' && result.errorCode === 'store_inactive') return 'inactive';
     const guard = { status: 'sending', claimedAt } as const;
     if (result.status === 'sent') {
       const providerMessageId = result.externalMessageId;

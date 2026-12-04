@@ -28,6 +28,8 @@ import { MessagingModule } from './messaging.module';
 import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import type { OutgoingChannelMessage } from './outgoing-channel-message';
+import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
+import { WebsiteVisitorSignalsService } from './website-visitor-signals.service';
 
 const f = new OwnerIsolationFixture();
 const now = new Date('2026-11-19T03:00:00Z');
@@ -142,6 +144,46 @@ async function queuedReply(
     actor,
   });
   return { connectionId, messageId };
+}
+
+async function queuedWidgetReply(storeId: string, existingConnectionId?: string) {
+  const connectionId = existingConnectionId ?? randomUUID();
+  const visitorId = randomUUID();
+  const { pool } = f.connection;
+  if (!existingConnectionId)
+    await pool.query(
+      `insert into channel_connections (id, store_id, kind, external_account_id, display_name, connected_at)
+     values ($1::uuid, $2, 'website', $1::text, 'Widget fixture', now())`,
+      [connectionId, storeId],
+    );
+  await app.get(WebsiteVisitorMessagingService).receive(
+    storeId,
+    {
+      channelConnectionId: connectionId,
+      visitorId,
+      clientMessageId: randomUUID(),
+      text: 'Is this available?',
+      photos: [],
+    },
+    now,
+  );
+  const {
+    rows: [identity],
+  } = await pool.query<{ id: string; contact_id: string }>(
+    'select id, contact_id from contact_identities where store_id = $1 and channel_connection_id = $2',
+    [storeId, connectionId],
+  );
+  const { messageId } = await messaging.queueChannelMessage(storeId, {
+    channel: 'website',
+    connectionId,
+    identityId: identity!.id,
+    contactId: identity!.contact_id,
+    category: 'transactional',
+    content: 'Yes, it is available.',
+    operationKey: randomUUID(),
+    actor: { kind: 'system' },
+  });
+  return { messageId, connectionId };
 }
 
 async function chatsEnabled(enabled: boolean) {
@@ -317,6 +359,43 @@ it.each(['staff_reply', 'transactional'] as const)(
     expect(provider).not.toHaveBeenCalled();
   },
 );
+
+it('fails a queued widget reply during closure and never delivers its retry after recovery', async () => {
+  const { messageId, connectionId } = await queuedWidgetReply(f.a);
+  const other = await queuedWidgetReply(f.b);
+  const signals = vi.spyOn(app.get(WebsiteVisitorSignalsService), 'replyDelivered');
+  const { pool } = f.connection;
+  await pool.query(
+    "update stores set status = 'closing', delete_after = now() + interval '30 days' where id = $1",
+    [f.a],
+  );
+  try {
+    await dispatch.sendQueuedMessage(f.b, messageId);
+    expect(await f.row('messages', messageId)).toMatchObject({ status: 'queued' });
+
+    await dispatch.sendQueuedMessage(f.a, messageId);
+    await dispatch.sendQueuedMessage(f.b, other.messageId);
+    expect(await f.row('messages', messageId)).toMatchObject({
+      status: 'failed',
+      error_code: 'store_inactive',
+    });
+    expect(await f.row('messages', other.messageId)).toMatchObject({ status: 'sent' });
+  } finally {
+    await pool.query("update stores set status = 'active', delete_after = null where id = $1", [
+      f.a,
+    ]);
+  }
+
+  const fresh = await queuedWidgetReply(f.a, connectionId);
+  await dispatch.sendQueuedMessage(f.a, messageId);
+  await dispatch.sendQueuedMessage(f.a, fresh.messageId);
+  expect(await f.row('messages', messageId)).toMatchObject({ status: 'failed' });
+  expect(await f.row('messages', fresh.messageId)).toMatchObject({ status: 'sent' });
+  expect(signals.mock.calls.map(([shop, , id]) => ({ shop, id }))).toEqual([
+    { shop: f.b, id: other.messageId },
+    { shop: f.a, id: fresh.messageId },
+  ]);
+});
 
 it('checks the reply window again at dispatch', async () => {
   const { messageId } = await queuedReply();

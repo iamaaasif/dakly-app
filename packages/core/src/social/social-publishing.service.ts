@@ -3,8 +3,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { FileStorageDriver } from '@dakly/providers/file-storage/file-storage-driver';
 import {
   MetaPublishingError,
-  type MetaPost,
-  type MetaPostingAccount,
   type MetaPublishingDriver,
 } from '@dakly/providers/social/meta-publishing-driver';
 
@@ -21,23 +19,12 @@ import { MINUTE_MS } from '../platform/time';
 import { StoresService } from '../stores/stores.service';
 import { measureMetaCall } from './meta-request-log';
 import { publishedSchedule } from './next-metrics-at';
-import { validatePublishContent } from './post-content';
-import { checkPublishingPhotos, publishingPhotoUrls } from './publishing-photos';
+import { checkPublishingPhotos, publishingContent } from './publishing-photos';
+import type * as Publishing from './social-publishing-targets';
 import { publishError, socialError } from './social.errors';
 import { SocialRepository } from './social.repository';
 
 export const META_PUBLISHING_DRIVER = Symbol('META_PUBLISHING_DRIVER');
-
-type JobTarget = Parameters<SocialRepository['findPublishTarget']>[1];
-type PendingPost = NonNullable<Awaited<ReturnType<SocialRepository['findPublishTarget']>>>;
-type PublishingTarget = PendingPost['target'];
-type Changes = Parameters<SocialRepository['updatePublishTarget']>[2];
-type AccountKind = 'facebook_page' | 'instagram';
-type PostingAuthorization = {
-  account: MetaPostingAccount;
-  kind: AccountKind;
-  verifyToken: () => Promise<void>;
-};
 
 @Injectable()
 export class SocialPublishingService {
@@ -61,7 +48,7 @@ export class SocialPublishingService {
     @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
-  async checkTarget(storeId: string, input: JobTarget) {
+  async checkTarget(storeId: string, input: Publishing.JobTarget) {
     const match = await this.repository.findPublishTarget(storeId, input);
     if (!match || match.target.status !== 'scheduled') return;
     const { post, target } = match;
@@ -82,7 +69,7 @@ export class SocialPublishingService {
     });
   }
 
-  async settleExpiredTarget(storeId: string, input: JobTarget) {
+  async settleExpiredTarget(storeId: string, input: Publishing.JobTarget) {
     const target = (await this.repository.findPublishTarget(storeId, input))?.target;
     if (!target || this.attemptedRecently(target, this.clock.now())) return;
     const error = target.publishedAt
@@ -91,7 +78,7 @@ export class SocialPublishingService {
     await this.finish(storeId, target, error);
   }
 
-  async publishTarget(storeId: string, input: JobTarget, finalAttempt: boolean) {
+  async publishTarget(storeId: string, input: Publishing.JobTarget, finalAttempt: boolean) {
     const match = await this.repository.findPublishTarget(storeId, input);
     if (!match) return;
     const { target } = match;
@@ -115,18 +102,22 @@ export class SocialPublishingService {
     if (attempted) await this.publishApproved(storeId, match, finalAttempt);
   }
 
-  private checkDue(target: PublishingTarget) {
+  private checkDue(target: Publishing.PublishingTarget) {
     const now = this.clock.now();
     if (target.scheduledFor > now) throw socialError('POST_NOT_DUE');
     if (this.attemptedRecently(target, now)) throw socialError('POST_PUBLISH_UNCONFIRMED');
   }
 
-  private attemptedRecently(target: PublishingTarget, now: Date) {
+  private attemptedRecently(target: Publishing.PublishingTarget, now: Date) {
     // A second delivery can see a claim before the first Meta request returns.
     return target.attempts > 0 && now.getTime() - target.updatedAt.getTime() < MINUTE_MS;
   }
 
-  private async publishApproved(storeId: string, match: PendingPost, finalAttempt: boolean) {
+  private async publishApproved(
+    storeId: string,
+    match: Publishing.PendingPost,
+    finalAttempt: boolean,
+  ) {
     const { target } = match;
     let published = false;
     try {
@@ -160,7 +151,7 @@ export class SocialPublishingService {
     }
   }
 
-  private async authorizePost(storeId: string, { post, target }: PendingPost) {
+  private async authorizePost(storeId: string, { post, target }: Publishing.PendingPost) {
     if (post.isAiWritten && (!post.approvedAt || !post.approvedByUserId))
       throw socialError('POST_APPROVAL_REQUIRED');
     const { channelConnectionId } = target;
@@ -202,7 +193,12 @@ export class SocialPublishingService {
     return credential;
   }
 
-  private async checkPhotos(storeId: string, fileIds: string[], kind: AccountKind, asOf: Date) {
+  private async checkPhotos(
+    storeId: string,
+    fileIds: string[],
+    kind: Publishing.AccountKind,
+    asOf: Date,
+  ) {
     if (!fileIds.length) return [];
     const rows = await this.repository.listPostMedia(storeId, fileIds, asOf);
     return checkPublishingPhotos({
@@ -214,7 +210,11 @@ export class SocialPublishingService {
     });
   }
 
-  private async sendPost(storeId: string, match: PendingPost, authorization: PostingAuthorization) {
+  private async sendPost(
+    storeId: string,
+    match: Publishing.PendingPost,
+    authorization: Publishing.PostingAuthorization,
+  ) {
     const { target } = match;
     const { kind, account, verifyToken } = authorization;
     const { driver } = this;
@@ -230,7 +230,7 @@ export class SocialPublishingService {
       throw socialError('POST_PUBLISH_UNCONFIRMED');
     }
     if (kind === 'instagram') return this.sendInstagram(storeId, match, authorization);
-    const content = await this.contentFor(storeId, match, kind);
+    const content = await this.postContent(storeId, match, kind);
     if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
     const photos = content.photoUrls.length
       ? await this.meta('facebook_upload_photos', () =>
@@ -242,32 +242,24 @@ export class SocialPublishingService {
     );
   }
 
-  private async contentFor(
+  private postContent(
     storeId: string,
-    { post, target }: PendingPost,
-    kind: AccountKind,
-  ): Promise<MetaPost> {
-    const caption = target.captionOverride ?? post.caption ?? '';
-    validatePublishContent(caption, post, kind === 'instagram');
-    const files = await this.checkPhotos(storeId, post.mediaFileIds, kind, this.clock.now());
-    return {
-      kind: post.kind,
-      caption,
-      linkUrl: post.linkUrl,
-      photoUrls: await publishingPhotoUrls({
-        storeId,
-        post,
-        files,
-        instagram: kind === 'instagram',
-        storage: this.storage,
-      }),
-    };
+    match: Publishing.PendingPost,
+    kind: Publishing.AccountKind,
+  ) {
+    return publishingContent({
+      storeId,
+      match,
+      kind,
+      storage: this.storage,
+      checkPhotos: (ids) => this.checkPhotos(storeId, ids, kind, this.clock.now()),
+    });
   }
 
   private async sendInstagram(
     storeId: string,
-    match: PendingPost,
-    { account, verifyToken }: PostingAuthorization,
+    match: Publishing.PendingPost,
+    { account, verifyToken }: Publishing.PostingAuthorization,
   ) {
     const { target } = match;
     const { driver } = this;
@@ -275,7 +267,7 @@ export class SocialPublishingService {
     if (containerId) {
       if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
     } else {
-      const content = await this.contentFor(storeId, match, 'instagram');
+      const content = await this.postContent(storeId, match, 'instagram');
       if (!(await this.stores.isActive(storeId))) throw socialError('POST_STORE_INACTIVE');
       containerId = await this.meta('instagram_create_container', () =>
         driver.createInstagramContainer(account, content),
@@ -302,10 +294,11 @@ export class SocialPublishingService {
 
   private async sendClaimed(
     storeId: string,
-    target: PublishingTarget,
+    target: Publishing.PublishingTarget,
     verifyToken: () => Promise<void>,
     send: () => Promise<string>,
   ) {
+    const authorizedAt = this.clock.now();
     const change = { action: 'post.publishing', status: 'publishing' } as const;
     const claimed = await this.recordTarget(storeId, target, change, {
       requireActiveStore: true,
@@ -316,17 +309,19 @@ export class SocialPublishingService {
       return await send();
     } catch (error) {
       if (error instanceof MetaPublishingError && error.code !== 'unavailable')
-        await this.recordTarget(storeId, target, {
-          action: 'post.publish_rejected',
-          status: 'scheduled',
-        });
+        await this.recordTarget(
+          storeId,
+          target,
+          { action: 'post.publish_rejected', status: 'scheduled' },
+          { retryOf: authorizedAt },
+        );
       throw error;
     }
   }
 
   private async comment(
     storeId: string,
-    target: PublishingTarget,
+    target: Publishing.PublishingTarget,
     verifyToken: () => Promise<void>,
     send: () => Promise<void>,
   ) {
@@ -354,7 +349,7 @@ export class SocialPublishingService {
     });
   }
 
-  private finish(storeId: string, target: PublishingTarget, error?: AppError) {
+  private finish(storeId: string, target: Publishing.PublishingTarget, error?: AppError) {
     const common = { storeId, occurredAt: this.clock.now().toISOString() };
     const payload = { postId: target.postId, postTargetId: target.id };
     const status = error ? 'failed' : 'published';
@@ -395,11 +390,15 @@ export class SocialPublishingService {
 
   private async recordTarget(
     storeId: string,
-    target: PublishingTarget,
-    { action, ...changes }: Changes & { action: string },
-    options?: { requireActiveStore?: true; afterUpdate?: () => Promise<void> },
+    target: Publishing.PublishingTarget,
+    { action, ...changes }: Publishing.Changes & { action: string },
+    options?: { requireActiveStore?: true; retryOf?: Date; afterUpdate?: () => Promise<void> },
   ) {
     const updated = await this.transaction.run(storeId, async () => {
+      if (options?.retryOf && (await this.stores.isWorkObsolete(storeId, options.retryOf))) {
+        await this.finish(storeId, target, socialError('POST_STORE_INACTIVE'));
+        return false;
+      }
       if (options?.requireActiveStore && !(await this.stores.isActive(storeId)))
         throw socialError('POST_STORE_INACTIVE');
       if (

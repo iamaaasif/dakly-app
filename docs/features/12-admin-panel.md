@@ -174,13 +174,17 @@ The queue lists verified live Dakly billing payments with no settlement confirma
 
 Super admins and Ops can list, schedule and cancel announcements through `/admin/announcements`. Both translations, the audience and a start and end time are required. Scheduling and cancellation each write one staff audit entry with a reason. Shop display and the staff editor follow in separate slices.
 
+The shop announcement API returns active notices using the signed-in shop and its current plan. It excludes cancelled notices, notices outside their scheduled window and notices for other audiences. The shop response contains the bilingual messages and their display settings. The shop workspace displays banners and presents modals one at a time. Staff on the shop account can switch between Bangla and English. A modal dismissal applies to the current shop workspace.
+
 Super admins and Ops can open Announcements from Staff home. They can schedule Bangla and English copy with an all-shop, plan or selected-shop audience, using Dhaka time. Maintenance notices use a banner. Scheduling and cancellation each require an audit reason. The list shows the audience, schedule, both messages and cancellation state.
 
 #### Metrics
 
+The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all staff. Super admins, finance, operations, and analysts also see new paying shops this month and current MRR. The scoped staff reporting function uses the ANA-4 glossary definitions and the discounted full-period price for prorated upgrades. Current MRR is unavailable when an older receipt is missing the period data needed to determine its discount. Historical month-end MRR, churn, trial conversion, and activation require dated reporting data.
+
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.
 - Paying shops, trials, trial-to-paid conversion, logo churn, revenue churn.
-- Activation: share of new shops that connected a channel, received a first AI reply and created a first order within 7 days.
+- Activation: share of new shops that connected a channel and sent or received their first chat message within 14 days of signup.
 - Usage: messages, AI replies, orders created, campaign sends per day.
 - All definitions come from the Glossary tab; the admin panel uses the same metric service as the shop app, so numbers never disagree.
 
@@ -190,6 +194,7 @@ Super admins and Ops can open Announcements from Staff home. They can schedule B
 - The staff disable API requires a super admin and a reason. It protects the last active enrolled super admin, records the actor and the status change, and revokes the disabled account’s sessions, challenges and support grants. Repeating a disable preserves the original audit entry.
 - Super admins can change a staff role with a reason. The API rejects a stale role selection, protects the last active enrolled super admin and revokes the target’s existing sessions before the account can sign in under its new role.
 - Super admins can open Staff accounts from the staff home. The roster shows each staff member’s role, enrollment status, last sign-in in Dhaka time, configured two-step methods and currently usable session count.
+- The staff roster offers role changes and account disable for active accounts. Both forms require a reason for the audit log and refresh the roster after the change.
 - **Audit log:** every admin action with who, when, IP, shop, action, before and after values, and reason. Searchable and exportable by super admins. Append-only; nobody can edit or delete it.
 
 #### Data requests

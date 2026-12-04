@@ -49,6 +49,8 @@ import { ChannelTokenHealthModule } from '@dakly/core/channels/channel-token-hea
 import { MetaPageReconciliationModule } from '@dakly/core/channels/meta-page-reconciliation.module';
 import { MetaWebhookMaintenanceModule } from '@dakly/core/channels/meta-webhook-maintenance.module';
 import { MetaWebhookRoutingModule } from '@dakly/core/channels/meta-webhook-routing.module';
+import { CommentsModule } from '@dakly/core/comments/comments.module';
+import { RecordPrivateReplyResponse } from '@dakly/core/comments/jobs/record-private-reply-response.job';
 import { ConsentsModule } from '@dakly/core/consents/consents.module';
 import { WithdrawWhatsappMarketingOnMessageFailedJob } from '@dakly/core/consents/jobs/withdraw-whatsapp-marketing-on-message-failed.job';
 import { ContactMemoryModule } from '@dakly/core/contact-memory/contact-memory.module';
@@ -86,6 +88,7 @@ import { StreamInboxOnMessageReceived } from '@dakly/core/notifications/jobs/str
 import { StreamInboxOnMessageSent } from '@dakly/core/notifications/jobs/stream-inbox-on-message-sent.job';
 import { StreamNotificationOnCreated } from '@dakly/core/notifications/jobs/stream-notification-on-created.job';
 import { WakeSnoozedNotificationsJob } from '@dakly/core/notifications/jobs/wake-snoozed-notifications.job';
+import { NotificationDigestModule } from '@dakly/core/notifications/notification-digest.module';
 import { NotificationsModule } from '@dakly/core/notifications/notifications.module';
 import { PaymentJobsModule } from '@dakly/core/payments/payment-jobs.module';
 import { PaymentCallbackWorkerModule } from '@dakly/core/payments/payments.module';
@@ -117,7 +120,7 @@ import { ProductPhotoTagsModule } from '@dakly/core/products/product-photo-tags.
 import { SocialPublishingModule } from '@dakly/core/social/social-publishing.module';
 import { WhatsAppTemplateSyncModule } from '@dakly/core/whatsapp-templates/whatsapp-template-sync.module';
 
-import { JobSchedulers } from './job-schedulers';
+import { JobSchedulers, WORKER_SCHEDULING } from './job-schedulers';
 
 @Module({
   providers: [
@@ -151,6 +154,7 @@ import { JobSchedulers } from './job-schedulers';
     UndoContactImport,
     StreamNotificationOnCreated,
     StreamInboxOnMessageReceived,
+    RecordPrivateReplyResponse,
     StreamInboxOnMessageSent,
     StreamInboxOnHandedOver,
     StreamInboxOnMessageDelivered,
@@ -208,6 +212,7 @@ import { JobSchedulers } from './job-schedulers';
     NotificationsModule,
     ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,
+    CommentsModule,
     PaymentCallbackWorkerModule,
     MetaWebhookMaintenanceModule,
     MessagingModule,
@@ -251,10 +256,20 @@ import { JobSchedulers } from './job-schedulers';
   ],
 })
 export class WorkerModule {
-  static register(driver: NonNullable<Env['metaChannel']>['driver'] | undefined): DynamicModule {
+  static register(
+    driver: NonNullable<Env['metaChannel']>['driver'] | undefined,
+    digestConfigured = false,
+  ): DynamicModule {
+    const digestEnabled = Boolean(driver && digestConfigured);
     return {
       module: WorkerModule,
-      imports: driver ? [SocialPublishingModule.forDriver(driver)] : [],
+      imports: [
+        ...(driver ? [SocialPublishingModule.forDriver(driver)] : []),
+        ...(digestEnabled ? [NotificationDigestModule] : []),
+      ],
+      providers: [
+        { provide: WORKER_SCHEDULING, useValue: { metaEnabled: Boolean(driver), digestEnabled } },
+      ],
     };
   }
 }

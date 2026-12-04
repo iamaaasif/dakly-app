@@ -26,6 +26,7 @@ import { Clock } from '../platform/clock';
 import { newId } from '../platform/database/new-id';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { FILE_STORAGE_DRIVER } from '../platform/file-storage/file-storage.provider';
+import { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import { plainRejectionReason } from './rejection-reasons';
 import { whatsappTemplateError } from './whatsapp-templates.errors';
 import {
@@ -56,6 +57,7 @@ export class WhatsAppTemplatesService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FILE_STORAGE_DRIVER) private readonly storage: FileStorageDriver,
+    @Inject(UploadSafetyService) private readonly uploads: UploadSafetyService,
   ) {}
 
   async list(storeId: string, status?: TemplateStatus) {
@@ -305,12 +307,22 @@ export class WhatsAppTemplatesService {
   ) {
     const key = headerImageKey(storeId, fileId);
     const metadata = await this.storage.getObjectMetadata(key);
-    if (metadata?.contentType !== contentType || metadata.sizeBytes !== sizeBytes)
+    if (
+      sizeBytes <= 0 ||
+      sizeBytes > maxHeaderImageBytes ||
+      metadata?.contentType !== contentType ||
+      metadata.sizeBytes !== sizeBytes
+    )
       throw whatsappTemplateError('WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID');
-    const file = await this.storage.readBytes(key, maxHeaderImageBytes);
-    if (file.kind !== 'found')
+    const file = await this.storage.readBytes(key, sizeBytes);
+    if (file.kind !== 'found' || file.bytes.byteLength !== sizeBytes)
       throw whatsappTemplateError('WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID');
-    return { bytes: file.bytes, contentType };
+    const screened = await this.uploads.screenImage(file.bytes, contentType, maxHeaderImageBytes);
+    if (screened.kind === 'unavailable')
+      throw whatsappTemplateError('WHATSAPP_TEMPLATES_UNAVAILABLE');
+    if (screened.kind !== 'image')
+      throw whatsappTemplateError('WHATSAPP_TEMPLATE_HEADER_IMAGE_INVALID');
+    return { bytes: screened.bytes, contentType };
   }
 
   private async callMeta<Result>(

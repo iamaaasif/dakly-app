@@ -14,6 +14,7 @@ import { decodeCsvFile } from '../platform/csv-records';
 import { newId } from '../platform/database/new-id';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
+import type { UploadSafetyService } from '../platform/file-storage/upload-safety.service';
 import type { OutboxService } from '../platform/outbox/outbox.service';
 import { reportCsv } from './import-report';
 import { importError } from './imports.errors';
@@ -68,6 +69,7 @@ export type ImportRunnerServices = {
   clock: Clock;
   storage: FileStorageDriver;
   limiter: RateLimiter;
+  uploads: UploadSafetyService;
 };
 
 const LINK_SECONDS = 15 * 60;
@@ -254,7 +256,7 @@ export class ImportRunner<Row> {
       read = await this.readImportFile(storeId, found);
     } catch (error) {
       // A file that cannot be read fails the import with the reason in its report; nothing to retry.
-      if (!(error instanceof AppError)) throw error;
+      if (!isPermanentImportError(error)) throw error;
       return this.finishRun(run, {
         status: 'failed',
         lines: [...saved.report, { message: error.message }],
@@ -346,7 +348,11 @@ export class ImportRunner<Row> {
     const file = await this.services.storage.readBytes(objectKey, MAX_IMPORT_FILE_BYTES);
     if (file.kind === 'missing') throw importError('IMPORT_FILE_NOT_UPLOADED');
     if (file.kind === 'too_large') throw importError('IMPORT_FILE_TOO_LARGE');
-    return decodeCsvFile(file.bytes);
+    const text = decodeCsvFile(file.bytes);
+    const screened = await this.services.uploads.screenDocument(file.bytes, 'text/plain');
+    if (screened.kind === 'unavailable') throw importError('IMPORT_SCAN_UNAVAILABLE');
+    if (screened.kind !== 'text') throw importError('IMPORT_FILE_REJECTED');
+    return text;
   }
 
   private async uploadReport(
@@ -359,4 +365,8 @@ export class ImportRunner<Row> {
     await this.services.storage.writeText(report.objectKey, body, CSV);
     return report;
   }
+}
+
+function isPermanentImportError(error: unknown): error is AppError {
+  return error instanceof AppError && error.code !== 'IMPORT_SCAN_UNAVAILABLE';
 }

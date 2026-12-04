@@ -29,3 +29,31 @@ test('allows an empty report and rejects an invalid report', () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('reports findings for every image and still fails when a report is invalid', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'dakly-release-scan-'));
+  try {
+    const broken = join(folder, 'web.json');
+    const critical = join(folder, 'worker.json');
+    writeFileSync(broken, '{}');
+    writeFileSync(
+      critical,
+      JSON.stringify({
+        matches: [{ vulnerability: { id: 'FIXTURE-CRITICAL', severity: 'Critical' } }],
+      }),
+    );
+    const findings = spawnSync(process.execPath, [gate, fixture, critical], { encoding: 'utf8' });
+    assert.equal(findings.status, 1);
+    assert.match(findings.stderr, /FIXTURE-HIGH/);
+    assert.match(findings.stderr, /FIXTURE-CRITICAL/);
+    const partial = spawnSync(process.execPath, [gate, fixture, broken, critical], {
+      encoding: 'utf8',
+    });
+    assert.equal(partial.status, 2);
+    assert.match(partial.stderr, /web\.json/);
+    assert.match(partial.stderr, /FIXTURE-HIGH/);
+    assert.match(partial.stderr, /FIXTURE-CRITICAL/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

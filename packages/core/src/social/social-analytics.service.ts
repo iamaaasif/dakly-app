@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { SocialAnalyticsRepository } from './social-analytics.repository';
+import {
+  SocialAnalyticsRepository,
+  type PostAttributionRequest,
+} from './social-analytics.repository';
 
 export type PublishedPost = {
   id: string;
@@ -21,6 +24,10 @@ export class SocialAnalyticsService {
 
   firstPublishedAt(storeId: string, postIds: string[]) {
     return postIds.length ? this.repository.firstPublishedAt(storeId, postIds) : [];
+  }
+
+  privateReplyTouches(storeId: string, orders: PostAttributionRequest[]) {
+    return orders.length ? this.repository.privateReplyTouches(storeId, orders) : [];
   }
 
   // One row per post: a post sent to Facebook and Instagram adds its networks and numbers together.

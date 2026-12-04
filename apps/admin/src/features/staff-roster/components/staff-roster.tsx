@@ -8,6 +8,7 @@ import type { StaffRosterEntry, StaffRosterPage } from '@dakly/contracts/staff-r
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 
+import { StaffAccountActions } from './staff-account-actions';
 import { adminApi } from '@/lib/api-client';
 import { formatDate } from '@/lib/format-date';
 
@@ -134,6 +135,7 @@ function StaffCard({ staff }: { staff: StaffRosterEntry }) {
           <dd>{staff.activeSessions}</dd>
         </div>
       </dl>
+      <StaffAccountActions staff={staff} />
     </li>
   );
 }

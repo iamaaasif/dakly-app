@@ -145,6 +145,20 @@ export class StoresRepository {
     return store?.status;
   }
 
+  async lockedWorkBoundary(storeId: string) {
+    const [store] = await this.tenant.forStore(storeId, (tx) =>
+      tx
+        .select({
+          status: stores.status,
+          invalidBefore: sql<string | null>`${stores.settings}->>'workInvalidBefore'`,
+        })
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .for('share'),
+    );
+    return store;
+  }
+
   async attributionState(storeId: string) {
     const [row] = await this.tenant.forStore(storeId, (tx) =>
       tx

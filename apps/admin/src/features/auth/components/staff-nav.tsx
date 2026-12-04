@@ -10,6 +10,7 @@ const billingRoles: readonly StaffRole[] = ['super_admin', 'finance', 'analyst']
 const staffLinks: { href: string; label: string; roles: readonly StaffRole[] }[] = [
   { href: '/account-recovery', label: 'Recover shop account', roles: ['support', 'super_admin'] },
   { href: '/shops', label: 'Shops', roles: staffRoles },
+  { href: '/company-reports', label: 'Company reports', roles: staffRoles },
   { href: '/data-requests', label: 'Data requests', roles: ['support', 'super_admin'] },
   { href: '/abuse-reports', label: 'Abuse reports', roles: abuseReportReviewRoles },
   { href: '/support', label: 'Support access', roles: staffRoles },
