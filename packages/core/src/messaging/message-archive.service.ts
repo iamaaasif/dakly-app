@@ -96,6 +96,7 @@ export class MessageArchiveService {
       byDigest.set(attempt.digest, attempts);
     }
 
+    let confirmedArchiveRemains = false;
     let token: string | undefined;
     do {
       const page = await this.storage.listObjects(prefix, token);
@@ -104,9 +105,10 @@ export class MessageArchiveService {
         const result = await this.settledArchive(prefix, key, byDigest);
         if (result) settled.push(result);
       }
-      await this.clearSettledAttempts(storeId, settled);
+      if (await this.clearSettledAttempts(storeId, settled)) confirmedArchiveRemains = true;
       token = page.nextToken ?? undefined;
     } while (token);
+    if (confirmedArchiveRemains) throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
   }
 
   private async settledArchive(
@@ -131,11 +133,15 @@ export class MessageArchiveService {
     const existing = new Set(await this.repository.existingConversations(storeId, ids));
     const erased = ids.filter((id) => !existing.has(id));
     if (erased.length) await this.erasedFiles.deleteFiles(storeId, erased, []);
+    let confirmedArchiveRemains = false;
     for (const { pendingKey, archiveKey, conversationId } of settled) {
-      if (existing.has(conversationId) || !(await this.storage.getObjectMetadata(archiveKey))) {
-        await this.storage.deleteObject(pendingKey);
+      if (!existing.has(conversationId) && (await this.storage.getObjectMetadata(archiveKey))) {
+        confirmedArchiveRemains = true;
+        continue;
       }
+      await this.storage.deleteObject(pendingKey);
     }
+    return confirmedArchiveRemains;
   }
 
   private async archiveGroup(storeId: string, group: ArchiveGroup) {
@@ -162,8 +168,10 @@ export class MessageArchiveService {
     }
 
     await this.erasedFiles.deleteFiles(storeId, [group.conversationId], []);
-    // Cleanup lists archives to recover attachments. Keep the checkpoint if the object remains.
-    if (!(await this.storage.getObjectMetadata(key))) await this.storage.deleteObject(pending);
+    // Cleanup lists archives to recover attachments. Retry if the confirmed object remains.
+    if (await this.storage.getObjectMetadata(key))
+      throw messagingError('MESSAGE_ARCHIVE_INCOMPLETE');
+    await this.storage.deleteObject(pending);
   }
 
   // Rows go through one gzip stream a page at a time, so only compressed bytes pile up.

@@ -364,13 +364,30 @@ describe('message archive (Postgres)', () => {
     };
     storage.hiddenFromList.add(key);
     try {
-      await service.archiveExpired(fixture.a);
+      await expect(service.archiveExpired(fixture.a)).rejects.toMatchObject({
+        code: 'MESSAGE_ARCHIVE_INCOMPLETE',
+      });
       expect(storage.objects.has(key)).toBe(true);
       expect([...storage.objects.keys()].filter((entry) => entry.startsWith(prefix))).toHaveLength(
         1,
       );
     } finally {
       storage.beforeWrite = undefined;
+      storage.hiddenFromList.delete(key);
+    }
+
+    // The month scan can see the archive even if the attachment sweep cannot.
+    storage.beforeList = (listed) => {
+      if (listed === `stores/${fixture.a}/archive/messages/`) storage.hiddenFromList.add(key);
+    };
+    try {
+      await expect(makeService().archiveExpired(fixture.a)).rejects.toMatchObject({
+        code: 'MESSAGE_ARCHIVE_INCOMPLETE',
+      });
+      expect(storage.objects.has(key)).toBe(true);
+      expect([...storage.objects.keys()].some((entry) => entry.startsWith(prefix))).toBe(true);
+    } finally {
+      storage.beforeList = undefined;
       storage.hiddenFromList.delete(key);
     }
 
