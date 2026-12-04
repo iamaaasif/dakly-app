@@ -82,6 +82,9 @@ import { StaffRecoveryHistoryService } from './staff-recovery-history.service';
 import { StaffRecoveryController } from './staff-recovery.controller';
 import { StaffRecoveryRepository } from './staff-recovery.repository';
 import { StaffRecoveryService } from './staff-recovery.service';
+import { StaffRosterController } from './staff-roster.controller';
+import { StaffRosterRepository } from './staff-roster.repository';
+import { StaffRosterService } from './staff-roster.service';
 import { StaffSessionsService } from './staff-sessions.service';
 import { StaffSupportController } from './staff-support.controller';
 import { StaffTokens } from './staff-tokens';
@@ -148,6 +151,7 @@ import { WalletCreditService } from './wallet-credit.service';
     OwnerSupportController,
     SupportController,
     StaffHistoryController,
+    StaffRosterController,
     WalletCreditController,
     AdminRefundController,
     SmsSenderReviewController,
@@ -200,6 +204,8 @@ import { WalletCreditService } from './wallet-credit.service';
     StaffFactorsService,
     StaffSessionsService,
     StaffAccessService,
+    StaffRosterRepository,
+    StaffRosterService,
     StaffAuditService,
     StaffAuditRepository,
     StaffAttempts,
