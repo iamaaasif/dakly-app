@@ -729,6 +729,101 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     expect(await run(otherRunId!)).toMatchObject({ current_step_key: 'no' });
   });
 
+  it.each(['goal', 'exit_condition'] as const)(
+    'ends a message-triggered run on its reply %s before it sends a follow-up',
+    async (rule) => {
+      const graph = graphWith({
+        kind: 'wait',
+        wait: { until: 'duration', minutes: 120 },
+        next: 'end',
+      });
+      graph.trigger = { key: 'message_received', filters: [] };
+      if (rule === 'goal') graph.goal = { kind: 'replied' };
+      else graph.exitConditions = [{ kind: 'replied' }];
+
+      const workflowId = await workflow();
+      const versionId = await publish(workflowId, 1, graph);
+      const [repliedRun, otherRun] = await startRuns(workflowId, versionId, { count: 2 });
+      const replied = await messengerConversation();
+      const other = await messengerConversation();
+      const enteredAt = new Date(Date.now() - MINUTE);
+      const repliedAnchor = await messengerReply(replied, enteredAt);
+      const otherAnchor = await messengerReply(other, enteredAt);
+      await admin.pool.query(
+        `update automation_runs set trigger_key = case when id = $1 then $3 else $4 end,
+         entered_at = $5 where id in ($1, $2)`,
+        [
+          repliedRun,
+          otherRun,
+          repliedAnchor.payload.messageId,
+          otherAnchor.payload.messageId,
+          enteredAt,
+        ],
+      );
+      await messengerReply(other, new Date(enteredAt.getTime() - 1));
+      await messengerReply(replied, new Date());
+
+      const runner = await worker();
+      await runner.sweep();
+      await runner.runStep(await queuedStep(runner, repliedRun!));
+      await runner.runStep(await queuedStep(runner, otherRun!));
+      expect(await run(repliedRun!)).toMatchObject({ status: 'exited', exit_reason: rule });
+      expect(await steps(repliedRun!)).toEqual([]);
+      expect(await run(otherRun!)).toMatchObject({ current_step_key: 'end', exit_reason: null });
+    },
+  );
+
+  it('reaches a reply goal after a chat message sent by the exact run', async () => {
+    const graph = graphWith({
+      kind: 'wait',
+      wait: { until: 'duration', minutes: 120 },
+      next: 'end',
+    });
+    graph.goal = { kind: 'replied' };
+    graph.firstStepKey = 'welcome';
+    graph.steps.welcome = {
+      kind: 'send',
+      category: 'transactional',
+      channels: ['messenger'],
+      message: { text: 'কীভাবে সাহায্য করতে পারি?', buttons: [] },
+      ifNotReachable: 'skip',
+      reviewBeforeSending: false,
+      next: 'first',
+    };
+    const workflowId = await workflow();
+    const versionId = await publish(workflowId, 1, graph);
+    const [repliedRun, otherRun] = await startRuns(workflowId, versionId, { count: 2 });
+    const replied = await messengerConversation();
+    const other = await messengerConversation();
+    const sentAt = new Date(Date.now() - MINUTE);
+    for (const [runId, { conversationId }] of [
+      [repliedRun!, replied],
+      [otherRun!, other],
+    ] as const) {
+      const operation = operationKey({ runId, stepKey: 'welcome' });
+      const messageKey = 'outbound:' + createHash('sha256').update(operation).digest('hex');
+      const providerId = randomUUID();
+      await admin.pool.query(
+        `insert into messages(id,store_id,conversation_id,direction,author_type,kind,status,external_id,idempotency_key,sent_at)
+         values(gen_random_uuid(),$1,$2,'out','system','text','sent',$3,$4,$5)`,
+        [storeId, conversationId, providerId, messageKey, sentAt],
+      );
+      await admin.pool.query(
+        `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,channel,provider_message_id,sent_at)
+         values(gen_random_uuid(),$1,$2,$3,'welcome','send','sent','messenger',$4,$5)`,
+        [storeId, runId, contactId, providerId, sentAt],
+      );
+    }
+    await messengerReply(replied, new Date());
+
+    const runner = await worker();
+    await runner.sweep();
+    await runner.runStep(await queuedStep(runner, repliedRun!));
+    await runner.runStep(await queuedStep(runner, otherRun!));
+    expect(await run(repliedRun!)).toMatchObject({ status: 'exited', exit_reason: 'goal' });
+    expect(await run(otherRun!)).toMatchObject({ current_step_key: 'end', exit_reason: null });
+  });
+
   it('picks the same random path when the step runs again', async () => {
     const split: AutomationStep = {
       kind: 'random_split',
