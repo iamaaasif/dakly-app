@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { ApiError } from '@dakly/ui/api-client';
 import { Button } from '@dakly/ui/button';
 
+import { useContentCredits } from '../api/get-credits';
 import { useWriteContent } from '../api/write-content';
 import { CreditsNote } from './credits-note';
 import { requestOf, type GenerateInput, type GenerateValues } from './generate-form-types';
@@ -39,12 +40,13 @@ export function CreateTab() {
   });
   const [asked, setAsked] = useState<GenerateInput | null>(null);
   const write = useWriteContent();
-  const creditLimit =
-    write.error instanceof ApiError && write.error.code === 'CONTENT_CREDITS_UNAVAILABLE';
+  const credits = useContentCredits();
+  const writeBlocked = credits.isSuccess && credits.data.canWriteThreeOptions === false;
   const { errors } = form.formState;
   const isProduct = form.watch('kind') === 'product_description';
   const problem = errors.productId?.message ?? errors.notes?.message ?? write.error?.message;
   const submit = form.handleSubmit((values) => {
+    if (writeBlocked) return;
     const input = requestOf(values);
     setAsked(input);
     write.mutate(input);
@@ -61,25 +63,57 @@ export function CreateTab() {
         <ProductField form={form} required={isProduct} />
         {!isProduct && <NotesField form={form} />}
         <StyleFields form={form} />
-        {problem && (
-          <p role="alert" className="text-sm text-danger">
-            {problem}
-          </p>
-        )}
-        <Button type="submit" loading={write.isPending} className="w-full">
-          {write.data ? (
-            <RefreshCw aria-hidden="true" size={16} strokeWidth={1.75} />
-          ) : (
-            <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
-          )}
-          {submitLabel(Boolean(write.data), write.isError)}
-        </Button>
-        <CreditsNote creditLimit={creditLimit} />
+        <WriteControls {...{ write, credits, problem, writeBlocked }} />
       </form>
       <div className="space-y-6">
         <WrittenOptions result={write.data} asked={asked} form={form} />
         <WeeklyPlanCard form={form} />
       </div>
     </div>
+  );
+}
+
+type WriteControlsProps = {
+  write: ReturnType<typeof useWriteContent>;
+  credits: ReturnType<typeof useContentCredits>;
+  problem?: string;
+  writeBlocked: boolean;
+};
+
+function WriteControls({ write, credits, problem, writeBlocked }: WriteControlsProps) {
+  const creditRejected =
+    write.error instanceof ApiError && write.error.code === 'CONTENT_CREDITS_UNAVAILABLE';
+  async function checkCredits() {
+    const result = await credits.refetch();
+    if (creditRejected && result.isSuccess && result.data.canWriteThreeOptions === true)
+      write.reset();
+  }
+  return (
+    <>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+      {writeBlocked && !creditRejected && (
+        <p role="status" className="text-sm text-text-muted">
+          There are not enough AI credits to write 3 options.
+        </p>
+      )}
+      <Button type="submit" loading={write.isPending} disabled={writeBlocked} className="w-full">
+        {write.data ? (
+          <RefreshCw aria-hidden="true" size={16} strokeWidth={1.75} />
+        ) : (
+          <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />
+        )}
+        {submitLabel(Boolean(write.data), write.isError)}
+      </Button>
+      <CreditsNote
+        credits={credits.data}
+        creditLimit={writeBlocked || creditRejected}
+        onCheck={writeBlocked ? () => void checkCredits() : undefined}
+        checking={credits.isFetching}
+      />
+    </>
   );
 }

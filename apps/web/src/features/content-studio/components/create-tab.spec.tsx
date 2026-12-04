@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -57,7 +57,15 @@ function weeklyPlanRequests() {
   };
 }
 
-function show(brand: object = {}, { remaining = 64, owner = false, canWrite = () => true } = {}) {
+function show(
+  brand: object = {},
+  {
+    remaining = 64,
+    owner = false,
+    canWrite = () => true,
+    eligibility = (): boolean | undefined => undefined,
+  } = {},
+) {
   const serveWeeklyPlan = weeklyPlanRequests();
   vi.stubGlobal(
     'ResizeObserver',
@@ -73,7 +81,12 @@ function show(brand: object = {}, { remaining = 64, owner = false, canWrite = ()
     const headers = { 'x-session-context': 'verified' };
     if (url.endsWith('/content-pieces/credits'))
       return Response.json(
-        { allowance: 100, remaining, resetsAt: '2026-12-01T04:00:00.000Z' },
+        {
+          allowance: 100,
+          remaining,
+          resetsAt: '2026-12-01T04:00:00.000Z',
+          canWriteThreeOptions: eligibility(),
+        },
         { headers },
       );
     if (url.endsWith('/content-pieces/generate') && body.operation !== 'generate')
@@ -342,10 +355,30 @@ it('directs staff to the owner after a credit error', async () => {
 });
 
 it('can write from purchased credits when the plan balance shows zero', async () => {
-  show({}, { remaining: 0 });
+  show({}, { remaining: 0, eligibility: () => true });
   await screen.findByText('Uses 3 AI credits · 0 AI credits left');
   expect(screen.queryByRole('link', { name: 'Add AI credits' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  expect(await screen.findByText('First option')).toBeTruthy();
+});
+
+it('blocks a confirmed shortage and checks again without clearing the form', async () => {
+  let eligible = false;
+  show({}, { remaining: 0, owner: true, eligibility: () => eligible });
+  expect(
+    await screen.findByText('There are not enough AI credits to write 3 options.'),
+  ).toBeTruthy();
+  const write = screen.getByRole<HTMLButtonElement>('button', { name: 'Write 3 options' });
+  expect(write.disabled).toBe(true);
+  await userEvent.click(write);
+  expect(posted()).toEqual([]);
+  const notes = screen.getByLabelText<HTMLTextAreaElement>(/Anything else Dakly should know/);
+  await userEvent.type(notes, 'New stock');
+  eligible = true;
+  await userEvent.click(screen.getByRole('button', { name: 'Check credits again' }));
+  await waitFor(() => expect(write.disabled).toBe(false));
+  expect(notes.value).toBe('New stock');
+  await userEvent.click(write);
   expect(await screen.findByText('First option')).toBeTruthy();
 });
 
