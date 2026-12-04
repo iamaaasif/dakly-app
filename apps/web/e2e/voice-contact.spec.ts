@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-import type { CustomerVoiceDraft } from '@dakly/contracts/customer-voice';
+import { customerVoiceInputSchema, type CustomerVoiceDraft } from '@dakly/contracts/customer-voice';
 import { createDatabase } from '@dakly/db/client';
 
 async function selectStore(context: BrowserContext, baseURL: string) {
@@ -137,9 +137,23 @@ test('reviews a voice draft and only saves after the contact form is confirmed',
   };
   try {
     const { contextTag } = await (await context.request.get('/api/me/context')).json();
+    const attemptIds: string[] = [];
     await page.route('**/api/contacts/voice-drafts', (route) => {
-      expect(route.request().postDataJSON()).toMatchObject({ language: 'bangla' });
-      return route.fulfill({ json: draft, headers: { 'x-session-context': contextTag } });
+      const body = customerVoiceInputSchema.parse(route.request().postDataJSON());
+      expect(body).toMatchObject({
+        language: 'bangla',
+        contentType: 'audio/ogg',
+      });
+      attemptIds.push(body.attemptId);
+      const result =
+        attemptIds.length === 1
+          ? draft
+          : {
+              ...draft,
+              transcript: draft.transcript.replace('রিনা', 'রিমা'),
+              fields: { ...draft.fields, name: { value: 'রিমা', confidence: 'clear' } },
+            };
+      return route.fulfill({ json: result, headers: { 'x-session-context': contextTag } });
     });
     const dialog = await openVoiceDialog(page);
     const language = dialog.getByRole('group', { name: 'Recording language' });
@@ -162,6 +176,19 @@ test('reviews a voice draft and only saves after the contact form is confirmed',
 
     const fullName = dialog.getByLabel('Full name', { exact: true });
     await expect(fullName).toHaveValue('রিনা');
+    await fullName.fill('Edited before replacing');
+    await dialog.getByRole('button', { name: 'Use a different recording' }).click();
+    await expect(dialog.getByRole('button', { name: 'Read recording' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Save contact' })).toHaveCount(0);
+    await dialog.getByLabel('Choose a recording').setInputFiles({
+      name: 'replacement.ogg',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from('OggS replacement'),
+    });
+    await dialog.getByRole('button', { name: 'Read recording' }).click();
+    await expect(fullName).toHaveValue('রিমা');
+    expect(attemptIds).toHaveLength(2);
+    expect(attemptIds[0]).not.toBe(attemptIds[1]);
     await expect(dialog.getByText('Mobile number · Check')).toBeVisible();
     await expect(dialog.getByRole('combobox', { name: 'City' })).toHaveText('ঢাকা');
     const before = await database.pool.query(

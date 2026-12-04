@@ -184,7 +184,7 @@ The web app has two customer screens.
   store, each tag once, sorted). Import,
   Export and the Columns menu sit beside them. The table is the Customers table without Orders,
   Spent and Last purchase, with the same cards on a phone. Add contact opens the chooser (Add
-  manually, Add by voice as Coming soon, Import from Excel or CSV, Scan your khata). The Add contact
+  manually, Add by voice, Import from Excel or CSV, Scan your khata). The Add contact
   form has Full name, Mobile number, WhatsApp number with Same as mobile number (ticked, so the
   WhatsApp number is left out), Email, Gender, Age, Address, Area, City, Segments (tags) and Notes.
   The Area is added to the end of the address, because a contact keeps one address line. A new
@@ -507,6 +507,8 @@ Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify
 **Voice add**
 
 Add by voice accepts a short microphone recording or an audio file up to 650 KB. The dialog shows elapsed time while recording and ends the recording after one minute. If recording stops unexpectedly, the dialog releases the microphone and lets the member try again or choose a file. Choose Bangla, English or Mixed to give the configured voice model a transcription hint. Mixed is the default and covers Banglish. The fast tier drafts the contact fields from the transcript. A value must match a quote from the transcript. Valid Bangladesh numbers spoken as digits are normalised and marked for review. The member can correct any field before using Save contact. Reading the audio uses one AI conversation credit, with the same attempt and file charged once. The draft route returns the transcript and suggestions and keeps no audio or contact record.
+
+Use a different recording in review to discard the current draft and any edits to it. The replacement has a new attempt. The app identifies supported audio containers even when a browser leaves the file type blank. A mismatched or unknown container is refused before transcription or credit use.
 
 **Segments**
 
