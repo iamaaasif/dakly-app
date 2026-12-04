@@ -39,6 +39,11 @@ export class AdminAnnouncementsController {
     return this.announcements.list(request.staff.id, query);
   }
 
+  @Get('plans')
+  plans(@Req() request: StaffRequest) {
+    return this.announcements.plans(request.staff.id);
+  }
+
   @Post()
   schedule(@Req() request: StaffRequest, @Body(schedulePipe) input: ScheduleAnnouncementInput) {
     return this.announcements.schedule(request.staff.id, request.ip, input);
