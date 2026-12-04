@@ -35,7 +35,7 @@ export class OrderPaymentLinksService {
     this.payments.requireAvailableGateway(input.gateway);
     return this.transaction.run(storeId, async () => {
       const order = await this.orders.requestAdvance(storeId, orderId, () =>
-        this.hasPriorPayment(storeId, orderId),
+        this.hasPriorGatewayCheckout(storeId, orderId),
       );
       const amountPoisha = orderLinkAmount(input, order);
       const now = this.clock.now();
@@ -71,7 +71,7 @@ export class OrderPaymentLinksService {
       const order = await this.orders.requestAdvance(
         storeId,
         orderId,
-        () => this.hasPriorPayment(storeId, orderId),
+        () => this.hasPriorGatewayCheckout(storeId, orderId),
         contactId,
       );
       if (order.advancePaidPoisha > 0)
@@ -101,8 +101,12 @@ export class OrderPaymentLinksService {
     return intents.map((intent) => toLink(intent, canRefund));
   }
 
-  private async hasPriorPayment(storeId: string, orderId: string) {
-    return (await this.repository.listForOrder(storeId, orderId)).length > 0;
+  private async hasPriorGatewayCheckout(storeId: string, orderId: string) {
+    const intents = await this.repository.listForOrder(storeId, orderId);
+    return intents.some(
+      ({ status, gatewayPaymentId, verifiedAmountPoisha }) =>
+        status !== 'created' || gatewayPaymentId !== null || verifiedAmountPoisha !== null,
+    );
   }
 
   async void(storeId: string, orderId: string, intentId: string) {
