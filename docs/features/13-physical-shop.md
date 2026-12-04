@@ -197,6 +197,10 @@ Release 1, CSV or Excel:
 3. Import creates orders with source POS. Rows without phone are walk-in sales. Customers created get no marketing consent unless the file has a consent column with "yes" and the owner ticks "My customers agreed to receive messages".
 4. A downloadable report lists failed rows with reasons, which can be fixed and re-uploaded; duplicates are skipped.
 
+The Contacts CSV import uses native column selectors inside the dialog so a phone user can choose long column names without widening the dialog.
+
+The [360 px mapping](../design/evidence/rev-6/pos-csv-mapping-360.png) stacks the fields in one column and keeps the long Amount heading inside the selector. The [1440 px mapping](../design/evidence/rev-6/pos-csv-mapping-1440.png) uses two columns. The updated preview keeps the CUS-9 layout at [360 px](../design/evidence/rev-6/pos-csv-preview-360.png) and [1440 px](../design/evidence/rev-6/pos-csv-preview-1440.png). Compare the original CUS-9 captures at [360 px](../design/evidence/cus-9-pos-import/pos-preview-360.png) and [1440 px](../design/evidence/cus-9-pos-import/pos-preview-1440.png).
+
 Release 2 adds: API key connection to listed POS systems, webhook at `hooks.dakly.app/pos/{store}/` with signed requests (HMAC secret), sync every 15 minutes plus Sync now, branch mapping, a sync history log and failed-sale fixing in the app.
 
 ### Business rules

@@ -54,6 +54,7 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
   const buyer = randomUUID();
   const receipt = `browser-${randomUUID()}`;
   const phone = '01710106009';
+  const amountColumn = 'CounterSalePaidAmountInTaka'.repeat(4);
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   let importId: string | undefined;
   let insertedCounter = false;
@@ -76,7 +77,7 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
       headers: { Origin: baseURL!, 'X-Session-Context': contextTag },
     });
     expect(active.status()).toBe(204);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/contacts');
     await page.getByRole('button', { name: 'Add contact', exact: true }).click();
     await page.getByRole('button', { name: /Import POS sales CSV/ }).click();
@@ -85,7 +86,7 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
       name: 'sales.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(
-        `Sale reference,Sale date,Amount,Phone\n${receipt},2026-11-30,1250.50,${phone}\n${receipt}-bad,2026-11-30,100,123`,
+        `Sale reference,Sale date,${amountColumn},Phone\n${receipt},2026-11-30,1250.50,${phone}\n${receipt}-bad,2026-11-30,100,123`,
       ),
     });
     const created = page.waitForResponse(
@@ -97,6 +98,14 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
     const uploaded = await created;
     expect(uploaded.status()).toBe(201);
     ({ importId } = (await uploaded.json()) as { importId: string });
+    const amount = dialog.getByRole('combobox', { name: 'Amount', exact: true });
+    await amount.selectOption({ label: amountColumn });
+    await expect(amount).toHaveValue('2');
+    await amount.press('Tab');
+    await expect(dialog.getByRole('combobox', { name: 'Phone (optional)' })).toBeFocused();
+    await expect
+      .poll(() => dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1))
+      .toBe(true);
     await dialog.getByRole('button', { name: 'Preview sales' }).click();
     const table = dialog.getByRole('table', { name: 'Sale reconciliation' });
     await expect(table.getByText('Matches a customer')).toBeVisible();
