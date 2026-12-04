@@ -10,6 +10,7 @@ import type { PaymentsService } from '../payments/payments.service';
 import type { Clock } from '../platform/clock';
 import type { StoreTransaction } from '../platform/database/store-transaction';
 import type { OutboxService } from '../platform/outbox/outbox.service';
+import type { StoreClosureService } from '../stores/store-closure.service';
 import type { BillingRepository, SubscriptionUpdate } from './billing.repository';
 import { SubscriptionRenewalService } from './subscription-renewal.service';
 
@@ -44,8 +45,13 @@ function setup(
   payment?: {
     amountPoisha: number;
     succeededAt?: Date;
+    createdAt?: Date;
     invoiceId?: string;
     subscriptionTerms?: SubscriptionPaymentTerms;
+  },
+  window: Awaited<ReturnType<StoreClosureService['subscriptionPaymentWindow']>> = {
+    accepting: true,
+    after: undefined,
   },
 ) {
   const updates: SubscriptionUpdate[] = [];
@@ -66,7 +72,8 @@ function setup(
       },
     } as unknown as BillingRepository,
     {
-      succeededSubscriptionPayment: async () => payment && { gateway: 'nagad', ...payment },
+      succeededSubscriptionPayment: async () =>
+        payment && { gateway: 'nagad', createdAt: due, ...payment },
       flagSubscriptionUpgradeForReview: async (_storeId: string, id: string) => {
         review.push(id);
       },
@@ -74,7 +81,10 @@ function setup(
         linked.push({ intentId, invoiceId });
       },
     } as unknown as PaymentsService,
-    { run: (_storeId: string, work: () => Promise<unknown>) => work() } as StoreTransaction,
+    {
+      run: (_storeId: string, work: () => Promise<unknown>) => work(),
+      runLocked: (_storeId: string, work: () => Promise<unknown>) => work(),
+    } as StoreTransaction,
     { now: () => now } as Clock,
     {
       publish: async (event: DaklyEvent) => {
@@ -102,6 +112,7 @@ function setup(
         return true;
       },
     } as NotificationsService,
+    { subscriptionPaymentWindow: async () => window } as StoreClosureService,
   );
   return { service, updates, events, alerts, invoices, linked, review, notifications };
 }
@@ -217,6 +228,38 @@ describe('SubscriptionRenewalService.renew', () => {
 });
 
 describe('SubscriptionRenewalService.applyPayment', () => {
+  it.each([
+    { accepting: false } as const,
+    { accepting: true, after: new Date(due.getTime() + day) } as const,
+  ])(
+    'keeps a verified payment for manual reconciliation when its checkout predates recovery',
+    async (window) => {
+      const { service, updates, alerts, invoices, linked } = setup(
+        { status: 'read_only' },
+        new Date(due.getTime() + 2 * day),
+        { amountPoisha: 401350, createdAt: due, succeededAt: new Date(due.getTime() + 2 * day) },
+        window,
+      );
+      await service.applyPayment('store-id', 'late-intent');
+      expect(updates).toEqual([]);
+      expect(invoices).toEqual([]);
+      expect(linked).toEqual([]);
+      expect(alerts).toEqual([expect.objectContaining({ id: 'subscription-closure-late-intent' })]);
+    },
+  );
+
+  it('applies a fresh post-recovery checkout to a read-only subscription', async () => {
+    const { service, updates, linked } = setup(
+      { status: 'read_only' },
+      new Date(due.getTime() + 2 * day),
+      { amountPoisha: 401350, createdAt: new Date(due.getTime() + day) },
+      { accepting: true, after: due },
+    );
+    await service.applyPayment('store-id', 'new-intent');
+    expect(updates).toContainEqual(expect.objectContaining({ status: 'active' }));
+    expect(linked).toEqual([{ intentId: 'new-intent', invoiceId: 'issued-invoice' }]);
+  });
+
   it('applies a verified upgrade within the same period and invoices the difference', async () => {
     const now = new Date(due.getTime() - day);
     const { service, updates, invoices, linked } = setup(

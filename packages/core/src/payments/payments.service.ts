@@ -104,8 +104,8 @@ export class PaymentsService {
     return this.repository.hasUnappliedSubscriptionPayment(storeId);
   }
 
-  subscriptionCheckout(storeId: string, now: Date) {
-    return this.repository.subscriptionCheckout(storeId, now);
+  subscriptionCheckout(storeId: string, now: Date, after?: Date) {
+    return this.repository.subscriptionCheckout(storeId, now, after);
   }
 
   abandonSubscriptionCheckout(storeId: string, intentId: string) {
@@ -131,6 +131,7 @@ export class PaymentsService {
           invoiceId: intent.invoiceId,
           subscriptionTerms: intent.subscriptionTerms,
           succeededAt: intent.succeededAt,
+          createdAt: intent.createdAt,
         }
       : undefined;
   }

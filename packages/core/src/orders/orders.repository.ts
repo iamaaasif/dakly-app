@@ -293,8 +293,7 @@ export class OrdersRepository {
       tx
         .select(detailColumns)
         .from(orders)
-        .where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)))
-        .limit(1),
+        .where(and(eq(orders.storeId, storeId), eq(orders.id, orderId))),
     );
     return row;
   }
@@ -326,6 +325,7 @@ export class OrdersRepository {
         .select({
           ...detailColumns,
           confirmedAt: orders.confirmedAt,
+          manualAdvancePaidPoisha: orders.manualAdvancePaidPoisha,
         })
         .from(orders)
         .where(and(eq(orders.storeId, storeId), eq(orders.id, orderId)))

@@ -167,6 +167,24 @@ export const createOrderPaymentLinkSchema = z
 
 export type CreateOrderPaymentLink = z.infer<typeof createOrderPaymentLinkSchema>;
 
+export const shopRefundApprovalLimitPoisha = 500_000;
+export const recordShopRefundSchema = z.strictObject({
+  amountPoisha: z.int().positive(),
+  reason: z.string().trim().min(1).max(200),
+  gatewayReference: z.string().trim().min(3).max(100),
+  idempotencyKey: z.uuid(),
+  code: z
+    .string()
+    .regex(/^\d{6}$/u)
+    .optional(),
+});
+export type RecordShopRefund = z.infer<typeof recordShopRefundSchema>;
+export type RecordedShopRefund = {
+  id: string;
+  status: 'recorded_manually';
+  amountPoisha: number;
+};
+
 export type OrderPaymentLink = {
   id: string;
   gateway: (typeof paymentGateways)[number];
@@ -174,6 +192,7 @@ export type OrderPaymentLink = {
   amountPoisha: number;
   status: (typeof paymentIntentStatuses)[number];
   isVoided: boolean;
+  refundablePoisha: number;
   expiresAt: string;
   url: string;
 };

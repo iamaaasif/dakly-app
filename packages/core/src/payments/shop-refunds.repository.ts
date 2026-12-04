@@ -52,7 +52,7 @@ async function lockShopPayment(tx: Transaction, storeId: string, input: ShopRefu
 
 async function findRecordedRefund(tx: Transaction, storeId: string, input: ShopRefundRecord) {
   const [previous, ...duplicates] = await tx
-    .select({ refund: refunds })
+    .select({ refund: refunds, orderId: paymentIntents.orderId })
     .from(refunds)
     .innerJoin(
       paymentIntents,
@@ -76,7 +76,11 @@ async function findRecordedRefund(tx: Transaction, storeId: string, input: ShopR
     )
     .limit(2);
   if (previous) {
-    if (duplicates.length || !matchesRefund(previous.refund, input))
+    if (
+      duplicates.length ||
+      previous.orderId !== input.orderId ||
+      !matchesRefund(previous.refund, input)
+    )
       throw refundError('REFUND_REQUEST_CONFLICT');
     return previous.refund;
   }
@@ -85,6 +89,13 @@ async function findRecordedRefund(tx: Transaction, storeId: string, input: ShopR
 @Injectable()
 export class ShopRefundsRepository {
   constructor(private readonly database: TenantDatabase) {}
+
+  async alreadyApproved(storeId: string, input: ShopRefundRecord) {
+    const refund = await this.database.forStore(storeId, (tx) =>
+      findRecordedRefund(tx, storeId, input),
+    );
+    return refund?.isApprovedWithTwoFactor === true && refund.requestedByUserId === input.userId;
+  }
 
   record(storeId: string, input: ShopRefundRecord, now: Date) {
     return this.database.forStore(storeId, async (tx) => {
