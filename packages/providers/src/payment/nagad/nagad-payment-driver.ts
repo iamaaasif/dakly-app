@@ -137,6 +137,8 @@ export class NagadPaymentDriver implements PaymentDriver {
         'GET',
       ),
     );
+    if (reply.paymentRefId !== undefined && reply.paymentRefId !== gatewayPaymentId)
+      throw gatewayError('Nagad verification returned a different payment reference');
     if (reply.merchantId !== undefined && reply.merchantId !== account.merchantId)
       return { status: 'failed' };
     if (reply.status === 'Success') {

@@ -173,6 +173,22 @@ describe('NagadPaymentDriver', () => {
     });
   });
 
+  it('rejects verification for another payment reference even when the order and amount match', async () => {
+    const { request } = fakeNagad({
+      verify: {
+        merchantId: '683002007104225',
+        paymentRefId: 'another-payment',
+        orderId: 'inv1',
+        amount: '120.05',
+        issuerPaymentRefNo: 'TX9',
+        status: 'Success',
+      },
+    });
+    await expect(new NagadPaymentDriver({}, request).getStatus('MDEx', shop)).rejects.toThrow(
+      'Nagad verification returned a different payment reference',
+    );
+  });
+
   it('reads the callback and namespaces the event id by merchant', () => {
     const driver = new NagadPaymentDriver();
     const body = Buffer.from(
