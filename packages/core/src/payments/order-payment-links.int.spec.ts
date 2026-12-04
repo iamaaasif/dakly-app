@@ -160,6 +160,31 @@ describe('Order payment links (Postgres)', () => {
     expect(await f.row('payment_intents', old.id)).toMatchObject({ voided_at: null });
   });
 
+  it('recovers a legacy manual advance after an earlier sandbox payment', async () => {
+    const orderId = await order();
+    const sandboxCredentialId = randomUUID();
+    await f.connection.pool.query(
+      `insert into payment_gateway_credentials (id,store_id,gateway,mode,account_label,ciphertext,key_version)
+       values ($1,$2,'nagad','sandbox','Sandbox merchant','\\x00',1)`,
+      [sandboxCredentialId, f.a],
+    );
+    const sandboxLink = await link(orderId, { credentialId: sandboxCredentialId });
+    await pay(sandboxLink.id, 6000);
+    await f.connection.pool.query(
+      'update orders set advance_paid_poisha=3000, manual_advance_paid_poisha=null, cod_amount_poisha=378000 where id=$1',
+      [orderId],
+    );
+
+    const liveLink = await link(orderId, { kind: 'full' });
+    expect(liveLink.amountPoisha).toBe(378000);
+    await pay(liveLink.id, 378000);
+    expect(await f.row('orders', orderId)).toMatchObject({
+      manual_advance_paid_poisha: 3000,
+      advance_paid_poisha: 381000,
+      cod_amount_poisha: 0,
+    });
+  });
+
   it.each(['cancelled', 'failed'] as const)(
     'recovers a legacy manual advance only after a definite Nagad cancellation (%s)',
     async (status) => {
