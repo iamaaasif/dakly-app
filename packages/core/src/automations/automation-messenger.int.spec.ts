@@ -225,9 +225,9 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
      where c.store_id=$1 and c.contact_id=$2 and c.channel_connection_id=$3`,
     [shop, contactId, pageId],
   );
-  return {
+  return persistTapEvent({
     id: randomUUID(),
-    type: 'message.postback_received',
+    type: 'message.postback_received' as const,
     storeId: shop,
     occurredAt: noon.toISOString(),
     payload: {
@@ -238,7 +238,24 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
       identityId: conversation!.identityId,
       tapKey: randomBytes(32).toString('hex'),
     },
-  };
+  });
+}
+
+async function persistTapEvent<
+  T extends {
+    id: string;
+    storeId: string;
+    type: string;
+    occurredAt: string;
+    payload: object;
+  },
+>(event: T): Promise<T> {
+  const { id, storeId, type, occurredAt, payload } = event;
+  await admin.pool.query(
+    'insert into outbox_events (id,store_id,type,occurred_at,payload,published_at) values ($1,$2,$3,$4,$5,now())',
+    [id, storeId, type, occurredAt, payload],
+  );
+  return event;
 }
 
 async function orderState(orderId: string) {
@@ -330,6 +347,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
       await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
       await admin.pool.query('delete from products where store_id=$1', [storeId]);
+      await admin.pool.query('delete from product_categories where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
       await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
@@ -340,7 +358,10 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from automation_versions where store_id=$1', [storeId]);
       await admin.pool.query('delete from automations where store_id=$1', [storeId]);
       await admin.pool.query('delete from wallet_ledger where store_id=$1', [storeId]);
-      await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
+      await admin.pool.query('delete from outbox_events where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
       await admin.pool.query('delete from tracked_links where store_id=$1', [storeId]);
       await admin.pool.query('delete from channel_connections where store_id=$1', [storeId]);
       await admin.pool.query('delete from contacts where store_id=$1', [storeId]);
@@ -726,7 +747,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       expect(postback).toMatch(new RegExp(`^workflow:[0-9a-f-]{36}:${key}$`, 'u'));
       const event = await tapEvent(storeId, contactId, postback!);
       const handler = app.get(AnswerAutomationConfirmationTap);
-      await handler.handle({ ...event, id: randomUUID() });
+      await handler.handle(await persistTapEvent({ ...event, id: randomUUID() }));
       const {
         rows: [buttonFact],
       } = await admin.pool.query(
@@ -739,7 +760,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
         stage,
         confirmation_method: key === 'confirm' ? 'chat_reply' : null,
       });
-      await handler.handle(event);
+      await handler.handle({ id: event.id, storeId: event.storeId, type: event.type });
       expect(await orderState(orderId)).toEqual(result);
       const { rows } = await admin.pool.query(
         "select body from messages where conversation_id=$1 and direction='out' and status='queued'",
@@ -965,6 +986,81 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     });
   });
 
+  it('fills related product names and skips the send when eligible stock is gone', async () => {
+    const buyer = await shopper([{ pageId: pages.newer, psid: 'related-customer', hoursAgo: 2 }]);
+    const category = randomUUID();
+    await admin.pool.query(
+      "insert into product_categories(id, store_id, name) values($1,$2,'Jamdani')",
+      [category, storeId],
+    );
+    const anchor = await relatedProduct('নীল জামদানি', category);
+    const related = await relatedProduct('সবুজ জামদানি', category);
+    const companion = await relatedProduct('Cotton dupatta', null);
+    await deliveredBasket(9461, buyer, [anchor]);
+    await deliveredBasket(9462, await shopper([]), [anchor, companion]);
+
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const offer = {
+      ...step,
+      message: {
+        ...step.message,
+        text: 'দেখুন {recommended_product} and {bought_together_product}.',
+      },
+    };
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'related-products' });
+    await runStep(await dueRun(offer, buyer));
+    expect(provider.mock.lastCall?.[1].text).toBe('দেখুন সবুজ জামদানি and Cotton dupatta.');
+
+    await admin.pool.query(
+      'update product_variants set reserved=on_hand where store_id=$1 and id=$2',
+      [storeId, related],
+    );
+    provider.mockClear();
+    const freshBuyer = await shopper([
+      { pageId: pages.newer, psid: 'related-out-of-stock', hoursAgo: 2 },
+    ]);
+    await deliveredBasket(9463, freshBuyer, [anchor]);
+    const blocked = await dueRun(offer, freshBuyer);
+    await runStep(blocked);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(blocked)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  async function relatedProduct(name: string, categoryId: string | null) {
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await admin.pool.query(
+      'insert into products(id,store_id,name,category_id) values($1,$2,$3,$4)',
+      [productId, storeId, name, categoryId],
+    );
+    await admin.pool.query(
+      "insert into product_variants(id,store_id,product_id,title,on_hand) values($1,$2,$3,'Default',1)",
+      [variantId, storeId, productId],
+    );
+    return variantId;
+  }
+
+  async function deliveredBasket(number: number, buyer: string, variantIds: string[]) {
+    const orderId = randomUUID();
+    await admin.pool.query(
+      `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,
+        recipient_name,recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
+        delivery_charge_poisha,cod_amount_poisha,delivered_at)
+        values($1,$2,$3,$4,'manual','user','delivered','সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000,$5)`,
+      [orderId, storeId, number, buyer, new Date(noon.getTime() - HOUR)],
+    );
+    for (const variantId of variantIds)
+      await admin.pool.query(
+        `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+          delivered_quantity,unit_price_poisha,is_stock_tracked)
+          values(gen_random_uuid(),$1,$2,$3,'Delivered product','Default',1,1,60000,false)`,
+        [storeId, orderId, variantId],
+      );
+  }
+
   it('ends a queued automation without sending when the shop is suspended', async () => {
     const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-held', hoursAgo: 2 }]);
     const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
@@ -1169,15 +1265,24 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     ]);
   });
 
-  it('ignores a queued tap after the buyer has been deleted', async () => {
-    const { orderId, contactId, runId } = await confirmationRun(1047);
+  it.each([
+    ['buyer deletion', 1047],
+    ['replay expiry', 1057],
+  ] as const)('ignores a queued tap after %s', async (reason, orderNumber) => {
+    const { orderId, contactId, runId } = await confirmationRun(orderNumber);
     const provider = vi
       .spyOn(FakeMetaChannelDriver.prototype, 'send')
       .mockResolvedValue({ externalMessageId: 'cod-deleted-buyer' });
     await runStep(runId);
     const postback = provider.mock.lastCall?.[1].buttons?.[0]?.payload;
     const event = await tapEvent(storeId, contactId, postback!);
-    await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    if (reason === 'buyer deletion')
+      await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    else
+      await admin.pool.query(
+        "update outbox_events set published_at=now()-interval '8 days' where id=$1 and store_id=$2",
+        [event.id, storeId],
+      );
     await app.get(AnswerAutomationConfirmationTap).handle(event);
     expect(await orderState(orderId)).toMatchObject({ stage: 'to_confirm' });
   });

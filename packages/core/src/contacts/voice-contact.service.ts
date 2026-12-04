@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import {
   CUSTOMER_VOICE_MAX_BYTES,
+  detectCustomerVoiceType,
   type CustomerVoiceDraft,
   type CustomerVoiceInput,
 } from '@dakly/contracts/customer-voice';
@@ -32,6 +33,8 @@ export class VoiceContactService {
     const bytes = Buffer.from(input.audio, 'base64');
     if (!bytes.length || bytes.length > CUSTOMER_VOICE_MAX_BYTES)
       throw contactError('CONTACT_VOICE_SIZE');
+    if (detectCustomerVoiceType(bytes) !== input.contentType)
+      throw contactError('CONTACT_VOICE_TYPE');
     const digest = createHash('sha256').update(bytes).digest('hex');
     const usageReference = `voice:contact:${userId}:${input.attemptId}:${digest}`;
     await this.requireAllowance(storeId, usageReference);

@@ -1156,7 +1156,7 @@ async function queueTask(shop: Shop, contactId: string, title: string, dueAt: Da
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
-  const payload = { audio: 'YWJjZA==', contentType: 'audio/webm', attemptId: randomUUID() };
+  const payload = { audio: 'GkXfow==', contentType: 'audio/webm', attemptId: randomUUID() };
   const usage = app.get(UsageService);
   const ai = app.get(AiService);
   const allowance = vi.spyOn(usage, 'hasAllowance').mockResolvedValue(true);
@@ -1171,6 +1171,13 @@ fixture('POST /contacts/voice-drafts', async () => {
     expect((await f.request(b.owner, 'POST', path, { ...payload, storeId: a.id })).statusCode).toBe(
       400,
     );
+    const mismatched = await f.request(a.owner, 'POST', path, {
+      ...payload,
+      contentType: 'audio/wav',
+    });
+    expect(mismatched.statusCode).toBe(400);
+    expect(mismatched.json().error.code).toBe('CONTACT_VOICE_TYPE');
+    expect(transcribe).not.toHaveBeenCalled();
     expect((await success(a, 'POST', path, 200, payload)).json()).toEqual({
       transcript: 'নাম রিনা',
       fields: {},
