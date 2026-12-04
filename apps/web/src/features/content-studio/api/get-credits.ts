@@ -10,6 +10,7 @@ export function useContentCredits() {
   return useQuery({
     queryKey: contentKeys.credits(contextTag),
     enabled: Boolean(contextTag),
+    staleTime: 0,
     queryFn: ({ signal }) => request<ContentCredits>('/content-pieces/credits', { signal }),
   });
 }

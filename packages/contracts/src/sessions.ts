@@ -50,6 +50,7 @@ export type SessionContext = {
         canExportOrders: boolean;
         canPrintShippingLabels: boolean;
         canEditOrders: boolean;
+        canRecordShopRefund?: boolean;
         canViewDueBook: boolean;
         canViewBilling: boolean;
         canEditDueBook: boolean;
