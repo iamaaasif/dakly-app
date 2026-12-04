@@ -75,7 +75,14 @@ export class AutomationConfirmationTapService {
       if (!target) return;
       if (!send.replyButtonKeys.includes(buttonKey))
         await this.runs.recordReplyButtons(storeId, stepId, [...send.replyButtonKeys, buttonKey]);
-      await this.answerConfirmation(storeId, { send, target, buttonKey, contactId, tapKey });
+      await this.answerConfirmation(storeId, {
+        send,
+        target,
+        stepId,
+        buttonKey,
+        contactId,
+        tapKey,
+      });
     });
   }
 
@@ -84,12 +91,14 @@ export class AutomationConfirmationTapService {
     {
       send,
       target,
+      stepId,
       buttonKey,
       contactId,
       tapKey,
     }: {
       send: NonNullable<Awaited<ReturnType<AutomationRunsRepository['lockMessengerButtonSend']>>>;
       target: NonNullable<Awaited<ReturnType<ChannelDispatchService['messengerSendTarget']>>>;
+      stepId: string;
       buttonKey: string;
       contactId: string;
       tapKey: string;
