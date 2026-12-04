@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lt, min, sql } from 'drizzle-orm';
 
 import { channelConnections } from '@dakly/db/schema/channels';
 import { posts, postTargets } from '@dakly/db/schema/social';
@@ -9,6 +9,22 @@ import { TenantDatabase } from '../platform/database/tenant-database';
 @Injectable()
 export class SocialAnalyticsRepository {
   constructor(@Inject(TenantDatabase) private readonly database: TenantDatabase) {}
+
+  firstPublishedAt(storeId: string, postIds: string[]) {
+    return this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ postId: postTargets.postId, publishedAt: min(postTargets.publishedAt) })
+        .from(postTargets)
+        .where(
+          and(
+            eq(postTargets.storeId, storeId),
+            inArray(postTargets.postId, postIds),
+            eq(postTargets.status, 'published'),
+          ),
+        )
+        .groupBy(postTargets.postId),
+    );
+  }
 
   // Published targets in the shop-local day range, one row per target; the service groups them by post.
   publishedBetween(

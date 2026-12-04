@@ -100,6 +100,12 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/staff-roster.int.spec.ts',
+    boundary:
+      'super admin only, global staff account and session metadata without credential material',
+    routes: ['GET /admin/staff'],
+  },
+  {
     evidence:
       'admin/support.int.spec.ts; admin/staff-history.spec.ts; admin/staff-seal.int.spec.ts; admin/staff-recovery.int.spec.ts',
     boundary: 'approved staff cross-store metadata, audited recovery and break-glass operations',
@@ -198,6 +204,16 @@ const groups = [
     evidence: 'ai-rate/ai-rate.int.spec.ts',
     boundary: 'audited staff change of the global AI exchange rate, which holds no shop data',
     routes: ['GET /admin/ai-rate', 'PUT /admin/ai-rate'],
+  },
+  {
+    evidence: 'admin/admin-announcements.int.spec.ts',
+    boundary: 'audited staff scheduling of platform announcements, which hold no shop data',
+    routes: [
+      'GET /admin/announcements',
+      'GET /admin/announcements/plans',
+      'POST /admin/announcements',
+      'POST /admin/announcements/:id/cancel',
+    ],
   },
   {
     evidence: 'admin/data-requests.int.spec.ts',

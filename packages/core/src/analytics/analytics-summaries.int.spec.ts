@@ -92,14 +92,19 @@ describe('Daily order summaries', () => {
     await fixture.close();
   });
 
-  async function order(storeId: string, createdAt: string, contactId: string | null = null) {
+  async function order(
+    storeId: string,
+    createdAt: string,
+    contactId: string | null = null,
+    phone = '01710000005',
+  ) {
     const id = randomUUID();
     await fixture.connection.pool.query(
       `insert into orders(id,store_id,number,source,created_by_type,recipient_name,
          recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
          cod_amount_poisha,created_at,buyer_contact_id)
-       values ($1,$2,$3,'manual','user','রিনা','01710000005','Mirpur','Dhaka',125000,125000,$4,$5)`,
-      [id, storeId, ++number, createdAt, contactId],
+       values ($1,$2,$3,'manual','user','রিনা',$6,'Mirpur','Dhaka',125000,125000,$4,$5)`,
+      [id, storeId, ++number, createdAt, contactId, phone],
     );
     return id;
   }
@@ -112,6 +117,112 @@ describe('Daily order summaries', () => {
     );
     return rows;
   }
+
+  async function publishedPost(storeId: string, publishedAt: string) {
+    const postId = randomUUID();
+    const connectionId = randomUUID();
+    const db = fixture.connection.pool;
+    await db.query('insert into posts(id,store_id) values($1,$2)', [postId, storeId]);
+    await db.query(
+      `insert into channel_connections(id,store_id,kind,external_account_id,display_name)
+       values($1::uuid,$2,'facebook_page',$1::text,'Page')`,
+      [connectionId, storeId],
+    );
+    await db.query(
+      `insert into post_targets(id,store_id,post_id,channel_connection_id,status,published_at)
+       values(gen_random_uuid(),$1,$2,$3,'published',$4)`,
+      [storeId, postId, connectionId, publishedAt],
+    );
+    return postId;
+  }
+
+  async function postTap(storeId: string, postId: string, buyer: string | null, at: string) {
+    const db = fixture.connection.pool;
+    const link = randomUUID();
+    const visit = randomUUID();
+    await db.query(
+      `insert into tracked_links(id,store_id,code,source_type,source_id,contact_id,target_url)
+       values($1,$2,$3,'post',$4,$5,'https://example.test')`,
+      [link, storeId, randomUUID(), postId, buyer],
+    );
+    await db.query(
+      `insert into tracked_link_visits(id,store_id,tracked_link_id,event_key,occurred_at)
+       values($1::uuid,$2,$3,$1::text,$4)`,
+      [visit, storeId, link, at],
+    );
+    return visit;
+  }
+
+  async function postBuyer(storeId: string, phone: string) {
+    const buyer = randomUUID();
+    await fixture.connection.pool.query(
+      `insert into contacts(id,store_id,name,phone,source,kind)
+       values($1,$2,'Buyer',$3,'manual','customer')`,
+      [buyer, storeId, phone],
+    );
+    return buyer;
+  }
+
+  it('credits a verified post visit at seven days and excludes older and future visits', async () => {
+    const phone = '01710000251';
+    const buyer = await postBuyer(fixture.a, phone);
+    const post = await publishedPost(fixture.a, '2026-10-10T06:00:00Z');
+    const links = app.get(LinksService);
+    const [link] = await links.create(
+      fixture.a,
+      [
+        {
+          kind: 'redirect',
+          sourceType: 'post',
+          sourceId: post,
+          contactId: buyer,
+          targetUrl: 'https://example.test',
+        },
+      ],
+      { kind: 'system' },
+    );
+    const clock = vi.mocked(app.get(Clock).now);
+    try {
+      const visitor = { ip: '203.0.113.17', userAgent: undefined };
+      clock.mockReturnValue(new Date('2026-10-12T06:00:00Z'));
+      await expect(links.redirect(link!.code, visitor)).resolves.toBe('https://example.test');
+      clock.mockReturnValue(new Date('2026-10-19T06:00:01Z'));
+      await links.redirect(link!.code, visitor);
+    } finally {
+      clock.mockReturnValue(now);
+    }
+    const {
+      rows: [tap],
+    } = await fixture.connection.pool.query<{ id: string }>(
+      'select id from tracked_link_visits where tracked_link_id=$1 order by occurred_at limit 1',
+      [link!.id],
+    );
+    const inside = await order(fixture.a, '2026-10-19T06:00:00Z', buyer, phone);
+    const outside = await order(fixture.a, '2026-10-19T06:00:00.001Z', buyer, phone);
+    const engine = app.get(OrderAttributionEngine);
+    await engine.attribute(fixture.a, inside);
+    await engine.attribute(fixture.a, outside);
+    expect(await fixture.row('orders', inside)).toMatchObject({
+      attributed_source_type: 'post',
+      attributed_source_id: post,
+      attributed_touch_id: tap.id,
+      attributed_window_days: 7,
+    });
+    expect(await fixture.row('orders', outside)).toMatchObject({ attributed_touch_id: null });
+  });
+
+  it('ignores anonymous taps, taps before publication and taps linked to a foreign post', async () => {
+    const phone = '01710000252';
+    const buyer = await postBuyer(fixture.a, phone);
+    const local = await publishedPost(fixture.a, '2026-10-15T06:00:00Z');
+    const foreign = await publishedPost(fixture.b, '2026-10-15T06:00:00Z');
+    await postTap(fixture.a, local, null, '2026-10-17T06:00:00Z');
+    await postTap(fixture.a, local, buyer, '2026-10-14T06:00:00Z');
+    await postTap(fixture.a, foreign, buyer, '2026-10-17T06:00:00Z');
+    const id = await order(fixture.a, '2026-10-19T06:00:00Z', buyer, phone);
+    await app.get(OrderAttributionEngine).attribute(fixture.a, id);
+    expect(await fixture.row('orders', id)).toMatchObject({ attributed_touch_id: null });
+  });
 
   function event(storeId: string, orderId: string) {
     return { id: randomUUID(), storeId, occurredAt: now.toISOString(), payload: { orderId } };

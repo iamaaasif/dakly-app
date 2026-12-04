@@ -16,6 +16,7 @@ export type NewStepKind =
   | 'tag'
   | 'task'
   | 'notice'
+  | 'handover'
   | 'split'
   | 'public_reply'
   | 'private_reply';
@@ -29,8 +30,9 @@ function hasAction(graph: AutomationGraph, action: ReplyAction) {
 }
 
 // Reply steps work only in a comment flow, and a flow has at most one of each.
-export function canAddKind(graph: AutomationGraph, kind: NewStepKind) {
+export function canAddKind(graph: AutomationGraph, kind: NewStepKind, canViewChats = false) {
   if (kind === 'sms' && !smsAvailable) return false;
+  if (kind === 'handover') return canViewChats;
   if (kind !== 'public_reply' && kind !== 'private_reply') return true;
   if (graph.trigger.key !== 'comment_on_post') return false;
   return !hasAction(graph, kind === 'public_reply' ? 'reply_to_comment' : 'send_private_reply');
@@ -85,6 +87,8 @@ function newStep(kind: NewStepKind, next: string): AutomationStep {
         action: { action: 'notify_team', text: 'Review this workflow.' },
         next,
       };
+    case 'handover':
+      return { kind: 'action', action: { action: 'hand_to_person' }, next };
     case 'split':
       return {
         kind: 'condition',

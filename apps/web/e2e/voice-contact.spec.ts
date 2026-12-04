@@ -44,8 +44,7 @@ async function captureVoiceEvidence(page: Page, name: string, fullPage = false) 
   if (original) await page.setViewportSize(original);
 }
 
-test('shows elapsed time while the microphone is recording', async ({ page, context, baseURL }) => {
-  await selectStore(context, baseURL!);
+async function useTestMicrophone(page: Page) {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const audio = new AudioContext();
@@ -57,6 +56,11 @@ test('shows elapsed time while the microphone is recording', async ({ page, cont
       return recording.stream;
     };
   });
+}
+
+test('shows elapsed time while the microphone is recording', async ({ page, context, baseURL }) => {
+  await selectStore(context, baseURL!);
+  await useTestMicrophone(page);
   const dialog = await openVoiceDialog(page);
   const timer = dialog.getByRole('timer', { name: 'Recording time' });
   await expect(timer).toHaveCount(0);
@@ -69,6 +73,49 @@ test('shows elapsed time while the microphone is recording', async ({ page, cont
   await dialog.getByRole('button', { name: 'Stop recording' }).click();
   await expect(timer).toHaveCount(0);
   await expect(dialog.getByText('Microphone recording')).toBeVisible();
+});
+
+test('releases the microphone and reopens file selection after a recording error', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await selectStore(context, baseURL!);
+  await useTestMicrophone(page);
+  await page.addInitScript(() => {
+    const start = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (timeslice?: number) {
+      start.call(this, timeslice);
+      window.addEventListener(
+        'test-recording-error',
+        () => {
+          this.dispatchEvent(new Event('error'));
+          document.body.dataset.microphoneTrackState = this.stream.getAudioTracks()[0]?.readyState;
+          if (this.state === 'recording') this.stop();
+        },
+        { once: true },
+      );
+    };
+  });
+  const dialog = await openVoiceDialog(page);
+  await dialog.getByRole('button', { name: 'Record voice' }).click();
+  await expect(dialog.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('test-recording-error')));
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Recording stopped unexpectedly. Try again or choose a recording.',
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-microphone-track-state', 'ended');
+  await expect(dialog.getByRole('timer')).toHaveCount(0);
+  await expect(dialog.getByText('Microphone recording', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Record voice' })).toBeEnabled();
+  await captureVoiceEvidence(page, 'recording-error');
+  await dialog.getByLabel('Choose a recording').setInputFiles({
+    name: 'retry.ogg',
+    mimeType: 'audio/ogg',
+    buffer: Buffer.from('OggS'),
+  });
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Read recording' })).toBeEnabled();
 });
 
 test('reviews a voice draft and only saves after the contact form is confirmed', async ({
