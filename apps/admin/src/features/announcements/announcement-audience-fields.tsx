@@ -8,12 +8,13 @@ import type {
   AnnouncementPlanChoices,
   ScheduleAnnouncementInput,
 } from '@dakly/contracts/admin-announcements';
+import type { AdminShopListResponse } from '@dakly/contracts/admin-shops';
 import { Button } from '@dakly/ui/button';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 
-import { useShops } from '@/features/shops/api/shops';
 import { adminApi } from '@/lib/api-client';
+import { shopsKeys } from '@/lib/shops-keys';
 
 export const announcementSelectClass =
   'min-h-10 w-full rounded-md border border-input-border bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-surface-muted aria-invalid:border-danger';
@@ -76,8 +77,7 @@ function AnnouncementShopsField() {
   const { control } = useFormContext<ScheduleAnnouncementInput>();
   const [search, setSearch] = useState('');
   const [names, setNames] = useState<Record<string, string>>({});
-  const query = new URLSearchParams(search.trim() ? { search: search.trim() } : {});
-  const shops = useShops(query.toString(), false);
+  const shops = useAnnouncementShops(search.trim());
   return (
     <Controller
       name="audience.storeIds"
@@ -152,4 +152,12 @@ function SelectedShops({
       ))}
     </ul>
   );
+}
+
+function useAnnouncementShops(search: string) {
+  const query = new URLSearchParams(search ? { search } : {}).toString();
+  return useQuery({
+    queryKey: [...shopsKeys.list(query), false],
+    queryFn: () => adminApi<AdminShopListResponse>(`stores?${query}`),
+  });
 }
