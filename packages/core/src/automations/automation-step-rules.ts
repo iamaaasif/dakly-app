@@ -105,6 +105,7 @@ export type StepResult = {
   tagChange?: TagChange;
   followUpTitle?: string;
   teamNotice?: string;
+  handToPerson?: true;
   next?: Omit<RunClaim, 'runId'>;
 };
 
@@ -175,6 +176,7 @@ export function runAction(
   } satisfies StepResult;
   if (action.action === 'create_task') return { ...done, followUpTitle: action.title };
   if (action.action === 'notify_team') return { ...done, teamNotice: action.text };
+  if (action.action === 'hand_to_person') return { ...done, handToPerson: true };
   if (action.action !== 'add_tag' && action.action !== 'remove_tag')
     return failed('This action is not available yet', now);
   const change = action.action === 'add_tag' ? 'add' : 'remove';
