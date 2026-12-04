@@ -24,10 +24,17 @@ export type RecordQuotedReply = (reply: {
 export async function publishInboundMessage(
   outbox: OutboxService,
   storeId: string,
-  input: InboundMessageInput,
-  saved: SavedInbound,
-  now: Date,
-  recordQuotedReply?: RecordQuotedReply,
+  {
+    input,
+    saved,
+    now,
+    recordQuotedReply,
+  }: {
+    input: InboundMessageInput;
+    saved: SavedInbound;
+    now: Date;
+    recordQuotedReply?: RecordQuotedReply;
+  },
 ) {
   const { message, conversation, contactId, connectionId, channel, identityId } = saved;
   const occurredAt = now.toISOString();

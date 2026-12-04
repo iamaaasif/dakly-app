@@ -202,14 +202,12 @@ export class MessagingService {
     const sender = { channel, contactId, connectionId, identityId: senderIdentityId };
     if (input.content)
       await this.applyConsentKeyword(storeId, sender, { id: message.id, text: input.content });
-    await publishInboundMessage(
-      this.outbox,
-      storeId,
+    await publishInboundMessage(this.outbox, storeId, {
       input,
-      { message, conversation, ...sender },
+      saved: { message, conversation, ...sender },
       now,
       recordQuotedReply,
-    );
+    });
     return 'stored';
   }
 
