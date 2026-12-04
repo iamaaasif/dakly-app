@@ -105,3 +105,19 @@ export function orderTotalPoisha(
 function totalBeforeAdvance(subtotal: bigint, discount: bigint, deliveryChargePoisha: number) {
   return subtotal - discount + BigInt(deliveryChargePoisha);
 }
+
+export function newManualAdvance(
+  order: { advancePaidPoisha: number; manualAdvancePaidPoisha: number | null },
+  input: EditOrderInput,
+) {
+  if (order.manualAdvancePaidPoisha === null || order.advancePaidPoisha || !input.advancePaidPoisha)
+    return {};
+  return { manualAdvancePaidPoisha: input.advancePaidPoisha };
+}
+
+export function orderAdvanceFields(advancePaidPoisha: number) {
+  return {
+    manualAdvancePaidPoisha: advancePaidPoisha,
+    paymentStatus: advancePaidPoisha > 0 ? ('advance_paid' as const) : ('cod_pending' as const),
+  };
+}
