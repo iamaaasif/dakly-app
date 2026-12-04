@@ -31,6 +31,16 @@ class TagAddedProbe implements JobHandler {
 }
 HandlesEvent('contact.tag_added', { queue: QUEUES.transactional })(TagAddedProbe);
 
+class CardPostbackProbe implements JobHandler {
+  async handle() {}
+}
+HandlesEvent('message.postback_received', { queue: QUEUES.inbound })(CardPostbackProbe);
+
+class WorkflowPostbackProbe implements JobHandler {
+  async handle() {}
+}
+HandlesEvent('message.postback_received', { queue: QUEUES.inbound })(WorkflowPostbackProbe);
+
 type Handled = { subscriber: string; contactId: string };
 const handled: Handled[] = [];
 let workflowFailuresLeft = 0;
@@ -134,6 +144,7 @@ async function expireClaim(contactId: string) {
 
 beforeAll(async () => {
   vi.stubEnv('OUTBOX_CONTACT_TAG_REFERENCES', 'true');
+  vi.stubEnv('OUTBOX_POSTBACK_REFERENCES', 'true');
   resetEnvForTests();
   class TestModule {}
   Module({
@@ -154,6 +165,8 @@ beforeAll(async () => {
       RefreshContactStats,
       StartContactWorkflow,
       TagAddedProbe,
+      CardPostbackProbe,
+      WorkflowPostbackProbe,
       TransactionalJobDispatcher,
       BulkJobDispatcher,
     ],
@@ -327,6 +340,115 @@ describe('OutboxRelayService', () => {
       [id],
     );
     expect(row.rows).toEqual([{ attempts: 1, payload: { contactId } }]);
+  });
+
+  it('scrubs exact legacy postback jobs and never copies a stale claimed payload', async () => {
+    const storeId = randomUUID();
+    storeIds.push(storeId);
+    const contactId = randomUUID();
+    const conversationId = randomUUID();
+    const occurredAt = new Date().toISOString();
+    const payload = {
+      contactId,
+      conversationId,
+      channel: 'messenger',
+      postback: 'private text',
+    } as const;
+    const type = 'message.postback_received' as const;
+    await storeTransaction.run(storeId, () =>
+      outbox.publish({ storeId, type, occurredAt, payload }),
+    );
+    const {
+      rows: [event],
+    } = await admin.pool.query<{ id: string }>(
+      'select id from outbox_events where store_id=$1 and type=$2',
+      [storeId, type],
+    );
+    const reference = { id: event!.id, storeId, type };
+    const inbound = application.get<Queue>(getQueueToken(QUEUES.inbound));
+    const old = { ...reference, occurredAt, payload };
+    const wrongShop = { ...old, storeId: randomUUID() };
+    const unrelated = { ...old, id: randomUUID() };
+    const add = (name: string, data: typeof old) =>
+      inbound.add(name, data, { jobId: `${data.id}-${name}` });
+    const legacy = await add('CardPostbackProbe', old);
+    const wrong = await add('WorkflowPostbackProbe', wrongShop);
+    const other = await add('CardPostbackProbe', unrelated);
+    const queued = vi.spyOn(inbound, 'addBulk');
+    const claim = OutboxRepository.prototype.claim;
+    vi.spyOn(OutboxRepository.prototype, 'claim').mockImplementationOnce(async function (
+      this: OutboxRepository,
+      limit,
+    ) {
+      const claimed = await claim.call(this, limit);
+      expect(claimed.find(({ id }) => id === reference.id)?.payload).toEqual(payload);
+      await storeTransaction.run(storeId, () =>
+        outbox.publish({
+          storeId,
+          type: 'contact.erased',
+          occurredAt,
+          payload: { contactId, conversationIds: [conversationId], attachmentKeys: [] },
+        }),
+      );
+      return claimed;
+    });
+    await relay.relay();
+    expect(queued).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'CardPostbackProbe', data: reference }),
+      expect.objectContaining({ name: 'WorkflowPostbackProbe', data: reference }),
+    ]);
+    expect(await outbox.readPostbackJob(old)).toBeUndefined();
+    await relay.scrubLegacyPostbacks();
+    await relay.scrubLegacyPostbacks();
+    expect((await inbound.getJob(legacy.id!))?.data).toEqual(reference);
+    expect(await (await inbound.getJob(legacy.id!))?.getState()).toBe('waiting');
+    expect((await inbound.getJob(wrong.id!))?.data).toEqual(wrongShop);
+    expect((await inbound.getJob(other.id!))?.data).toEqual(unrelated);
+  });
+
+  it('keeps only exact cleanup identity after replay expiry until Redis cleanup succeeds', async () => {
+    const storeId = randomUUID();
+    storeIds.push(storeId);
+    const type = 'message.postback_received' as const;
+    const id = randomUUID();
+    const payload = {
+      contactId: randomUUID(),
+      conversationId: randomUUID(),
+      channel: 'messenger',
+      postback: 'expired private text',
+    };
+    await admin.pool.query(
+      `insert into outbox_events(id, store_id, type, payload, occurred_at, published_at)
+       values ($1,$2,$3,$4,now() - interval '8 days',now() - interval '8 days')`,
+      [id, storeId, type, payload],
+    );
+    const inbound = application.get<Queue>(getQueueToken(QUEUES.inbound));
+    const reference = { id, storeId, type };
+    const legacy = await inbound.add(
+      'CardPostbackProbe',
+      { ...reference, payload, occurredAt: new Date().toISOString() },
+      { jobId: `${id}-CardPostbackProbe` },
+    );
+    const row = () => admin.pool.query('select payload from outbox_events where id = $1', [id]);
+
+    await outbox.purgePublished();
+    expect((await row()).rows).toEqual([{ payload: { postbackQueueCleanup: true } }]);
+    expect(await outbox.readPostbackJob(legacy.data)).toBeUndefined();
+
+    const getJob = inbound.getJob.bind(inbound);
+    const cleanup = vi.spyOn(inbound, 'getJob').mockImplementation(async (jobId) => {
+      if (jobId === legacy.id) throw new Error('Redis unavailable');
+      return getJob(jobId);
+    });
+    await expect(relay.scrubLegacyPostbacks()).rejects.toThrow('Redis unavailable');
+    cleanup.mockRestore();
+    await outbox.purgePublished();
+    expect((await row()).rows).toEqual([{ payload: { postbackQueueCleanup: true } }]);
+
+    await relay.scrubLegacyPostbacks();
+    expect((await inbound.getJob(legacy.id!))?.data).toEqual(reference);
+    await outbox.purgePublished();
+    expect((await row()).rows).toEqual([]);
   });
 
   it('retries a failing subscriber without affecting another subscriber of the event', async () => {
