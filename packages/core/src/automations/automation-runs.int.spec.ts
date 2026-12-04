@@ -270,7 +270,11 @@ async function dueRuns(
 ) {
   const automationId = await workflow(status);
   const versionId = await publish(automationId, 1, graphWith(first));
-  return { automationId, runIds: await startRuns(automationId, versionId, { count, forContact }) };
+  return {
+    automationId,
+    versionId,
+    runIds: await startRuns(automationId, versionId, { count, forContact }),
+  };
 }
 
 async function dueChatEventWait(event: 'replied' | 'tapped') {
@@ -1838,14 +1842,14 @@ describe('Workflow runner (Postgres and Valkey)', () => {
         const agesOut = scenario === 'a prior send aging out during the gate';
         const waits = scenario === 'a cap write that waits for the gate';
         const {
+          automationId,
+          versionId,
           runIds: [other],
         } = await dueRuns(send('marketing'), 1, 'active', contact);
         await runDueStep(runner, other!);
         expect(sentFor(other!)).toHaveLength(1);
         if (agesOut) clockNow = new Date(firstAt.getTime() + 24 * HOUR - 1);
-        const {
-          runIds: [runId],
-        } = await dueRuns(send('marketing'), 1, 'active', contact);
+        const [runId] = await startRuns(automationId, versionId, { forContact: contact });
         await wakeNow(runId!);
         vi.mocked(MailpitSmsDriver.prototype.send).mockRejectedValueOnce(
           new Error('socket hang up'),
@@ -2618,9 +2622,11 @@ describe('Workflow runner (Postgres and Valkey)', () => {
         expect(sentFor(first.runIds[0]!)).toEqual([]);
         expect(await ledgerFor(first.runIds[0]!)).toEqual([]);
         expect(await sendStep(first.runIds[0]!)).toEqual([]);
-        const second = await dueRuns(send('marketing'), 1, 'active', contact);
-        await runDueStep(runner, second.runIds[0]!);
-        expect(sentFor(second.runIds[0]!)).toHaveLength(1);
+        const [second] = await startRuns(first.automationId, first.versionId, {
+          forContact: contact,
+        });
+        await runDueStep(runner, second!);
+        expect(sentFor(second!)).toHaveLength(1);
       } finally {
         hook.mockRestore();
       }
@@ -3067,11 +3073,13 @@ describe('Workflow runner (Postgres and Valkey)', () => {
         throw new Error('socket hang up');
       });
       await runDueStep(runner, first.runIds[0]!);
-      const second = await dueRuns(send('marketing'), 1, 'active', contact);
-      await runDueStep(runner, second.runIds[0]!);
+      const [second] = await startRuns(first.automationId, first.versionId, {
+        forContact: contact,
+      });
+      await runDueStep(runner, second!);
       expect(sentFor(first.runIds[0]!)).toHaveLength(1);
-      expect(sentFor(second.runIds[0]!)).toEqual([]);
-      expect(await sendStep(second.runIds[0]!)).toEqual([
+      expect(sentFor(second!)).toEqual([]);
+      expect(await sendStep(second!)).toEqual([
         expect.objectContaining({ outcome: 'skipped', skip_reason: 'frequency_cap' }),
       ]);
       expect(await ledgerFor(first.runIds[0]!)).toEqual([{ kind: 'reserve', delta: -1 }]);
@@ -3183,11 +3191,13 @@ describe('Workflow runner (Postgres and Valkey)', () => {
       const runner = await worker();
       const contact = await customer(true, runner);
       const first = await dueRuns(send('marketing'), 1, 'active', contact);
-      const second = await dueRuns(send('marketing'), 1, 'active', contact);
+      const [second] = await startRuns(first.automationId, first.versionId, {
+        forContact: contact,
+      });
       await runner.sweep();
       const jobs = await runner.waitingJobs();
       const firstJob = jobs.find((job) => job.data.automationRunId === first.runIds[0])!;
-      const secondJob = jobs.find((job) => job.data.automationRunId === second.runIds[0])!;
+      const secondJob = jobs.find((job) => job.data.automationRunId === second)!;
       removeJobsBeforeClose(firstJob, secondJob);
       let reached!: () => void;
       let release!: () => void;
@@ -3219,7 +3229,7 @@ describe('Workflow runner (Postgres and Valkey)', () => {
         await runner.runStep(secondJob.data as StepJobData);
         release();
         await pending;
-        expect(sentFor(second.runIds[0]!)).toHaveLength(1);
+        expect(sentFor(second!)).toHaveLength(1);
         expect(sentFor(first.runIds[0]!)).toEqual([]);
         expect(await sendStep(first.runIds[0]!)).toEqual([
           expect.objectContaining({ outcome: 'skipped', skip_reason: 'frequency_cap' }),
@@ -3235,14 +3245,10 @@ describe('Workflow runner (Postgres and Valkey)', () => {
     it('counts only marketing send steps toward the frequency cap', async () => {
       const runner = await worker();
       const contact = await customer(true, runner);
-      const runs = [];
-      for (const category of ['transactional', 'marketing', 'marketing'] as const) {
-        const {
-          runIds: [runId],
-        } = await dueRuns(send(category), 1, 'active', contact);
-        await runDueStep(runner, runId!);
-        runs.push(runId!);
-      }
+      const transactional = await dueRuns(send('transactional'), 1, 'active', contact);
+      const marketing = await dueRuns(send('marketing'), 2, 'active', contact);
+      const runs = [...transactional.runIds, ...marketing.runIds];
+      for (const runId of runs) await runDueStep(runner, runId);
 
       expect(await Promise.all(runs.map(sendStep))).toEqual([
         [expect.objectContaining({ outcome: 'sent', category: 'transactional' })],

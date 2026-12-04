@@ -3690,40 +3690,51 @@ fixture('GET /automations/:automationId', async () => {
   await hidden(b, 'GET', (value) => `/automations/${value}`, id);
 });
 fixture('GET /automations/:automationId/step-stats', async () => {
-  const { a, b } = await pair(),
-    { id, versionId } = await publishedAutomation(a);
-  const contactId = randomUUID();
-  const runId = randomUUID();
-  await f.admin.pool.query(
-    "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
-    [contactId, a.id],
-  );
-  await f.admin.pool.query(
-    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,wake_at)
-     values($1,$2,$3,$4,$5,'consent-1','welcome','waiting',now()+interval '1 day')`,
-    [runId, a.id, id, versionId, contactId],
-  );
-  await f.admin.pool.query(
-    `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
-     values(gen_random_uuid(),$1,$2,$3,'welcome','send','sent',now(),now())`,
-    [a.id, runId, contactId],
-  );
-  const own = await success(a, 'GET', `/automations/${id}/step-stats`, 200);
-  expect(own.json()).toEqual({
-    steps: {
-      welcome: {
-        reached: 1,
-        sent: 1,
-        delivered: 0,
-        read: 0,
-        tapped: 1,
-        orders: 0,
-        revenuePoisha: 0,
-      },
-    },
+  const { a, b } = await pair();
+  const url = (id: string) => `/automations/${id}/step-stats`;
+  const seed = async (shop: Shop, outcomes: ('sent' | 'lower_priority')[]) => {
+    const { id, versionId } = await publishedAutomation(shop);
+    const contactId = randomUUID();
+    await f.admin.pool.query(
+      "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
+      [contactId, shop.id],
+    );
+    for (const outcome of outcomes) {
+      const runId = randomUUID();
+      await f.admin.pool.query(
+        `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status)
+         values($1,$2,$3,$4,$5,$6,'end','done')`,
+        [runId, shop.id, id, versionId, contactId, outcome],
+      );
+      await f.admin.pool.query(
+        `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
+         values(gen_random_uuid(),$1,$2,$3,'welcome','send',$4,
+           case when $4 = 'sent' then now() end, case when $4 = 'sent' then now() end)`,
+        [shop.id, runId, contactId, outcome],
+      );
+    }
+    return id;
+  };
+  const aId = await seed(a, ['sent', 'lower_priority']);
+  const bId = await seed(b, ['sent']);
+  const sent = {
+    sent: 1,
+    delivered: 0,
+    read: 0,
+    tapped: 1,
+    orders: 0,
+    revenuePoisha: 0,
+  };
+  expect((await success(a, 'GET', url(aId), 200)).json()).toEqual({
+    steps: { welcome: { ...sent, reached: 2, skipped: 1 } },
     splits: {},
   });
-  await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
+  expect((await success(b, 'GET', url(bId), 200)).json()).toEqual({
+    steps: { welcome: { ...sent, reached: 1, skipped: 0 } },
+    splits: {},
+  });
+  await hidden(b, 'GET', url, aId);
+  await hidden(a, 'GET', url, bId);
 });
 async function heldRun(shop: Shop) {
   const { id, versionId } = await publishedAutomation(shop);

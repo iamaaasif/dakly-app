@@ -18,6 +18,7 @@ import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationPriorityService } from './automation-priority.service';
 import {
   AutomationRunsRepository,
   type ClaimedRun,
@@ -85,6 +86,8 @@ export class AutomationRunsService {
     @Inject(AutomationsService) private readonly automations: AutomationsService,
     @Inject(AutomationActionsService) private readonly actions: AutomationActionsService,
     @Inject(AutomationEventWakeService) private readonly eventWaits: EventWaitScheduler,
+    @Inject(AutomationPriorityService)
+    private readonly priority: Pick<AutomationPriorityService, 'hasHigherPriority'>,
   ) {}
 
   attributionSources(storeId: string, contactId: string, ids: string[]) {
@@ -283,6 +286,15 @@ export class AutomationRunsService {
     if (late) return late;
     if (firstTriedAt.getTime() - claim.claimedAt.getTime() >= WORKFLOW_LEASE_MS)
       return { decision: { action: 'defer', until: facts.wakeAt ?? firstTriedAt } };
+    if (
+      await this.priority.hasHigherPriority(facts, {
+        category: step.category,
+        dispatchAt: at,
+        schedulerTime: firstTriedAt,
+        decision,
+      })
+    )
+      return { outcome: 'lower_priority' };
     if (decision.action !== 'send') {
       await this.orderText.notifyUnreachableConfirmation(facts, decision);
       return { decision };

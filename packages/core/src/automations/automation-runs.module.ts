@@ -30,6 +30,8 @@ import { AutomationEventWaitsRepository } from './automation-event-waits.reposit
 import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationPriorityRepository } from './automation-priority.repository';
+import { AutomationPriorityService } from './automation-priority.service';
 import { AutomationProductRecommendation } from './automation-product-recommendation';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { AutomationRunsService } from './automation-runs.service';
@@ -69,6 +71,8 @@ import { WakeAutomationOnTap } from './jobs/wake-automation-on-tap.job';
     AutomationConfirmationTapService,
     AnswerAutomationConfirmationTap,
     AutomationOrderTextService,
+    AutomationPriorityRepository,
+    AutomationPriorityService,
     AutomationEventWaitsRepository,
     AutomationEventWakeService,
     WakeAutomationOnReply,

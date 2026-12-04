@@ -32,8 +32,6 @@ const CHAT_CHANNELS: readonly ChatChannel[] = ['whatsapp', 'messenger', 'instagr
 const FIRST_NAME = '{first_name}';
 const STOREFRONT_LINK = '{link}';
 const LAST_PRODUCT = '{last_product}';
-const RECOMMENDED_PRODUCT = '{recommended_product}';
-const BOUGHT_TOGETHER = '{bought_together_product}';
 const CHANNEL_NAMES = {
   whatsapp: 'WhatsApp',
   messenger: 'Messenger',
@@ -57,10 +55,7 @@ export class AutomationMessengerSendService {
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
     @Inject(AutomationProductRecommendation)
-    private readonly recommendations: Pick<
-      AutomationProductRecommendation,
-      'sameCategory' | 'boughtTogether'
-    >,
+    private readonly recommendations: Pick<AutomationProductRecommendation, 'replacementsFor'>,
   ) {}
 
   // Prefer a live chat so a closed window can fall through to another available chat.
@@ -206,6 +201,13 @@ export class AutomationMessengerSendService {
     );
   }
 
+  async canRender(
+    storeId: string,
+    { route, ...input }: Omit<ReserveInput, 'claim' | 'storeId'> & { route: Route | undefined },
+  ) {
+    return !!route && !('problem' in (await this.plan(storeId, { ...input, route }, true)));
+  }
+
   private async plan(
     storeId: string,
     {
@@ -214,21 +216,30 @@ export class AutomationMessengerSendService {
       route,
       ...recipient
     }: Pick<ReserveInput, 'orderId' | 'contactId' | 'step' | 'channel'> & { route: Route },
+    preview = false,
   ) {
     const wanted = channel === 'whatsapp' ? step.message.whatsappTemplate : undefined;
     if (wanted)
-      return this.planTemplate(storeId, {
-        recipient,
-        wanted,
-        category: step.category,
-        connectionId: route.connectionId,
-      });
+      return this.planTemplate(
+        storeId,
+        {
+          recipient,
+          wanted,
+          category: step.category,
+          connectionId: route.connectionId,
+        },
+        preview,
+      );
     const text =
       channel === 'whatsapp'
         ? step.message.text
         : (step.message.messengerText ?? step.message.text);
     const fallback = /\p{Script=Bengali}/u.test(text) ? 'বন্ধু' : 'there';
-    const renderer = await this.messageRenderer(storeId, recipient, [text], fallback);
+    const renderer = await this.messageRenderer(storeId, recipient, {
+      texts: [text],
+      fallback,
+      preview,
+    });
     if ('problem' in renderer) return renderer;
     return { body: await renderer.render(text), template: undefined };
   }
@@ -246,6 +257,7 @@ export class AutomationMessengerSendService {
       category: SendStep['category'];
       connectionId: string;
     },
+    preview: boolean,
   ) {
     const found = await this.templates.check(storeId, wanted.templateId, {
       category,
@@ -255,7 +267,11 @@ export class AutomationMessengerSendService {
     if ('problem' in found) return found;
     const { templateId, name, language, renderBody } = found.template;
     const fallback = language.split(/[-_]/u)[0] === 'bn' ? 'বন্ধু' : 'there';
-    const renderer = await this.messageRenderer(storeId, recipient, wanted.variables, fallback);
+    const renderer = await this.messageRenderer(storeId, recipient, {
+      texts: wanted.variables,
+      fallback,
+      preview,
+    });
     if ('problem' in renderer) return renderer;
     const { render } = renderer;
     // Meta refuses a variable with a line break, a tab or a run of spaces.
@@ -271,8 +287,7 @@ export class AutomationMessengerSendService {
   private async messageRenderer(
     storeId: string,
     { contactId, orderId }: Pick<ReserveInput, 'contactId' | 'orderId'>,
-    texts: string[],
-    fallback: string,
+    { texts, fallback, preview }: { texts: string[]; fallback: string; preview: boolean },
   ): Promise<{ problem: string } | { render: (text: string) => Promise<string> }> {
     let storefront = '';
     if (texts.some((text) => text.includes(STOREFRONT_LINK))) {
@@ -284,7 +299,7 @@ export class AutomationMessengerSendService {
     const lastProduct = await this.lastProductForText(storeId, contactId, texts);
     if (lastProduct === undefined)
       return { problem: 'No delivered product to use in this message' };
-    const related = await this.relatedProductsForText(storeId, contactId, texts);
+    const related = await this.recommendations.replacementsFor(storeId, contactId, texts);
     if ('problem' in related) return related;
     const recipient = texts.some((text) => text.includes(FIRST_NAME))
       ? await this.contacts.findRecipient(storeId, contactId)
@@ -301,33 +316,13 @@ export class AutomationMessengerSendService {
     return {
       render: async (text: string) => {
         const prepared = await this.orderText.prepare(storeId, orderId, text);
-        const body = prepared ? await prepared.render() : text;
+        let body = text;
+        if (prepared) body = preview ? prepared.counted : await prepared.render();
         return body.replace(
           /\{(?:first_name|link|last_product|recommended_product|bought_together_product)\}/g,
           (field) => replacements.get(field) ?? field,
         );
       },
-    };
-  }
-
-  private async relatedProductsForText(
-    storeId: string,
-    contactId: string,
-    texts: string[],
-  ): Promise<{ problem: string } | { replacements: readonly (readonly [string, string])[] }> {
-    const recommended = texts.some((text) => text.includes(RECOMMENDED_PRODUCT))
-      ? await this.recommendations.sameCategory(storeId, contactId)
-      : '';
-    if (recommended === undefined) return { problem: 'No in-stock product to recommend' };
-    const boughtTogether = texts.some((text) => text.includes(BOUGHT_TOGETHER))
-      ? await this.recommendations.boughtTogether(storeId, contactId)
-      : '';
-    if (boughtTogether === undefined) return { problem: 'No in-stock product bought together' };
-    return {
-      replacements: [
-        [RECOMMENDED_PRODUCT, recommended],
-        [BOUGHT_TOGETHER, boughtTogether],
-      ] as const,
     };
   }
 
