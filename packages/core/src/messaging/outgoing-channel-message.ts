@@ -38,6 +38,7 @@ export type OutgoingMessage = {
   body: string;
   operationKey: string;
   destination?: string | null;
+  originatedAt?: Date;
 };
 
 export type PreparedSmsSender = { storeId: string; name: string | undefined };

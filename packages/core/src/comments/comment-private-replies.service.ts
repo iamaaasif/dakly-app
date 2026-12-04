@@ -13,7 +13,13 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { SendPolicyService } from '../sending/send-policy.service';
 import { StoresService } from '../stores/stores.service';
-import { canReplyPrivately, channelOf, privateReplyClosesAt, type ReplyBy } from './comment-rows';
+import {
+  canReplyPrivately,
+  channelOf,
+  privateReplyClosesAt,
+  storeAllowsCommentReply,
+  type ReplyBy,
+} from './comment-rows';
 import { commentError, isDefiniteRejection, providerError } from './comments.errors';
 import { CommentsRepository, type CommentRow } from './comments.repository';
 
@@ -51,7 +57,7 @@ export class CommentPrivateRepliesService {
       channel,
     );
     const text = await this.claimPrivateReply(storeId, row, by, body);
-    if (await this.stores.isSuspended(storeId)) {
+    if (!(await storeAllowsCommentReply(this.stores, storeId, by))) {
       await this.repository.releasePrivateReply(storeId, id, this.clock.now());
       throw commentError('COMMENT_STORE_SUSPENDED');
     }

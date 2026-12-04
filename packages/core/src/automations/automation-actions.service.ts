@@ -115,7 +115,7 @@ export class AutomationActionsService {
     const { storeId, commentId } = facts;
     if (!commentId) return failed('This step needs a comment', now);
     try {
-      const outcome = await this.send(storeId, commentId, action, facts.runId);
+      const outcome = await this.send(storeId, commentId, action, facts);
       if (typeof outcome === 'object') return failed(outcome.problem, now);
       const done =
         outcome === 'sent' && action.action in SENT
@@ -136,16 +136,21 @@ export class AutomationActionsService {
     storeId: string,
     commentId: string,
     action: ActionStep['action'],
-    runId: string,
+    { runId, enteredAt }: Pick<RunFacts, 'runId' | 'enteredAt'>,
   ) {
     if (action.action === 'reply_to_comment') {
       const line = pickLine(action.lines, runId);
       // The graph schema already refuses these; a version saved before the rule must not post one.
       const problem = publicReplyProblem(line);
-      return problem ? { problem } : this.replies.replyPublicly(storeId, commentId, line);
+      return problem
+        ? { problem }
+        : this.replies.replyPublicly(storeId, commentId, line, enteredAt);
     }
     if (action.action === 'send_private_reply')
-      return this.replies.replyPrivately(storeId, commentId, action);
+      return this.replies.replyPrivately(storeId, commentId, {
+        ...action,
+        originatedAt: enteredAt,
+      });
     return { problem: 'This action does not answer a comment' };
   }
 }

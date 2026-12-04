@@ -19,6 +19,7 @@ import { Clock } from '../platform/clock';
 import { DatabaseModule } from '../platform/database/database.module';
 import { SegmentsModule } from '../segments/segments.module';
 import { SendingModule } from '../sending/sending.module';
+import { StoresModule } from '../stores/stores.module';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
 
@@ -126,7 +127,14 @@ describe('order triggers (Postgres)', () => {
     );
     class TestModule {}
     Module({
-      imports: [DatabaseModule, ContactsModule, OrdersModule, SegmentsModule, SendingModule],
+      imports: [
+        StoresModule,
+        DatabaseModule,
+        ContactsModule,
+        OrdersModule,
+        SegmentsModule,
+        SendingModule,
+      ],
       providers: [
         AutomationEntryService,
         AutomationEntryRepository,

@@ -27,7 +27,7 @@ import { StoresService } from '../stores/stores.service';
 import { AiAgentSettingsRepository } from './ai-agent-settings.repository';
 import { cardMessages } from './card-messages';
 import type { ProductCard } from './card-messages';
-import { CardTapRepliesService } from './card-tap-replies.service';
+import { CardTapRepliesService, type CardTapRequest } from './card-tap-replies.service';
 import { ChatClassifierService, type Classified } from './chat-classifier.service';
 import type { ConversationEntry } from './chat-memory';
 import { declineReply, holdingReply } from './decline-reply';
@@ -36,32 +36,22 @@ import { formatHandoverSummary } from './handover-summary';
 import { LaterLeadFollowUpService } from './later-lead-follow-up.service';
 import { screenCustomerTexts } from './manipulation-screen';
 import { ReplyAllowanceService } from './reply-allowance.service';
-import { burstText, isFlood, isSameTurn, MEDIA_WAIT_MS, replyToolChat } from './reply-burst';
+import {
+  burstText,
+  type EligibleTurn,
+  isFlood,
+  isSameTurn,
+  MEDIA_WAIT_MS,
+  replyToolChat,
+  type Turn,
+} from './reply-burst';
 import { ReplyEligibilityService } from './reply-eligibility.service';
 import { outageRetryDelay, retryAt } from './reply-retry';
 import { type ComposedReply, type ComposeInput, SalesAgentService } from './sales-agent.service';
-import type { ShopRules } from './shop-rules';
 import { DEFAULT_DEBOUNCE_SECONDS, UnreadBurstService } from './unread-burst.service';
-import { WhatsAppRestartService } from './whatsapp-restart.service';
 
 export const REPLY_TO_CUSTOMER = 'reply-to-customer';
 type Reason = (typeof handoverReasons)[number];
-type Turn = NonNullable<Awaited<ReturnType<InboxService['aiReplyTurn']>>>;
-type EligibleTurn = {
-  turn: Turn;
-  target: {
-    contactId: string;
-    channel: Turn['channel'];
-    connectionId: string;
-    identityId: string;
-  };
-  recipientExternalId: string;
-  debounceSeconds: number;
-  claimTimeoutMinutes: number | null;
-  productCardStyle: 'buttons' | 'text';
-  rules: ShopRules;
-};
-
 @Injectable()
 export class AiAgentService {
   constructor(
@@ -81,7 +71,6 @@ export class AiAgentService {
     @Inject(ReplyEligibilityService) private readonly eligibility: ReplyEligibilityService,
     @Inject(ReplyAllowanceService) private readonly allowance: ReplyAllowanceService,
     @Inject(CardTapRepliesService) private readonly tapReplies: CardTapRepliesService,
-    @Inject(WhatsAppRestartService) private readonly restarts: WhatsAppRestartService,
     @Inject(LaterLeadFollowUpService) private readonly leads: LaterLeadFollowUpService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
@@ -98,6 +87,7 @@ export class AiAgentService {
     const turn = await this.inbox.latestTurn(storeId, conversationId);
     const arrival = turn?.inbound.find(({ id }) => id === messageId);
     if (!turn || arrival?.createdAt.getTime() !== turn.latest.createdAt.getTime()) return;
+    if (await this.stores.isWorkObsolete(storeId, arrival.createdAt)) return;
     const dedupeId = `${storeId}-${conversationId}`;
     await this.queue.add(
       REPLY_TO_CUSTOMER,
@@ -156,8 +146,8 @@ export class AiAgentService {
   }
 
   async reply(storeId: string, conversationId: string, messageId: string) {
-    const candidate = await this.eligibleTurn(storeId, conversationId);
-    if (!candidate) return this.unanswered(storeId, conversationId, messageId);
+    const candidate = await this.eligibleTurn(storeId, conversationId, false, messageId);
+    if (!candidate) return this.unread.restartOrAnnounce(storeId, conversationId, messageId);
     const { turn, debounceSeconds } = candidate;
     // A later event may have arrived while an older subscriber was adding its job.
     if (turn.latest.id !== messageId) return this.schedule(storeId, conversationId, turn.latest.id);
@@ -198,13 +188,6 @@ export class AiAgentService {
       return this.stop(storeId, conversationId, candidate, { ...composed, texts: burst.texts });
     const reply = { ...composed, text: afterDecline(asked.decline, composed.text) };
     return this.send(storeId, conversationId, candidate, reply);
-  }
-
-  private async unanswered(storeId: string, conversationId: string, messageId: string) {
-    const testers = (await this.enabledSettings(storeId))?.testers;
-    const restarted =
-      testers && (await this.restarts.restart(storeId, conversationId, messageId, testers));
-    return restarted ? undefined : this.unread.announce(storeId, conversationId, messageId);
   }
 
   // The reads for the reply run while the hand-over check waits for its model. They only read,
@@ -252,12 +235,15 @@ export class AiAgentService {
     storeId: string,
     id: string,
     lock = false,
+    queuedMessageId?: string,
   ): Promise<EligibleTurn | undefined> {
     const settings = await this.enabledSettings(storeId);
     if (!settings) return;
     const turn = await this.inbox.aiReplyTurn(storeId, id, lock);
     if (!turn) return;
     const { contactId, channel, connectionId, latest } = turn;
+    const anchor = queuedMessageId ? turn.inbound.find(({ id }) => id === queuedMessageId) : latest;
+    if (!anchor || (await this.stores.isWorkObsolete(storeId, anchor.createdAt))) return;
     if (!(await this.eligibility.isAnswerable(storeId, turn, settings.testers))) return;
     if (!(await this.eligibility.mayContact(storeId, contactId, channel))) return;
     const target = { contactId, channel, connectionId, identityId: latest.senderIdentityId };
@@ -372,7 +358,11 @@ export class AiAgentService {
 
   // A tap on a card button is answered from the product's own data, with no model. A shop that
   // does not take orders in chat hands an order tap to a person instead.
-  async answerCardTap(storeId: string, conversationId: string, tapId: string, postback: string) {
+  async answerCardTap(
+    storeId: string,
+    { conversationId, tapId, postback, occurredAt }: CardTapRequest,
+  ) {
+    if (await this.stores.isWorkObsolete(storeId, occurredAt)) return;
     const tap = parseCardTap(postback);
     const before = tap && (await this.eligibleTurn(storeId, conversationId));
     if (!tap || !before) return;
