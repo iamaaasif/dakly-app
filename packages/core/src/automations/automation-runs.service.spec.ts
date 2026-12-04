@@ -522,6 +522,7 @@ describe('AutomationRunsService', () => {
         { handOverFromWorkflow: async () => 'no_active_chat' },
       ),
       { scheduleEventWait: async () => undefined },
+      { hasHigherPriority: async () => false },
     );
   });
 
