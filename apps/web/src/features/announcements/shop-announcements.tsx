@@ -15,6 +15,8 @@ import { SessionInteraction } from '@/components/session-interaction';
 import { useSessionContext } from '@/lib/session-context';
 import { useStoreRequest } from '@/lib/store-request';
 
+type Language = 'english' | 'bangla';
+
 const noAnnouncements: ShopAnnouncement[] = [];
 
 export function ShopAnnouncements() {
@@ -22,7 +24,7 @@ export function ShopAnnouncements() {
   const hasStore = Boolean(useSessionContext().data?.currentStore);
   const { request, contextTag } = useStoreRequest();
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  const [language, setLanguage] = useState<'english' | 'bangla'>('english');
+  const [language, setLanguage] = useState<Language>('english');
   const [now, setNow] = useState(Date.now);
   const query = useQuery({
     queryKey: ['shop-announcements', contextTag],
@@ -53,11 +55,30 @@ export function ShopAnnouncements() {
   );
   if (!hasStore || blocked || (!banners.length && !modal)) return null;
 
+  return (
+    <AnnouncementNotices
+      banners={banners}
+      modal={modal}
+      language={language}
+      onToggle={() => setLanguage(language === 'english' ? 'bangla' : 'english')}
+      onDismiss={(id) => setDismissed((previous) => new Set([...previous, id]))}
+    />
+  );
+}
+
+function AnnouncementNotices({
+  banners,
+  modal,
+  language,
+  onToggle,
+  onDismiss,
+}: ReturnType<typeof visibleAnnouncements> & {
+  language: Language;
+  onToggle: () => void;
+  onDismiss: (id: string) => void;
+}) {
   const toggle = (
-    <Button
-      variant="secondary"
-      onClick={() => setLanguage(language === 'english' ? 'bangla' : 'english')}
-    >
+    <Button variant="secondary" onClick={onToggle}>
       {language === 'english' ? 'বাংলা' : 'English'}
     </Button>
   );
@@ -81,7 +102,7 @@ export function ShopAnnouncements() {
           key={modal.id}
           open
           title={modal[language].title}
-          onClose={() => setDismissed((previous) => new Set([...previous, modal.id]))}
+          onClose={() => onDismiss(modal.id)}
         >
           <p lang={lang} className="mb-4 wrap-anywhere whitespace-pre-wrap">
             {modal[language].body}
