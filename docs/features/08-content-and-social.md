@@ -64,9 +64,9 @@ From Page insights (when followers are online, last 30 days) and the store's ord
 
 **Orders from posts**
 
-A post's orders = orders from customers who tapped a Dakly-tracked link in it, or started a chat from a comment on it (private reply) and ordered within the attribution window.
+Q17 gives a post seven days to receive order credit. A visit to a Dakly-tracked redirect counts when the link records the buyer and the same shop's post, and the visit follows publication. The latest eligible touch competes with campaign and workflow touches. My posts shows one order count per published post across all accounts, excluding cancelled orders. The count is unavailable until a matching credit is recorded.
 
-Q17 sets the window to seven days and credits the last eligible touch. My posts shows one count per published post across all accounts, excluding cancelled orders. It shows the count as unavailable until a matching credit is recorded. The shared attribution engine still needs to record post link taps and private replies as eligible touches.
+The publisher still uses public links. It has no path that creates a contact-bound post redirect, so public taps cannot identify a buyer. A private reply records that the shop sent a message. The comment path still needs a saved link to the conversation the customer started before it can earn order credit.
 
 ### Business rules
 

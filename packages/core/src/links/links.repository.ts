@@ -99,7 +99,7 @@ export class LinksRepository {
             eq(trackedLinks.storeId, storeId),
             eq(trackedLinks.kind, 'redirect'),
             isNotNull(trackedLinks.sourceId),
-            inArray(trackedLinks.sourceType, ['campaign', 'automation']),
+            inArray(trackedLinks.sourceType, ['campaign', 'automation', 'post']),
           ),
         );
     });
