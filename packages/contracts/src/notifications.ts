@@ -12,11 +12,20 @@ export const notificationListQuerySchema = z.strictObject({
 });
 export const snoozeNotificationSchema = z.strictObject({ until: z.iso.datetime() });
 export const updateNotificationPreferencesSchema = notificationPreferencesSchema;
+export const enableWhatsAppDigestSchema = z.strictObject({
+  enabled: z.literal(true),
+  phone: bdMobileSchema,
+});
 export const whatsappDigestConsentSchema = z.discriminatedUnion('enabled', [
-  z.strictObject({ enabled: z.literal(true), phone: bdMobileSchema }),
+  enableWhatsAppDigestSchema,
   z.strictObject({ enabled: z.literal(false) }),
 ]);
 export type WhatsAppDigestConsent = z.infer<typeof whatsappDigestConsentSchema>;
+export type WhatsAppDigestSettings = {
+  enabled: boolean;
+  maskedPhone: string | null;
+  availability: 'available' | 'unconfigured' | 'unverified_phone';
+};
 export const registerPushSubscriptionSchema = z.strictObject({
   endpoint: z.url().max(2048),
   keys: z.strictObject({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(64) }),

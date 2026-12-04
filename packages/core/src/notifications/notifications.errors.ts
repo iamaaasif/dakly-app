@@ -1,6 +1,10 @@
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
 
 const NOTIFICATION_ERRORS = {
+  WHATSAPP_DIGEST_UNAVAILABLE: {
+    status: 409,
+    message: 'WhatsApp digest delivery is not set up for this shop',
+  },
   NOTIFICATION_NOT_FOUND: { status: 404, message: 'Notification not found' },
   NOTIFICATION_DONE: { status: 409, message: 'This notification is already done' },
   PUSH_SUBSCRIPTION_NOT_FOUND: { status: 404, message: 'Push subscription not found' },

@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { WhatsAppDigestConsent } from '@dakly/contracts/notifications';
+import type { WhatsAppDigestConsent, WhatsAppDigestSettings } from '@dakly/contracts/notifications';
+import { maskPhone } from '@dakly/contracts/phone';
 
 import { UsersService } from '../auth/users.service';
 import { loadEnv } from '../platform/config/env';
 import { hashCode } from '../platform/crypto/code-hash';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { TeamService } from '../team/team.service';
+import { whatsappDigestConfig } from './notification-digest-config';
 import { notificationError } from './notifications.errors';
 
 type VerifiedIdentity = Awaited<ReturnType<UsersService['lockVerifiedIdentity']>>;
@@ -27,7 +29,8 @@ export class NotificationDigestRecipientService {
   async read(storeId: string, userId: string) {
     return this.withIdentity(storeId, userId, async (identity) => {
       await this.requireOwner(storeId, userId);
-      return { enabled: !!(await this.consentedPhone(storeId, userId, identity)) };
+      const enabled = !!(await this.consentedPhone(storeId, userId, identity));
+      return this.settings(storeId, identity, enabled);
     });
   }
 
@@ -37,9 +40,12 @@ export class NotificationDigestRecipientService {
       const fingerprint = consent.enabled && this.fingerprint(identity);
       if (consent.enabled && (!fingerprint || consent.phone !== identity?.phone))
         throw notificationError('WHATSAPP_DIGEST_VERIFIED_PHONE_REQUIRED');
+      const settings = this.settings(storeId, identity, consent.enabled);
+      if (consent.enabled && settings.availability !== 'available')
+        throw notificationError('WHATSAPP_DIGEST_UNAVAILABLE');
       if (!(await this.team.saveWhatsAppDigestConsent(storeId, userId, fingerprint || null)))
         throw notificationError('WHATSAPP_DIGEST_OWNER_REQUIRED');
-      return { enabled: consent.enabled };
+      return settings;
     });
   }
 
@@ -80,5 +86,20 @@ export class NotificationDigestRecipientService {
       key,
       JSON.stringify(['whatsapp-digest', identity.phone, identity.phoneVerifiedAt]),
     );
+  }
+
+  private settings(
+    storeId: string,
+    identity: VerifiedIdentity,
+    enabled: boolean,
+  ): WhatsAppDigestSettings {
+    const env = loadEnv();
+    const phone = identity?.phoneVerifiedAt ? identity.phone : null;
+    const configured = whatsappDigestConfig(env)?.storeId === storeId && Boolean(env.CODE_HASH_KEY);
+    return {
+      enabled,
+      maskedPhone: phone ? maskPhone(phone) : null,
+      availability: !phone ? 'unverified_phone' : configured ? 'available' : 'unconfigured',
+    };
   }
 }

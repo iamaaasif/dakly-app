@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotificationDigestRecipientService } from './notification-digest-recipient.service';
 
 vi.mock('../platform/config/env', () => ({
-  loadEnv: () => ({ CODE_HASH_KEY: Buffer.alloc(32, 1).toString('base64') }),
+  loadEnv: () => ({
+    CODE_HASH_KEY: Buffer.alloc(32, 1).toString('base64'),
+    metaChannel: { driver: 'fake' },
+    WHATSAPP_DIGEST_STORE_ID: '019c01ea-cf15-7d31-a7f5-d73d66007ad8',
+    WHATSAPP_DIGEST_CONNECTION_ID: '019c01ea-cf15-7d31-a7f5-d73d66007ada',
+    WHATSAPP_DIGEST_TEMPLATE_ID: '019c01ea-cf15-7d31-a7f5-d73d66007adb',
+  }),
 }));
 
 const storeId = '019c01ea-cf15-7d31-a7f5-d73d66007ad8';
@@ -45,6 +51,11 @@ function fixture() {
 
 it('requires specific opt-in for the current verified number and stops after opt-out', async () => {
   const { service } = fixture();
+  await expect(service.read(storeId, ownerUserId)).resolves.toEqual({
+    enabled: false,
+    maskedPhone: '01712-XXX678',
+    availability: 'available',
+  });
   await expect(
     service.authorizeDispatch(storeId, ownerUserId, async (phone) => phone),
   ).resolves.toBeUndefined();
