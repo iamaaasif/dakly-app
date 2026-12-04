@@ -174,6 +174,8 @@ The queue lists verified live Dakly billing payments with no settlement confirma
 
 Super admins and Ops can list, schedule and cancel announcements through `/admin/announcements`. Both translations, the audience and a start and end time are required. Scheduling and cancellation each write one staff audit entry with a reason. Shop display and the staff editor follow in separate slices.
 
+Super admins and Ops can open Announcements from Staff home. They can schedule Bangla and English copy with an all-shop, plan or selected-shop audience, using Dhaka time. Maintenance notices use a banner. Scheduling and cancellation each require an audit reason. The list shows the audience, schedule, both messages and cancellation state.
+
 #### Metrics
 
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.

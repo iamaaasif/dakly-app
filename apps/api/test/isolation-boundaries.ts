@@ -210,6 +210,7 @@ const groups = [
     boundary: 'audited staff scheduling of platform announcements, which hold no shop data',
     routes: [
       'GET /admin/announcements',
+      'GET /admin/announcements/plans',
       'POST /admin/announcements',
       'POST /admin/announcements/:id/cancel',
     ],

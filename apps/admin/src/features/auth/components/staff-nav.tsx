@@ -32,6 +32,11 @@ export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
           Operations
         </Link>
       ) : null}
+      {['super_admin', 'ops'].includes(role) ? (
+        <Link href="/announcements" className="text-action underline">
+          Announcements
+        </Link>
+      ) : null}
       {['super_admin', 'finance', 'analyst'].includes(role) ? (
         <Link href="/plans" className="text-action underline">
           Plans and prices
