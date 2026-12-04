@@ -194,6 +194,7 @@ The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all
 - The staff disable API requires a super admin and a reason. It protects the last active enrolled super admin, records the actor and the status change, and revokes the disabled account’s sessions, challenges and support grants. Repeating a disable preserves the original audit entry.
 - Super admins can change a staff role with a reason. The API rejects a stale role selection, protects the last active enrolled super admin and revokes the target’s existing sessions before the account can sign in under its new role.
 - Super admins can open Staff accounts from the staff home. The roster shows each staff member’s role, enrollment status, last sign-in in Dhaka time, configured two-step methods and currently usable session count.
+- The staff roster offers role changes and account disable for active accounts. Both forms require a reason for the audit log and refresh the roster after the change.
 - **Audit log:** every admin action with who, when, IP, shop, action, before and after values, and reason. Searchable and exportable by super admins. Append-only; nobody can edit or delete it.
 
 #### Data requests
