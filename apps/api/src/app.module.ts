@@ -10,6 +10,7 @@ import { ReplyToolsModule } from '@dakly/core/ai-agent/reply-tools.module';
 import { AiCreditsModule } from '@dakly/core/ai-credits/ai-credits.module';
 import { AiRegressionCasesModule } from '@dakly/core/ai-regression/ai-regression-cases.module';
 import { AnalyticsOverviewModule } from '@dakly/core/analytics/analytics-overview.module';
+import { AnnouncementsModule } from '@dakly/core/announcements/announcements.module';
 import { AnswerSuggestionsModule } from '@dakly/core/answer-suggestions/answer-suggestions.module';
 import { AssistantModule } from '@dakly/core/assistant/assistant.module';
 import { AuditLogModule } from '@dakly/core/audit/audit-log.module';
@@ -76,6 +77,7 @@ import { HealthController } from './health.controller';
     AnalyticsOverviewModule,
     AssistantModule,
     DashboardModule,
+    AnnouncementsModule,
     SetupChecklistModule,
     MetaWebhooksModule,
     MetaAuthorizationModule,
