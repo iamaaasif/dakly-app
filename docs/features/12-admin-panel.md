@@ -172,6 +172,8 @@ The queue lists verified live Dakly billing payments with no settlement confirma
 - Extension rollout uses the same flags (for example Physical Shop beta for 20 shops).
 - Announcements: in-app banner or modal, audience (all, plan, shop list), schedule, language (Bangla and English). Maintenance banner with start and end time.
 
+Super admins and Ops can list, schedule and cancel announcements through `/admin/announcements`. Both translations, the audience and a start and end time are required. Scheduling and cancellation each write one staff audit entry with a reason. Shop display and the staff editor follow in separate slices.
+
 #### Metrics
 
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.

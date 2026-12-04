@@ -33,6 +33,9 @@ import { WalletsModule } from '../wallets/wallets.module';
 import { AbuseReportsController } from './abuse-reports.controller';
 import { AbuseReportsRepository } from './abuse-reports.repository';
 import { AbuseReportsService } from './abuse-reports.service';
+import { AdminAnnouncementsController } from './admin-announcements.controller';
+import { AdminAnnouncementsRepository } from './admin-announcements.repository';
+import { AdminAnnouncementsService } from './admin-announcements.service';
 import { AdminHomeController } from './admin-home.controller';
 import { AdminHomeRepository } from './admin-home.repository';
 import { AdminHomeService, AI_DAILY_PLATFORM_BUDGET } from './admin-home.service';
@@ -132,6 +135,7 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   controllers: [
     AbuseReportsController,
+    AdminAnnouncementsController,
     AdminHomeController,
     AiRateController,
     StaffLifecycleController,
@@ -160,6 +164,8 @@ import { WalletCreditService } from './wallet-credit.service';
   ],
   providers: [
     AbuseReportsRepository,
+    AdminAnnouncementsRepository,
+    AdminAnnouncementsService,
     AdminHomeRepository,
     AdminHomeService,
     {

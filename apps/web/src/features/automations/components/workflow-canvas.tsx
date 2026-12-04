@@ -164,7 +164,11 @@ function useCanvasPreview(workflow: Workflow) {
 function CanvasScreen({ workflow, refresh }: { workflow: Workflow; refresh: Refresh }) {
   const { data } = useSessionContext();
   return data?.currentStore?.canEditAutomations === true ? (
-    <EditableCanvas workflow={workflow} refresh={refresh} />
+    <EditableCanvas
+      workflow={workflow}
+      refresh={refresh}
+      canViewChats={data.currentStore.canViewChats}
+    />
   ) : (
     <div className="flex min-h-screen flex-col bg-background">
       <WorkflowPageHeader title={workflow.name} badge={<StatusBadge workflow={workflow} />}>
@@ -274,8 +278,14 @@ function EditorTop({
   );
 }
 
-function EditableCanvas({ workflow, refresh }: { workflow: Workflow; refresh: Refresh }) {
-  const editor = useWorkflowEditor(workflow, refresh);
+type EditableCanvasProps = {
+  workflow: Workflow;
+  refresh: Refresh;
+  canViewChats: boolean;
+};
+
+function EditableCanvas({ workflow, refresh, canViewChats }: EditableCanvasProps) {
+  const editor = useWorkflowEditor({ workflow, refresh, canViewChats });
   const [stepKey, openStep] = useCanvasParam('step');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const layout = useMemo(

@@ -24,7 +24,11 @@ import {
 
 type Refresh = ReturnType<typeof useAutomation>['refetch'];
 
-function graphEdits(graph: AutomationGraph, change: (next: AutomationGraph) => void) {
+function graphEdits(
+  graph: AutomationGraph,
+  change: (next: AutomationGraph) => void,
+  canViewChats: boolean,
+) {
   return {
     apply: change,
     insert: (edge: { parent: string; target: string; branch?: number }, kind: NewStepKind) =>
@@ -34,7 +38,7 @@ function graphEdits(graph: AutomationGraph, change: (next: AutomationGraph) => v
       change(insertAfterMerge(graph, target, kind)),
     remove: (key: string) => change(removeStep(graph, key)),
     update: (key: string, step: AutomationStep) => change(replaceStep(graph, key, step)),
-    canAddKind: (kind: NewStepKind) => canAddKind(graph, kind),
+    canAddKind: (kind: NewStepKind) => canAddKind(graph, kind, canViewChats),
     canMove: (key: string, direction: 'up' | 'down') =>
       moveStep(graph, key, direction) !== undefined,
     move: (key: string, direction: 'up' | 'down') =>
@@ -42,7 +46,13 @@ function graphEdits(graph: AutomationGraph, change: (next: AutomationGraph) => v
   };
 }
 
-export function useWorkflowEditor(workflow: AutomationDetailResponse, refresh: Refresh) {
+type EditorOptions = {
+  workflow: AutomationDetailResponse;
+  refresh: Refresh;
+  canViewChats: boolean;
+};
+
+export function useWorkflowEditor({ workflow, refresh, canViewChats }: EditorOptions) {
   const router = useRouter();
   const save = useSaveAutomation(workflow.id);
   const publish = usePublishAutomation(workflow.id);
@@ -97,7 +107,7 @@ export function useWorkflowEditor(workflow: AutomationDetailResponse, refresh: R
     count,
     error: problem ?? save.error?.message ?? publish.error?.message,
     canAdd: canAddStep(graph),
-    ...graphEdits(graph, change),
+    ...graphEdits(graph, change, canViewChats),
     save: saveGraph,
     confirm,
     start,

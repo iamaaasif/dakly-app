@@ -215,6 +215,7 @@ export class AutomationsService {
       // the checks run on the graph that is published. A refusal rolls the status back.
       const locked = await this.move(storeId, automationId, 'publish');
       checkPublishable(locked.graph);
+      await this.checkHandover(storeId, locked.graph);
       await this.checkTemplates(storeId, locked.graph);
       const now = this.clock.now();
       const version = await this.repository.insertVersion(storeId, automationId, {
@@ -229,6 +230,16 @@ export class AutomationsService {
       );
       return toAutomationResponse(published!);
     });
+  }
+
+  private async checkHandover(storeId: string, graph: AutomationGraph) {
+    const handover = Object.entries(graph.steps).find(
+      ([, step]) => step.kind === 'action' && step.action.action === 'hand_to_person',
+    );
+    if (!handover || (await this.stores.settings(storeId)).extensions.includes('chats')) return;
+    throw automationError('AUTOMATION_ACTION_UNAVAILABLE', [
+      { path: `steps.${handover[0]}`, message: 'Turn on Chats to hand a conversation to staff' },
+    ]);
   }
 
   // A template is checked again at every send, because Meta can pause one after this check.
@@ -378,6 +389,7 @@ const RUNNABLE_ACTIONS: readonly ActionKind[] = [
   'remove_tag',
   'create_task',
   'notify_team',
+  'hand_to_person',
   'reply_to_comment',
   'send_private_reply',
 ];
