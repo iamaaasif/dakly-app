@@ -39,7 +39,7 @@ export class OrderAdvancesService {
   requestAdvance(
     storeId: string,
     orderId: string,
-    hasPriorPayment: () => Promise<boolean>,
+    hasPriorGatewayCheckout: () => Promise<boolean>,
     buyerContactId?: string,
   ): Promise<OrderPaymentTarget> {
     return this.transaction.run(storeId, async () => {
@@ -47,13 +47,14 @@ export class OrderAdvancesService {
       if (!order || (buyerContactId !== undefined && order.buyerContactId !== buyerContactId))
         throw orderError('ORDER_NOT_FOUND');
       assertAdvanceAvailable(order);
-      const isFirstPayment = order.manualAdvancePaidPoisha === null && !(await hasPriorPayment());
-      if (order.manualAdvancePaidPoisha === null && !isFirstPayment)
+      const canRecoverManualAdvance =
+        order.manualAdvancePaidPoisha === null && !(await hasPriorGatewayCheckout());
+      if (order.manualAdvancePaidPoisha === null && !canRecoverManualAdvance)
         throw orderError('ORDER_ADVANCE_BREAKDOWN_REQUIRED');
-      if (order.paymentStatus === 'cod_pending' || isFirstPayment) {
+      if (order.paymentStatus === 'cod_pending' || canRecoverManualAdvance) {
         await this.repository.updateOrder(storeId, orderId, {
           ...advanceRequestedStatus(order.paymentStatus),
-          manualAdvancePaidPoisha: isFirstPayment ? order.advancePaidPoisha : undefined,
+          manualAdvancePaidPoisha: canRecoverManualAdvance ? order.advancePaidPoisha : undefined,
           updatedAt: this.clock.now(),
         });
       }
