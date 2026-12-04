@@ -32,12 +32,14 @@ import {
 } from './automation-send-retry.service';
 import { AutomationSmsDeliveryService } from './automation-sms-delivery.service';
 import {
+  CLOSED_RUN,
   type Delivery,
   endWithUnknownOutcome,
   exited,
   failed,
   firstSendStop,
   type GateResult,
+  hasLocalChanges,
   isChatChannel,
   holdOrEnd,
   holdsClaim,
@@ -61,8 +63,6 @@ const MAX_QUEUED_STEPS = 1000;
 // And at most this many of one store's runs, so a backlog cannot hold back other stores.
 const CLAIMS_PER_STORE = 100;
 const system = { kind: 'system' } as const;
-
-const PURGE_BATCH = 5000;
 
 @Injectable()
 export class AutomationRunsService {
@@ -116,21 +116,26 @@ export class AutomationRunsService {
     const run = { ...found, ...started, runId: claim.runId };
     const result = await this.runStep(storeId, claim, run);
     if (!result) return undefined;
-    // Every committed step starts the count of claims without progress again.
-    const change = { attempts: 0, lastError: null, ...result.run };
-    const isMoved = await this.transaction.run(storeId, async () => {
-      if (!(await this.repository.moveRun(storeId, result.claim ?? claim, change))) return false;
-      const step = await this.actions.applyChanges(storeId, run, result, actor);
+    return this.transaction.run(storeId, async () => {
+      // Provider receipts still settle across recovery.
+      const current: StepResult =
+        hasLocalChanges(result) && (await this.stores.isWorkObsolete(storeId, run.enteredAt))
+          ? failed(CLOSED_RUN, now)
+          : result;
+      // Every committed step starts the count of claims without progress again.
+      const change = { attempts: 0, lastError: null, ...current.run };
+      if (!(await this.repository.moveRun(storeId, current.claim ?? claim, change))) return;
+      const step = await this.actions.applyChanges(storeId, run, current, actor);
       if (step) await this.repository.insertStep(storeId, claim.runId, run.contactId, step);
-      if (result.stepChange)
-        await this.repository.changeStep(storeId, claim.runId, claim.stepKey, result.stepChange);
-      if (result.credits) await this.smsDelivery.settleCredits(storeId, claim, result.credits);
-      return true;
+      if (current.stepChange)
+        await this.repository.changeStep(storeId, claim.runId, claim.stepKey, current.stepChange);
+      if (current.credits) await this.smsDelivery.settleCredits(storeId, claim, current.credits);
+      return current.next && { runId: claim.runId, ...current.next };
     });
-    return isMoved && result.next ? { runId: claim.runId, ...result.next } : undefined;
   }
 
   private async holdRun(storeId: string, run: ClaimedRun, now: Date) {
+    if (await this.stores.isWorkObsolete(storeId, run.enteredAt)) return failed(CLOSED_RUN, now);
     if (await this.stores.isSuspended(storeId)) return failed('This shop is suspended', now);
     return holdOrEnd(run, now);
   }
@@ -217,15 +222,10 @@ export class AutomationRunsService {
     if ('stop' in planned) return planned.stop;
     if (planned.chat)
       return this.messengerSend.deliver(
-        { storeId: facts.storeId, contactId: facts.contactId, step },
+        { storeId: facts.storeId, contactId: facts.contactId, originatedAt: facts.enteredAt, step },
         { ...planned, chat: planned.chat },
       );
-    if (prepared)
-      return this.smsDelivery.deliver(
-        { storeId: facts.storeId, contactId: facts.contactId, step },
-        prepared,
-        planned,
-      );
+    if (prepared) return this.smsDelivery.deliver({ ...facts, step }, prepared, planned);
   }
 
   private async authorizeFirstSend(
@@ -237,6 +237,8 @@ export class AutomationRunsService {
     const { storeId } = facts;
     let renewed = claim;
     const started = await this.transaction.run(storeId, async (): Promise<GateResult> => {
+      if (await this.stores.isWorkObsolete(storeId, facts.enteredAt))
+        return { outcome: 'message_unavailable', problem: CLOSED_RUN };
       const unchanged = { status: 'running', claimedAt: claim.claimedAt } as const;
       if (!(await this.repository.moveRunIfLive(storeId, claim, unchanged))) return 'not_live';
       const result = await this.gateSend(claim, step, facts, preparedPhone);
@@ -254,14 +256,7 @@ export class AutomationRunsService {
       const held = holdOrEnd(run, await this.repository.schedulerTime(storeId));
       return { stop: held && { ...held, claim: renewed } };
     }
-    if ('body' in started)
-      return {
-        claim: renewed,
-        body: started.body,
-        at: started.at,
-        firstTriedAt: started.firstTriedAt,
-        chat: started.chat,
-      };
+    if ('body' in started) return { ...started, claim: renewed };
     return { stop: firstSendStop(renewed, step, started, facts.wakeAt) };
   }
 
@@ -412,7 +407,7 @@ export class AutomationRunsService {
     const planned = await this.smsRetry.authorize(claim, step, facts, prepared?.to ?? null);
     if ('stop' in planned) return planned.stop;
     if (prepared)
-      return this.smsDelivery.deliver({ storeId, contactId: facts.contactId, step }, prepared, {
+      return this.smsDelivery.deliver({ ...facts, step }, prepared, {
         ...planned,
         body: messageBody(
           started.renderedText ?? step.message.text,
@@ -422,6 +417,6 @@ export class AutomationRunsService {
   }
 
   async purgeExpiredSteps(storeId: string): Promise<void> {
-    while (await this.repository.purgeExpiredStepsBatch(storeId, PURGE_BATCH));
+    while (await this.repository.purgeExpiredStepsBatch(storeId, 5000));
   }
 }

@@ -18,6 +18,7 @@ import { DAY_MS, MINUTE_MS } from '../platform/time';
 import { SocialAnalyticsService } from '../social/social-analytics.service';
 import { CommentAutomationRepliesService } from './comment-automation-replies.service';
 import { CommentsModule } from './comments.module';
+import { CommentsRepository } from './comments.repository';
 import { CommentsService, type ReceiveCommentInput } from './comments.service';
 import { RecordPrivateReplyResponse } from './jobs/record-private-reply-response.job';
 
@@ -588,13 +589,99 @@ it('answers a claimed comment in the automation order: private reply first, then
     await replies.replyPrivately(storeId, comment.id, {
       text: 'Details niche',
       includeProduct: false,
+      originatedAt: now,
     }),
   ).toBe('sent');
   expect(
-    await replies.replyPrivately(storeId, comment.id, { text: 'Again', includeProduct: false }),
+    await replies.replyPrivately(storeId, comment.id, {
+      text: 'Again',
+      includeProduct: false,
+      originatedAt: now,
+    }),
   ).toBe('skipped');
-  expect(await replies.replyPublicly(storeId, comment.id, 'Inbox e dilam')).toBe('sent');
-  expect(await replies.replyPublicly(storeId, comment.id, 'Inbox e dilam')).toBe('skipped');
+  expect(await replies.replyPublicly(storeId, comment.id, 'Inbox e dilam', now)).toBe('sent');
+  expect(await replies.replyPublicly(storeId, comment.id, 'Inbox e dilam', now)).toBe('skipped');
   expect(sendPrivate.mock.calls.map(([, payload]) => payload.text)).toEqual(['Details niche']);
   expect(sendPublic.mock.calls).toHaveLength(1);
+});
+
+it.each([-1, 0])(
+  'skips a workflow private reply when its run is at or before recovery (%sms)',
+  async (offset) => {
+    const storeId = await shop();
+    const comment = await stored(storeId, 'c-recovery');
+    const replies = app.get(CommentAutomationRepliesService);
+    const sendPrivate = vi.spyOn(connections, 'sendMetaPrivateReply');
+    const cutoff = new Date(now.getTime() - MINUTE_MS);
+    const prepare = connections.prepareMetaSend.bind(connections);
+    vi.spyOn(connections, 'prepareMetaSend').mockImplementationOnce(async (...args) => {
+      const prepared = await prepare(...args);
+      await admin.pool.query(
+        "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+        [storeId, cutoff.toISOString()],
+      );
+      return prepared;
+    });
+
+    const input = { text: 'Details niche', includeProduct: false };
+    await expect(
+      replies.replyPrivately(storeId, comment.id, {
+        ...input,
+        originatedAt: new Date(cutoff.getTime() + offset),
+      }),
+    ).resolves.toBe('skipped');
+    expect(sendPrivate).not.toHaveBeenCalled();
+    expect((await comments.list(storeId, { limit: 50 })).items[0]).toMatchObject({
+      status: 'new',
+      privateRepliedAt: null,
+    });
+
+    await expect(
+      replies.replyPrivately(storeId, comment.id, {
+        ...input,
+        originatedAt: now,
+      }),
+    ).resolves.toBe('sent');
+    expect(sendPrivate).toHaveBeenCalledOnce();
+  },
+);
+
+it('releases a workflow public claim when the shop recovers before dispatch', async () => {
+  const storeId = await shop();
+  const otherStoreId = await shop(['chats'], false);
+  const comment = await stored(storeId, 'c-public-recovery');
+  expect(await comments.claimForAutomation(storeId, comment.id)).toBe(true);
+  const replies = app.get(CommentAutomationRepliesService);
+  await expect(
+    replies.replyPrivately(storeId, comment.id, {
+      text: 'Details niche',
+      includeProduct: false,
+      originatedAt: now,
+    }),
+  ).resolves.toBe('sent');
+  const sendPublic = vi.spyOn(connections, 'replyToMetaComment');
+  const repository = app.get(CommentsRepository);
+  const claim = repository.claimPublicReply.bind(repository);
+  const cutoff = new Date(now.getTime() - MINUTE_MS);
+  vi.spyOn(repository, 'claimPublicReply').mockImplementationOnce(async (...args) => {
+    const claimed = await claim(...args);
+    expect(claimed).toBe(true);
+    await admin.pool.query(
+      "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+      [storeId, cutoff.toISOString()],
+    );
+    return claimed;
+  });
+
+  await expect(replies.replyPublicly(storeId, comment.id, 'Inbox e dilam', cutoff)).resolves.toBe(
+    'skipped',
+  );
+  expect(sendPublic).not.toHaveBeenCalled();
+  await expect(
+    replies.replyPublicly(otherStoreId, comment.id, 'Inbox e dilam', now),
+  ).rejects.toMatchObject({ code: 'COMMENT_NOT_FOUND' });
+  await expect(replies.replyPublicly(storeId, comment.id, 'Inbox e dilam', now)).resolves.toBe(
+    'sent',
+  );
+  expect(sendPublic).toHaveBeenCalledOnce();
 });
