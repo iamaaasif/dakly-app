@@ -11,6 +11,7 @@ import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { SendPolicyService } from '../sending/send-policy.service';
+import { StoresService } from '../stores/stores.service';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { operationKey } from './automation-step-rules';
 
@@ -40,6 +41,7 @@ export class AutomationConfirmationTapService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   async answer(
@@ -57,11 +59,13 @@ export class AutomationConfirmationTapService {
       identityId: string;
       tapKey: string;
     },
+    occurredAt?: Date,
   ): Promise<void> {
     const tap = workflowTap.safeParse(postback.split(':'));
     if (!tap.success) return;
     const [, stepId, buttonKey] = tap.data;
     await this.transaction.run(storeId, async () => {
+      if (occurredAt && (await this.stores.isWorkObsolete(storeId, occurredAt))) return;
       // Contact erasure locks the contact before it detaches orders and removes workflow steps.
       if (!(await this.sendPolicy.lockForDispatch(storeId, contactId))) return;
       const send = await this.runs.lockMessengerButtonSend(storeId, stepId, contactId);

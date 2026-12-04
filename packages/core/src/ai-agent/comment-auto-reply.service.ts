@@ -29,13 +29,15 @@ export class CommentAutoReplyService {
     @Inject(KillSwitchesService) private readonly switches: KillSwitchesService,
   ) {}
 
-  async reply(storeId: string, commentId: string) {
+  async reply(storeId: string, commentId: string, occurredAt?: Date) {
     const comment = await this.comments.pendingFacebookReply(storeId, commentId);
     // An automation that matched this comment answers it; the AI stays out.
     if (!comment?.body || comment.claimedByAutomation) return;
     const language = priceQuestion(comment.body);
     if (!language) return;
-    const stillAllowed = () => this.mayAnswer(storeId, comment.channelConnectionId);
+    const stillAllowed = async () =>
+      (!occurredAt || !(await this.stores.isWorkObsolete(storeId, occurredAt))) &&
+      (await this.mayAnswer(storeId, comment.channelConnectionId));
     if (!(await stillAllowed())) return;
     const settings = await this.settings.enabled(storeId);
     const spoken = replyLanguageFor(language, settings?.rules.replyLanguage ?? 'match_customer');

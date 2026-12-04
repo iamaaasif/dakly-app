@@ -6,6 +6,7 @@ import type { ChatIntent } from '@dakly/contracts/chats';
 import { Clock } from '../platform/clock';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { OutboxService } from '../platform/outbox/outbox.service';
+import { StoresService } from '../stores/stores.service';
 import { ConversationIntentRepository } from './conversation-intent.repository';
 import { InboxRepository } from './inbox.repository';
 
@@ -26,6 +27,7 @@ export class ConversationIntentService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   // What the customer wrote in the burst, oldest first, for keyword filters.
@@ -39,6 +41,8 @@ export class ConversationIntentService {
   async record(storeId: string, conversationId: string, read: IntentRead) {
     const now = this.clock.now();
     await this.transaction.run(storeId, async () => {
+      const anchor = await this.intents.latestInboundAt(storeId, conversationId, read.messageIds);
+      if (!anchor || (await this.stores.isWorkObsolete(storeId, anchor))) return;
       if (read.intent)
         await this.repository.update(
           storeId,

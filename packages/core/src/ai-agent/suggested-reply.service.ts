@@ -6,6 +6,8 @@ import type { handoverReasons } from '@dakly/contracts/chats';
 import { InboxService } from '../messaging/inbox.service';
 import { NotificationStreamService } from '../notifications/notification-stream.service';
 import { Clock } from '../platform/clock';
+import { StoreTransaction } from '../platform/database/store-transaction';
+import { StoresService } from '../stores/stores.service';
 import { AiAgentSettingsRepository } from './ai-agent-settings.repository';
 import { burstText, replyToolChat } from './reply-burst';
 import { SalesAgentService } from './sales-agent.service';
@@ -32,14 +34,18 @@ export class SuggestedReplyService {
     @Inject(SalesAgentService) private readonly sales: SalesAgentService,
     @Inject(NotificationStreamService) private readonly stream: NotificationStreamService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoresService) private readonly stores: StoresService,
+    @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
   ) {}
 
   // Reads the burst the AI handed over, as the reply job read it, and leaves the draft on the chat.
-  async draft(storeId: string, conversationId: string, reason: Reason) {
+  async draft(storeId: string, conversationId: string, reason: Reason, occurredAt?: Date) {
     if (!DRAFT_REASONS.has(reason)) return;
     const settings = await this.settings.enabled(storeId);
     const turn = settings && (await this.inbox.handedOverTurn(storeId, conversationId));
     if (!settings || !turn || !isMetaChatChannel(turn.channel)) return;
+    const origin = occurredAt ?? turn.latest.createdAt;
+    if (await this.stores.isWorkObsolete(storeId, origin)) return;
     const burst = burstText(turn, settings.debounceSeconds * 1000, this.clock.now());
     const drafted = await this.sales.draftReply(
       {
@@ -51,8 +57,16 @@ export class SuggestedReplyService {
       },
       { reason },
     );
-    const at = turn.latest.createdAt;
-    if (drafted && (await this.inbox.saveSuggestedReply(storeId, conversationId, drafted.text, at)))
-      await this.stream.announceInbox(storeId, conversationId);
+    if (!drafted) return;
+    const saved = await this.transaction.run(storeId, async () => {
+      if (await this.stores.isWorkObsolete(storeId, origin)) return false;
+      return this.inbox.saveSuggestedReply(
+        storeId,
+        conversationId,
+        drafted.text,
+        turn.latest.createdAt,
+      );
+    });
+    if (saved) await this.stream.announceInbox(storeId, conversationId);
   }
 }

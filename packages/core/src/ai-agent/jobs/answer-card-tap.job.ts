@@ -16,7 +16,12 @@ export class AnswerCardTap implements JobHandler {
   constructor(@Inject(AiAgentService) private readonly agent: AiAgentService) {}
 
   async handle(data: unknown) {
-    const { id, storeId, payload } = jobData.parse(data);
-    await this.agent.answerCardTap(storeId, payload.conversationId, id, payload.postback);
+    const { id, storeId, payload, occurredAt } = jobData.parse(data);
+    await this.agent.answerCardTap(storeId, {
+      conversationId: payload.conversationId,
+      tapId: id,
+      postback: payload.postback,
+      occurredAt: new Date(occurredAt),
+    });
   }
 }
