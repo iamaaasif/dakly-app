@@ -10,6 +10,7 @@ import { OrdersModule } from '../orders/orders.module';
 import { ClockModule } from '../platform/clock.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
+import { SocialModule } from '../social/social.module';
 import { StoresModule } from '../stores/stores.module';
 import { AnalyticsReconciliationService } from './analytics-reconciliation.service';
 import { AnalyticsSummariesService } from './analytics-summaries.service';
@@ -43,6 +44,7 @@ import { OrderAttributionEngine } from './order-attribution-engine.service';
     LinksModule,
     OrdersModule,
     OutboxModule,
+    SocialModule,
     StoresModule,
     BullModule.registerQueue({ name: QUEUES.sync }, { name: QUEUES.bulk }),
   ],
