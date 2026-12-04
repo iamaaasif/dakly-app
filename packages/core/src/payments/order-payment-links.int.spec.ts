@@ -138,7 +138,7 @@ describe('Order payment links (Postgres)', () => {
     const replacement = await link(orderId, { kind: 'full' });
     expect(replacement.amountPoisha).toBe(378000);
     expect(await f.row('orders', orderId)).toMatchObject({ manual_advance_paid_poisha: 3000 });
-    expect(await f.row('payment_intents', old.id)).toMatchObject({ voided_at: expect.any(Date) });
+    expect(await f.row('payment_intents', old.id)).toMatchObject({ voided_at: expect.any(String) });
     await pay(replacement.id, 378000);
     expect(await f.row('orders', orderId)).toMatchObject({
       payment_status: 'paid',
