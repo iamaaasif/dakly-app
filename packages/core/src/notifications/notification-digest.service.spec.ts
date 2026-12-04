@@ -135,4 +135,45 @@ describe('NotificationDigestService', () => {
     inbox.counts.mockRejectedValue(failure);
     await expect(service.prepare(storeId)).rejects.toBe(failure);
   });
+
+  it('prepares exact digest values and one suggestion for waiting chats', async () => {
+    const { service } = fixture();
+    await expect(service.prepareWhatsApp(storeId)).resolves.toEqual({
+      ownerUserId,
+      cadence: 'daily',
+      day: '2026-12-03',
+      content: {
+        orders: '7',
+        marketingRevenue: '৳9,00,71,99,25,47,409.93',
+        chatsNeedingAttention: '4',
+        totalOwed: '৳1,234',
+        suggestion: 'যেসব চ্যাটে উত্তর দেওয়া দরকার, সেগুলো আগে দেখুন।',
+      },
+    });
+  });
+
+  it('reports unavailable chat counts and suggests reviewing outstanding dues', async () => {
+    const { service, inbox } = fixture();
+    inbox.counts.mockRejectedValue(new AppError('CHATS_DISABLED', { status: 403, message: 'Off' }));
+    await expect(service.prepareWhatsApp(storeId)).resolves.toMatchObject({
+      content: {
+        chatsNeedingAttention: 'তথ্য নেই',
+        suggestion: 'বাকির তালিকা দেখে কাদের সঙ্গে যোগাযোগ করবেন ঠিক করুন।',
+      },
+    });
+  });
+
+  it('discards the prepared content if the owner changes or opts out', async () => {
+    const replacement = fixture();
+    replacement.team.enabledOwnerId
+      .mockResolvedValueOnce(ownerUserId)
+      .mockResolvedValue('019c01ea-cf15-7d31-a7f5-d73d66007ada');
+    await expect(replacement.service.prepareWhatsApp(storeId)).resolves.toBeNull();
+
+    const optedOut = fixture();
+    optedOut.team.notificationPreferences
+      .mockResolvedValueOnce(preferences)
+      .mockResolvedValue({ ...preferences, digest: 'off' });
+    await expect(optedOut.service.prepareWhatsApp(storeId)).resolves.toBeNull();
+  });
 });

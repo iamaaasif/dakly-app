@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import { formatCount, formatMoney } from '@dakly/contracts/money';
+
 import { AnalyticsService } from '../analytics/analytics.service';
 import { DueBookService } from '../due-book/due-book.service';
 import { InboxService } from '../messaging/inbox.service';
@@ -48,6 +50,32 @@ export class NotificationDigestService {
     };
   }
 
+  async prepareWhatsApp(storeId: string) {
+    const digest = await this.prepare(storeId);
+    if (!digest) return null;
+    const { ownerUserId, cadence, day, orders, marketingRevenuePoisha, chatsNeedingAttention } =
+      digest;
+    const { totalOwedPoisha } = digest;
+    if (!(await this.stores.isActive(storeId))) return null;
+    if ((await this.team.enabledOwnerId(storeId)) !== ownerUserId) return null;
+    if ((await this.team.notificationPreferences(storeId, ownerUserId))?.digest !== cadence)
+      return null;
+
+    return {
+      ownerUserId,
+      cadence,
+      day,
+      content: {
+        orders: formatCount(BigInt(orders)),
+        marketingRevenue: formatMoney(BigInt(marketingRevenuePoisha)),
+        chatsNeedingAttention:
+          chatsNeedingAttention === null ? 'তথ্য নেই' : formatCount(chatsNeedingAttention),
+        totalOwed: formatMoney(totalOwedPoisha),
+        suggestion: digestSuggestion(chatsNeedingAttention, totalOwedPoisha),
+      },
+    };
+  }
+
   private async chatsNeedingAttention(storeId: string, userId: string): Promise<number | null> {
     try {
       return (await this.inbox.counts(storeId, { kind: 'user', userId })).needsYou;
@@ -56,4 +84,11 @@ export class NotificationDigestService {
       throw error;
     }
   }
+}
+
+function digestSuggestion(chatsNeedingAttention: number | null, totalOwedPoisha: number) {
+  if (chatsNeedingAttention !== null && chatsNeedingAttention > 0)
+    return 'যেসব চ্যাটে উত্তর দেওয়া দরকার, সেগুলো আগে দেখুন।';
+  if (totalOwedPoisha > 0) return 'বাকির তালিকা দেখে কাদের সঙ্গে যোগাযোগ করবেন ঠিক করুন।';
+  return 'অর্ডারের তালিকা দেখে পরের কাজ ঠিক করুন।';
 }
