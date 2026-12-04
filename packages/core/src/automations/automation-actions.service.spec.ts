@@ -18,6 +18,7 @@ function service(replies: Partial<CommentAutomationRepliesService>) {
     {} as AuditService,
     { createFromAutomation: async () => true },
     { notify: async () => undefined },
+    { handOverFromWorkflow: async () => 'no_active_chat' },
   );
 }
 const publicStep = (next = 'end') =>

@@ -506,7 +506,7 @@ Consent is stored per channel with source and time ("WhatsApp: yes, from Shopify
 
 **Voice add**
 
-Add by voice accepts a short microphone recording or an audio file up to 650 KB. The dialog shows elapsed time while recording and ends the recording after one minute. Choose Bangla, English or Mixed to give the configured voice model a transcription hint. Mixed is the default and covers Banglish. The fast tier drafts the contact fields from the transcript. A value must match a quote from the transcript. Valid Bangladesh numbers spoken as digits are normalised and marked for review. The member can correct any field before using Save contact. Reading the audio uses one AI conversation credit, with the same attempt and file charged once. The draft route returns the transcript and suggestions and keeps no audio or contact record.
+Add by voice accepts a short microphone recording or an audio file up to 650 KB. The dialog shows elapsed time while recording and ends the recording after one minute. If recording stops unexpectedly, the dialog releases the microphone and lets the member try again or choose a file. Choose Bangla, English or Mixed to give the configured voice model a transcription hint. Mixed is the default and covers Banglish. The fast tier drafts the contact fields from the transcript. A value must match a quote from the transcript. Valid Bangladesh numbers spoken as digits are normalised and marked for review. The member can correct any field before using Save contact. Reading the audio uses one AI conversation credit, with the same attempt and file charged once. The draft route returns the transcript and suggestions and keeps no audio or contact record.
 
 **Segments**
 

@@ -2,6 +2,7 @@ import {
   Bell,
   Camera,
   Clock,
+  Hand,
   ListTodo,
   Lock,
   type LucideIcon,
@@ -31,6 +32,7 @@ export const stepChoices: {
   { kind: 'tag', label: 'Tag contact', icon: Tag, group: 'Flow actions' },
   { kind: 'task', label: 'Create task', icon: ListTodo, group: 'Flow actions' },
   { kind: 'notice', label: 'Notify team', icon: Bell, group: 'Flow actions' },
+  { kind: 'handover', label: 'Hand to a person', icon: Hand, group: 'Flow actions' },
   { kind: 'split', label: 'Conditional split', icon: Split, group: 'Flow actions' },
 ];
 
