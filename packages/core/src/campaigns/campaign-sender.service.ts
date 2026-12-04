@@ -80,9 +80,7 @@ export class CampaignSenderService {
   ) {}
 
   async sendBatch(storeId: string, campaignId: string): Promise<Date | null> {
-    if (this.transaction.isOpen())
-      throw new AppError('CAMPAIGN_SEND_INSIDE_TRANSACTION', PLATFORM_ERRORS.INTERNAL_ERROR);
-    if (!(await this.funding.prepare(storeId, campaignId))) return null;
+    if (!(await this.prepareBatch(storeId, campaignId))) return null;
     const deadline = performance.now() + MINUTE_MS / 4;
     for (let position = 0; position < BATCH_SIZE; position++) {
       const claim = await this.claimNext(storeId, campaignId);
@@ -104,6 +102,12 @@ export class CampaignSenderService {
     }
     await this.counts.refresh(storeId, campaignId, 'batch');
     return this.clock.now();
+  }
+
+  private prepareBatch(storeId: string, campaignId: string) {
+    if (this.transaction.isOpen())
+      throw new AppError('CAMPAIGN_SEND_INSIDE_TRANSACTION', PLATFORM_ERRORS.INTERNAL_ERROR);
+    return this.funding.prepare(storeId, campaignId);
   }
 
   private async pauseForTemplate(storeId: string, campaignId: string, reason: TemplatePauseReason) {
@@ -328,13 +332,12 @@ export class CampaignSenderService {
 
   private async deliverSms(storeId: string, submission: Submission): Promise<boolean> {
     const { recipient, destination, body, claimedAt, sender } = submission;
-    const { id: recipientId } = recipient;
     let providerMessageId: string;
     try {
       ({ providerMessageId } = await this.sms.send({
         to: destination,
         text: body,
-        idempotencyKey: `campaign-${recipientId}`,
+        idempotencyKey: `campaign-${recipient.id}`,
         sender,
       }));
     } catch (error) {
@@ -343,7 +346,7 @@ export class CampaignSenderService {
         await this.counts.recordOutcome(
           storeId,
           submission.campaignId,
-          unknownOutcome(this.clock.now(), { id: recipientId, claimedAt }, countSmsParts(body)),
+          unknownOutcome(this.clock.now(), { id: recipient.id, claimedAt }, countSmsParts(body)),
         );
         return true;
       }
