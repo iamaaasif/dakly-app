@@ -30,6 +30,7 @@ export type ClaimedRun = {
   automationId: string;
   templateKey: string | null;
   contactId: string;
+  triggerKey: string;
   triggerOrderId: string | null;
   triggerCommentId: string | null;
   enteredAt: Date;
@@ -148,6 +149,7 @@ export class AutomationRunsRepository {
           automationId: automationRuns.automationId,
           templateKey: automations.templateKey,
           contactId: automationRuns.contactId,
+          triggerKey: automationRuns.triggerKey,
           triggerOrderId: automationRuns.triggerOrderId,
           triggerCommentId: automationRuns.triggerCommentId,
           enteredAt: automationRuns.enteredAt,

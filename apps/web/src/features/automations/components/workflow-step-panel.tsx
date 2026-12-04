@@ -201,6 +201,12 @@ function ActionFields({
         onChange={(text) => onChange({ ...step, action: { action: 'notify_team', text } })}
       />
     );
+  if (step.action.action === 'hand_to_person')
+    return (
+      <p className="text-sm text-text-muted">
+        Moves the customer’s active conversation to Needs you in Chats.
+      </p>
+    );
   return null;
 }
 
