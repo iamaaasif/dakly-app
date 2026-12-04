@@ -299,6 +299,99 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     ).resolves.toMatchObject({ failedRenewals: 1 });
   });
 
+  it('uses the discounted yearly run rate for upgrades and counts a first Free upgrade', async () => {
+    const [yearly, free] = await Promise.all([shopWithRuns([]), shopWithRuns([])]);
+    const periodStart = '2052-01-15T00:00:00Z';
+    const periodEnd = '2053-01-15T00:00:00Z';
+    const paidAt = '2052-12-31T00:00:00Z';
+    const coupon = randomUUID();
+    await database.pool.query(
+      `insert into coupons (id, code, kind, duration, duration_months, discount_percent, valid_from)
+       values ($1::uuid, $1::uuid::text, 'percent', 'months', 2, 25, $2)`,
+      [coupon, periodStart],
+    );
+    try {
+      await database.pool.query(
+        `insert into subscriptions
+           (store_id, plan_id, status, billing_cycle, current_period_price_poisha,
+            current_period_start, current_period_end, coupon_id, coupon_ends_at)
+         select shop, plans.id, 'active', 'yearly', 240000,
+           case when shop = $2 then $3::timestamptz else $4::timestamptz end,
+           case when shop = $2 then '2054-01-15T00:00:00Z'::timestamptz else $3::timestamptz end,
+           case when shop = $2 then $5::uuid end,
+           case when shop = $2 then '2052-03-15T00:00:00Z'::timestamptz end
+         from unnest($1::uuid[]) as shop cross join plans where plans.code = 'starter'`,
+        [[yearly, free], yearly, periodEnd, periodStart, coupon],
+      );
+      for (const [storeId, started, ends, subtotal, terms] of [
+        [yearly, periodStart, periodEnd, 90000, null],
+        [
+          yearly,
+          paidAt,
+          periodEnd,
+          3700,
+          { billingCycle: 'yearly', upgrade: { pricePoisha: 240000 } },
+        ],
+        [yearly, periodEnd, '2054-01-15T00:00:00Z', 600000, null],
+        [
+          free,
+          paidAt,
+          periodEnd,
+          4900,
+          { billingCycle: 'yearly', upgrade: { pricePoisha: 120000 } },
+        ],
+      ] as const) {
+        const invoice = randomUUID();
+        await database.pool.query(
+          `insert into invoices (id, store_id, number, financial_year, lines, bill_to,
+             subtotal_poisha, vat_rate_basis_points, vat_poisha, total_poisha, status,
+             paid_at, purchase_kind, period_start, period_end)
+           values ($1::uuid,$2,$1::uuid::text,'2052-53','[]','{}',$3,0,0,$3,'paid',$4,'subscription',$5,$6)`,
+          [
+            invoice,
+            storeId,
+            subtotal,
+            started === periodStart ? periodStart : paidAt,
+            started,
+            ends,
+          ],
+        );
+        await database.pool.query(
+          `insert into payment_intents (store_id, flow, purpose, gateway, amount_poisha,
+             merchant_reference, status, verified_amount_poisha, expires_at, succeeded_at,
+             invoice_id, subscription_terms)
+           values ($1,'billing','subscription','nagad',$2,$3::uuid::text,'succeeded',$2,$4,$4,$3::uuid,$5)`,
+          [storeId, subtotal, invoice, paidAt, terms],
+        );
+      }
+
+      const repository = app.get(AdminHomeRepository);
+      const from = new Date('2052-12-01T00:00:00Z');
+      const asOf = new Date('2053-01-01T00:00:00Z');
+      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+        newPayingShops: 1,
+        mrrPoisha: 25000,
+      });
+
+      await database.pool.query(
+        `update subscriptions set coupon_id=$2, coupon_ends_at='2052-03-15T00:00:00Z',
+           current_period_start=$3, current_period_end='2054-01-15T00:00:00Z'
+         where store_id=$1`,
+        [free, coupon, periodEnd],
+      );
+      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+        newPayingShops: 1,
+        mrrPoisha: null,
+      });
+    } finally {
+      await database.pool.query(
+        'update subscriptions set coupon_id=null where store_id in ($1, $2)',
+        [yearly, free],
+      );
+      await database.pool.query('delete from coupons where id=$1', [coupon]);
+    }
+  });
+
   it('lists only unfinished requests assigned to the signed-in staff member', async () => {
     const mine = randomUUID();
     const theirs = randomUUID();
@@ -322,6 +415,44 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     expect(response.json().assignedRequests).toEqual([
       { id: assigned.id, kind: 'store_export', dueAt: expect.any(String) },
     ]);
+  });
+
+  it('scopes company reports to staff and limits basic roles to shop sign-ups', async () => {
+    const url = '/admin/company-reports';
+    const missingStaff = await app.inject({ method: 'GET', url });
+    expect([401, 403]).toContain(missingStaff.statusCode);
+
+    const analyst = await staff('analyst');
+    const before = await get(analyst, url);
+    expect(before.statusCode, before.body).toBe(200);
+    await shopWithRuns([]);
+    const report = await get(analyst, url);
+    expect(report.statusCode, report.body).toBe(200);
+    expect(report.json()).toEqual({
+      month: expect.stringMatching(/^\d{4}-\d{2}$/),
+      asOf: expect.any(String),
+      signUps: before.json().signUps + 1,
+      newPayingShops: expect.any(Number),
+      mrrPoisha: expect.any(Number),
+    });
+
+    for (const role of ['super_admin', 'finance', 'ops'] as const) {
+      const full = await get(await staff(role), url);
+      expect(full.statusCode, full.body).toBe(200);
+      expect(full.json()).toEqual({ ...report.json(), asOf: expect.any(String) });
+    }
+
+    for (const role of ['support', 'trust_safety'] as const) {
+      const basic = await get(await staff(role), url);
+      expect(basic.statusCode, basic.body).toBe(200);
+      expect(basic.json()).toEqual({
+        month: report.json().month,
+        asOf: expect.any(String),
+        signUps: report.json().signUps,
+      });
+    }
+    const write = await app.inject({ method: 'POST', url, headers: analyst });
+    expect(write.statusCode, write.body).toBe(404);
   });
 
   it('keeps support out of both reads and rejects a malformed day', async () => {

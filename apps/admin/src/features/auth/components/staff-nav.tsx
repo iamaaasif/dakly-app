@@ -14,6 +14,9 @@ export function StaffNav({ role }: { role: StaffIdentity['role'] }) {
       <Link href="/shops" className="text-action underline">
         Shops
       </Link>
+      <Link href="/company-reports" className="text-action underline">
+        Company reports
+      </Link>
       {['support', 'super_admin'].includes(role) ? (
         <Link href="/data-requests" className="text-action underline">
           Data requests

@@ -1,0 +1,45 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+
+import { CompanyReportSummary } from './company-report-summary';
+
+const report = { month: '2026-12', asOf: '2026-12-03T10:00:00.000Z', signUps: 12 };
+
+it.each(['support', 'trust_safety'] as const)(
+  'keeps billing figures out of the %s report even with a full cached response',
+  (role) => {
+    const basic = renderToStaticMarkup(
+      <CompanyReportSummary
+        report={{ ...report, newPayingShops: 1, mrrPoisha: 120_000 }}
+        role={role}
+      />,
+    );
+    expect(basic).toContain('December 2026');
+    expect(basic).toContain('New shop sign-ups');
+    expect(basic).not.toContain('New paying shops');
+    expect(basic).not.toContain('recurring revenue');
+  },
+);
+
+it.each(['super_admin', 'finance', 'ops', 'analyst'] as const)(
+  'shows zero billing figures to %s',
+  (role) => {
+    const full = renderToStaticMarkup(
+      <CompanyReportSummary report={{ ...report, newPayingShops: 0, mrrPoisha: 0 }} role={role} />,
+    );
+    expect(full).toContain('New paying shops');
+    expect(full).toContain('>0</dd>');
+    expect(full).toContain('৳0');
+  },
+);
+
+it('shows when the underlying recurring revenue is unavailable', () => {
+  const incomplete = renderToStaticMarkup(
+    <CompanyReportSummary
+      report={{ ...report, newPayingShops: 0, mrrPoisha: null }}
+      role="finance"
+    />,
+  );
+  expect(incomplete).toContain('Current monthly recurring revenue');
+  expect(incomplete).toContain('Unavailable');
+});

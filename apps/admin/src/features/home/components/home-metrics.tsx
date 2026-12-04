@@ -50,7 +50,12 @@ function homeFigures(home: AdminHomeResponse) {
     },
     {
       label: 'Monthly recurring revenue',
-      value: home.mrrPoisha === undefined ? undefined : formatMoney(home.mrrPoisha),
+      value:
+        typeof home.mrrPoisha === 'number'
+          ? formatMoney(home.mrrPoisha)
+          : home.mrrPoisha === null
+            ? 'Unavailable'
+            : undefined,
     },
     {
       label: 'Failed renewals',
