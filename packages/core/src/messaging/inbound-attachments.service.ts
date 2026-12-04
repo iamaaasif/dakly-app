@@ -20,7 +20,7 @@ type Pending = Extract<MessageAttachment, { status: 'pending' }>;
 type Target = { storeId: string; messageId: string; index: number; attachment: Pending };
 type Credential = Awaited<ReturnType<ChannelConnectionsService['prepareMetaSend']>>;
 
-const imageFailures = {
+const screeningFailures = {
   invalid: 'type_not_allowed',
   infected: 'rejected',
   unavailable: 'unavailable',
@@ -110,10 +110,20 @@ export class InboundAttachmentsService {
     kind: Pending['kind'],
     { bytes, contentType }: { bytes: Uint8Array; contentType: string },
     maxBytes: number,
-  ) {
-    if (kind !== 'image') return bytes;
-    const screened = await this.uploads.screenImage(bytes, contentType, maxBytes);
-    return screened.kind === 'image' ? screened.bytes : imageFailures[screened.kind];
+  ): Promise<Uint8Array | Failure> {
+    if (kind === 'image') {
+      const screened = await this.uploads.screenImage(bytes, contentType, maxBytes);
+      return screened.kind === 'image' ? screened.bytes : screeningFailures[screened.kind];
+    }
+
+    if (kind !== 'file' || (contentType !== 'application/pdf' && contentType !== 'text/plain'))
+      return bytes;
+    if (bytes.byteLength > maxBytes) return 'too_large';
+    if (bytes.byteLength === 0) return 'type_not_allowed';
+    const screened = await this.uploads.screenDocument(bytes, contentType);
+    return screened.kind === 'pdf' || screened.kind === 'text'
+      ? bytes
+      : screeningFailures[screened.kind];
   }
 
   private async fail({ storeId, messageId, index, attachment }: Target, reason: Failure) {
