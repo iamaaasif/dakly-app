@@ -100,6 +100,17 @@ const groups = [
     ],
   },
   {
+    evidence: 'admin/staff-lifecycle.int.spec.ts',
+    boundary: 'super admin only, audited disabling and revocation for global staff accounts',
+    routes: ['POST /admin/staff/:staffId/disable', 'POST /admin/staff/:staffId/role'],
+  },
+  {
+    evidence: 'admin/staff-roster.int.spec.ts',
+    boundary:
+      'super admin only, global staff account and session metadata without credential material',
+    routes: ['GET /admin/staff'],
+  },
+  {
     evidence:
       'admin/support.int.spec.ts; admin/staff-history.spec.ts; admin/staff-seal.int.spec.ts; admin/staff-recovery.int.spec.ts',
     boundary: 'approved staff cross-store metadata, audited recovery and break-glass operations',
@@ -204,6 +215,7 @@ const groups = [
     boundary: 'audited staff scheduling of platform announcements, which hold no shop data',
     routes: [
       'GET /admin/announcements',
+      'GET /admin/announcements/plans',
       'POST /admin/announcements',
       'POST /admin/announcements/:id/cancel',
     ],

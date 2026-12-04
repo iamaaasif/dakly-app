@@ -66,7 +66,7 @@ From Page insights (when followers are online, last 30 days) and the store's ord
 
 Q17 gives a post seven days to receive order credit. A visit to a Dakly-tracked redirect counts when the link records the buyer and the same shop's post, and the visit follows publication. The latest eligible touch competes with campaign and workflow touches. My posts shows one order count per published post across all accounts, excluding cancelled orders. The count is unavailable until a matching credit is recorded.
 
-The publisher still uses public links. It has no path that creates a contact-bound post redirect, so public taps cannot identify a buyer. A private reply records that the shop sent a message. The comment path still needs a saved link to the conversation the customer started before it can earn order credit.
+Staff private replies on a published post wrap web links in Dakly redirects when the commenter is a known contact. The redirect identifies the contact and the post for order attribution. The publisher still uses public links, which cannot identify a buyer. A private reply still needs a saved link to the conversation the customer started before the reply itself can earn order credit.
 
 ### Business rules
 

@@ -36,6 +36,7 @@ const intentColumns = {
   orderId: paymentIntents.orderId,
   verifiedAmountPoisha: paymentIntents.verifiedAmountPoisha,
   refundedPoisha: paymentIntents.refundedPoisha,
+  reservedRefundPoisha: paymentIntents.reservedRefundPoisha,
   gateway: paymentIntents.gateway,
   credentialId: paymentIntents.credentialId,
   amountPoisha: paymentIntents.amountPoisha,

@@ -67,6 +67,10 @@ export class TeamService {
     return canChangeExtensions(access);
   }
 
+  canRecordShopRefund(access: StoreAccess): boolean {
+    return hasStoreAdminRole(access) && access.refund;
+  }
+
   canWriteOffDue(access: StoreAccess): boolean {
     return canWriteOffDue(access);
   }

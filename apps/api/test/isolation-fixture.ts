@@ -241,6 +241,7 @@ export class IsolationFixture {
       'campaigns',
       'whatsapp_templates',
       'segments',
+      'refunds',
       'payment_events',
       'ai_credit_ledger',
       'ai_credit_purchases',
