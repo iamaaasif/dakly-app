@@ -27,7 +27,9 @@ import { FAIL_STUCK_IMPORTS } from '@dakly/core/imports/jobs/fail-stuck-imports.
 import { RUN_MAINTENANCE } from '@dakly/core/maintenance/jobs/run-maintenance.job';
 import { QUEUE_CONVERSATION_RETURNS } from '@dakly/core/messaging/jobs/queue-conversation-returns.job';
 import { ESCALATE_UNOPENED_FIX_NOW } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
+import { QUEUE_NOTIFICATION_DIGESTS } from '@dakly/core/notifications/jobs/queue-notification-digests.job';
 import { WAKE_SNOOZED_NOTIFICATIONS } from '@dakly/core/notifications/jobs/wake-snoozed-notifications.job';
+import { whatsappDigestConfig } from '@dakly/core/notifications/notification-digest-config';
 import { RECOVER_PAYMENT_CALLBACKS } from '@dakly/core/payments/jobs/recover-payment-callbacks.job';
 import { SWEEP_PAYMENT_CHECKS } from '@dakly/core/payments/jobs/sweep-payment-checks.job';
 import { SWEEP_PAYMENT_SETTLEMENTS } from '@dakly/core/payments/jobs/sweep-payment-settlements.job';
@@ -62,10 +64,15 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
       await this.sync.removeJobScheduler(RECOVER_POST_TARGETS);
       await this.sync.removeJobScheduler(QUEUE_POST_METRICS_REFRESHES);
     }
+    if (!whatsappDigestConfig(loadEnv()))
+      await this.bulk.removeJobScheduler(QUEUE_NOTIFICATION_DIGESTS);
   }
 
   async onApplicationBootstrap() {
     await Promise.all([
+      ...(whatsappDigestConfig(loadEnv())
+        ? [scheduleJob(this.bulk, QUEUE_NOTIFICATION_DIGESTS, HOUR_MS)]
+        : []),
       scheduleJob(this.transactional, SEND_DUE_SECURITY_NOTICES),
       scheduleJob(this.transactional, SEND_LATER_LEAD_FOLLOW_UPS, MINUTE_MS),
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),

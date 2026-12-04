@@ -190,11 +190,15 @@ describe('NotificationDigestService', () => {
   });
 
   it('does not return private figures to the queue after a valid preparation', async () => {
-    const { analytics, service } = fixture();
-    const job = new PrepareNotificationDigestJob(service);
+    const dispatch = vi.fn(async () => undefined);
+    const job = new PrepareNotificationDigestJob({ dispatch });
     await expect(
       job.handle({ storeId, ownerUserId, cadence: 'daily', day: '2026-12-03' }),
     ).resolves.toBeUndefined();
-    expect(analytics.orders).toHaveBeenCalledWith(storeId, yesterday);
+    expect(dispatch).toHaveBeenCalledWith(storeId, {
+      ownerUserId,
+      cadence: 'daily',
+      day: '2026-12-03',
+    });
   });
 });

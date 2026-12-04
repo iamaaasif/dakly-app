@@ -34,6 +34,9 @@ const envSchema = z.object({
   META_APP_SECRET: z.string().min(1).optional(),
   META_LOGIN_CONFIG_ID: z.string().min(1).optional(),
   META_WHATSAPP_CONFIG_ID: z.string().min(1).optional(),
+  WHATSAPP_DIGEST_STORE_ID: z.uuid().optional(),
+  WHATSAPP_DIGEST_CONNECTION_ID: z.uuid().optional(),
+  WHATSAPP_DIGEST_TEMPLATE_ID: z.uuid().optional(),
   META_OAUTH_REDIRECT_URI: z.url().optional(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
   // Continue with Facebook needs the email permission, which a Facebook Login for Business app

@@ -9,7 +9,7 @@ import { AppError } from '../platform/errors/app-error';
 import { StoresService } from '../stores/stores.service';
 import { TeamService } from '../team/team.service';
 
-type DigestTarget = { ownerUserId: string; cadence: 'daily' | 'weekly'; day: string };
+export type DigestTarget = { ownerUserId: string; cadence: 'daily' | 'weekly'; day: string };
 
 @Injectable()
 export class NotificationDigestService {
@@ -62,8 +62,7 @@ export class NotificationDigestService {
     const { ownerUserId, cadence, day, orders, marketingRevenuePoisha, chatsNeedingAttention } =
       digest;
     const { totalOwedPoisha } = digest;
-    const current = await this.queuedTarget(storeId);
-    if (!current || !sameDigestTarget(current, digest)) return null;
+    if (!(await this.isCurrentTarget(storeId, digest))) return null;
 
     return {
       ownerUserId,
@@ -78,6 +77,11 @@ export class NotificationDigestService {
         suggestion: digestSuggestion(chatsNeedingAttention, totalOwedPoisha),
       },
     };
+  }
+
+  async isCurrentTarget(storeId: string, expected: DigestTarget) {
+    const current = await this.queuedTarget(storeId);
+    return !!current && sameDigestTarget(current, expected);
   }
 
   private async chatsNeedingAttention(storeId: string, userId: string): Promise<number | null> {

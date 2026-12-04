@@ -86,6 +86,7 @@ import { StreamInboxOnMessageReceived } from '@dakly/core/notifications/jobs/str
 import { StreamInboxOnMessageSent } from '@dakly/core/notifications/jobs/stream-inbox-on-message-sent.job';
 import { StreamNotificationOnCreated } from '@dakly/core/notifications/jobs/stream-notification-on-created.job';
 import { WakeSnoozedNotificationsJob } from '@dakly/core/notifications/jobs/wake-snoozed-notifications.job';
+import { NotificationDigestModule } from '@dakly/core/notifications/notification-digest.module';
 import { NotificationsModule } from '@dakly/core/notifications/notifications.module';
 import { PaymentJobsModule } from '@dakly/core/payments/payment-jobs.module';
 import { PaymentCallbackWorkerModule } from '@dakly/core/payments/payments.module';
@@ -206,6 +207,7 @@ import { JobSchedulers } from './job-schedulers';
     OutboxRelayModule,
     OutboxModule,
     NotificationsModule,
+    NotificationDigestModule,
     ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,
     PaymentCallbackWorkerModule,
