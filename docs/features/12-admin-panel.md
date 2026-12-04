@@ -186,6 +186,7 @@ Super admins and Ops can list, schedule and cancel announcements through `/admin
 
 - Staff list, roles, last sign-in, 2FA method, active sessions. Invite, change role, disable. Disabling ends all sessions at once.
 - The staff disable API requires a super admin and a reason. It protects the last active enrolled super admin, records the actor and the status change, and revokes the disabled account’s sessions, challenges and support grants. Repeating a disable preserves the original audit entry.
+- Super admins can change a staff role with a reason. The API rejects a stale role selection, protects the last active enrolled super admin and revokes the target’s existing sessions before the account can sign in under its new role.
 - **Audit log:** every admin action with who, when, IP, shop, action, before and after values, and reason. Searchable and exportable by super admins. Append-only; nobody can edit or delete it.
 
 #### Data requests
