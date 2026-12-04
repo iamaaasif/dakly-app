@@ -45,3 +45,5 @@ export type ScheduleAnnouncementInput = z.infer<typeof scheduleAnnouncementSchem
 export type AnnouncementsQuery = z.infer<typeof announcementsQuerySchema>;
 export type Announcement = z.infer<typeof announcementSchema>;
 export type AnnouncementsPage = { items: Announcement[]; nextCursor: string | null };
+
+export type AnnouncementPlanChoices = { plans: { id: string; name: string }[] };
