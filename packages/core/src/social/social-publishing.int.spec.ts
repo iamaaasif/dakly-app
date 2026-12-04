@@ -25,6 +25,8 @@ import type { StoresService } from '../stores/stores.service';
 import { SocialPublishRecoveryRepository } from './social-publish-recovery.repository';
 import { SocialPublishingQueueService } from './social-publishing-queue.service';
 import { SocialPublishingService } from './social-publishing.service';
+import { SocialRecoveryService } from './social-recovery.service';
+import { SocialRescheduleRepository } from './social-reschedule.repository';
 import { SocialRepository } from './social.repository';
 
 describe('SocialPublishingService', () => {
@@ -77,7 +79,7 @@ describe('SocialPublishingService', () => {
     };
     const notify = vi.fn();
     const isActive = vi.fn(async () => true);
-    const stores = { isActive } as unknown as StoresService;
+    const stores = { isActive, isWorkObsolete: async () => false } as unknown as StoresService;
     const publish = vi.fn();
     const record = vi.fn();
     const service = new SocialPublishingService(
@@ -156,6 +158,41 @@ describe('SocialPublishingService', () => {
     );
     return postId;
   }
+
+  it('ignores every publish retry for a post retired at recovery', async () => {
+    const driver = new FakeMetaPublishingDriver();
+    const publishPost = vi.spyOn(driver, 'publishFacebook');
+    const { service, accounts, clock } = publishing(driver);
+    const id = await post();
+    const target = await setupTarget(accounts, 'facebook_page', id);
+    const publishAll = vi.fn();
+    const recovery = new SocialRecoveryService(
+      new SocialRescheduleRepository(fixture.tenant),
+      clock,
+      { publishAll } as unknown as OutboxService,
+    );
+    await new StoreTransaction(fixture.tenant).runLocked(fixture.a, () =>
+      recovery.cancelBeforeRecovery(fixture.a),
+    );
+
+    await service.publishTarget(fixture.a, target, false);
+    await service.publishTarget(fixture.a, target, true);
+    expect(await fixture.row('post_targets', target.postTargetId)).toMatchObject({
+      status: 'failed',
+      error_code: 'POST_STORE_INACTIVE',
+    });
+    expect(publishPost).not.toHaveBeenCalled();
+    expect(publishAll.mock.calls.flat(2)).toContainEqual(
+      expect.objectContaining({
+        type: 'post.failed',
+        payload: {
+          postId: id,
+          postTargetId: target.postTargetId,
+          errorCode: 'POST_STORE_INACTIVE',
+        },
+      }),
+    );
+  });
 
   async function jpeg(width: number, height: number) {
     return sharp({ create: { width, height, channels: 3, background: 'white' } })

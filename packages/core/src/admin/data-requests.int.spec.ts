@@ -190,7 +190,32 @@ async function queueCampaign(
   return { id, approvedAt: row!.approved_at };
 }
 
-async function rowState(table: 'campaigns' | 'campaign_recipients' | 'messages', id: string) {
+async function scheduledPost(storeId: string, state: 'scheduled' | 'publishing') {
+  const [postId, connectionId, targetId] = Array.from({ length: 3 }, () => randomUUID());
+  const pool = database.pool;
+  await pool.query('insert into posts(id,store_id,caption) values($1,$2,$3)', [
+    postId,
+    storeId,
+    'Old post',
+  ]);
+  await pool.query(
+    "insert into channel_connections(id,store_id,kind,external_account_id,display_name) values($1::uuid,$2,'facebook_page',$1::text,'Page')",
+    [connectionId, storeId],
+  );
+  await pool.query(
+    `insert into post_targets(id,store_id,post_id,channel_connection_id,status,scheduled_for,external_post_id,published_at)
+     values($1,$2,$3,$4,$5,now() + interval '1 hour',
+       case when $5='publishing' then $1::uuid::text else null end,
+       case when $5='publishing' then now() else null end)`,
+    [targetId, storeId, postId, connectionId, state],
+  );
+  return targetId;
+}
+
+async function rowState(
+  table: 'campaigns' | 'campaign_recipients' | 'messages' | 'post_targets',
+  id: string,
+) {
   const {
     rows: [row],
   } = await database.pool.query(`select * from ${table} where id=$1`, [id]);
@@ -228,6 +253,7 @@ afterAll(async () => {
     'audit_log',
     'subscriptions',
     'campaigns',
+    'posts',
     'messages',
     'conversations',
     'contact_identities',
@@ -355,6 +381,40 @@ describe('Staff reopening of a closing store', () => {
     expect(response.json()).toEqual({ status: 'active', deleteAfter: null });
     expect(await storeStatus(f.storeId)).toBe('active');
     expect(await auditActions(f.storeId)).toEqual(['store.reopened']);
+  });
+
+  it('retires scheduled posts atomically with reopen and preserves provider receipts', async () => {
+    const f = await fixture();
+    const other = await fixture();
+    const scheduled = await scheduledPost(f.storeId, 'scheduled');
+    const publishing = await scheduledPost(f.storeId, 'publishing');
+    const foreign = await scheduledPost(other.storeId, 'scheduled');
+    await database.pool.query(
+      `update stores set status='closing', delete_after=now() + interval '10 days', settings=settings || '{"fixture":true}' where id=$1`,
+      [f.storeId],
+    );
+
+    expect((await reopen(f)).statusCode).toBe(201);
+    expect(await rowState('post_targets', scheduled)).toMatchObject({
+      status: 'failed',
+      error_code: 'POST_STORE_INACTIVE',
+    });
+    expect(await rowState('post_targets', publishing)).toMatchObject({
+      status: 'publishing',
+      external_post_id: publishing,
+      published_at: expect.any(Date),
+    });
+    expect(await rowState('post_targets', foreign)).toMatchObject({ status: 'scheduled' });
+    expect(errorCode(await reopen(f))).toBe('STORE_REOPEN_NOT_ALLOWED');
+    const {
+      rows: [row],
+    } = await database.pool.query('select settings from stores where id=$1', [f.storeId]);
+    expect(row.settings).toMatchObject({ fixture: true, workInvalidBefore: expect.any(String) });
+    const failed = await database.pool.query(
+      "select id from outbox_events where store_id=$1 and type='post.failed' and payload->>'postTargetId'=$2",
+      [f.storeId, scheduled],
+    );
+    expect(failed.rowCount).toBe(1);
   });
 
   it('retires pre-closure campaign work and widget replies before the store can send again', async () => {
