@@ -110,6 +110,7 @@ describe('notification preferences and push subscriptions', () => {
     const [owner, agent] = await shopWithTwoMembers();
     const url = '/notifications/whatsapp-digest';
     vi.stubEnv('META_CHANNEL_DRIVER', 'fake');
+    vi.stubEnv('META_OAUTH_REDIRECT_URI', 'http://localhost:3000/integrations/meta');
     vi.stubEnv('CODE_HASH_KEY', Buffer.alloc(32, 5).toString('base64'));
     vi.stubEnv('WHATSAPP_DIGEST_STORE_ID', owner.storeId);
     vi.stubEnv('WHATSAPP_DIGEST_CONNECTION_ID', randomUUID());

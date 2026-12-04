@@ -118,7 +118,7 @@ import { ProductPhotoTagsModule } from '@dakly/core/products/product-photo-tags.
 import { SocialPublishingModule } from '@dakly/core/social/social-publishing.module';
 import { WhatsAppTemplateSyncModule } from '@dakly/core/whatsapp-templates/whatsapp-template-sync.module';
 
-import { JobSchedulers } from './job-schedulers';
+import { JobSchedulers, WORKER_SCHEDULING } from './job-schedulers';
 
 @Module({
   providers: [
@@ -207,7 +207,6 @@ import { JobSchedulers } from './job-schedulers';
     OutboxRelayModule,
     OutboxModule,
     NotificationsModule,
-    NotificationDigestModule,
     ContactFollowUpRemindersModule,
     MetaWebhookRoutingModule,
     PaymentCallbackWorkerModule,
@@ -253,10 +252,20 @@ import { JobSchedulers } from './job-schedulers';
   ],
 })
 export class WorkerModule {
-  static register(driver: NonNullable<Env['metaChannel']>['driver'] | undefined): DynamicModule {
+  static register(
+    driver: NonNullable<Env['metaChannel']>['driver'] | undefined,
+    digestConfigured = false,
+  ): DynamicModule {
+    const digestEnabled = Boolean(driver && digestConfigured);
     return {
       module: WorkerModule,
-      imports: driver ? [SocialPublishingModule.forDriver(driver)] : [],
+      imports: [
+        ...(driver ? [SocialPublishingModule.forDriver(driver)] : []),
+        ...(digestEnabled ? [NotificationDigestModule] : []),
+      ],
+      providers: [
+        { provide: WORKER_SCHEDULING, useValue: { metaEnabled: Boolean(driver), digestEnabled } },
+      ],
     };
   }
 }

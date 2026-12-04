@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 
 import { STAFF_ALERT_RELAY } from '@dakly/core/admin/jobs/staff-alert-relay.job';
@@ -29,11 +29,9 @@ import { QUEUE_CONVERSATION_RETURNS } from '@dakly/core/messaging/jobs/queue-con
 import { ESCALATE_UNOPENED_FIX_NOW } from '@dakly/core/notifications/jobs/escalate-unopened-fix-now.job';
 import { QUEUE_NOTIFICATION_DIGESTS } from '@dakly/core/notifications/jobs/queue-notification-digests.job';
 import { WAKE_SNOOZED_NOTIFICATIONS } from '@dakly/core/notifications/jobs/wake-snoozed-notifications.job';
-import { whatsappDigestConfig } from '@dakly/core/notifications/notification-digest-config';
 import { RECOVER_PAYMENT_CALLBACKS } from '@dakly/core/payments/jobs/recover-payment-callbacks.job';
 import { SWEEP_PAYMENT_CHECKS } from '@dakly/core/payments/jobs/sweep-payment-checks.job';
 import { SWEEP_PAYMENT_SETTLEMENTS } from '@dakly/core/payments/jobs/sweep-payment-settlements.job';
-import { loadEnv } from '@dakly/core/platform/config/env';
 import {
   RELAY_OUTBOX,
   RELAY_OUTBOX_INTERVAL_MS,
@@ -47,6 +45,8 @@ import { QUEUE_POST_METRICS_REFRESHES } from '@dakly/core/social/jobs/queue-post
 import { RECOVER_POST_TARGETS } from '@dakly/core/social/jobs/recover-post-targets.job';
 import { QUEUE_WHATSAPP_TEMPLATE_SYNCS } from '@dakly/core/whatsapp-templates/jobs/queue-whatsapp-template-syncs.job';
 
+export const WORKER_SCHEDULING = Symbol('WORKER_SCHEDULING');
+
 @Injectable()
 export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
   constructor(
@@ -56,23 +56,22 @@ export class JobSchedulers implements OnModuleInit, OnApplicationBootstrap {
     @InjectQueue(QUEUES.payments) private readonly payments: Queue,
     @InjectQueue(QUEUES.workflow) private readonly workflow: Queue,
     @InjectQueue(QUEUES.campaign) private readonly campaign: Queue,
+    @Inject(WORKER_SCHEDULING)
+    private readonly scheduling = { metaEnabled: false, digestEnabled: false },
   ) {}
 
   async onModuleInit() {
     // A persisted scheduler could otherwise enqueue jobs with no handler after Meta is disabled.
-    if (!loadEnv().metaChannel) {
+    if (!this.scheduling.metaEnabled) {
       await this.sync.removeJobScheduler(RECOVER_POST_TARGETS);
       await this.sync.removeJobScheduler(QUEUE_POST_METRICS_REFRESHES);
     }
-    if (!whatsappDigestConfig(loadEnv()))
+    if (!this.scheduling.digestEnabled)
       await this.bulk.removeJobScheduler(QUEUE_NOTIFICATION_DIGESTS);
   }
 
   async onApplicationBootstrap() {
     await Promise.all([
-      ...(whatsappDigestConfig(loadEnv())
-        ? [scheduleJob(this.bulk, QUEUE_NOTIFICATION_DIGESTS, HOUR_MS)]
-        : []),
       scheduleJob(this.transactional, SEND_DUE_SECURITY_NOTICES),
       scheduleJob(this.transactional, SEND_LATER_LEAD_FOLLOW_UPS, MINUTE_MS),
       scheduleJob(this.transactional, STAFF_ALERT_RELAY),
