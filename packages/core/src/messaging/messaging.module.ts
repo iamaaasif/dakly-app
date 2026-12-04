@@ -25,6 +25,7 @@ import { MessagingService } from './messaging.service';
 import { OutboundMessagingRepository } from './outbound-messaging.repository';
 import { OwnerAppMessagesRepository } from './owner-app-messages.repository';
 import { OwnerAppMessagesService } from './owner-app-messages.service';
+import { QueuedMessageRecoveryService } from './queued-message-recovery.service';
 import { WebsiteVisitorHistoryRepository } from './website-visitor-history.repository';
 import { WebsiteVisitorHistoryService } from './website-visitor-history.service';
 import { WebsiteVisitorMessagingService } from './website-visitor-messaging.service';
@@ -61,6 +62,7 @@ import { WhatsAppChatService } from './whatsapp-chat.service';
     ChannelReceiptsService,
     OwnerAppMessagesRepository,
     OwnerAppMessagesService,
+    QueuedMessageRecoveryService,
     WebsiteVisitorHistoryRepository,
     WebsiteVisitorHistoryService,
     WebsiteVisitorMessagingService,
@@ -75,6 +77,7 @@ import { WhatsAppChatService } from './whatsapp-chat.service';
     ChannelDispatchService,
     ChannelReceiptsService,
     OwnerAppMessagesService,
+    QueuedMessageRecoveryService,
     WebsiteVisitorHistoryService,
     WebsiteVisitorSignalsService,
   ],
