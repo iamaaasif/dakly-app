@@ -24,6 +24,7 @@ Module({ imports: [DatabaseModule, AuthModule, AdminModule] })(TestModule);
 
 const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
 const staffIds: string[] = [];
+const planIds: string[] = [];
 const route = '/admin/announcements';
 let app: NestFastifyApplication;
 let key: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
@@ -104,6 +105,7 @@ afterAll(async () => {
       staffIds,
     ]);
   await database.pool.query('delete from staff_users where id=any($1::uuid[])', [staffIds]);
+  await database.pool.query('delete from plans where id=any($1::uuid[])', [planIds]);
   await database.pool.end();
   await app?.close();
   vi.unstubAllEnvs();
@@ -182,3 +184,21 @@ it.each(['support', 'finance', 'analyst', 'trust_safety'] as const)(
 function withoutReason({ reason: _reason, ...content }: ReturnType<typeof announcement>) {
   return content;
 }
+
+it('shows plan choices to announcement staff without exposing billing fields', async () => {
+  const planId = randomUUID();
+  const addonId = randomUUID();
+  planIds.push(planId, addonId);
+  await database.pool.query(
+    "insert into plans(id,code,kind,name,monthly_price_poisha,yearly_price_poisha,limits) values($1,$3,'plan','Announcement plan',1200,12000,'{}'),($2,$4,'add_on','Announcement extension',100,1000,'{}')",
+    [planId, addonId, 'plan_' + planId.slice(0, 8), 'addon_' + addonId.slice(0, 8)],
+  );
+
+  const list = (headers: Awaited<ReturnType<typeof staff>>) =>
+    app.inject({ url: `${route}/plans`, headers });
+  const result = await list(await staff('ops'));
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json().plans).toContainEqual({ id: planId, name: 'Announcement plan' });
+  expect(result.json().plans).not.toContainEqual(expect.objectContaining({ id: addonId }));
+  expect((await list(await staff('support'))).statusCode).toBe(403);
+});

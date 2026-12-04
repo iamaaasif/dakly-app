@@ -35,6 +35,9 @@ const fields = {
   authorExternalId: socialComments.authorExternalId,
   automationClaimedAt: socialComments.automationClaimedAt,
   postCaption: sql<string | null>`coalesce(${postTargets.captionOverride}, ${posts.caption})`,
+  publishedPostId: sql<string | null>`case when ${postTargets.status} = 'published'
+    and ${postTargets.publishedAt} is not null and ${posts.deletedAt} is null
+    then ${posts.id} end`,
   authorName: socialComments.authorName,
   body: socialComments.body,
   classification: socialComments.classification,
@@ -257,6 +260,8 @@ export class CommentsRepository {
         and(
           eq(postTargets.storeId, socialComments.storeId),
           eq(postTargets.id, socialComments.postTargetId),
+          eq(postTargets.channelConnectionId, socialComments.channelConnectionId),
+          eq(postTargets.externalPostId, socialComments.externalPostId),
         ),
       )
       .leftJoin(
