@@ -4,6 +4,8 @@ import { createDatabase } from '@dakly/db/client';
 
 import { privateInput, scrubPage, messageText, authenticatorCode, signOut } from './auth-browser';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off', actionTimeout: 15000, deviceScaleFactor: 1 });
 test.setTimeout(150_000);
 type Fixture = {
@@ -50,7 +52,7 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
     await settings(page);
     await settingsSections(page);
     await deleteTeamRole(page);
-    await page.goto('/team');
+    await openPage(page, '/team');
     await page.getByRole('button', { name: 'Invite member', exact: true }).click();
     await page.getByLabel('Invite by').selectOption('email');
     await privateInput(page, 'email', fixture.email);
@@ -110,7 +112,7 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
 });
 
 async function settings(page: Page) {
-  await page.goto('/settings?tab=stores');
+  await openPage(page, '/settings?tab=stores');
   await expect(page.getByText('Current store', { exact: true })).toBeVisible();
   await pictures(page, 'settings-stores');
   await page.getByRole('link', { name: 'Store information', exact: true }).click();
@@ -134,7 +136,7 @@ async function settings(page: Page) {
   await expect(page.getByLabel('Legal name')).toHaveValue('');
   await expect(website).toHaveValue('');
   await pictures(page, 'settings-store');
-  await page.goto('/extensions');
+  await openPage(page, '/extensions');
   await page.getByRole('switch', { name: 'Sales', exact: true }).waitFor();
   if (
     (await page
@@ -170,7 +172,7 @@ async function settingsSections(page: Page) {
     ['/billing', 'Plan and usage', 'settings-plan'],
     ['/billing/invoices', 'Payments and invoices', 'settings-invoices'],
   ] as const) {
-    await page.goto(path);
+    await openPage(page, path);
     await expect(navigation.getByRole('link', { name: label, exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -180,7 +182,7 @@ async function settingsSections(page: Page) {
 }
 
 async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; seen: Set<string> }) {
-  await page.goto('/security');
+  await openPage(page, '/security');
   await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible();
   await pictures(page, 'security-profile');
   await page.getByRole('button', { name: 'Edit name', exact: true }).click();
@@ -212,7 +214,7 @@ async function verifyEmail(page: Page, { fixture, seen }: { fixture: Fixture; se
 }
 
 async function devices(page: Page) {
-  await page.goto('/security?tab=devices');
+  await openPage(page, '/security?tab=devices');
   const chrome = page
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name: 'Chrome on Linux', exact: true }) });
@@ -233,7 +235,7 @@ async function devices(page: Page) {
 }
 
 async function totp(page: Page, fixture: Fixture) {
-  await page.goto('/security?tab=two-step');
+  await openPage(page, '/security?tab=two-step');
   await pictures(page, 'security-two-step');
   await page.getByRole('button', { name: 'Set up authenticator', exact: true }).click();
   await pictures(page, 'sms-sign-in-authenticator-proof');
@@ -269,7 +271,7 @@ async function totp(page: Page, fixture: Fixture) {
   await privateInput(page, 'code', codes[1]!);
   await page.getByRole('button', { name: 'Finish sign-in' }).click();
   await expect(page).toHaveURL(/dashboard/);
-  await page.goto('/security?tab=two-step');
+  await openPage(page, '/security?tab=two-step');
   await page.getByRole('button', { name: 'Disable two-step verification', exact: true }).click();
   await privateInput(page, 'code', codes[2]!);
   await page
@@ -279,7 +281,7 @@ async function totp(page: Page, fixture: Fixture) {
   await expect(
     page.getByRole('button', { name: 'Set up authenticator', exact: true }),
   ).toBeVisible();
-  await page.goto('/security?tab=history');
+  await openPage(page, '/security?tab=history');
   await expect(
     page.getByRole('heading', { name: 'Two-step verification turned on', exact: true }),
   ).toBeVisible();
@@ -305,7 +307,7 @@ async function customSettingsAccess(
     'update memberships set built_in_role=null,role_id=$2 where store_id=$1 and user_id=$3',
     [fixture.storeId, result.rows[0].id, fixture.ownerId],
   );
-  await page.goto('/extensions');
+  await openPage(page, '/extensions');
   await expect(page.getByRole('switch', { name: 'Sales', exact: true })).toBeDisabled();
   const context = await (await page.request.get('/api/me/context')).json();
   const denied = await page.request.patch('/api/store/extensions', {
@@ -313,7 +315,7 @@ async function customSettingsAccess(
     headers: { Origin: new URL(page.url()).origin, 'X-Session-Context': context.contextTag },
   });
   expect(denied.status()).toBe(403);
-  await page.goto('/settings');
+  await openPage(page, '/settings');
   await expect(page.getByLabel('Store name')).toBeEnabled();
 }
 async function pictures(page: Page, name: string, fullPage = true) {
@@ -327,7 +329,7 @@ async function pictures(page: Page, name: string, fullPage = true) {
 }
 
 async function deleteTeamRole(page: Page) {
-  await page.goto('/team?tab=roles');
+  await openPage(page, '/team?tab=roles');
   await page.getByRole('button', { name: 'Create role', exact: true }).click();
   await page.getByLabel('Role name').fill('Disposable settings role');
   await page.getByRole('button', { name: 'Save role', exact: true }).click();
