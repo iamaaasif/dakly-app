@@ -1,6 +1,6 @@
 # ER diagram
 
-Built from `packages/db/migrations/meta/0177_snapshot.json`: **125 tables, 1622 columns, 486 explicit indexes and 380 foreign keys**.
+Built from `packages/db/migrations/meta/0181_snapshot.json`: **127 tables, 1638 columns, 487 explicit indexes and 382 foreign keys**.
 
 Regenerate with `node scripts/generate-er-diagram.mjs`; verify with `node scripts/generate-er-diagram.mjs --check`.
 
@@ -2160,7 +2160,7 @@ erDiagram
 
 ## Platform and reporting
 
-Schema files: `platform.ts`, `data-requests.ts`, `analytics.ts`, `tasks.ts`.
+Schema files: `platform.ts`, `data-requests.ts`, `analytics.ts`, `company-metric-facts.ts`, `tasks.ts`.
 
 ```mermaid
 erDiagram
@@ -2180,6 +2180,8 @@ erDiagram
     contacts |o..o{ data_requests : "store_id, contact_id"
     files |o..o{ data_requests : "store_id, file_id"
     stores ||--o{ store_daily_metrics : "store_id"
+    stores ||..o{ company_subscription_history : "store_id"
+    stores ||--o| company_shop_activation : "store_id"
     stores ||..o{ tasks : "store_id"
     contacts |o..o{ tasks : "contact_id"
     conversations |o..o{ tasks : "conversation_id"
@@ -2299,6 +2301,26 @@ erDiagram
         text dimension PK "NOT NULL; text"
         bigint value "NOT NULL; bigint"
         timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+    company_subscription_history {
+        bigint id PK "NOT NULL; bigint"
+        uuid store_id FK "NOT NULL; uuid"
+        timestamp_with_time_zone recorded_at "NOT NULL; timestamp with time zone"
+        text status "NULL; text"
+        text billing_cycle "NULL; text"
+        timestamp_with_time_zone period_start "NULL; timestamp with time zone"
+        timestamp_with_time_zone period_end "NULL; timestamp with time zone"
+        bigint period_price_poisha "NULL; bigint"
+        timestamp_with_time_zone trial_ends_at "NULL; timestamp with time zone"
+        text coupon_kind "NULL; text"
+        integer coupon_discount_percent "NULL; integer"
+        bigint coupon_discount_poisha "NULL; bigint"
+        timestamp_with_time_zone coupon_ends_at "NULL; timestamp with time zone"
+    }
+    company_shop_activation {
+        uuid store_id PK,FK "NOT NULL; uuid"
+        timestamp_with_time_zone first_connected_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone first_chat_at "NULL; timestamp with time zone"
     }
     tasks {
         uuid id PK "NOT NULL; uuid"
@@ -2501,6 +2523,8 @@ Delete actions below are the snapshot declarations. The SQL migration is authori
 | `social_comments_post_target_id_store_fk`                            | `social_comments(store_id, post_target_id)`               | `post_targets(store_id, id)`                | no action |
 | `social_comments_contact_id_store_fk`                                | `social_comments(store_id, contact_id)`                   | `contacts(store_id, id)`                    | no action |
 | `social_comments_conversation_id_store_fk`                           | `social_comments(store_id, conversation_id)`              | `conversations(store_id, id)`               | no action |
+| `company_shop_activation_store_id_stores_id_fk`                      | `company_shop_activation(store_id)`                       | `stores(id)`                                | cascade   |
+| `company_subscription_history_store_id_stores_id_fk`                 | `company_subscription_history(store_id)`                  | `stores(id)`                                | cascade   |
 | `contact_addresses_store_id_stores_id_fk`                            | `contact_addresses(store_id)`                             | `stores(id)`                                | no action |
 | `contact_addresses_bd_area_id_bd_areas_id_fk`                        | `contact_addresses(bd_area_id)`                           | `bd_areas(id)`                              | no action |
 | `contact_addresses_contact_id_store_fk`                              | `contact_addresses(store_id, contact_id)`                 | `contacts(store_id, id)`                    | cascade   |

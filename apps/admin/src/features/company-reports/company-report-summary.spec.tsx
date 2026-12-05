@@ -75,3 +75,28 @@ it('describes the closed month and renders only the figures collected for it', (
   expect(historical).toContain('New paying shops');
   expect(historical).not.toContain('Current subscriptions');
 });
+
+it('shows recorded month-end figures and mature cohort rates only to billing roles', () => {
+  const measured = {
+    month: '2027-01',
+    until: '2027-01-31T18:00:00Z',
+    signUps: 12,
+    newPayingShops: 3,
+    measured: {
+      coverageStartedAt: '2026-12-20T18:00:00Z',
+      monthEnd: { payingShops: 20, activeTrials: 4, mrrPoisha: 120_000 },
+      churn: { startingPayingShops: 20, churnedShops: 2 },
+      trialConversion: { trialEnds: 4, trialConversions: 1 },
+      activation: { signUps: 12, activatedShops: 6 },
+    },
+  };
+  const finance = renderToStaticMarkup(<CompanyReportSummary report={measured} role="finance" />);
+  expect(finance).toContain('Subscriptions at month close');
+  expect(finance).toContain('৳1,200');
+  expect(finance).toContain('>10%</dd>');
+  expect(finance).toContain('>25%</dd>');
+  expect(finance).toContain('>50%</dd>');
+  const support = renderToStaticMarkup(<CompanyReportSummary report={measured} role="support" />);
+  expect(support).not.toContain('Subscriptions at month close');
+  expect(support).not.toContain('Monthly churn');
+});

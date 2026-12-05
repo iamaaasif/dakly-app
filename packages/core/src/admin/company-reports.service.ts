@@ -42,7 +42,8 @@ export class CompanyReportsService {
         { path: 'month', message: 'Choose the current month or an earlier month' },
       ]);
     }
-    if (requestedMonth && requestedMonth < month) return this.historical(requestedMonth, billing);
+    if (requestedMonth && requestedMonth < month)
+      return this.historical(requestedMonth, billing, asOf);
 
     const from = startOfDayIn(DHAKA_TIME_ZONE, new Date(`${month}-01T12:00:00Z`));
     const { signUps, ...billingMetrics } = await this.repository.companyReport(from, asOf, billing);
@@ -54,16 +55,26 @@ export class CompanyReportsService {
     };
   }
 
-  private async historical(month: string, billing: boolean): Promise<HistoricalCompanyReport> {
+  private async historical(
+    month: string,
+    billing: boolean,
+    now: Date,
+  ): Promise<HistoricalCompanyReport> {
     const firstDay = new Date(`${month}-01T12:00:00Z`);
     const from = startOfDayIn(DHAKA_TIME_ZONE, firstDay);
     firstDay.setUTCMonth(firstDay.getUTCMonth() + 1);
     const until = startOfDayIn(DHAKA_TIME_ZONE, firstDay);
-    const { signUps, newPayingShops } = await this.repository.historicalCompanyReport(
+    const { signUps, newPayingShops, measured } = await this.repository.historicalCompanyReport(
       from,
       until,
       billing,
+      now,
     );
-    return { month, until: until.toISOString(), signUps, ...(billing && { newPayingShops }) };
+    return {
+      month,
+      until: until.toISOString(),
+      signUps,
+      ...(billing && { newPayingShops, ...(measured && { measured }) }),
+    };
   }
 }

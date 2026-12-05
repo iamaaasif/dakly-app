@@ -32,4 +32,13 @@ export type HistoricalCompanyReport = Pick<
   'month' | 'signUps' | 'newPayingShops'
 > & {
   until: string;
+  measured?: MeasuredCompanyMonth;
+};
+
+export type MeasuredCompanyMonth = {
+  coverageStartedAt: string;
+  monthEnd: Pick<CompanyReportMetrics, 'payingShops' | 'activeTrials' | 'mrrPoisha'> | null;
+  churn: { churnedShops: number; startingPayingShops: number } | null;
+  trialConversion: { trialEnds: number; trialConversions: number } | null;
+  activation: { signUps: number; activatedShops: number } | null;
 };

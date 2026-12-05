@@ -5,9 +5,10 @@ import {
 } from '@dakly/contracts/company-reports';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
-import { Card } from '@dakly/ui/card';
 
 import { formatDate, formatMonth } from '../../lib/format-date';
+import { CompanyReportFigure } from './company-report-figure';
+import { MeasuredCompanyMetrics } from './measured-company-metrics';
 
 export function CompanyReportSummary({
   report,
@@ -37,13 +38,17 @@ export function CompanyReportSummary({
           </p>
         </div>
         <dl className="grid gap-3 sm:grid-cols-2">
-          <ReportFigure label="New shop sign-ups" value={formatCount(report.signUps)} />
+          <CompanyReportFigure label="New shop sign-ups" value={formatCount(report.signUps)} />
           {showBilling && report.newPayingShops !== undefined && (
-            <ReportFigure label="New paying shops" value={formatCount(report.newPayingShops)} />
+            <CompanyReportFigure
+              label="New paying shops"
+              value={formatCount(report.newPayingShops)}
+            />
           )}
         </dl>
       </section>
       {showBilling && current && <CurrentSubscriptions report={current} />}
+      {showBilling && 'until' in report && <MeasuredCompanyMetrics measured={report.measured} />}
     </div>
   );
 }
@@ -57,27 +62,18 @@ function CurrentSubscriptions({ report }: { report: CompanyReport }) {
       </h2>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {payingShops !== undefined && (
-          <ReportFigure label="Paying shops" value={formatCount(payingShops)} />
+          <CompanyReportFigure label="Paying shops" value={formatCount(payingShops)} />
         )}
         {activeTrials !== undefined && (
-          <ReportFigure label="Active trials" value={formatCount(activeTrials)} />
+          <CompanyReportFigure label="Active trials" value={formatCount(activeTrials)} />
         )}
         {mrrPoisha !== undefined && (
-          <ReportFigure
+          <CompanyReportFigure
             label="Current monthly recurring revenue"
             value={mrrPoisha === null ? 'Unavailable' : formatMoney(mrrPoisha)}
           />
         )}
       </dl>
     </section>
-  );
-}
-
-function ReportFigure({ label, value }: { label: string; value: string }) {
-  return (
-    <Card className="space-y-1 p-4">
-      <dt className="text-muted text-sm">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
-    </Card>
   );
 }
