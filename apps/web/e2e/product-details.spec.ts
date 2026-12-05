@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('adds tags, a barcode and a bulleted description, then saves', async ({
@@ -49,7 +51,7 @@ test('adds tags, a barcode and a bulleted description, then saves', async ({
   expect(activated.status()).toBe(204);
 
   try {
-    await page.goto('/products/new');
+    await openPage(page, '/products/new');
     await page.getByLabel('Title', { exact: true }).fill('Eid panjabi');
     await page.getByLabel('Regular price', { exact: true }).fill('1800');
 

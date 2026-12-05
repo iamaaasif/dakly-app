@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const sizes = [
@@ -64,7 +66,7 @@ test('the inbox never scrolls the page or its content wrapper', async ({
     const measure = async (label: string) => {
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
-        await page.goto('/chats');
+        await openPage(page, '/chats');
         await expect(page.locator('main')).toBeVisible();
         await expect(
           page.getByRole('heading', { name: /Inbox|Connect your channel/ }).first(),
