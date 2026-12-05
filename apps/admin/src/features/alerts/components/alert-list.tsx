@@ -5,6 +5,7 @@ import { Button } from '@dakly/ui/button';
 
 import { useStaffAlerts } from '../api/alerts';
 import { AlertCard } from './alert-card';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export function AlertList() {
   const params = useSearchParams();
@@ -17,7 +18,7 @@ export function AlertList() {
       </h2>
       <p>Current Super admins can review emergency access and Slack delivery failures here.</p>
       <Button onClick={() => list.refetch()}>Refresh alerts</Button>
-      {list.isPending ? <p role="status">Loading alerts…</p> : null}
+      {list.isPending ? <ListSkeleton label="Loading alerts…" /> : null}
       {list.error ? <p role="alert">{list.error.message}</p> : null}
       {list.data?.items.length === 0 ? <p>No break-glass alerts.</p> : null}
       {list.data?.items.map((alert) => (

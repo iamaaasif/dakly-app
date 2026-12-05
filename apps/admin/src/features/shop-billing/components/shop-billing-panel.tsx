@@ -14,6 +14,7 @@ import { useShopBilling } from '../api/shop-billing';
 import { BillingChangeForm } from './billing-change-form';
 import { BillingHistory } from './billing-history';
 import { formatDate } from '@/lib/format-date';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export function ShopBillingPanel({ storeId }: { storeId: string }) {
   const params = useSearchParams();
@@ -22,7 +23,7 @@ export function ShopBillingPanel({ storeId }: { storeId: string }) {
     paymentCursor: params.get('paymentCursor') ?? undefined,
   };
   const billing = useShopBilling(storeId, query);
-  if (billing.isPending) return <p role="status">Loading billing…</p>;
+  if (billing.isPending) return <ListSkeleton label="Loading billing…" />;
   if (billing.isError)
     return (
       <div className="space-y-2">

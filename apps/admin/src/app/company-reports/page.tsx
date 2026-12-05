@@ -6,6 +6,7 @@ import { Input } from '@dakly/ui/input';
 
 import { CompanyReportsScreen } from '../../features/company-reports/company-reports-screen';
 import { requireStaff } from '../../lib/require-staff';
+import { StaffPage } from '../../platform/layout/staff-page';
 
 type PageProps = { searchParams: Promise<{ month?: string | string[] }> };
 
@@ -13,11 +14,7 @@ export default async function CompanyReportsPage({ searchParams }: PageProps) {
   const staff = await requireStaff();
   const month = companyReportMonthSchema.safeParse((await searchParams).month).data;
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-      <Link href="/" className="text-action underline">
-        Staff home
-      </Link>
-      <h1 className="text-2xl font-semibold">Company reports</h1>
+    <StaffPage title="Company reports" width="wide">
       <form action="/company-reports" className="flex flex-wrap items-end gap-3">
         <div className="w-full space-y-1 sm:w-auto">
           <label htmlFor="company-report-filter" className="block text-sm font-medium">
@@ -42,6 +39,6 @@ export default async function CompanyReportsPage({ searchParams }: PageProps) {
         )}
       </form>
       <CompanyReportsScreen staffId={staff.id} role={staff.role} month={month} />
-    </main>
+    </StaffPage>
   );
 }

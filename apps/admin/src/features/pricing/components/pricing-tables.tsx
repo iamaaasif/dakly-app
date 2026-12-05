@@ -33,7 +33,7 @@ function PlanTable({ plans, onEdit }: { plans: AdminPricing['plans']; onEdit?: O
       {plans.length === 0 ? (
         <p>No plans in the catalogue.</p>
       ) : (
-        <Table>
+        <Table className="min-w-2xl">
           <TableHeader>
             <TableRow>
               <TableHead>Plan</TableHead>
@@ -174,20 +174,20 @@ function TopUpTables({ aiTopUp, onEdit }: { aiTopUp: AdminPricing['aiTopUp']; on
         </TableBody>
       </Table>
       <dl className="grid grid-cols-2 gap-1 sm:grid-cols-[max-content_1fr] sm:gap-x-6">
-        <dt className="text-muted">Custom amount</dt>
+        <dt className="text-text-muted">Custom amount</dt>
         <dd>
           {formatMoney(aiTopUp.custom.minPoisha)} to {formatMoney(aiTopUp.custom.maxPoisha)}, in
           steps of {formatMoney(aiTopUp.custom.stepPoisha)}
         </dd>
-        <dt className="text-muted">Custom rate</dt>
+        <dt className="text-text-muted">Custom rate</dt>
         <dd>
           {formatMoney(aiTopUp.custom.stepPoisha)} gives {aiTopUp.custom.creditsPerStep} credits
         </dd>
-        <dt className="text-muted">VAT on top-ups</dt>
+        <dt className="text-text-muted">VAT on top-ups</dt>
         <dd>{aiTopUp.vatRateBasisPoints / 100}%</dd>
-        <dt className="text-muted">Quote valid for</dt>
+        <dt className="text-text-muted">Quote valid for</dt>
         <dd>{aiTopUp.quoteValidMinutes} minutes</dd>
-        <dt className="text-muted">Payment methods</dt>
+        <dt className="text-text-muted">Payment methods</dt>
         <dd className="capitalize">{aiTopUp.enabledGateways.join(', ')}</dd>
       </dl>
     </Section>

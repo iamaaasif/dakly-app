@@ -30,7 +30,7 @@ export function EnrollmentFields({ form }: EnrollmentFieldsProps) {
           aria-describedby="new-password-hint"
         />
       </label>
-      <p id="new-password-hint" className="text-muted text-sm">
+      <p id="new-password-hint" className="text-sm text-text-muted">
         Use at least eight characters, including a number.
       </p>
       {form.formState.errors.password ? (

@@ -16,7 +16,7 @@ export function FactorChallenge(props: FactorChallengeProps) {
   const hasTotp = 'enrollment' in props ? Boolean(setup) : props.signIn.factors.includes('totp');
   return (
     <div className="space-y-5">
-      <p className="text-muted">Complete verification within five minutes.</p>
+      <p className="text-text-muted">Complete verification within five minutes.</p>
       {setup ? (
         <div className="space-y-2">
           <p>
@@ -24,7 +24,7 @@ export function FactorChallenge(props: FactorChallengeProps) {
             key.
           </p>
           <code className="block rounded-md bg-surface-muted p-3 break-all">{setup.secret}</code>
-          <p className="text-muted text-sm">
+          <p className="text-sm text-text-muted">
             Keep this key private. It is only shown during setup.
           </p>
         </div>

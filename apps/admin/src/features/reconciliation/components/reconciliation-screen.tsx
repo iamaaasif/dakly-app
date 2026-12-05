@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
@@ -9,6 +8,7 @@ import { useReconciliationQueue } from '../api/reconciliation';
 import { LineCard } from './line-card';
 import { StalledRefunds } from './stalled-refunds';
 import { UnconfirmedPayments } from './unconfirmed-payments';
+import { StaffPage } from '@/platform/layout/staff-page';
 
 export function ReconciliationScreen({
   role,
@@ -20,16 +20,12 @@ export function ReconciliationScreen({
   const canEdit = role === 'finance' || role === 'super_admin';
   const queue = useReconciliationQueue();
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4">
-      <Link href="/" className="text-action underline">
-        Staff home
-      </Link>
-      <h1 className="text-xl font-semibold">Reconciliation queue</h1>
+    <StaffPage title="Reconciliation queue" width="wide">
       <section className="space-y-3" aria-labelledby="open-lines">
         <h2 id="open-lines" className="text-lg font-semibold">
           Open settlement lines
         </h2>
-        <p className="text-muted">
+        <p className="text-text-muted">
           Match an open line by hand, mark it as a gateway error, or escalate it for review. Each
           action records the reason in the staff audit log.
         </p>
@@ -45,6 +41,6 @@ export function ReconciliationScreen({
       <UnconfirmedPayments />
       {canEdit ? children : null}
       {canEdit ? <StalledRefunds /> : null}
-    </main>
+    </StaffPage>
   );
 }
