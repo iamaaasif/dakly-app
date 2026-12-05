@@ -3,7 +3,7 @@
   "ignore": ["scripts/lint-fixtures/**", "apps/web/public/push-worker.js"],
   "workspaces": {
     ".": {
-      "entry": ["docs/design/evidence/*/capture.mjs"],
+      "entry": ["docs/design/evidence/*/capture.mjs", "ops/test/check-web-image-routes.mjs"],
       "ignoreDependencies": ["vitest"]
     },
     "apps/api": {

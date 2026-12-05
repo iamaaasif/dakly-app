@@ -45,6 +45,9 @@ for target in api worker web migrate; do
   image="${prefix}-${target}:${tag}"
   echo "Building and scanning $image"
   docker build --pull --target "$target" -f deploy/Dockerfile -t "$image" .
+  if [ "$target" = web ]; then
+    docker run --rm --network none -i --entrypoint node "$image" --input-type=module < ops/test/check-web-image-routes.mjs
+  fi
   report="$reports_dir/$target.json"
   "$scanner_dir/grype" --config "$scanner_dir/grype.yml" "docker:$image" --output json >"$report"
   reports+=("$report")
