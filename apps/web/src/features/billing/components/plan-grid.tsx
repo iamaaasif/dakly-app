@@ -15,7 +15,7 @@ import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
 
 import { useSubscriptionAction } from '../api/subscription-actions';
-import { cycleLabels, useCanChangeBilling } from '../billing-data';
+import { cycleLabels, planPriceForCycle, useCanChangeBilling } from '../billing-data';
 import { billingPrimaryAction } from './billing-layout';
 import { PlanDowngradeDialog } from './plan-downgrade-dialog';
 import { PlanUpgradeDialog } from './plan-upgrade-dialog';
@@ -23,7 +23,7 @@ import { usageLabels } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
 type PlanGridProps = { plans: PublicPlan[]; overview: PlanOverview };
-type PlanConfirmation = { plan: PublicPlan; kind: 'upgrade' | 'downgrade' };
+type PlanConfirmation = { plan: PublicPlan; kind: 'upgrade' | 'downgrade'; cycle: PricingCycle };
 
 const descriptions: Record<string, string> = {
   starter: 'For new shops building a repeat customer base.',
@@ -44,18 +44,16 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
     if (kind === 'change') submitChange(plan.code, cycle);
     else {
       change.reset();
-      setConfirmation({ plan, kind });
+      setConfirmation({ plan, kind, cycle });
     }
   }
   return (
     <section id="plans" className="space-y-4" aria-label="Available plans">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PriceNote vatRateBasisPoints={overview.vatRateBasisPoints} />
-        <CycleSwitch cycle={cycle} onChange={setCycle} />
-      </div>
-      <p className="text-sm text-text-muted">
-        Same-cycle upgrades start after payment. Other changes start at your next renewal.
-      </p>
+      <PlanGridHeader
+        vatRateBasisPoints={overview.vatRateBasisPoints}
+        cycle={cycle}
+        onCycle={setCycle}
+      />
       <PendingPlan plans={plans} overview={overview} change={change.data}>
         {canEdit && (
           <Button
@@ -86,9 +84,33 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
         pending={change.isPending}
         error={change.error?.message}
         onClose={closeConfirmation}
-        onDowngrade={(planCode) => submitChange(planCode, cycle, closeConfirmation)}
+        onDowngrade={(planCode, billingCycle) =>
+          submitChange(planCode, billingCycle, closeConfirmation)
+        }
       />
     </section>
+  );
+}
+
+function PlanGridHeader({
+  vatRateBasisPoints,
+  cycle,
+  onCycle,
+}: {
+  vatRateBasisPoints: number;
+  cycle: PricingCycle;
+  onCycle: (cycle: PricingCycle) => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PriceNote vatRateBasisPoints={vatRateBasisPoints} />
+        <CycleSwitch cycle={cycle} onChange={onCycle} />
+      </div>
+      <p className="text-sm text-text-muted">
+        Same-cycle upgrades start after payment. Other changes start at your next renewal.
+      </p>
+    </>
   );
 }
 
@@ -98,15 +120,22 @@ type PlanChangeDialogProps = {
   pending: boolean;
   error?: string;
   onClose: () => void;
-  onDowngrade: (planCode: string) => void;
+  onDowngrade: (planCode: string, cycle: PricingCycle) => void;
 };
 
 function PlanChangeDialog({ confirmation, onDowngrade, ...dialog }: PlanChangeDialogProps) {
   if (!confirmation) return null;
-  const { plan, kind } = confirmation;
+  const { plan, kind, cycle } = confirmation;
   if (kind === 'upgrade')
     return <PlanUpgradeDialog plan={plan} overview={dialog.overview} onClose={dialog.onClose} />;
-  return <PlanDowngradeDialog plan={plan} {...dialog} onConfirm={() => onDowngrade(plan.code)} />;
+  return (
+    <PlanDowngradeDialog
+      plan={plan}
+      cycle={cycle}
+      {...dialog}
+      onConfirm={() => onDowngrade(plan.code, cycle)}
+    />
+  );
 }
 
 function AvailablePlans({
@@ -208,11 +237,7 @@ function PlanCard({
   disabled,
   onSwitch,
 }: PlanCardProps) {
-  const price = {
-    monthly: plan.monthlyPricePoisha,
-    quarterly: plan.quarterlyPricePoisha,
-    yearly: plan.yearlyPricePoisha,
-  }[cycle];
+  const price = planPriceForCycle(plan, cycle);
   const interval = { monthly: 'month', quarterly: 'quarter', yearly: 'year' }[cycle];
   const upgrade = plan.monthlyPricePoisha > currentMonthlyPoisha;
   const action = planAction(plan.name, cycle, { samePlan, upgrade });
@@ -243,7 +268,7 @@ function PlanCard({
           <li key={key} className="flex items-center gap-2">
             <Check size={16} aria-hidden="true" className="shrink-0 text-success" />
             {formatCount(plan.limits[key] ?? 0)}{' '}
-            {key === 'ai_credits' ? 'AI credits a month' : label.toLowerCase()}
+            {key === 'ai_credits' ? 'AI credits per billing period' : label.toLowerCase()}
           </li>
         ))}
       </ul>

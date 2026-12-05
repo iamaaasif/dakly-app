@@ -63,6 +63,15 @@ const plans: PlansResponse = {
       limits: { customers: 10_000, ai_credits: 500 },
     },
     {
+      code: 'starter',
+      name: 'Starter',
+      monthlyPricePoisha: 149_000,
+      quarterlyPricePoisha: 402_300,
+      yearlyPricePoisha: 1_490_000,
+      trialDays: 14,
+      limits: { customers: 2_000, ai_credits: 100, seats: 3 },
+    },
+    {
       code: 'pro',
       name: 'Pro',
       monthlyPricePoisha: 799_000,
@@ -177,7 +186,7 @@ describe('Plan and usage', () => {
   it('offers a downgrade to a cheaper plan', async () => {
     show(undefined, 'plans');
     expect(await screen.findByRole('button', { name: 'Downgrade to Free' })).toBeTruthy();
-    expect(screen.getByText('500 AI credits a month')).toBeTruthy();
+    expect(screen.getByText('500 AI credits per billing period')).toBeTruthy();
   });
 
   it('explains the renewal date and new limits before scheduling a downgrade', async () => {
@@ -189,9 +198,10 @@ describe('Plan and usage', () => {
     await userEvent.click(downgrade);
 
     const dialog = screen.getByRole('dialog', { name: 'Downgrade to Free?' });
-    expect(within(dialog).getByText(/renews on Dec 1, 2026/)).toBeTruthy();
+    expect(within(dialog).getByText('Your current period ends on Dec 1, 2026.')).toBeTruthy();
+    expect(within(dialog).getByText(/No renewal payment is needed/)).toBeTruthy();
     expect(within(dialog).getByText(/1 team seat/)).toBeTruthy();
-    expect(within(dialog).getByText(/25 AI credits/)).toBeTruthy();
+    expect(within(dialog).getByText(/25 AI credits per billing period/)).toBeTruthy();
     expect(sent).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(sent).toEqual([]);
@@ -203,6 +213,24 @@ describe('Plan and usage', () => {
       }),
     );
     await waitFor(() => expect(sent).toEqual([{ planCode: 'free', billingCycle: 'monthly' }]));
+  });
+
+  it('names the selected cycle and verified payment when a paid renewal is overdue', async () => {
+    show(undefined, 'plans', { ...overview, status: 'past_due' });
+    await userEvent.click(await screen.findByRole('button', { name: /Quarterly/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Downgrade to Starter' }));
+    const dialog = screen.getByRole('dialog', { name: 'Downgrade to Starter?' });
+    expect(within(dialog).getByText(/last period ended on Dec 1, 2026/)).toBeTruthy();
+    expect(within(dialog).getByText(/quarterly period starts after Dakly verifies/)).toBeTruthy();
+    expect(within(dialog).getByText(/100 AI credits per billing period/)).toBeTruthy();
+  });
+
+  it('does not promise immediate renewal to Free from a past-due plan', async () => {
+    show(undefined, 'plans', { ...overview, status: 'past_due' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Downgrade to Free' }));
+    const dialog = screen.getByRole('dialog', { name: 'Downgrade to Free?' });
+    expect(within(dialog).getByText(/does not resolve the overdue renewal/)).toBeTruthy();
+    expect(within(dialog).queryByText(/No renewal payment is needed/)).toBeNull();
   });
 
   it('shows the server quote and sends the confirmed upgrade to Nagad', async () => {
