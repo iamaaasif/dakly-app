@@ -10,9 +10,9 @@ export function setupChecklistQuery(request: StoreRequest, contextTag: string | 
   return queryOptions({
     queryKey: [...setupKeys.all, contextTag],
     queryFn: ({ signal }) => request<SetupChecklistResponse>('/setup-checklist', { signal }),
-    // Refetch on mount so the guide ticks a step the shop saved on another page. A few seconds of
-    // freshness keeps the page from asking again right after the server already did.
-    staleTime: 5_000,
+    // Always refetch on mount so the guide ticks a step the shop saved on another page. The server
+    // copy shows first and this read follows without a loading state.
+    staleTime: 0,
   });
 }
 
