@@ -179,3 +179,30 @@ Measured on 2026-12-05 with the same method as above, but with a local run on a 
 - The inbox banner "AI is not live yet" is in the HTML too, which removes the layout shift it caused when it appeared late.
 - TBT is not solved. It is hydration of the shared JavaScript (about 400 KB gzip, of which the zod library is 96 KB), which this change does not touch. On `/chats` it went up in this run because 30 rows now hydrate at once instead of a skeleton; the spread between runs was large (645 to 1,142 ms), so treat it as unchanged until a quieter machine says otherwise. Next steps are splitting the shell and removing zod from the client path, both larger than a data-loading change.
 - A query that fails or takes over 1.5 seconds on the server is left out and loads in the browser as before.
+
+## After the polish PRs (POL-23)
+
+Final measure on `main` at 3999108, after the polish PRs (#1154 to #1177) merged. Method as in the baseline: production build, one shop with 300 chats (8 messages each), 120 products and 200 orders, Lighthouse 12 mobile profile (360 x 640, 2x, simulated slow 4G, 4x CPU slowdown), signed in with a session cookie, median of 5 runs. It ran on a smaller shared cloud machine than the baseline, with the API and Next server on the same host, so compare the two columns as a trend. The first one or two runs on `/dashboard` and `/chats` were cold-start outliers (LCP 4.6 to 5.8 s) and the median hides them.
+
+| Route        | Score | LCP before | LCP after | TBT before | TBT after | CLS before | CLS after | Gzip JS before KB | Gzip JS after KB |
+| ------------ | ----- | ---------- | --------- | ---------- | --------- | ---------- | --------- | ----------------- | ---------------- |
+| `/dashboard` | 92    | 4,960      | 846       | 771        | 350       | 0          | 0.001     | 395               | 268              |
+| `/chats`     | 76    | 5,583      | 1,251     | 1,142      | 958       | 0.08       | 0         | 471               | 455              |
+| `/orders`    | 82    | 718        | 629       | 1,033      | 727       | 0          | 0         | 460               | 434              |
+| `/products`  | 80    | 1,096      | 621       | 1,268      | 852       | 0          | 0         | 453               | 397              |
+
+Gzip JS is the sum of the script files in the route's HTML, compressed at level 9, so it is a few percent lower than the manifest-based figure in the baseline.
+
+Against the targets:
+
+- LCP under 2,500 ms on `/dashboard` and `/chats`: met (846 and 1,251 ms), from POL-13.
+- Gzip JS never above the baseline: met on all four routes.
+- TBT under 300 ms: not met. Only `/dashboard` is close (350 ms). `/chats` is still about 960 ms, `/orders` 730 ms and `/products` 850 ms.
+- CLS on `/chats` is gone.
+
+Top remaining causes of TBT:
+
+1. Shared runtime and hydration. The largest first-load chunk (React and Next runtime, 70 KB gzip) spends about 1.0 to 1.5 s in script evaluation at 4x slowdown on every route.
+2. The contracts bundle still loads on `/chats`, `/orders` and `/products` (a 94 KB gzip chunk that carries zod, 107 to 154 KB gzip of zod chunks per route). `/dashboard` does not load it, which is most of its 127 KB gain. See [frontend-polish-backend-todo.md](frontend-polish-backend-todo.md).
+3. `/chats` hydrates 30 server-rendered rows plus the thread, composer and customer panel at once, so little of it can be split off. About 113 KB of the JavaScript each route loads is unused on first paint.
+4. `/orders` showed one run with a 4.4 s script task in the page's own chunk; the other runs were far lower. Check it again on a quieter machine before acting on it.
