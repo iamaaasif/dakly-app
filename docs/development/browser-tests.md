@@ -87,3 +87,7 @@ actual public and staff source without hydration and submits fake passwords,
 proofs and recovery tokens in a JavaScript-disabled Chromium context. Every
 request is intercepted locally; Enter and submit buttons must produce POST
 without query fields. It retains no browser artifacts.
+
+## Waiting for a page
+
+Open pages with `openPage` from `apps/web/e2e/page-ready.ts`, not a bare `page.goto`, when the test then reads text or takes a screenshot. A route with `loading.tsx` streams its content into a hidden container and swaps it in after the load event, so for a moment the same text exists twice and a strict `getByText` fails. The app also keeps a live realtime connection, so `waitForLoadState('networkidle')` can wait for the full timeout. Wait for the page itself instead.

@@ -6,6 +6,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve('e2e-artifacts/sms-release');
@@ -61,7 +63,7 @@ test('keeps saved SMS sender details while release controls are unavailable', as
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/settings?tab=sms');
+    await openPage(page, '/settings?tab=sms');
     await expect(page.getByRole('heading', { name: 'SMS settings', level: 2 })).toBeVisible();
     await expect(page.getByText('Coming soon', { exact: true })).toBeVisible();
     await expect(
@@ -110,9 +112,9 @@ test('keeps SMS credits hidden and saves WhatsApp sending rules', async ({
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/settings?tab=sms');
+    await openPage(page, '/settings?tab=sms');
     await expect(page.getByText('12,400 SMS')).toHaveCount(0);
-    await page.goto('/settings?tab=whatsapp');
+    await openPage(page, '/settings?tab=whatsapp');
     await expect(page.getByRole('heading', { name: 'Sending rules', level: 2 })).toBeVisible();
     await expect(page.getByLabel('Pause from')).toHaveValue('21:00');
     await expect(page.getByLabel('Start again at')).toHaveValue('09:00');
