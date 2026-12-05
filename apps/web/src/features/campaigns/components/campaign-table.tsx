@@ -168,6 +168,7 @@ function CampaignCard({ campaign, canEdit }: { campaign: CampaignResponse; canEd
     ['Click rate', metrics.clickRate],
     ['Open rate', metrics.openRate],
     ['Revenue', metrics.revenue],
+    ['Orders', metrics.orders],
   ] as const;
   return (
     <li className="space-y-3 p-4">
