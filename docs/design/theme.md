@@ -48,6 +48,8 @@ Components use the shared CSS variables from `packages/ui/src/theme.css`. Tailwi
 
 Channel colours (Messenger blue, WhatsApp green, Instagram gradient) appear only in channel icons, never as UI colours.
 
+The favicon is `icon.svg` in the web and admin app folders: the blue Dakly mark with the white bubble and eyes. The website chat widget defaults to Blue 500 and its fixed greys follow the neutral ramp; the widget keeps its colours inside its shadow root because it cannot read this file. The checked contrast of every pair in use is in [contrast.md](contrast.md).
+
 Dark mode is not in release 1. Keep every colour behind a token so it can be added without touching components.
 
 Normal text needs at least 4.5:1 contrast. The 3:1 large-text exception starts at 18 pt (24 CSS px), or 14 pt (about 18.67 CSS px) bold; 14 px semibold does not qualify. See [W3C contrast minimum](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum).

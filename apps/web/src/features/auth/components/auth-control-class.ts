@@ -4,7 +4,7 @@
 export const authFieldClass = 'min-h-11.5 scroll-my-24 rounded-control! px-3.5 text-field!';
 export const authPrefixedFieldClass =
   'min-h-11.5 scroll-my-24 rounded-r-control! px-3.5 text-field!';
-// The design uses the brand orange fill here, not the darker action fill.
+// The design uses the brand blue fill here, not the darker action fill.
 export const authButtonClass =
   'min-h-12 w-full rounded-control! bg-primary! text-field! font-semibold hover:bg-action!';
 // The Google and Facebook buttons: 46 px, light border, centred icon and label.

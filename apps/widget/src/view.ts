@@ -301,6 +301,8 @@ export class View {
     this.panel.classList.toggle('open', model.isOpen);
     this.panel.inert = !model.isOpen;
     this.panel.setAttribute('aria-modal', String(model.isOpen));
+    // The green dot only goes with the AI, which is always there; a team may be away.
+    this.status.classList.toggle('live', model.isAiLive);
     this.status.textContent = model.isAiLive ? this.strings.statusAi : this.strings.statusTeam;
     this.showNudge(model);
     this.renderForms(model);

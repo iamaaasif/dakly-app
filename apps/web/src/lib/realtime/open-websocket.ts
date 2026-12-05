@@ -1,4 +1,4 @@
-import { realtimeServerFrameSchema } from '@dakly/contracts/realtime';
+import type { RealtimeServerFrame } from '@dakly/contracts/realtime';
 
 import type { OpenTransport } from './realtime-transport';
 
@@ -35,15 +35,28 @@ export function openWebSocket(
       socket.send(JSON.stringify({ type: 'resume', ...(lastId && { lastId }) }));
       watch();
     };
-    socket.onmessage = (message: MessageEvent<unknown>) => {
-      if (isStopped) return;
-      watch();
-      const frame = parse(message.data);
-      if (!frame) return;
+    const handle = (frame: RealtimeServerFrame) => {
       if (frame.type === 'ready') {
         isOpen = true;
         emit({ type: 'open' });
       } else if (frame.type !== 'heartbeat') emit({ type: 'frame', frame });
+    };
+    // Frames waiting for the schema keep their order: a ready or heartbeat frame behind them waits too.
+    let waiting = 0;
+    socket.onmessage = (message: MessageEvent<unknown>) => {
+      if (isStopped) return;
+      watch();
+      const json = parseJson(message.data);
+      if (json === undefined) return;
+      const type = typeof json === 'object' && json !== null && 'type' in json ? json.type : null;
+      if (waiting === 0 && (type === 'ready' || type === 'heartbeat')) return handle({ type });
+      waiting++;
+      void loadFrameSchema().then((schema) => {
+        waiting--;
+        if (isStopped) return;
+        const parsed = schema.safeParse(json);
+        if (parsed.success) handle(parsed.data);
+      });
     };
     socket.onclose = (event: CloseEvent) => {
       if (event.code === SESSION_ENDED_CODE) finish('ended');
@@ -59,11 +72,16 @@ export function openWebSocket(
   };
 }
 
-function parse(data: unknown) {
+// Ready and heartbeat frames carry nothing to check, so the schema, and zod with it, loads only
+// when the first notification or inbox frame arrives, not during start-up.
+function loadFrameSchema() {
+  return import('@dakly/contracts/realtime').then((module) => module.realtimeServerFrameSchema);
+}
+
+function parseJson(data: unknown): unknown {
   if (typeof data !== 'string') return undefined;
   try {
-    const parsed = realtimeServerFrameSchema.safeParse(JSON.parse(data));
-    return parsed.success ? parsed.data : undefined;
+    return JSON.parse(data);
   } catch {
     return undefined;
   }

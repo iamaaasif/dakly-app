@@ -8,7 +8,7 @@ function luminance(hex: string): number {
 
 // Text on the shop's colour: white on dark colours, near black on light ones (WCAG luminance).
 export function readableOn(hex: string): string {
-  return luminance(hex) > 0.4 ? '#111827' : '#ffffff';
+  return luminance(hex) > 0.4 ? '#0e0e0e' : '#ffffff';
 }
 
 // The shop's colour as text or an outline on white: a pale colour is darkened until it reaches
