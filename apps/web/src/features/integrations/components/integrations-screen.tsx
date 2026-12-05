@@ -21,7 +21,7 @@ export function IntegrationsScreen() {
   const failed = connections.error ?? senders.error;
   if (failed)
     return (
-      <main className="p-4 md:p-8">
+      <main className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 lg:px-12">
         <QueryError
           message={failed.message}
           onRetry={() => {
@@ -36,7 +36,7 @@ export function IntegrationsScreen() {
   const connected = items.filter(({ status }) => status !== 'disconnected').length;
   const canEdit = Boolean(session?.currentStore?.canEditStoreSettings);
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8 lg:px-12">
       <div>
         <h1 className="text-page font-bold tracking-tight">Integrations</h1>
         <p className="mt-1 text-sm text-text-muted">
