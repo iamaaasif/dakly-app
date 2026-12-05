@@ -37,7 +37,7 @@ export function AutomationRow({
     .filter(Boolean)
     .join(' · ');
   return (
-    <li className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-center">
+    <li className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_16rem_14rem] md:items-center">
       <div className="flex min-w-0 items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-action">
           <Zap size={16} aria-hidden="true" />
@@ -50,7 +50,7 @@ export function AutomationRow({
           <p className="text-sm text-text-muted">{description}</p>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-4 text-sm">
+      <dl className="grid grid-cols-2 gap-4 text-sm md:pl-4">
         <div>
           <dt className="text-text-muted">Entered, 30 days</dt>
           <dd className="text-base font-semibold tabular-nums">
@@ -87,10 +87,11 @@ function WorkflowActions({ workflow }: { workflow: AutomationListItem }) {
   const draft = workflow.status === 'draft';
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 md:justify-end">
         {!draft && (
           <Button
             variant="secondary"
+            className="min-w-24"
             loading={status.isPending}
             disabled={duplicate.isPending}
             onClick={() => {
