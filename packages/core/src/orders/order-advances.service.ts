@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { AuditEntry } from '@dakly/contracts/audit';
+import type { AuditEntry, AuditHistoryQuery } from '@dakly/contracts/audit';
+import type {
+  LegacyOrderReconciliation,
+  ReconcileLegacyOrderAdvance,
+} from '@dakly/contracts/payments';
 
 import { AuditService } from '../audit/audit.service';
 import { Clock } from '../platform/clock';
@@ -13,6 +17,10 @@ import { OrdersRepository } from './orders.repository';
 
 const payableStages = ['to_confirm', 'to_pack'];
 const payableStatuses = ['cod_pending', 'advance_requested', 'advance_paid'];
+
+export type LegacyGatewayEvidence = Exclude<LegacyOrderReconciliation, { status: 'reconciled' }>;
+type LockedOrder = NonNullable<Awaited<ReturnType<OrdersRepository['lock']>>>;
+type AdvanceReconciliationInput = { userId: string; input: ReconcileLegacyOrderAdvance };
 
 export type OrderPaymentTarget = {
   orderId: string;
@@ -72,6 +80,95 @@ export class OrderAdvancesService {
     return this.breakdown.hasBreakdown(storeId, orderId);
   }
 
+  legacyReconciliation(
+    storeId: string,
+    orderId: string,
+    readGatewayEvidence: () => Promise<LegacyGatewayEvidence>,
+    change?: AdvanceReconciliationInput,
+  ): Promise<LegacyOrderReconciliation> {
+    return this.transaction.run(storeId, async () => {
+      const order = await this.repository.lock(storeId, orderId);
+      if (!order) throw orderError('ORDER_NOT_FOUND');
+      if (isSyncedOrder(order.source)) return { status: 'not_required' };
+      if (order.manualAdvancePaidPoisha !== null) {
+        if (!change) return { status: 'not_required' };
+        return this.replayReconciliation(storeId, order, change.input);
+      }
+      const evidence = await readGatewayEvidence();
+      if (
+        evidence.status === 'needs_manual_evidence' &&
+        !Number.isSafeInteger(evidence.gatewayAdvancePoisha)
+      )
+        throw orderError('ORDER_LEGACY_ADVANCE_TOTAL_INVALID');
+      if (!change || evidence.status !== 'needs_manual_evidence') return evidence;
+      return this.saveReconciliation(storeId, order, evidence.gatewayAdvancePoisha, change);
+    });
+  }
+
+  withUnresolvedLegacyAdvance<TResult>(
+    storeId: string,
+    orderId: string,
+    work: () => Promise<TResult>,
+  ): Promise<TResult | undefined> {
+    return this.transaction.run(storeId, async () => {
+      const order = await this.repository.lock(storeId, orderId);
+      if (!order) throw orderError('ORDER_NOT_FOUND');
+      if (order.manualAdvancePaidPoisha === null && !isSyncedOrder(order.source)) return work();
+    });
+  }
+
+  private async replayReconciliation(
+    storeId: string,
+    order: LockedOrder,
+    input: ReconcileLegacyOrderAdvance,
+  ) {
+    if (order.manualAdvancePaidPoisha !== input.manualAdvancePaidPoisha)
+      throw orderError('ORDER_LEGACY_ADVANCE_CONFLICT');
+    const audit = await this.audit.history(storeId, legacyAuditQuery(order.id));
+    if (!audit.some(({ reason }) => reason === evidenceReason(input.evidenceReference)))
+      throw orderError('ORDER_LEGACY_ADVANCE_CONFLICT');
+    return reconciledAdvance(order.advancePaidPoisha, order.codAmountPoisha);
+  }
+
+  private async saveReconciliation(
+    storeId: string,
+    order: LockedOrder,
+    gatewayAdvancePoisha: number,
+    { userId, input }: AdvanceReconciliationInput,
+  ) {
+    const { manualAdvancePaidPoisha, evidenceReference } = input;
+    const total = orderTotalPoisha(order);
+    const advancePaidPoisha = manualAdvancePaidPoisha + gatewayAdvancePoisha;
+    const alreadyCollected = order.codCollectedPoisha ?? 0;
+    if (
+      !Number.isSafeInteger(total) ||
+      !Number.isSafeInteger(advancePaidPoisha) ||
+      manualAdvancePaidPoisha < 0 ||
+      advancePaidPoisha > total - alreadyCollected
+    )
+      throw orderError('ORDER_LEGACY_ADVANCE_TOTAL_INVALID');
+    const codAmountPoisha = total - advancePaidPoisha;
+    const paymentStatus = paidStatus(order, advancePaidPoisha, total);
+    await this.repository.updateOrder(storeId, order.id, {
+      manualAdvancePaidPoisha,
+      advancePaidPoisha,
+      codAmountPoisha,
+      paymentStatus,
+      updatedAt: this.clock.now(),
+    });
+    await this.audit.record(storeId, {
+      ...legacyAuditQuery(order.id),
+      actor: { kind: 'user', userId },
+      reason: evidenceReason(evidenceReference),
+      before: { state: order.paymentStatus },
+      after: {
+        state: paymentStatus,
+        changedFields: ['manualAdvancePaidPoisha', 'advancePaidPoisha', 'codAmountPoisha'],
+      },
+    });
+    return reconciledAdvance(advancePaidPoisha, codAmountPoisha);
+  }
+
   // Sets the money received so far, so a repeated call changes nothing. An order cancelled while
   // a payment was still in flight shows "refund due" instead of paid.
   recordPaid<TResult>(
@@ -110,6 +207,18 @@ export class OrderAdvancesService {
       return result;
     });
   }
+}
+
+function legacyAuditQuery(entityId: string): AuditHistoryQuery {
+  return { entityId, entityType: 'order', action: 'order.advance_reconciled' };
+}
+
+function evidenceReason(evidenceReference: string) {
+  return `Original advance record ${evidenceReference}`;
+}
+
+function reconciledAdvance(advancePaidPoisha: number, codAmountPoisha: number) {
+  return { status: 'reconciled' as const, advancePaidPoisha, codAmountPoisha };
 }
 
 function advanceRequestedStatus(status: string) {
