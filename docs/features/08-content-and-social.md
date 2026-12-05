@@ -58,6 +58,7 @@ The language model receives: the format and its limits, the topic, product facts
 4. A failed destination shows the reason, and the owner gets a Fix now notification. After a confirmed publishing failure, an editor can open a private retry draft for that connected destination, review it and choose when to publish. Other destinations stay on the original post. If publishing may have succeeded, check the account before posting again. [Phone](../design/evidence/rev-6/my-posts-retry-draft-360.png) and [desktop](../design/evidence/rev-6/my-posts-retry-draft-1440.png).
 
    Reopening the retry for the same destination and editor returns their existing draft. If the retry has since moved out of Drafts, the details explain to check it in My posts. [Phone](../design/evidence/rev-6/my-posts-retry-already-scheduled-360.png) and [desktop](../design/evidence/rev-6/my-posts-retry-already-scheduled-1440.png).
+
 5. Needs attention = scheduled within 24 hours but something will block it (expired access, missing media for Instagram).
 
 **Recommended times**
