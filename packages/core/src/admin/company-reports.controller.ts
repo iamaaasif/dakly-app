@@ -1,8 +1,14 @@
-import { Controller, Get, Inject, Req } from '@nestjs/common';
+import { Controller, Get, Inject, Query, Req } from '@nestjs/common';
 
-import type { CompanyReport } from '@dakly/contracts/company-reports';
+import {
+  companyReportQuerySchema,
+  type CompanyReport,
+  type CompanyReportQuery,
+  type HistoricalCompanyReport,
+} from '@dakly/contracts/company-reports';
 
 import { StaffAccess } from '../platform/tenancy/access.decorators';
+import { ZodValidationPipe } from '../platform/validation/zod-validation.pipe';
 import { CompanyReportsService } from './company-reports.service';
 import type { StaffRequest } from './staff.guard';
 
@@ -12,7 +18,10 @@ export class CompanyReportsController {
 
   @Get()
   @StaffAccess()
-  report(@Req() request: StaffRequest): Promise<CompanyReport> {
-    return this.reports.report(request.staff.role);
+  report(
+    @Req() request: StaffRequest,
+    @Query(new ZodValidationPipe(companyReportQuerySchema)) query: CompanyReportQuery,
+  ): Promise<CompanyReport | HistoricalCompanyReport> {
+    return this.reports.report(request.staff.role, query.month);
   }
 }

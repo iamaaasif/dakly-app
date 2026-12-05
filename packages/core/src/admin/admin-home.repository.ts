@@ -45,6 +45,20 @@ export class AdminHomeRepository {
     };
   }
 
+  async historicalCompanyReport(from: Date, until: Date, billing: boolean) {
+    const {
+      rows: [row],
+    } = await this.database.execute<{
+      sign_ups: string;
+      new_paying_shops: string;
+    }>(sql`
+      select sign_ups, new_paying_shops
+      from public.admin_company_report_history(${from.toISOString()}::timestamptz, ${until.toISOString()}::timestamptz, ${billing})
+    `);
+    if (!row) throw new Error('Historical company report returned no aggregate row');
+    return { signUps: Number(row.sign_ups), newPayingShops: Number(row.new_paying_shops) };
+  }
+
   async operations(input: {
     from: Date;
     asOf: Date;

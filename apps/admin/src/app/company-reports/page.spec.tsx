@@ -34,7 +34,9 @@ describe('/company-reports app route', () => {
 
   it('redirects to sign-in when the staff session is missing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
-    await expect(CompanyReportsPage()).rejects.toThrow('Redirect to /sign-in');
+    await expect(CompanyReportsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      'Redirect to /sign-in',
+    );
   });
 
   it('renders the reporting route for a signed-in staff member', async () => {
@@ -43,7 +45,9 @@ describe('/company-reports app route', () => {
       .mockResolvedValue(Response.json({ role: 'analyst', id: 'staff-id', name: 'Analyst' }));
     vi.stubGlobal('fetch', fetchSession);
 
-    const html = renderToStaticMarkup(await CompanyReportsPage());
+    const html = renderToStaticMarkup(
+      await CompanyReportsPage({ searchParams: Promise.resolve({}) }),
+    );
     expect(fetchSession).toHaveBeenCalledWith(
       'https://api.example.test/admin/auth/session',
       expect.anything(),
