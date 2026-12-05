@@ -13,7 +13,6 @@ import { SignInSocial } from './sign-in-social';
 import { SignUpAccountStep, type AccountDetails } from './sign-up-account-step';
 import { SignUpBusinessStep } from './sign-up-business-step';
 import { SignUpVerify } from './sign-up-verify';
-import { smsAvailable } from '@/lib/messaging-channels';
 
 type Sent = { registration: SignUpInput; password: string; shop: BusinessDetails };
 const copy = {
@@ -97,11 +96,6 @@ export function SignUpFlow({ config }: { config: LegalConfig }) {
       {stage === 'account' ? (
         <div className="space-y-5.5">
           <SignUpSocial config={config} />
-          {!smsAvailable && (
-            <p className="text-sm text-text-muted">
-              Sign-up codes go to email. SMS is coming soon.
-            </p>
-          )}
           <SignUpAccountStep
             legal={config.legal}
             initial={account}

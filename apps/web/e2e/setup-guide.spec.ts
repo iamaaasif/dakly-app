@@ -35,17 +35,15 @@ test('shows the three setup cards and their destinations on the dashboard', asyn
     ['Connect a channel', '/integrations'],
     ['Create your first product', '/products/new'],
   ] as const) {
-    const step = guide.locator('details').filter({ has: page.getByRole('heading', { name }) });
-    await expect(step.locator('a')).toHaveAttribute('href', href);
+    const step = guide.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) });
+    await expect(step.getByRole('link')).toHaveAttribute('href', href);
   }
-  await guide.locator('summary').filter({ hasText: 'Create your first product' }).click();
   await expect(guide.getByText('Your products', { exact: true })).toBeVisible();
-  await guide.locator('summary').filter({ hasText: 'Add store details' }).click();
   await expect(guide.getByText('Your store', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How do you sell?' })).toHaveCount(0);
 
   for (const [width, height, columns] of [
-    [1440, 900, 2],
+    [1440, 900, 3],
     [360, 800, 1],
   ] as const) {
     await page.setViewportSize({ width, height });
@@ -54,9 +52,7 @@ test('shows the three setup cards and their destinations on the dashboard', asyn
       .toBe(true);
     const layout = guide.getByRole('list', { name: 'Setup steps' });
     expect(
-      await layout.evaluate(
-        (list) => getComputedStyle(list.parentElement!).gridTemplateColumns.split(' ').length,
-      ),
+      await layout.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length),
     ).toBe(columns);
     await guide.screenshot({ path: testInfo.outputPath(`setup-guide-${width}.png`) });
   }

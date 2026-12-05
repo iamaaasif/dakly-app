@@ -1,7 +1,6 @@
 'use client';
-import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { Check, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 import type { SetupChecklistResponse } from '@dakly/contracts/setup-checklist';
@@ -63,40 +62,23 @@ function SetupSteps({
     add_products: store.canEditProducts,
   };
   const recommended = steps.find(({ id, done }) => !done && editable[id])?.id;
-  const [openStep, setOpenStep] = useState<keyof typeof setupStepCopy | null>();
-  const activeStep = openStep === undefined ? recommended : openStep;
 
   return (
-    <div className="grid items-start gap-5 p-4 sm:p-5 @min-[680px]:grid-cols-[1.15fr_1fr]">
-      <ol aria-label="Setup steps" className="grid min-w-0 gap-2">
-        {steps.map(({ id, done }, index) => (
-          <SetupStepCard
-            key={id}
-            id={id}
-            done={done}
-            index={index}
-            isNext={id === recommended}
-            open={id === activeStep}
-            onToggle={(open) => {
-              if (open) {
-                setOpenStep(id);
-                return;
-              }
-              setOpenStep((current) => ((current ?? recommended) === id ? null : current));
-            }}
-            canEdit={editable[id]}
-          />
-        ))}
-      </ol>
-      {activeStep && (
-        <div
-          aria-hidden="true"
-          className="hidden min-h-56 flex-col justify-center gap-2 rounded-lg bg-linear-to-br from-surface-muted to-blue-100 p-6 @min-[680px]:flex"
-        >
-          {setupStepCopy[activeStep].preview}
-        </div>
-      )}
-    </div>
+    <ol
+      aria-label="Setup steps"
+      className="grid gap-3 p-4 sm:p-5 @min-[900px]:grid-cols-3 @min-[900px]:items-stretch"
+    >
+      {steps.map(({ id, done }, index) => (
+        <SetupStepCard
+          key={id}
+          id={id}
+          done={done}
+          index={index}
+          isNext={id === recommended}
+          canEdit={editable[id]}
+        />
+      ))}
+    </ol>
   );
 }
 
@@ -105,45 +87,45 @@ function SetupStepCard(props: {
   done: boolean;
   index: number;
   isNext: boolean;
-  open: boolean;
-  onToggle: (open: boolean) => void;
   canEdit: boolean;
 }) {
-  const { id, done, index, isNext, open, onToggle, canEdit } = props;
+  const { id, done, index, isNext, canEdit } = props;
   const copy = setupStepCopy[id];
   return (
-    <li>
-      <details
-        name="dashboard-setup"
-        open={open}
-        onToggle={(event) => onToggle(event.currentTarget.open)}
-        className="group rounded-lg border border-border bg-surface open:border-blue-200"
-      >
-        <summary className="flex min-h-11 list-none items-center gap-3 rounded-lg p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
-          <span
-            aria-hidden="true"
-            className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold',
-              done
-                ? 'bg-success-soft text-success'
-                : 'bg-primary-soft text-action-hover group-open:bg-action group-open:text-on-primary',
-            )}
-          >
-            {done ? <Check size={14} /> : index + 1}
-          </span>
-          <h3 className="flex-1 font-semibold">{copy.title}</h3>
-          {done && <span className="text-xs font-medium text-success">Done</span>}
-          <ChevronDown
-            className="shrink-0 text-text-muted group-open:rotate-180"
-            size={16}
-            aria-hidden="true"
-          />
-        </summary>
-        <div className="space-y-3 px-3 pb-3 sm:pl-12">
-          <p className="text-sm text-text-muted">{copy.hint}</p>
-          <SetupStepAction id={id} done={done} canEdit={canEdit} isNext={isNext} />
+    <li
+      className={cn(
+        'flex min-w-0 flex-col gap-4 rounded-lg border bg-surface p-4 sm:p-5',
+        isNext ? 'border-blue-200' : 'border-border',
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid size-10 shrink-0 place-items-center rounded-lg text-md font-semibold',
+            done && 'bg-success-soft text-success',
+            !done && isNext && 'bg-action text-on-primary',
+            !done && !isNext && 'bg-surface-muted text-text-muted',
+          )}
+        >
+          {done ? <Check size={18} /> : index + 1}
+        </span>
+        <div className="min-w-0 space-y-1">
+          <p className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+            Step {index + 1}
+            {done && <span className="ml-2 text-success normal-case">Done</span>}
+          </p>
+          <h3 className="text-md font-semibold">{copy.title}</h3>
+          <p className="text-sm text-pretty text-text-muted">{copy.hint}</p>
         </div>
-      </details>
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex min-h-40 flex-1 flex-col justify-center gap-2 rounded-lg bg-surface-muted p-3"
+      >
+        {copy.preview}
+      </div>
+      <SetupStepAction id={id} done={done} canEdit={canEdit} isNext={isNext} />
     </li>
   );
 }
@@ -167,6 +149,7 @@ function SetupStepAction({
       href={copy.href}
       className={cn(
         buttonVariants({ variant: isNext ? 'primary' : 'secondary' }),
+        'w-full',
         !isNext && 'border-inverse bg-inverse text-on-primary hover:bg-inverse/85',
       )}
     >
