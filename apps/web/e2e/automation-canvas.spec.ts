@@ -182,6 +182,15 @@ test('picks and saves a Tag added trigger from the canvas', async ({ page, conte
     await screenshotBoth(page, evidence, 'tag-trigger');
     await change.getByRole('button', { name: 'Change trigger' }).click();
     await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+    await context.setOffline(true);
+    try {
+      await expect(page.getByText('You’re offline. Check your internet connection.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Publish changes' })).toBeDisabled();
+      await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByText('You’re offline. Check your internet connection.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Publish changes' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();

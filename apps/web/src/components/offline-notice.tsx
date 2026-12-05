@@ -1,22 +1,9 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
-
-function subscribeToConnection(onChange: () => void) {
-  window.addEventListener('online', onChange);
-  window.addEventListener('offline', onChange);
-  return () => {
-    window.removeEventListener('online', onChange);
-    window.removeEventListener('offline', onChange);
-  };
-}
+import { useBrowserOnline } from '@/lib/use-browser-online';
 
 export function OfflineNotice() {
-  const online = useSyncExternalStore(
-    subscribeToConnection,
-    () => window.navigator.onLine,
-    () => true,
-  );
+  const online = useBrowserOnline();
 
   return (
     <div

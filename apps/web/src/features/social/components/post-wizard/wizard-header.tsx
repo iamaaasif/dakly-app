@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { Button } from '@dakly/ui/button';
 
 import type { WizardStepId } from './wizard-steps';
+import { useBrowserOnline } from '@/lib/use-browser-online';
+
+const stepsRequiringConnection: readonly WizardStepId[] = ['type', 'publish'];
 
 type WizardHeaderProps = {
   title: string;
@@ -32,6 +35,7 @@ export function WizardHeader({
   onSaveDraft,
   onNext,
 }: WizardHeaderProps) {
+  const offline = !useBrowserOnline();
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-4">
       <Link
@@ -53,10 +57,14 @@ export function WizardHeader({
             <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} /> {backLabel}
           </Button>
         )}
-        <Button variant="secondary" disabled={pending} onClick={onSaveDraft}>
+        <Button variant="secondary" disabled={pending || offline} onClick={onSaveDraft}>
           Save draft
         </Button>
-        <Button loading={pending} disabled={nextDisabled} onClick={onNext}>
+        <Button
+          loading={pending}
+          disabled={nextDisabled || (offline && stepsRequiringConnection.includes(step))}
+          onClick={onNext}
+        >
           {step === 'type' && <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />}
           {step === 'publish' &&
             (scheduling ? (
