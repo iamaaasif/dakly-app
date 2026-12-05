@@ -68,7 +68,7 @@ export function CampaignDraftShell({
       <CampaignStepper current={step} hrefFor={hrefFor} />
       <div
         className={
-          sideColumn ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]' : undefined
+          sideColumn ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined
         }
       >
         <form
@@ -143,7 +143,7 @@ function SideColumn({
 }) {
   if (step !== 'content' && step !== 'schedule') return <div className="min-w-0">{children}</div>;
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="min-w-0 space-y-3 rounded-lg border border-border bg-surface p-5">
       <p className="text-sm font-medium text-text-muted">
         Live preview · {campaignChannelLabels[channel]}
       </p>

@@ -14,13 +14,7 @@ export function LibraryTab({ view }: { view: ContentStudioView }) {
   const pieces = usePieces();
   const { data: session } = useSessionContext();
   if (pieces.error)
-    return (
-      <QueryError
-        message={pieces.error.message}
-        onRetry={() => void pieces.refetch()}
-        retryLabel="Retry Library"
-      />
-    );
+    return <QueryError message={pieces.error.message} onRetry={() => void pieces.refetch()} />;
   if (!pieces.data) return <LibraryLoading />;
   const all = pieces.data.pages.flatMap(({ items }) => items);
   const search = view.q.toLowerCase();

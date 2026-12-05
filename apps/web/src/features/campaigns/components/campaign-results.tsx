@@ -73,7 +73,7 @@ export function CampaignResults({ campaign, results, actions, customers }: Campa
           ]}
         />
       </section>
-      {results ? <CampaignFailures results={results} /> : null}
+      {results ? <CampaignFailures results={results} channel={channel} /> : null}
       {customers}
       <CampaignMessage campaign={campaign} />
     </main>

@@ -9,8 +9,8 @@ export function SignInSocial({
   config,
   remember,
   embedded,
-  facebookLabel = 'Log in with Facebook',
-  googleLabel = 'Log in with Google',
+  facebookLabel = 'Sign in with Facebook',
+  googleLabel = 'Sign in with Google',
   onResult,
 }: {
   config: AuthConfig;

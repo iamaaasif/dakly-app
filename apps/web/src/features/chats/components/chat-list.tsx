@@ -38,7 +38,6 @@ function ChatRows({ query }: { query: ChatScreenQuery }) {
         <QueryError
           message={conversations.error.message}
           onRetry={() => void conversations.refetch()}
-          retryLabel="Retry chats"
         />
       </div>
     );

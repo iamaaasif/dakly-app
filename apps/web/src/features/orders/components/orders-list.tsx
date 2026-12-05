@@ -36,13 +36,7 @@ export function OrdersList({ orders, query, total, onToggleLabel }: OrdersListPr
   const label = tab ? orderTabLabels[tab].toLowerCase() : 'orders';
   if (orders.isPending) return <OrdersLoading label={label} />;
   if (orders.error)
-    return (
-      <QueryError
-        message={orders.error.message}
-        onRetry={() => void orders.refetch()}
-        retryLabel="Retry orders"
-      />
-    );
+    return <QueryError message={orders.error.message} onRetry={() => void orders.refetch()} />;
   const { items, nextCursor } = orders.data;
   const narrowed = isNarrowedOrderList(query);
   return (

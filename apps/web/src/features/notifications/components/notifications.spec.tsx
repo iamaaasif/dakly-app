@@ -122,7 +122,7 @@ describe('Notification bell and list', () => {
     show();
     await screen.findByText('Notifications are not available');
     failing = false;
-    await userEvent.click(screen.getByRole('button', { name: 'Retry notifications' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Reconnect your Facebook page')).toBeTruthy();
   });
 

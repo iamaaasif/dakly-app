@@ -25,11 +25,7 @@ function VerifiedInvoice({ invoiceId }: { invoiceId: string }) {
   if (query.error)
     return (
       <main className="p-6">
-        <QueryError
-          message={query.error.message}
-          onRetry={() => void query.refetch()}
-          retryLabel="Retry invoice"
-        />
+        <QueryError message={query.error.message} onRetry={() => void query.refetch()} />
       </main>
     );
   if (!query.data)

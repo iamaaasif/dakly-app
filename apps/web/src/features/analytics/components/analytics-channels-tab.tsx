@@ -17,13 +17,7 @@ export function AnalyticsChannelsTab({ view }: { view: AnalyticsView }) {
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading channels" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry channels"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const { channels, social } = query.data;
   const bestReturn = Math.max(1, ...channels.map((channel) => channel.returnPerTaka ?? 0));
   return (

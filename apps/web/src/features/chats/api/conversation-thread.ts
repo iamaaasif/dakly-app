@@ -59,7 +59,7 @@ export function useMarkConversationRead() {
     onMutate: (id) => patchConversationEverywhere(client, { contextTag, id }, { unreadCount: 0 }),
     onError: (_error, _id, rollBack) => {
       rollBack?.();
-      showToast("Couldn't mark this chat as read.");
+      showToast('Could not mark this chat as read.');
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ['chats', contextTag, 'list'] }),
   });

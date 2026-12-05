@@ -37,7 +37,7 @@ export function useAgentChat() {
             'agent',
             answer.kind === 'reply'
               ? answer.text
-              : `Dakly stops and calls your team. ${handoverExplanations[answer.reason]}`,
+              : `(Dakly stops and calls your team: ${handoverExplanations[answer.reason]})`,
           );
         },
         onError: (error) => add('agent', error.message),

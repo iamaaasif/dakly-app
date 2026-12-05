@@ -25,7 +25,6 @@ export function SocialHubScreen() {
         <QueryError
           message={failed.message}
           onRetry={() => void Promise.all([accounts.refetch(), drafts.refetch()])}
-          retryLabel="Retry social hub"
         />
       </main>
     );

@@ -23,11 +23,7 @@ export function RolesScreen({ cursor }: { cursor?: string }) {
   if (roles.error)
     return (
       <div className="p-4">
-        <QueryError
-          message={roles.error.message}
-          onRetry={() => void roles.refetch()}
-          retryLabel="Retry roles"
-        />
+        <QueryError message={roles.error.message} onRetry={() => void roles.refetch()} />
       </div>
     );
   const { builtInRoles, items, nextCursor } = roles.data;

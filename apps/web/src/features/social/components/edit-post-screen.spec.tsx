@@ -125,7 +125,7 @@ it('previews and saves an adjustable crop when Instagram is selected', async () 
   await user.click(screen.getByRole('checkbox', { name: 'Post to Instagram shop' }));
   const preview = within(screen.getByRole('article', { name: 'Instagram preview' }));
   // Empty alt text makes the preview image decorative in the accessibility tree.
-  const publish = screen.getByRole('button', { name: 'Post Now' });
+  const publish = screen.getByRole('button', { name: 'Post now' });
   expect((publish as HTMLButtonElement).disabled).toBe(true);
   const image = preview.getByAltText('');
   Object.defineProperties(image, { naturalWidth: { value: 1280 }, naturalHeight: { value: 650 } });

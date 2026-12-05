@@ -27,23 +27,23 @@ export function CampaignApproved({ campaignId }: { campaignId: string }) {
     );
   const { title, body, failed } = wordsFor(campaign.data);
   return (
-    <main className="p-6 md:p-8">
+    <main className="mx-auto max-w-[66rem] p-6 md:p-8">
       <section
         aria-labelledby="approved-title"
-        className="flex flex-col items-center gap-4 rounded-lg border border-border bg-surface px-6 py-10 text-center"
+        className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface px-6 py-10 text-center"
       >
         {!failed && (
           <span
             aria-hidden="true"
-            className="inline-flex size-15 items-center justify-center rounded-full bg-action text-on-primary"
+            className="inline-flex size-12 items-center justify-center rounded-full bg-action text-on-primary"
           >
-            <Check size={28} strokeWidth={2} />
+            <Check size={22} strokeWidth={2} />
           </span>
         )}
-        <h1 id="approved-title" className="text-xl font-bold">
+        <h1 id="approved-title" className="text-md font-bold">
           {title}
         </h1>
-        <p role={failed ? 'alert' : 'status'} className="max-w-xl text-text-muted">
+        <p role={failed ? 'alert' : 'status'} className="max-w-xl text-sm text-text-muted">
           {body}
         </p>
         <div className="flex flex-wrap justify-center gap-3">

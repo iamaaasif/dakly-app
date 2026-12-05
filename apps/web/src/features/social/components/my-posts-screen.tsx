@@ -39,7 +39,6 @@ export function MyPostsScreen() {
         <QueryError
           message={failed.message}
           onRetry={() => void Promise.all([accounts.refetch(), posts.refetch(), drafts.refetch()])}
-          retryLabel="Retry my posts"
         />
       </main>
     );

@@ -132,11 +132,7 @@ function ProductChoices({ tool, pending, onPick }: ProductChoicesProps) {
         onChange={(event) => setSearch(event.target.value)}
       />
       {products.error ? (
-        <QueryError
-          message={products.error.message}
-          onRetry={() => void products.refetch()}
-          retryLabel="Retry products"
-        />
+        <QueryError message={products.error.message} onRetry={() => void products.refetch()} />
       ) : null}
       {products.isPending ? <p className="p-2 text-text-muted">Loading products</p> : null}
       {products.data && !items.length ? (

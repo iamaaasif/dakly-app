@@ -43,13 +43,7 @@ export function AnalyticsCampaignsTab({
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading campaigns" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry campaigns"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const rows = visibleCampaigns(query.data.campaigns, view);
   const earned = rows.reduce((sum, row) => sum + BigInt(row.revenuePoisha), 0n);
   return (

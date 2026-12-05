@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/pol-5');
 const phase = process.env.POL5_PHASE ?? 'after';
 
@@ -55,8 +57,7 @@ async function capture(
     [360, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto(path);
-    await page.waitForLoadState('networkidle');
+    await openPage(page, path);
     await page.screenshot({
       path: resolve(evidence, `${name}-${phase}-${width}.png`),
       animations: 'disabled',

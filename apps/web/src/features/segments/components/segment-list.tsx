@@ -131,13 +131,7 @@ function SegmentResults({ view, segments, counts, canEdit, selection }: SegmentR
   const trail = usePageTrail(view);
   if (segments.isPending) return <SegmentRowsLoading />;
   if (segments.error)
-    return (
-      <QueryError
-        message={segments.error.message}
-        onRetry={() => void segments.refetch()}
-        retryLabel="Retry segments"
-      />
-    );
+    return <QueryError message={segments.error.message} onRetry={() => void segments.refetch()} />;
   const { items, nextCursor } = segments.data;
   const total = counts
     ? counts[view.status === 'archived' ? 'archived' : view.status]

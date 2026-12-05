@@ -71,7 +71,7 @@ export function CustomerProfile({ contactId, tab: initialTab = 'overview' }: Cus
 function SummaryError({ error, onRetry }: { error: Error; onRetry: () => void }) {
   if (error instanceof ApiError && error.code === 'CONTACT_NOT_FOUND')
     return <p>This customer was deleted or is not in this shop.</p>;
-  return <QueryError message={error.message} onRetry={onRetry} retryLabel="Retry customer" />;
+  return <QueryError message={error.message} onRetry={onRetry} />;
 }
 
 type ProfileTabsProps = {

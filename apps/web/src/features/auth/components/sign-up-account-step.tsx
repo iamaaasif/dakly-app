@@ -51,7 +51,11 @@ export function SignUpAccountStep({ legal, initial, onNext }: SignUpAccountStepP
           label="Email"
           field={form.register('email')}
           error={errors.email}
+          type="email"
+          inputMode="email"
           autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
           placeholder="you@business.com"
           className={authFieldClass}
         />
@@ -73,28 +77,34 @@ export function SignUpAccountStep({ legal, initial, onNext }: SignUpAccountStepP
         Continue
         <ChevronRight aria-hidden="true" size={16} />
       </Button>
-      <p className="text-center text-sm text-pretty text-text-muted">
-        By signing up, you are creating a Dakly account, and you agree to Dakly’s{' '}
-        <a
-          href={legal.termsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-text underline"
-        >
-          Terms of Use
-        </a>{' '}
-        and{' '}
-        <a
-          href={legal.privacyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-text underline"
-        >
-          Privacy Policy
-        </a>
-        .
-      </p>
+      <TermsNote legal={legal} />
     </form>
+  );
+}
+
+function TermsNote({ legal }: { legal: NonNullable<AuthConfig['legal']> }) {
+  return (
+    <p className="text-center text-sm text-pretty text-text-muted">
+      By signing up, you are creating a Dakly account, and you agree to Dakly’s{' '}
+      <a
+        href={legal.termsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold text-text underline"
+      >
+        Terms of Use
+      </a>{' '}
+      and{' '}
+      <a
+        href={legal.privacyUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold text-text underline"
+      >
+        Privacy Policy
+      </a>
+      .
+    </p>
   );
 }
 

@@ -228,7 +228,7 @@ it('keeps unacknowledged backup codes after a failed profile refresh', async () 
     const receipt = screen.getByRole('list', { name: 'Backup codes' });
     expect(receipt.children).toHaveLength(10);
     refreshed = true;
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByText('Could not refresh profile')).toBeNull());
     expect(screen.getByRole('list', { name: 'Backup codes' })).toBe(receipt);
     expect(receipt.children).toHaveLength(10);

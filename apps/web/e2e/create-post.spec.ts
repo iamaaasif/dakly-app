@@ -151,7 +151,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByLabel('Schedule date').fill('2027-03-06');
     await page.getByLabel('Schedule time').fill('20:30');
     await capture(page, 'step-4-publish-schedule');
-    await page.getByRole('button', { name: 'Schedule Post' }).click();
+    await page.getByRole('button', { name: 'Schedule post' }).click();
     await expect(page.getByRole('heading', { name: 'Your post is scheduled' })).toBeVisible();
     await expect(page.getByText(/Sat, Mar 6 at 8:30 pm/)).toBeVisible();
     await capture(page, 'result-scheduled');
@@ -190,7 +190,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await written.fill('Posted by a person');
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
     await page.getByRole('button', { name: /Continue to Publish/ }).click();
-    await page.getByRole('button', { name: 'Post Now' }).click();
+    await page.getByRole('button', { name: 'Post now' }).click();
     await expect(page.getByRole('heading', { name: 'Your post is on its way' })).toBeVisible();
     await expect(
       page.getByText(

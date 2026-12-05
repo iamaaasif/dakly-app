@@ -46,13 +46,7 @@ export function SavedRepliesPicker({
 function SavedReplyList({ onPick }: { onPick: (body: string) => void }) {
   const replies = useSavedReplies(true);
   if (replies.error)
-    return (
-      <QueryError
-        message={replies.error.message}
-        onRetry={() => void replies.refetch()}
-        retryLabel="Retry saved replies"
-      />
-    );
+    return <QueryError message={replies.error.message} onRetry={() => void replies.refetch()} />;
   if (replies.isPending) return <p className="p-3 text-text-muted">Loading saved replies</p>;
   if (!replies.data.items.length)
     return <p className="p-3 text-text-muted">No saved replies yet.</p>;

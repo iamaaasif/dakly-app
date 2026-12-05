@@ -17,13 +17,7 @@ export function ImportResultStep({ importId, onDone }: ImportResultStepProps) {
     queryKey: (tag) => customersKeys.import(tag, importId),
   });
   if (progress.error && !progress.data)
-    return (
-      <QueryError
-        message={progress.error.message}
-        onRetry={() => void progress.refetch()}
-        retryLabel="Retry import status"
-      />
-    );
+    return <QueryError message={progress.error.message} onRetry={() => void progress.refetch()} />;
   const current = progress.data;
   if (!current || !isImportFinished(current.status))
     return (

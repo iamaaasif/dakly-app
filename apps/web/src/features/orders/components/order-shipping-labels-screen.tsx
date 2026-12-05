@@ -37,11 +37,7 @@ function VerifiedShippingLabels({ orderIds }: LabelBatchProps) {
   if (query.error)
     return (
       <main className="space-y-3 p-6">
-        <QueryError
-          message={query.error.message}
-          onRetry={() => void query.refetch()}
-          retryLabel="Retry shipping labels"
-        />
+        <QueryError message={query.error.message} onRetry={() => void query.refetch()} />
         <Link
           href="/orders"
           className="inline-flex min-h-10 items-center text-action underline max-md:min-h-11"

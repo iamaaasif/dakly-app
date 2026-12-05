@@ -73,8 +73,8 @@ export function CampaignStepper({
               />
               <span
                 className={cn(
-                  'block text-sm',
-                  id === current ? 'font-semibold text-action' : 'text-text-muted',
+                  'block text-xs sm:text-sm',
+                  index <= currentIndex ? 'font-semibold text-action' : 'text-text-muted',
                 )}
               >
                 {index + 1}. {label}

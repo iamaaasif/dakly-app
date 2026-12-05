@@ -263,7 +263,7 @@ describe('Segments list', () => {
     show(<SegmentsScreen view={emptyView} canEdit />);
     expect(await screen.findByText('You cannot view segments.')).toBeTruthy();
     fail = false;
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry segments' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findAllByRole('link', { name: 'VIP in Dhaka' })).toBeTruthy();
   });
 

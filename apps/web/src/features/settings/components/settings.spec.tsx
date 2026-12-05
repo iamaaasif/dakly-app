@@ -112,7 +112,7 @@ it('sends only changed fields, clears nullable values and retains a draft on ord
   expect(screen.getByLabelText('Legal name')).toBe(field);
   expect(field).toHaveProperty('value', '');
   unavailable = false;
-  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(screen.queryByText('Could not refresh settings')).toBeNull());
   await user.click(screen.getByRole('button', { name: 'Save store information' }));
   await waitFor(() => expect(writes).toEqual([{ legalName: null }]));

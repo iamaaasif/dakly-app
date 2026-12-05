@@ -204,7 +204,7 @@ function SettingsNavigation({ active, localTabs }: { active: WorkspacePage; loca
             className="flex min-h-10 w-full shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
             onClick={() => void actions.onSignOut()}
           >
-            <LogOut size={16} aria-hidden="true" /> Log out
+            <LogOut size={16} aria-hidden="true" /> Sign out
           </button>
         </div>
       ) : null}
