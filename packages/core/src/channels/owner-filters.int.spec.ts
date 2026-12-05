@@ -77,4 +77,38 @@ describe('ChannelConnectionsRepository', () => {
       postingSlots: [],
     });
   });
+
+  it('stores a WhatsApp token expiry and replaces it when the same number reconnects', async () => {
+    const account = {
+      kind: 'whatsapp' as const,
+      externalAccountId: randomUUID(),
+      linkedPageExternalId: null,
+      displayName: 'Review number',
+      accessTokenCiphertext: Buffer.from('sealed'),
+      keyVersion: 1,
+      connectedByUserId: fixture.userA,
+      settings: {},
+    };
+    const firstExpiry = new Date('2026-12-02T00:00:00Z');
+    const nextExpiry = new Date('2026-12-04T00:00:00Z');
+    const saved = await repository.saveMeta(
+      fixture.a,
+      { ...account, tokenExpiresAt: firstExpiry },
+      now,
+    );
+    expect(saved).toMatchObject({ created: true });
+    const id = saved!.id;
+    expect(await repository.activeMetaToken(fixture.a, id)).toMatchObject({
+      expiresAt: firstExpiry,
+    });
+
+    const reconnect = (tokenExpiresAt: Date | null) =>
+      repository.saveMeta(fixture.a, { ...account, tokenExpiresAt }, now);
+    expect(await reconnect(nextExpiry)).toMatchObject({ id, created: false });
+    expect(await repository.activeMetaToken(fixture.a, id)).toMatchObject({
+      expiresAt: nextExpiry,
+    });
+    expect(await reconnect(null)).toMatchObject({ id, created: false });
+    expect(await repository.activeMetaToken(fixture.a, id)).toMatchObject({ expiresAt: null });
+  });
 });

@@ -20,6 +20,7 @@ import {
   hasCustomerFilters,
   parseCustomersAddress,
 } from '../customers-query';
+import { CustomerCapacityNotice } from './customer-capacity-notice';
 import { CustomerFooter } from './customer-footer';
 import { CustomerList } from './customer-list';
 import { CustomerTabs } from './customer-tabs';
@@ -52,6 +53,7 @@ export function CustomersScreen(initial: CustomersScreenState) {
         }
         actions={<CustomerHeaderLinks />}
       />
+      <CustomerCapacityNotice />
       <TableCard className="motion-enter">
         {noCustomersAtAll ? (
           <FirstCustomer />

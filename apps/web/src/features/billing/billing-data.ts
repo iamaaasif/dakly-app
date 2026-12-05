@@ -1,4 +1,4 @@
-import type { PlanOverview } from '@dakly/contracts/billing';
+import type { PlanOverview, PublicPlan } from '@dakly/contracts/billing';
 import { releaseOnePaymentGateways } from '@dakly/contracts/payments';
 
 import { useSessionContext } from '@/lib/session-context';
@@ -14,6 +14,14 @@ export const billingGatewayChoices = [
 ];
 
 export const cycleLabels = { monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
+
+export function planPriceForCycle(plan: PublicPlan, cycle: PlanOverview['billingCycle']) {
+  return {
+    monthly: plan.monthlyPricePoisha,
+    quarterly: plan.quarterlyPricePoisha,
+    yearly: plan.yearlyPricePoisha,
+  }[cycle];
+}
 
 export function useIsBillingOwner() {
   const { data } = useSessionContext();

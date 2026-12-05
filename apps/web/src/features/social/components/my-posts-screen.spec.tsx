@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -11,9 +11,10 @@ import { MyPostsScreen } from './my-posts-screen';
 import { sessionContextKey } from '@/lib/session-context';
 
 const replace = vi.fn();
+const push = vi.fn();
 let query = 'view=list&date=2026-11-06';
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ push, replace }),
   usePathname: () => '/social/posts',
   useSearchParams: () => new URLSearchParams(query),
 }));
@@ -79,16 +80,36 @@ const post = (id: string, caption: string, target: Partial<Target>): PostRespons
 });
 
 const requests: { method: string; url: string; body?: string }[] = [];
+const draftKeys: (string | null)[] = [];
 
 const listFor = (url: string, posts: PostResponse[], drafts: PostResponse[]) =>
   url.includes('drafts=mine') ? drafts : posts;
 
-function show(posts: PostResponse[], drafts: PostResponse[] = [], items = [page, instagram]) {
+function show(
+  posts: PostResponse[],
+  drafts: PostResponse[] = [],
+  {
+    items = [page, instagram],
+    canEdit = true,
+    created,
+    loseFirstDraftResponse = false,
+  }: {
+    items?: ChannelConnection[];
+    canEdit?: boolean;
+    created?: PostResponse;
+    loseFirstDraftResponse?: boolean;
+  } = {},
+) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
     if (init.method === 'POST') {
       requests.push({ method: 'POST', url, body: init.body as string });
-      return Response.json(posts[0], { headers });
+      if (url === '/api/posts') {
+        draftKeys.push(new Headers(init.headers).get('idempotency-key'));
+        if (loseFirstDraftResponse && draftKeys.length === 1)
+          throw new Error('The draft response was lost');
+      }
+      return Response.json(created ?? posts[0], { headers });
     }
     if (url.includes('/channel-connections'))
       return Response.json({ items, nextCursor: null }, { headers });
@@ -97,7 +118,11 @@ function show(posts: PostResponse[], drafts: PostResponse[] = [], items = [page,
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(sessionContextKey, {
     contextTag: 'verified',
-    currentStore: { canViewSocial: true, canEditSocial: true, canEditStoreSettings: true },
+    currentStore: {
+      canViewSocial: true,
+      canEditSocial: canEdit,
+      canEditStoreSettings: true,
+    },
   });
   render(
     <QueryClientProvider client={client}>
@@ -117,10 +142,48 @@ beforeEach(() => {
 });
 afterEach(() => {
   requests.length = 0;
+  draftKeys.length = 0;
   cleanup();
   vi.unstubAllGlobals();
   replace.mockClear();
+  push.mockClear();
   query = 'view=list&date=2026-11-06';
+});
+
+it('reuses the failed target key after a lost draft response and closing and reopening details', async () => {
+  const targetId = '36bc5cb6-41c0-4a13-8fed-ad55bbbf8f84';
+  const source = post('failed', 'Winter sale', {
+    id: targetId,
+    status: 'failed',
+    errorCode: 'POST_PROVIDER_REJECTED',
+  });
+  const draft = post('retry-draft', 'Winter sale', { status: 'draft' });
+  show([source], [], { created: draft, loseFirstDraftResponse: true });
+  const open = await screen.findByRole('button', { name: /Winter sale/ });
+  await userEvent.click(open);
+  let details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+  await within(details).findByRole('alert');
+  await userEvent.click(within(details).getByRole('button', { name: 'Close dialog' }));
+  await userEvent.click(open);
+  details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/social/posts/retry-draft/edit'));
+  expect(draftKeys).toEqual([targetId, targetId]);
+});
+
+it('keeps existing scheduled retry posts out of the draft editor', async () => {
+  const source = post('failed', 'Winter sale', {
+    status: 'failed',
+    errorCode: 'POST_PROVIDER_REJECTED',
+  });
+  show([source], [], { created: post('retry', 'Winter sale', { status: 'scheduled' }) });
+  await userEvent.click(await screen.findByRole('button', { name: /Winter sale/ }));
+  const details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+  await within(details).findByText('This retry is no longer a draft. Check it in My posts.');
+  expect(push).not.toHaveBeenCalled();
 });
 
 it('counts upcoming and published posts and tells how many Instagram posts are blocked', async () => {
@@ -155,6 +218,65 @@ it('lists the month by day with each post’s state, and filters by account in t
     scroll: false,
   });
 });
+
+it('opens a private retry draft for just the selected failed destination', async () => {
+  const activeInstagram = { ...instagram, status: 'active' } as const;
+  const source = post('partial', 'Weekend sale', {
+    status: 'published',
+    publishedAt: '2026-11-07T06:35:00.000Z',
+  });
+  source.targets.push(
+    ...post('failed-instagram', source.caption ?? '', {
+      channelConnectionId: activeInstagram.id,
+      captionOverride: 'Weekend sale on Instagram',
+      status: 'failed',
+      errorCode: 'POST_PROVIDER_REJECTED',
+      errorMessage: 'Meta rejected the post',
+    }).targets,
+  );
+  const draft = post('retry-draft', 'Weekend sale', { status: 'draft' });
+  show([source], [], { items: [page, activeInstagram], created: draft });
+  await userEvent.click(await screen.findByRole('button', { name: /Weekend sale/ }));
+  const details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  expect(within(details).getByText('Published')).toBeTruthy();
+  expect(within(details).getByText('Meta rejected the post')).toBeTruthy();
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/social/posts/retry-draft/edit'));
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/posts' });
+  expect(JSON.parse(requests[0]?.body ?? '{}')).toMatchObject({
+    caption: 'Weekend sale',
+    targets: [
+      {
+        channelConnectionId: activeInstagram.id,
+        captionOverride: 'Weekend sale on Instagram',
+      },
+    ],
+  });
+});
+
+it.each([
+  { canEdit: false, code: 'POST_PROVIDER_REJECTED', account: page },
+  { canEdit: true, code: 'POST_PUBLISH_UNCONFIRMED', account: page },
+  { canEdit: true, code: 'POST_TOKEN_EXPIRED', account: instagram },
+])(
+  'withholds recovery for $code without an editable confirmed failure',
+  async ({ canEdit, code, account }) => {
+    const source = post('failed', 'Winter sale', {
+      channelConnectionId: account.id,
+      status: 'failed',
+      errorCode: code,
+      errorMessage: 'Check the account before posting again',
+    });
+    show([source], [], { canEdit });
+    await userEvent.click(await screen.findByRole('button', { name: /Winter sale/ }));
+    const details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+    expect(within(details).getByText('Check the account before posting again')).toBeTruthy();
+    expect(within(details).queryByRole('button', { name: /Open retry draft/ })).toBeNull();
+    expect(requests).toHaveLength(0);
+  },
+);
 
 it('shows results for a published post and a prompt when nothing is planned', async () => {
   query = 'tab=published';
@@ -290,7 +412,7 @@ it('shows recorded orders once per published post and marks unavailable counts',
 });
 
 it('asks to connect a channel when none is connected', async () => {
-  show([], [], []);
+  show([], [], { items: [] });
   expect(await screen.findByText('Connect your channel')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Connect with channel' }).getAttribute('href')).toBe(
     '/social',

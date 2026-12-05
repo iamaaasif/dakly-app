@@ -9,6 +9,7 @@ import { Label } from '@dakly/ui/label';
 
 import type { SocialAccount } from '../api/get-social-accounts';
 import { attentionReason, canMove, statusLabels, type CalendarEntry } from '../post-calendar';
+import { canOpenRetryDraft, FailedPostDraft } from './failed-post-draft';
 import { postTitle } from './post-chip';
 import { ViewPostLink } from './view-post-link';
 import { dhakaTimeOfDay, formatShortDateTime } from '@/lib/format-date';
@@ -36,12 +37,19 @@ const targetVariants = {
 type PostDetailsDialogProps = {
   entry: CalendarEntry;
   accounts: SocialAccount[];
+  canEdit: boolean;
   // Set when the person can schedule; moving by date and time is the keyboard route for dragging.
   onMove?: (entry: CalendarEntry, scheduledFor: string) => void;
   onClose: () => void;
 };
 
-export function PostDetailsDialog({ entry, accounts, onMove, onClose }: PostDetailsDialogProps) {
+export function PostDetailsDialog({
+  entry,
+  accounts,
+  canEdit,
+  onMove,
+  onClose,
+}: PostDetailsDialogProps) {
   const { post } = entry;
   return (
     <Dialog
@@ -67,23 +75,15 @@ export function PostDetailsDialog({ entry, accounts, onMove, onClose }: PostDeta
         </ul>
       )}
       <ul className="mt-4 divide-y divide-border rounded-md border border-border">
-        {post.targets.map((target) => {
-          const account = accounts.find(({ id }) => id === target.channelConnectionId);
-          const reason = attentionReason(post, account, target);
-          const time = target.publishedAt ?? target.scheduledFor;
-          return (
-            <li key={target.id} className="space-y-1 p-3">
-              <p className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{account?.displayName ?? 'Removed account'}</span>
-                <Badge variant={targetVariants[target.status]}>{targetLabels[target.status]}</Badge>
-              </p>
-              {time && <p className="text-sm text-text-muted">{formatShortDateTime(time)}</p>}
-              <ViewPostLink permalink={target.permalink} kind={account?.kind} />
-              {reason && <p className="text-sm text-warning">{reason}</p>}
-              {target.errorMessage && <p className="text-sm text-danger">{target.errorMessage}</p>}
-            </li>
-          );
-        })}
+        {post.targets.map((target) => (
+          <PostDestination
+            key={target.id}
+            post={post}
+            target={target}
+            account={accounts.find(({ id }) => id === target.channelConnectionId)}
+            canEdit={canEdit}
+          />
+        ))}
       </ul>
       {onMove && canMove(entry) && <MoveField entry={entry} onMove={onMove} onClose={onClose} />}
       <div className="mt-6 flex justify-end">
@@ -92,6 +92,33 @@ export function PostDetailsDialog({ entry, accounts, onMove, onClose }: PostDeta
         </Button>
       </div>
     </Dialog>
+  );
+}
+
+type PostDestinationProps = {
+  post: CalendarEntry['post'];
+  target: CalendarEntry['post']['targets'][number];
+  account?: SocialAccount;
+  canEdit: boolean;
+};
+
+function PostDestination({ post, target, account, canEdit }: PostDestinationProps) {
+  const { displayName = 'Removed account', kind } = account ?? {};
+  const reason = attentionReason(post, account, target);
+  const time = target.publishedAt ?? target.scheduledFor;
+  const retry = canEdit && canOpenRetryDraft(target, account) ? account : null;
+  return (
+    <li className="space-y-1 p-3">
+      <p className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{displayName}</span>
+        <Badge variant={targetVariants[target.status]}>{targetLabels[target.status]}</Badge>
+      </p>
+      {time && <p className="text-sm text-text-muted">{formatShortDateTime(time)}</p>}
+      <ViewPostLink permalink={target.permalink} kind={kind} />
+      {reason && <p className="text-sm text-warning">{reason}</p>}
+      {target.errorMessage && <p className="text-sm text-danger">{target.errorMessage}</p>}
+      {retry && <FailedPostDraft post={post} target={target} accountName={retry.displayName} />}
+    </li>
   );
 }
 

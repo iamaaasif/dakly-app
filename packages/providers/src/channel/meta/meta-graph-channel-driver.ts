@@ -28,7 +28,8 @@ const requestTimeoutMs = 5000;
 const mediaTimeoutMs = 20_000;
 const pageManagementTasks = ['MANAGE', 'PROFILE_PLUS_MANAGE', 'PROFILE_PLUS_FULL_CONTROL'];
 
-const accessTokenSchema = z.object({ access_token: z.string().min(1) });
+const tokenLifetime = z.int().positive().nullish().catch(null);
+const accessTokenSchema = z.object({ access_token: z.string().min(1), expires_in: tokenLifetime });
 const profileSchema = z.object({
   first_name: z.string().optional(),
   last_name: z.string().optional(),
@@ -183,7 +184,7 @@ export class MetaGraphChannelDriver
     return configId ? { appId: this.app.appId, configId } : null;
   }
 
-  async exchangeSignupCode(code: string): Promise<string> {
+  async exchangeSignupCode(code: string) {
     // The pop-up's code is bound to no redirect address, so none is sent.
     const result = await graphRequest(
       'oauth/access_token',
@@ -191,7 +192,7 @@ export class MetaGraphChannelDriver
       accessTokenSchema,
       { signal: AbortSignal.timeout(requestTimeoutMs) },
     );
-    return result.access_token;
+    return { accessToken: result.access_token, expiresInSeconds: result.expires_in ?? null };
   }
 
   async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {

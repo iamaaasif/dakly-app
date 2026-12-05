@@ -13,6 +13,7 @@ import {
   type ProfileDriver,
   type WhatsAppNumber,
   type WhatsAppSignupDriver,
+  type WhatsAppSignupToken,
   type WhatsAppTemplate,
   type WhatsAppTemplateContent,
   type WhatsAppTemplateDriver,
@@ -141,9 +142,9 @@ export class FakeMetaChannelDriver
     return { appId: 'fake-app', configId: 'fake-whatsapp-config' };
   }
 
-  async exchangeSignupCode(code: string): Promise<string> {
+  async exchangeSignupCode(code: string): Promise<WhatsAppSignupToken> {
     if (code !== fakeWhatsAppSignupCode) throw new MetaRequestError('auth_error');
-    return businessToken;
+    return { accessToken: businessToken, expiresInSeconds: null };
   }
 
   async listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]> {

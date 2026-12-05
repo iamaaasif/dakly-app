@@ -700,6 +700,8 @@ The reminder worker checks due tasks every five minutes, catching up on the last
 
 The Follow-ups link on All customers opens the shop’s open customer tasks by due date. Due today, Overdue and Upcoming follow the shop’s calendar, and Upcoming also lists tasks without a due date. Each row shows the customer and assignee and opens that customer’s Activity.
 
+All customers shows the count of saved customer and lead records when it reaches 80% of the plan limit. The notice and link to Billing Usage are available to members with billing access. [Phone](../design/evidence/rev-6/customer-capacity-notice-360.png) and [desktop](../design/evidence/rev-6/customer-capacity-notice-1440.png).
+
 **Follow-ups, design:**
 
 - A **Follow-ups list** (its own page, or a tab in Notifications "To do"): due today, overdue, upcoming; customer, reason, channel, who it's assigned to.

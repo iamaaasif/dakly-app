@@ -52,9 +52,7 @@ export class WhatsAppSignupService {
     input: WhatsAppSignupInput,
   ): Promise<{ id: string }> {
     const driver = this.authorizedDriver(access);
-    const accessToken = await this.callMeta('whatsapp_signup', () =>
-      driver.exchangeSignupCode(input.code),
-    );
+    const { accessToken, tokenExpiresAt } = await this.exchangeSignupToken(driver, input.code);
     // The browser sends the ids, so only a number this token can see on that account counts.
     const numbers = await this.callMeta('whatsapp_numbers', () =>
       driver.listNumbers(accessToken, input.wabaId),
@@ -85,6 +83,7 @@ export class WhatsAppSignupService {
           displayName: number.verifiedName,
           accessTokenCiphertext: secret.ciphertext,
           keyVersion: secret.keyVersion,
+          tokenExpiresAt,
           connectedByUserId: userId,
           settings: {
             whatsappBusinessAccountId: input.wabaId,
@@ -107,6 +106,15 @@ export class WhatsAppSignupService {
         });
       return { id: saved.id };
     });
+  }
+
+  private async exchangeSignupToken(driver: WhatsAppSignupDriver, code: string) {
+    const { accessToken, expiresInSeconds } = await this.callMeta('whatsapp_signup', () =>
+      driver.exchangeSignupCode(code),
+    );
+    if (expiresInSeconds === null) return { accessToken, tokenExpiresAt: null };
+    const expiry = new Date(this.clock.now().getTime() + expiresInSeconds * 1_000);
+    return { accessToken, tokenExpiresAt: Number.isFinite(expiry.getTime()) ? expiry : null };
   }
 
   private encryptToken(storeId: string, token: string) {
