@@ -26,7 +26,7 @@ type ChatRowProps = {
 };
 
 // Rows scrolled out of view skip layout and paint, which keeps a long list smooth.
-export const offscreenRow = '[contain-intrinsic-size:auto_84px] [content-visibility:auto]';
+const offscreenRow = '[contain-intrinsic-size:auto_84px] [content-visibility:auto]';
 
 const rowClasses = 'flex gap-3 border-l-2 border-transparent px-3.5 py-3 hover:bg-surface-muted';
 
