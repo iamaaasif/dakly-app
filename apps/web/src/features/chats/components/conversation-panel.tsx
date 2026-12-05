@@ -1,5 +1,5 @@
 'use client';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { type UIEvent, useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -179,6 +179,17 @@ function ConversationTopBar({
         <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
       </Link>
       {conversation ? <ConversationHeader conversation={conversation} /> : null}
+      <Link
+        href={chatsHref({ ...query, panel: 'customer' })}
+        className={buttonVariants({
+          variant: 'secondary',
+          size: 'sm',
+          className: 'shrink-0 max-md:min-w-11 max-md:px-0 xl:hidden',
+        })}
+      >
+        <UserRound aria-hidden="true" size={16} strokeWidth={1.75} className="md:hidden" />
+        <span className="max-md:sr-only">Customer</span>
+      </Link>
       {conversation ? (
         <div className="ml-auto min-w-0 empty:hidden">
           {canEdit ? (
@@ -188,16 +199,6 @@ function ConversationTopBar({
           )}
         </div>
       ) : null}
-      <Link
-        href={chatsHref({ ...query, panel: 'customer' })}
-        className={buttonVariants({
-          variant: 'secondary',
-          size: 'sm',
-          className: 'shrink-0 xl:hidden',
-        })}
-      >
-        Customer
-      </Link>
     </div>
   );
 }

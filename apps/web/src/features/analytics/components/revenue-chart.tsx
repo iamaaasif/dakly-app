@@ -72,10 +72,13 @@ function useChartWidth(weekCount: number) {
   const box = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(720);
   useLayoutEffect(() => {
-    const measure = () => setAvailable(box.current?.clientWidth || 720);
+    const element = box.current;
+    const measure = () => setAvailable(element?.clientWidth || 720);
     measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    // The box also changes width when the sidebar collapses, which a window resize event misses.
+    const observer = new ResizeObserver(measure);
+    if (element) observer.observe(element);
+    return () => observer.disconnect();
   }, []);
   const width = Math.max(available, LEFT + weekCount * BAR_SLOT);
   return { box, width, scrolls: width > available };
@@ -193,8 +196,17 @@ function WeekBars({
   y: (value: bigint) => number;
 }) {
   let floor = 0n;
+  const total = shown.reduce((sum, channel) => sum + BigInt(byChannel[channel] ?? '0'), 0n);
   return (
-    <g>
+    <g className="hover:opacity-80">
+      <title>{`Week of ${formatShortDate(`${weekStart}T00:00:00Z`, 'UTC')}: ${formatWholeTaka(total)}`}</title>
+      <rect
+        x={LEFT + slot * index}
+        width={slot}
+        y={TOP}
+        height={HEIGHT - TOP - BOTTOM}
+        className="fill-transparent"
+      />
       {shown.map((channel) => {
         const value = BigInt(byChannel[channel] ?? '0');
         const bottom = y(floor);

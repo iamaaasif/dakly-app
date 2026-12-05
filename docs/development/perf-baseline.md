@@ -150,3 +150,16 @@ What changed:
 - Chat and order rows show a pressed colour on touch. Links, buttons, tabs and menu items set `touch-action: manipulation`, so no tap waits for a double-tap zoom.
 
 Not changed: pricing, discounts, stock, requests and responses. Shots in `docs/design/evidence/pol-18/` (`*-before-*` from `main`, `*-after-*` from this branch, at 1440 and 360) differ by under 0.2 percent of pixels, from relative times and the order of products that were created in the same second.
+
+## After POL-14 (app shell)
+
+Same machine and method as above, but measured with the browser test fixture shop (no seeded rows), Playwright at 360 x 640, 4x CPU slowdown, slow 4G, median of 5 runs. The baseline was re-measured the same way from `main` for the comparison. Total blocking time on a shared machine varies by 200 ms or more between runs, so only the JavaScript size is a firm result.
+
+| Route        | Gzip JS before | Gzip JS after | TBT ms before | TBT ms after | Worst tap ms before | Worst tap ms after |
+| ------------ | -------------- | ------------- | ------------- | ------------ | ------------------- | ------------------ |
+| `/dashboard` | 323            | 229           | 542           | 449          | 416                 | 288                |
+| `/chats`     | 417            | 417           | 582           | 523          | 264                 | 192                |
+| `/orders`    | 395            | 395           | 717           | 731          | 160                 | 192                |
+| `/products`  | 357            | 357           | 659           | 484          | 280                 | 176                |
+
+The shell no longer loads zod: the realtime socket loaded the frame schema on start-up, and contracts ships zod as CommonJS, so all 96 KB gzip came with it. The schema now loads when the first notification or inbox frame arrives. Orders, chats and products still load zod for their own contracts imports; see the contracts entry in [frontend-polish-backend-todo.md](frontend-polish-backend-todo.md).

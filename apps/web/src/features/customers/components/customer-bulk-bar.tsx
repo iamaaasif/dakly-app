@@ -19,9 +19,12 @@ export function CustomerBulkBar({ contactIds, onClear }: CustomerBulkBarProps) {
     <div
       role="region"
       aria-label="Selected rows"
-      className="motion-rise absolute inset-x-3 bottom-3 z-20 flex items-center gap-2 rounded-lg bg-inverse px-4 py-2 text-on-primary shadow-overlay"
+      className="motion-rise fixed inset-x-3 bottom-3 z-20 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-inverse px-4 py-2 text-on-primary shadow-overlay md:absolute md:flex-nowrap"
     >
-      <p className="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
+      <p
+        className="mr-auto basis-full text-sm font-medium tabular-nums md:basis-auto"
+        aria-live="polite"
+      >
         {formatCount(contactIds.length)} selected
       </p>
       {canCreateCustomer ? <CustomerBulkTag contactIds={contactIds} /> : null}

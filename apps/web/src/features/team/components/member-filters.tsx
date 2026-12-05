@@ -3,9 +3,13 @@ import { useId } from 'react';
 
 import { Button } from '@dakly/ui/button';
 import { Input } from '@dakly/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 
 import type { useRoleOptions } from '../api/roles';
 import { parseMemberFilters, type MemberFilters as FilterValues } from '../member-filters';
+
+// Radix Select rejects an empty value, so "no filter" gets a name of its own.
+const allValues = 'all';
 
 export function MemberFilters({
   filters,
@@ -77,39 +81,51 @@ function MemberFilterSelects({
   const activeRole = filters.role && !roles.some((role) => role.value === filters.role);
   return (
     <>
-      <label className="flex">
-        <span className="sr-only">Filter by role</span>
-        <select
-          value={filters.role ?? ''}
-          onChange={(event) => onChange({ ...filters, role: event.target.value })}
-          className="min-h-10 w-full rounded-md border border-input-border bg-surface px-3 text-sm"
+      <Select
+        value={filters.role || allValues}
+        onValueChange={(role) => onChange({ ...filters, role: role === allValues ? '' : role })}
+      >
+        <SelectTrigger aria-label="Filter by role" className="text-sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          position="popper"
+          sideOffset={4}
+          className="max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] [overflow-y:auto]"
         >
-          <option value="">All roles</option>
-          {activeRole ? <option value={filters.role}>Selected role</option> : null}
+          <SelectItem value={allValues}>All roles</SelectItem>
+          {activeRole && filters.role ? (
+            <SelectItem value={filters.role}>Selected role</SelectItem>
+          ) : null}
           {roles.map(({ label, value }) => (
-            <option key={value} value={value}>
+            <SelectItem key={value} value={value}>
               {label}
-            </option>
+            </SelectItem>
           ))}
-        </select>
-      </label>
-      <label className="flex">
-        <span className="sr-only">Filter by status</span>
-        <select
-          value={filters.status ?? ''}
-          onChange={(event) =>
-            onChange({
-              ...filters,
-              ...parseMemberFilters({ ...filters, status: event.target.value }),
-            })
-          }
-          className="min-h-10 w-full rounded-md border border-input-border bg-surface px-3 text-sm"
+        </SelectContent>
+      </Select>
+      <Select
+        value={filters.status || allValues}
+        onValueChange={(status) =>
+          onChange({
+            ...filters,
+            ...parseMemberFilters({ ...filters, status: status === allValues ? '' : status }),
+          })
+        }
+      >
+        <SelectTrigger aria-label="Filter by status" className="text-sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          position="popper"
+          sideOffset={4}
+          className="max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] [overflow-y:auto]"
         >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="invited">Invited</option>
-        </select>
-      </label>
+          <SelectItem value={allValues}>All statuses</SelectItem>
+          <SelectItem value="active">Active</SelectItem>
+          <SelectItem value="invited">Invited</SelectItem>
+        </SelectContent>
+      </Select>
     </>
   );
 }

@@ -263,7 +263,18 @@ export type ShowOptions = {
   requests?: { url: string; method: string; body: string | null }[];
 };
 
+function stubResizeObserver() {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+}
+
 export function show(view: Partial<AnalyticsView> = {}, options: ShowOptions = {}) {
+  stubResizeObserver();
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     options.requests?.push({
       url,
