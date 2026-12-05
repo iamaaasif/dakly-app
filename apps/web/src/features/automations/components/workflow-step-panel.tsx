@@ -157,8 +157,9 @@ function ProductRecommendationHint() {
     <p className="text-sm text-text-muted">
       Use <code>{'{recommended_product}'}</code> for an in-stock item in the last delivered
       product’s category, or <code>{'{bought_together_product}'}</code> for an item ordered with it.
-      Use <code>{backInStockProductField}</code> for an available item from this customer’s waiting
-      list. Messages with this field require send approval. The step stops if no item qualifies.
+      In a marketing message, use <code>{backInStockProductField}</code> for an available item from
+      this customer’s waiting list. Messages with this field require send approval. The step stops
+      if no item qualifies.
     </p>
   );
 }

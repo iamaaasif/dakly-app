@@ -26,7 +26,7 @@ import { runWithJobContext } from '../platform/logging/job-context';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { AutomationPriorityRepository } from './automation-priority.repository';
-import { AutomationReviewRepository } from './automation-review.repository';
+import { AutomationReviewService } from './automation-review.service';
 import { AutomationRunsModule } from './automation-runs.module';
 import { AutomationsModule } from './automations.module';
 import { AutomationsService } from './automations.service';
@@ -1040,6 +1040,30 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     expect(await outcome(blocked)).toMatchObject({ run: { status: 'failed' } });
   });
 
+  it('fails a persisted transactional restock recommendation even if approved', async () => {
+    const buyer = await shopper([
+      { pageId: pages.newer, psid: 'invalid-restock-offer', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(await relatedProduct('নীল শাড়ি', null), buyer);
+    const step = sendStep(['messenger']);
+    const runId = await dueRun(
+      {
+        ...step,
+        category: 'transactional',
+        message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
+      },
+      buyer,
+    );
+    await admin.pool.query(
+      "update automation_runs set review_approved_step_key='first' where id=$1",
+      [runId],
+    );
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    await runStep(runId);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(runId)).toMatchObject({ run: { status: 'failed' } });
+  });
+
   it('fills a back-in-stock product from the recipient’s waiting list and skips an unavailable send', async () => {
     const buyer = await shopper([{ pageId: pages.newer, psid: 'waiting-for-stock', hoursAgo: 2 }]);
     const [older, current, cancelled, hidden] = await Promise.all([
@@ -1076,7 +1100,6 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     if (step.kind !== 'send') throw new Error('expected a send step');
     const offer = {
       ...step,
-      category: 'transactional' as const,
       message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
     };
     const provider = vi
@@ -1086,16 +1109,49 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     await approveRestockOffer(eligible);
     expect(provider.mock.lastCall?.[1].text).toBe('নীল শাড়ি আবার আছে।');
 
+    provider.mockClear();
+    const capped = await dueRun(offer, buyer);
+    await approveRestockOffer(capped);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(capped)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'frequency_cap' },
+    ]);
+
+    const noConsent = await shopper(
+      [{ pageId: pages.newer, psid: 'restock-without-consent', hoursAgo: 2 }],
+      storeId,
+      false,
+    );
+    await addWaitingRequest(current, noConsent);
+    const optedOut = await dueRun(offer, noConsent);
+    await approveRestockOffer(optedOut);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(optedOut)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'no_consent' },
+    ]);
+
+    const stockLost = await shopper([
+      { pageId: pages.newer, psid: 'restock-sold-out', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(current, stockLost);
+
     await admin.pool.query(
       'update product_variants set reserved=on_hand where store_id=$1 and id in ($2,$3)',
       [storeId, older, current],
     );
     provider.mockClear();
-    const unavailable = await dueRun(offer, buyer);
+    const unavailable = await dueRun(offer, stockLost);
     await approveRestockOffer(unavailable);
     expect(provider).not.toHaveBeenCalled();
     expect(await outcome(unavailable)).toMatchObject({ run: { status: 'failed' } });
   });
+
+  async function addWaitingRequest(variantId: string, contactId: string) {
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [storeId, variantId, contactId],
+    );
+  }
 
   async function approveRestockOffer(runId: string) {
     await runStep(runId);
@@ -1104,10 +1160,19 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       'select automation_id from automation_runs where store_id=$1 and id=$2 and held_for_review_at is not null',
       [storeId, runId],
     );
-    const approved = await app
-      .get(AutomationReviewRepository)
-      .approve(storeId, rows[0]!.automation_id, [runId]);
-    expect(approved).toBe(1);
+    const approved = await app.get(AutomationReviewService).approve(
+      storeId,
+      rows[0]!.automation_id,
+      { runIds: [runId] },
+      {
+        role: 'owner',
+        areas: { automations: 'edit' },
+        seeFullPhone: true,
+        exportLists: true,
+        refund: true,
+      },
+    );
+    expect(approved).toEqual({ count: 1 });
     await runStep(runId);
   }
 

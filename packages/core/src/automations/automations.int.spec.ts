@@ -252,6 +252,42 @@ describe('AutomationsService (Postgres)', () => {
     });
   });
 
+  it.each(['text', 'messengerText', 'template'] as const)(
+    'refuses to publish a transactional restock recommendation in %s',
+    async (field) => {
+      const restockText = '{back_in_stock_product} আবার আছে।';
+      const step = messengerStep('end');
+      const message = {
+        ...step.message,
+        ...(field === 'text' && { text: restockText }),
+        ...(field === 'messengerText' && { messengerText: restockText }),
+        ...(field === 'template' && {
+          whatsappTemplate: { templateId: randomUUID(), variables: [restockText] },
+        }),
+      };
+      const automation = await draft({
+        ...welcome,
+        firstStepKey: 'offer',
+        steps: {
+          offer: {
+            ...step,
+            category: 'transactional',
+            channels: field === 'template' ? ['whatsapp'] : step.channels,
+            message,
+          },
+          end: { kind: 'exit' },
+        },
+      });
+      await expect(service.publish(storeA, automation.id, owner)).rejects.toMatchObject({
+        code: 'AUTOMATION_RECOMMENDATION_NEEDS_MARKETING',
+      });
+      expect(await service.get(storeA, automation.id)).toMatchObject({
+        status: 'draft',
+        publishedVersionId: null,
+      });
+    },
+  );
+
   it('publishes a split on taps after 2 hours of wait', async () => {
     const automation = await draft(splitAfter(120));
     expect((await service.publish(storeA, automation.id, owner)).status).toBe('active');

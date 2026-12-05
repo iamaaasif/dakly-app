@@ -4,6 +4,7 @@ import {
   type AutomationStep,
   nextStepKeys,
 } from '@dakly/contracts/automations/graph';
+import { restockCategoryProblem } from '@dakly/contracts/automations/text';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
 import {
@@ -120,7 +121,7 @@ function placeholderChecks(graph: AutomationGraph, stepNumber: StepNumber) {
 }
 
 // The server refuses these on publish, so they show up before the owner presses the button.
-function readinessChecks(graph: AutomationGraph) {
+function readinessChecks(graph: AutomationGraph, stepNumber: StepNumber) {
   const checks: WorkflowCheck[] = [];
   if (!isTriggerAvailable(graph.trigger.key))
     checks.push({
@@ -128,6 +129,15 @@ function readinessChecks(graph: AutomationGraph) {
       level: 'block',
       message: 'This workflow starts from something your shop cannot use yet.',
     });
+  for (const [key, step] of Object.entries(graph.steps)) {
+    const problem = restockCategoryProblem(step);
+    if (problem)
+      checks.push({
+        id: `restock-marketing:${key}`,
+        level: 'block',
+        message: `Step ${stepNumber(key)}. ${problem}`,
+      });
+  }
   return checks;
 }
 
@@ -204,7 +214,7 @@ function warningChecks(graph: AutomationGraph, stepNumber: StepNumber) {
 
 export function checkWorkflow(graph: AutomationGraph, stepNumber: StepNumber): WorkflowCheck[] {
   return [
-    ...readinessChecks(graph),
+    ...readinessChecks(graph, stepNumber),
     ...placeholderChecks(graph, stepNumber),
     ...splitChecks(graph, stepNumber),
     ...warningChecks(graph, stepNumber),
