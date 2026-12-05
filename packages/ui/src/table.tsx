@@ -102,7 +102,7 @@ export type TableFooterProps = {
 
 export function TableFooter({ summary, page, pageCount, onPrevious, onNext }: TableFooterProps) {
   const pagerButton =
-    'min-h-8 rounded-md border border-input-border bg-surface px-3 text-sm font-medium text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-text-subtle disabled:hover:bg-surface';
+    'min-h-8 max-md:min-h-11 rounded-md border border-input-border bg-surface px-3 text-sm font-medium text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-text-subtle disabled:hover:bg-surface';
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm text-text-muted">
       <p className="tabular-nums">{summary}</p>

@@ -65,7 +65,7 @@ export function FeedbackTab({
             type="button"
             aria-pressed={name === filter}
             onClick={() => onFilterChange(name)}
-            className="inline-flex min-h-8 items-center rounded-full border border-border px-3 text-base hover:bg-surface-muted aria-pressed:border-inverse aria-pressed:bg-inverse aria-pressed:font-semibold aria-pressed:text-on-primary"
+            className="inline-flex min-h-8 items-center rounded-full border border-border px-3 text-base hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus aria-pressed:border-inverse aria-pressed:bg-inverse aria-pressed:font-semibold aria-pressed:text-on-primary max-md:min-h-11"
           >
             {filterLabels[name]}
           </button>

@@ -73,7 +73,7 @@ function EditBuyerDetails({ order }: { order: OrderDetail }) {
       <p>
         Buyer <strong>{order.buyerName ?? 'Unnamed customer'}</strong>
       </p>
-      <div className="flex min-h-10 items-center gap-3 pl-2">
+      <div className="flex min-h-10 items-center gap-3 pl-2 max-md:min-h-11">
         <Checkbox
           id="different-recipient"
           checked={isBuyer === false}

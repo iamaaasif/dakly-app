@@ -123,12 +123,18 @@
 
   /* English content inside a Bangla section needs its original heading defaults. */
   :lang(en) {
+    --text-xs--line-height: 1.125rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base--line-height: 1.375rem;
     --text-lg--line-height: 1.75rem;
     --text-xl--line-height: 2.125rem;
     --text-2xl--line-height: 2.625rem;
   }
 
   :lang(bn) {
+    --text-xs--line-height: 1.25rem;
+    --text-sm--line-height: 1.375rem;
+    --text-base--line-height: 1.5rem;
     --text-lg--line-height: 1.5;
     --text-xl--line-height: 1.5;
     --text-2xl--line-height: 1.5;

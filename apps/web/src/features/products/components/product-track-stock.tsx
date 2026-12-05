@@ -12,7 +12,7 @@ export function ProductTrackStock() {
   const id = useId();
 
   return (
-    <div className="flex min-h-10 items-center gap-2">
+    <div className="flex min-h-10 items-center gap-2 max-md:min-h-11">
       <Checkbox
         id={id}
         checked={field.value}

@@ -58,7 +58,7 @@ export function VariantGroupHeader(props: VariantGroupHeaderProps) {
         aria-expanded={!collapsed}
         aria-label={label}
         onClick={onToggle}
-        className="min-h-10 min-w-0 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-focus @lg:col-span-3"
+        className="min-h-10 min-w-0 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11 @lg:col-span-3"
       >
         <p className="truncate text-sm font-medium text-text">{label}</p>
         <p className="text-xs text-text-muted">
@@ -75,7 +75,7 @@ export function VariantGroupHeader(props: VariantGroupHeaderProps) {
         aria-expanded={!collapsed}
         aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${label} variants`}
         onClick={onToggle}
-        className="col-start-4 row-start-1 grid min-h-10 place-items-center rounded-md hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus @lg:col-start-8"
+        className="col-start-4 row-start-1 grid min-h-10 place-items-center rounded-md hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11 max-md:min-w-11 @lg:col-start-8"
       >
         <ChevronDown aria-hidden="true" className={cn('size-4', !collapsed && 'rotate-180')} />
       </button>

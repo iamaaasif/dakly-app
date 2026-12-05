@@ -185,14 +185,14 @@ function ProductPageHeader({ title, backHref, actions, readOnly }: ProductPageHe
       <Link
         href={backHref}
         aria-label="Back to products"
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-neutral-soft text-text-secondary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-neutral-soft text-text-secondary hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:size-11"
       >
         <ArrowLeft aria-hidden="true" size={20} />
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">{title}</h1>
       {/* On a phone the save buttons sit in a bar at the bottom so the title keeps its room. */}
       {readOnly ? null : (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 py-3 md:static md:z-auto md:border-0 md:bg-transparent md:p-0">
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:z-auto md:border-0 md:bg-transparent md:p-0">
           {actions}
         </div>
       )}

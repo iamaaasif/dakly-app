@@ -38,7 +38,7 @@ export function DropdownMenuItem({ className, ...props }: DropdownMenuItemProps)
     <DropdownMenuPrimitive.Item
       {...props}
       className={cn(
-        'flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 text-base outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-text-subtle data-[highlighted]:bg-surface-muted',
+        'flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 text-base outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-text-subtle data-[highlighted]:bg-surface-muted max-md:min-h-11',
         className,
       )}
     />
@@ -75,7 +75,7 @@ export function DropdownMenuCheckboxItem({
         onSelect?.(event);
       }}
       className={cn(
-        'flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 text-sm outline-none select-none data-[highlighted]:bg-primary-soft',
+        'flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 text-sm outline-none select-none data-[highlighted]:bg-primary-soft max-md:min-h-11',
         className,
       )}
     >

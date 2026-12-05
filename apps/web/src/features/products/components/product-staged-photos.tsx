@@ -218,7 +218,7 @@ function TileMenu({
         <button
           type="button"
           aria-label={`${label} options`}
-          className="shadow-sm absolute top-1 right-1 inline-flex size-8 items-center justify-center rounded-md bg-surface text-text focus-visible:outline-2 focus-visible:outline-focus"
+          className="shadow-sm absolute top-1 right-1 inline-flex size-8 items-center justify-center rounded-md bg-surface text-text focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
         >
           <MoreHorizontal aria-hidden="true" size={16} />
         </button>

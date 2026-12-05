@@ -92,7 +92,7 @@ export function OrderSummaryBar({
 }: OrderSummaryBarProps) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface px-4 py-3 shadow-overlay lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-overlay lg:hidden">
       {open && (
         <div className="motion-popover mb-3 space-y-3" data-state="open">
           <OrderSummaryRows rows={rows} />

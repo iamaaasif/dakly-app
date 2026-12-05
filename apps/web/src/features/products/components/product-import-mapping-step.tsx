@@ -10,7 +10,8 @@ import { productImportFields } from '../product-import-fields';
 import { ImportStepActions } from '@/components/import-step-actions';
 
 const MAX_OPTIONS = 3;
-const selectClass = 'min-h-10 w-full rounded-md border border-input-border bg-surface px-3';
+const selectClass =
+  'min-h-10 max-md:min-h-11 w-full rounded-md border border-input-border bg-surface px-3';
 const columnValue = (value: string) => (value === '' ? undefined : Number(value));
 
 type ProductImportMappingStepProps = {

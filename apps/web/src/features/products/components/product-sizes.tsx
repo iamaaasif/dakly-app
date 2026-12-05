@@ -30,7 +30,7 @@ export function ProductSizes({ onAddOption }: ProductSizesProps) {
               key={p.label}
               type="button"
               onClick={() => applySizesPreset(form, p.sizes)}
-              className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
             >
               {p.label}
             </button>
@@ -181,7 +181,7 @@ function ProductSizeRow({ index, size, onUpdate, onRemove }: ProductSizeRowProps
         type="button"
         aria-label={`Delete size ${size || index + 1}`}
         onClick={() => onRemove(index)}
-        className="rounded-md p-1.5 text-text-muted hover:bg-surface-muted hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="rounded-md p-1.5 text-text-muted hover:bg-surface-muted hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:p-3"
       >
         <Trash2 className="size-4" aria-hidden="true" />
       </button>

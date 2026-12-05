@@ -238,7 +238,7 @@ function VariantEditControl({
 }
 
 const summaryCell =
-  'min-h-9 cursor-default border-variation-border bg-variation-surface px-2 py-1 text-sm tabular-nums';
+  'min-h-9 max-md:min-h-11 cursor-default border-variation-border bg-variation-surface px-2 py-1 text-sm tabular-nums';
 
 function VariantPhotoControl({
   image,
