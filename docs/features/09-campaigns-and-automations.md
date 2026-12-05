@@ -776,4 +776,6 @@ Q2 (BSP and margin). Still to confirm outside Dakly: Messenger utility template 
 
 ## List polish
 
-The campaigns list searches 250 ms after the last key and on Enter, with a clear button and no Search button. Status and channel use the shared select. A shop with no campaigns sees an empty state with a Create campaign button and no filters; a filter with no match shows "No campaigns match" and a Clear filters link. A shop with no workflows sees the three starter templates (Comment to DM: price on request, Price question in chat, Order intent follow-up) instead of the tabs.
+The campaigns list searches 250 ms after the last key and on Enter, with a clear button and no Search button. Status and channel use the shared select. A shop with no campaigns sees an empty state and no filters. Staff who can create a campaign see Create campaign and a suggestion to choose Promote a new collection. The builder still asks them to choose a channel, check who can receive it and approve before sending. A filter with no match shows "No campaigns match" and a Clear filters link. [First campaign guidance on a phone](../design/evidence/rev-6/campaign-first-visit-360.png).
+
+A shop with no workflows sees the three starter templates (Comment to DM: price on request, Price question in chat, Order intent follow-up) instead of the tabs.
