@@ -235,7 +235,12 @@ describe('AutomationRunsService', () => {
     );
   }
 
+  let obsoleteWork = false;
+  let duringTagsRead: () => void;
+
   beforeEach(() => {
+    obsoleteWork = false;
+    duringTagsRead = () => undefined;
     websiteUrl = null;
     placedOrder = false;
     reportJob.mockClear();
@@ -311,7 +316,10 @@ describe('AutomationRunsService', () => {
       },
     };
     const contacts = {
-      findTags: async () => tags,
+      findTags: async () => {
+        duringTagsRead();
+        return tags;
+      },
       findRecipients: async () => [{ phone: contactPhone }],
       getPhoneForSend: async () => {
         duringPhoneRead();
@@ -359,6 +367,7 @@ describe('AutomationRunsService', () => {
     const stores = {
       sendingSettings: async () => ({ timeZone: 'Asia/Dhaka' }),
       isSuspended: async () => false,
+      isWorkObsolete: async () => obsoleteWork,
       settings: async () => ({ websiteUrl }),
     };
     // Like the SMS driver: the same operation key sends nothing new.
@@ -501,6 +510,7 @@ describe('AutomationRunsService', () => {
         links as unknown as LinksService,
         stores as unknown as StoresService,
         buyerOrders,
+        { replacementsFor: async () => ({ replacements: [] }) },
       ),
       conditions,
       automations as unknown as AutomationsService,
@@ -513,6 +523,7 @@ describe('AutomationRunsService', () => {
         { handOverFromWorkflow: async () => 'no_active_chat' },
       ),
       { scheduleEventWait: async () => undefined },
+      { hasHigherPriority: async () => false },
     );
   });
 
@@ -589,6 +600,17 @@ describe('AutomationRunsService', () => {
     }
     expect(yes).toBeGreaterThan(250);
     expect(yes).toBeLessThan(350);
+  });
+
+  it('retires an old claimed step without sending or recording a new attempt', async () => {
+    obsoleteWork = true;
+    expect(await start(send)).toBeUndefined();
+    expect(repository.run).toMatchObject({
+      status: 'failed',
+      lastError: 'This workflow run was retired when the shop closed',
+    });
+    expect(repository.steps).toEqual([]);
+    expect(sent).toEqual([]);
   });
 
   it('ends the run at an exit step', async () => {
@@ -1796,6 +1818,19 @@ describe('AutomationRunsService', () => {
       action: { action: 'add_tag', tag: 'vip' },
       next: 'end',
     };
+
+    it('retires a tag action if recovery happens after its preflight', async () => {
+      duringTagsRead = () => {
+        obsoleteWork = true;
+      };
+      expect(await start(addVip)).toBeUndefined();
+      expect(repository.run).toMatchObject({
+        status: 'failed',
+        lastError: 'This workflow run was retired when the shop closed',
+      });
+      expect(tags).toEqual([]);
+      expect(repository.steps).toEqual([]);
+    });
 
     it('adds and removes a tag on the contact with the step', async () => {
       await start(addVip);

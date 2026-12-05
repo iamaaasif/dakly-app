@@ -17,9 +17,15 @@ type ContactFormProps = {
   onAdded: () => void;
   onCancel: () => void;
   initialValues?: ContactFormValues;
+  onReplaceRecording?: () => void;
 };
 
-export function ContactForm({ onAdded, onCancel, initialValues }: ContactFormProps) {
+export function ContactForm({
+  onAdded,
+  onCancel,
+  initialValues,
+  onReplaceRecording,
+}: ContactFormProps) {
   const form = useForm<ContactFormValues>({
     resolver: contactFormResolver,
     defaultValues: initialValues ?? emptyContactValues,
@@ -49,6 +55,16 @@ export function ContactForm({ onAdded, onCancel, initialValues }: ContactFormPro
           </p>
         ) : null}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+          {onReplaceRecording ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={createContact.isPending}
+              onClick={onReplaceRecording}
+            >
+              Use a different recording
+            </Button>
+          ) : null}
           <Button type="button" variant="secondary" onClick={onCancel}>
             Cancel
           </Button>

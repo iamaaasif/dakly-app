@@ -13,6 +13,7 @@ import { ClockModule } from '../platform/clock.module';
 import { ErrorReportingModule } from '../platform/logging/error-reporting.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { QUEUES } from '../platform/queue/queues';
+import { ProductsModule } from '../products/products.module';
 import { SegmentsModule } from '../segments/segments.module';
 import { SendingModule } from '../sending/sending.module';
 import { StoresModule } from '../stores/stores.module';
@@ -29,6 +30,9 @@ import { AutomationEventWaitsRepository } from './automation-event-waits.reposit
 import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationPriorityRepository } from './automation-priority.repository';
+import { AutomationPriorityService } from './automation-priority.service';
+import { AutomationProductRecommendation } from './automation-product-recommendation';
 import { AutomationRunsRepository } from './automation-runs.repository';
 import { AutomationRunsService } from './automation-runs.service';
 import { AutomationSendRetryService } from './automation-send-retry.service';
@@ -54,6 +58,7 @@ import { WakeAutomationOnTap } from './jobs/wake-automation-on-tap.job';
     MessagingModule,
     NotificationsModule,
     OrdersModule,
+    ProductsModule,
     SegmentsModule,
     SendingModule,
     StoresModule,
@@ -66,6 +71,8 @@ import { WakeAutomationOnTap } from './jobs/wake-automation-on-tap.job';
     AutomationConfirmationTapService,
     AnswerAutomationConfirmationTap,
     AutomationOrderTextService,
+    AutomationPriorityRepository,
+    AutomationPriorityService,
     AutomationEventWaitsRepository,
     AutomationEventWakeService,
     WakeAutomationOnReply,
@@ -76,6 +83,7 @@ import { WakeAutomationOnTap } from './jobs/wake-automation-on-tap.job';
     AutomationEntryService,
     AutomationSendRetryService,
     AutomationMessengerSendService,
+    AutomationProductRecommendation,
     AutomationSmsDeliveryService,
     AutomationBirthdaysService,
     AutomationBirthdaySweepService,

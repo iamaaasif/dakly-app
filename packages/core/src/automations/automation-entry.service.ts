@@ -31,6 +31,7 @@ import { AppError } from '../platform/errors/app-error';
 import { DAY_MS } from '../platform/time';
 import { SegmentsService } from '../segments/segments.service';
 import { SendPolicyService } from '../sending/send-policy.service';
+import { StoresService } from '../stores/stores.service';
 import { holdsCustomerTotals } from './automation-customer-totals';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { isChatChannel, MESSENGER_WINDOW_MS, type SendStep } from './automation-step-rules';
@@ -107,6 +108,7 @@ export class AutomationEntryService {
     @Inject(CommentPostProductsService) private readonly postProducts: CommentPostProductsService,
     @Inject(SendPolicyService) private readonly sendPolicy: SendPolicyService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(StoresService) private readonly stores: StoresService,
   ) {}
 
   async startMatching(storeId: string, event: TriggerEvent): Promise<void> {
@@ -128,6 +130,7 @@ export class AutomationEntryService {
     storeId: string,
     event: Omit<z.infer<typeof automationCommentEvent>, 'storeId'>,
   ): Promise<void> {
+    if (await this.stores.isWorkObsolete(storeId, new Date(event.occurredAt))) return;
     const workflows = await this.repository.activeWorkflows(storeId, 'comment_on_post');
     if (!workflows.length) return;
     const comment = await this.comments.triggerFacts(storeId, event.payload.commentId);
@@ -187,6 +190,7 @@ export class AutomationEntryService {
   async start(storeId: string, automationId: string, event: TriggerEvent): Promise<boolean> {
     const { contactId } = event.payload;
     return this.transaction.run(storeId, async () => {
+      if (await this.stores.isWorkObsolete(storeId, new Date(event.occurredAt))) return false;
       try {
         await this.contacts.lockForConsent(storeId, [contactId]);
       } catch (error) {

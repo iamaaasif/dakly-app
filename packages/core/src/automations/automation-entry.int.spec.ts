@@ -28,6 +28,7 @@ import { toRedisConnection } from '../platform/queue/redis-connection';
 import { DAY_MS } from '../platform/time';
 import { SegmentsModule } from '../segments/segments.module';
 import { SendingModule } from '../sending/sending.module';
+import { StoresModule } from '../stores/stores.module';
 import { AutomationEntryRepository } from './automation-entry.repository';
 import { AutomationEntryService } from './automation-entry.service';
 import { StartAutomationOnBirthday } from './jobs/start-automation-on-birthday.job';
@@ -102,6 +103,7 @@ describe('AutomationEntryService (Postgres)', () => {
     class TestModule {}
     Module({
       imports: [
+        StoresModule,
         DatabaseModule,
         ContactsModule,
         OrdersModule,
@@ -137,6 +139,27 @@ describe('AutomationEntryService (Postgres)', () => {
         );
     } finally {
       await admin.pool.end();
+    }
+  });
+
+  it('retires a queued trigger at the recovery boundary and enrolls a later event', async () => {
+    const automationId = await workflow({ rule: 'every_time' });
+    await admin.pool.query(
+      "update stores set settings=jsonb_set(settings, '{workInvalidBefore}', to_jsonb($2::text)) where id=$1",
+      [storeId, firstDay.toISOString()],
+    );
+    try {
+      expect(await start(automationId)).toBe(false);
+      expect(await runs(automationId)).toEqual([]);
+      now = new Date(firstDay.getTime() + 1);
+      expect(await start(automationId)).toBe(true);
+      expect(await runs(automationId)).toHaveLength(1);
+    } finally {
+      now = firstDay;
+      await admin.pool.query(
+        "update stores set settings=settings-'workInvalidBefore' where id=$1",
+        [storeId],
+      );
     }
   });
 

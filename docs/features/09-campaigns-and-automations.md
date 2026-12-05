@@ -103,7 +103,7 @@ Publish changes applies to people who enter after publishing. People already in 
 | CAMP-R6 | Messenger campaigns go only to people whose last message to the Page is under 23 hours old when their message is sent; anyone past that is skipped as "window closed" (D24).                                                                                                                                              |
 | CAMP-R7 | A Scheduled campaign can be edited until 5 minutes before send. Scheduled, Sending and Paused campaigns can be cancelled. A Sending campaign can be paused (remaining messages stop).                                                                                                                                     |
 | AUTO-R1 | A workflow can't be enabled if any message step has no approved template or no consent channel.                                                                                                                                                                                                                           |
-| AUTO-R2 | A person in two workflows that both fire the same day gets only the higher-priority message (Transactional > Abandoned > Welcome > Others), per CAMP-R3.                                                                                                                                                                  |
+| AUTO-R2 | D52 applies to marketing workflow sends: Abandoned, then Welcome, then other workflows, with ties going to the earliest entry. Skip the lower-priority send as `lower_priority`. Transactional order updates bypass priority and the D41 frequency cap.                                                                   |
 
 ### States and edge cases
 
@@ -596,6 +596,8 @@ A button-specific reply split checks the selected button on the exact Messenger 
 
 Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approved WhatsApp template value. Dakly reads the name saved on the first delivered line of the customer’s most recent delivery. A partial delivery contributes only items the customer received. If the customer has no delivered product name the message can use, the step fails before dispatch.
 
+Use `{recommended_product}` to insert the name of a different active product in the category of the most recently delivered item. Use `{bought_together_product}` to recommend an item often delivered in the same order as that purchased variant. Dakly checks the first 50 catalogue results for the category and the eight variants most often delivered with the purchase. If no checked candidate is active and in stock, the send step stops before dispatch. Both fields insert a product name without a price or link.
+
 ### Workflow reply and link tap rules (CAMP-14)
 
 An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.
@@ -730,7 +732,7 @@ From PRD tab 6:
 - CAMP-R6: Messenger campaigns only reach people whose window is open at send time.
 - CAMP-R7: A Scheduled campaign can be edited until 5 minutes before sending. Scheduled, Sending and Paused campaigns can be cancelled. A Sending campaign can be paused.
 - AUTO-R1: An automation cannot be enabled if a message step has no approved template or no consented channel.
-- AUTO-R2: A person hit by two automations on the same day gets only the higher priority (Transactional, then the rest).
+- AUTO-R2 (D52): Marketing workflow priority is Abandoned, then Welcome, then other workflows. Ties go to the earliest entry. Skip a lower-priority send as `lower_priority`. Transactional order updates bypass priority and the D41 frequency cap.
 
 Also: quiet hours 9 pm to 9 am store time for marketing; consent is checked again at every send, not only at approval; WhatsApp quality dropping to low pauses marketing sends.
 

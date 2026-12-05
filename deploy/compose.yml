@@ -4,6 +4,13 @@ x-app: &app
   env_file: .env
   restart: unless-stopped
 
+x-scanned-app: &scanned-app
+  <<: *app
+  environment:
+    CLAMD_SOCKET_PATH: ${CLAMD_SOCKET_PATH:-/run/dakly-clamd/clamd.ctl}
+  volumes:
+    - ${DAKLY_CLAMD_SOCKET_DIR:-/run/clamav}:/run/dakly-clamd:ro
+
 services:
   migrate:
     <<: *app
@@ -11,17 +18,13 @@ services:
     restart: 'no'
     profiles: ['migrate']
   api:
-    <<: *app
+    <<: *scanned-app
     image: ${DAKLY_REGISTRY}/dakly-api:${DAKLY_TAG}
     ports:
       - '127.0.0.1:4000:4000'
   worker:
-    <<: *app
+    <<: *scanned-app
     image: ${DAKLY_REGISTRY}/dakly-worker:${DAKLY_TAG}
-    environment:
-      CLAMD_SOCKET_PATH: ${CLAMD_SOCKET_PATH:-/run/dakly-clamd/clamd.ctl}
-    volumes:
-      - ${DAKLY_CLAMD_SOCKET_DIR:-/run/clamav}:/run/dakly-clamd:ro
   web:
     <<: *app
     image: ${DAKLY_REGISTRY}/dakly-web:${DAKLY_TAG}

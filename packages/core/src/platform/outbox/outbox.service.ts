@@ -2,12 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { contactTagAddedEventSchema } from '@dakly/contracts/events/contacts';
 import { daklyEventSchema, type DaklyEvent } from '@dakly/contracts/events/dakly-event';
+import {
+  messagePostbackReceivedEventSchema,
+  messagePostbackReferenceSchema,
+} from '@dakly/contracts/events/messaging';
 
 import { StoreTransaction } from '../database/store-transaction';
 import { AppError, PLATFORM_ERRORS } from '../errors/app-error';
 import { OutboxRepository } from './outbox.repository';
 
 const PURGE_BATCH = 5000;
+const postbackJobEnvelope = messagePostbackReferenceSchema.strip();
 
 @Injectable()
 export class OutboxService {
@@ -39,10 +44,21 @@ export class OutboxService {
         occurredAt: new Date(occurredAt),
       })),
     );
-    const erasedContacts = parsed.flatMap((event) =>
-      event.type === 'contact.erased' ? [event.payload.contactId] : [],
+    await this.retireErasedContacts(storeId, parsed);
+  }
+
+  private async retireErasedContacts(storeId: string, events: DaklyEvent[]) {
+    const erasedContacts = events.flatMap((event) =>
+      event.type === 'contact.erased' ? [event.payload] : [],
     );
-    if (erasedContacts.length) await this.repository.retireContactTags(storeId, erasedContacts);
+    if (!erasedContacts.length) return;
+    await this.repository.retireContactTags(
+      storeId,
+      erasedContacts.map(({ contactId }) => contactId),
+    );
+    for (const { contactId, conversationIds } of erasedContacts)
+      if (conversationIds.length)
+        await this.repository.retireContactPostbacks(storeId, contactId, conversationIds);
   }
 
   async readContactTagEvent(storeId: string, id: string) {
@@ -52,6 +68,13 @@ export class OutboxService {
       ...contactTagAddedEventSchema.parse({ storeId, type: 'contact.tag_added', ...row }),
       id,
     };
+  }
+
+  async readPostbackJob(data: unknown) {
+    const { id, storeId, type } = postbackJobEnvelope.parse(data);
+    const row = await this.repository.readPostback(storeId, id);
+    if (!row) return;
+    return { id, ...messagePostbackReceivedEventSchema.parse({ storeId, type, ...row }) };
   }
 
   // Published events are kept 7 days. The daily maintenance job calls this until a batch is short.

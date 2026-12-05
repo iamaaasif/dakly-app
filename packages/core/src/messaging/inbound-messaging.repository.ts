@@ -221,10 +221,20 @@ export class InboundMessagingRepository {
   // message, preview or unread count.
   async recordTap(
     storeId: string,
-    { conversationId, at, expiry }: { conversationId: string; at: Date; expiry: Date },
+    {
+      conversationId,
+      contactId,
+      at,
+      expiry,
+    }: {
+      conversationId: string;
+      contactId: string;
+      at: Date;
+      expiry: Date;
+    },
     now: Date,
   ) {
-    await this.database.forStore(storeId, (tx) =>
+    const [updated] = await this.database.forStore(storeId, (tx) =>
       tx
         .update(conversations)
         .set({
@@ -232,8 +242,16 @@ export class InboundMessagingRepository {
           windowExpiresAt: sql`greatest(${conversations.windowExpiresAt}, ${expiry.toISOString()}::timestamptz)`,
           updatedAt: now,
         })
-        .where(and(eq(conversations.storeId, storeId), eq(conversations.id, conversationId))),
+        .where(
+          and(
+            eq(conversations.storeId, storeId),
+            eq(conversations.id, conversationId),
+            eq(conversations.contactId, contactId),
+          ),
+        )
+        .returning({ id: conversations.id }),
     );
+    return updated !== undefined;
   }
 
   // The Page where the contact wrote last, for a message that is not tied to one Page.

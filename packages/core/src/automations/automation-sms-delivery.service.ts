@@ -29,6 +29,10 @@ type AuthorizedSubmission = {
   body: string;
 };
 
+type SmsDeliveryContext = Pick<RunFacts, 'storeId' | 'contactId' | 'enteredAt'> & {
+  step: SendStep;
+};
+
 @Injectable()
 export class AutomationSmsDeliveryService {
   constructor(
@@ -53,14 +57,20 @@ export class AutomationSmsDeliveryService {
 
   // The caller commits authorization before this method calls the provider.
   async deliver(
-    { storeId, contactId, step }: { storeId: string; contactId: string; step: SendStep },
+    { storeId, contactId, enteredAt, step }: SmsDeliveryContext,
     prepared: PreparedSms,
     { claim, at, firstTriedAt, previousDispatchAt, body }: AuthorizedSubmission,
   ): Promise<StepResult> {
     const attempt = await this.messaging
       .send(
         storeId,
-        { channel: 'sms', contactId, body, operationKey: operationKey(claim) },
+        {
+          channel: 'sms',
+          contactId,
+          body,
+          operationKey: operationKey(claim),
+          originatedAt: enteredAt,
+        },
         prepared,
       )
       .then(
@@ -70,7 +80,7 @@ export class AutomationSmsDeliveryService {
     const refusal =
       'error' in attempt &&
       attempt.error instanceof AppError &&
-      attempt.error.code === 'SMS_SEND_REFUSED'
+      ['SMS_SEND_REFUSED', 'MESSAGING_STORE_SUSPENDED'].includes(attempt.error.code)
         ? attempt.error
         : undefined;
     if ('error' in attempt && !refusal) {

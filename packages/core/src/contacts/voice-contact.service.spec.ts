@@ -71,9 +71,30 @@ describe('VoiceContactService', () => {
     });
     expect(references.size).toBe(1);
     await expect(
-      service.draft('shop', 'actor', { ...input, audio: 'YWJjZA==' }),
+      service.draft('shop', 'actor', { ...input, audio: 'T2dnUwA=' }),
     ).rejects.toMatchObject({
       code: 'CONTACT_VOICE_CREDITS',
     });
+  });
+
+  it('rejects a mislabeled upload before checking or consuming a credit', async () => {
+    const transcribe = vi.fn();
+    const isConsumed = vi.fn();
+    const hasAllowance = vi.fn();
+    const service = new VoiceContactService(
+      { transcribe } as unknown as AiService,
+      { isConsumed, hasAllowance } as unknown as UsageService,
+    );
+
+    await expect(
+      service.draft('shop', 'actor', {
+        audio: 'T2dnUw==',
+        contentType: 'audio/wav',
+        attemptId: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'CONTACT_VOICE_TYPE' });
+    expect(isConsumed).not.toHaveBeenCalled();
+    expect(hasAllowance).not.toHaveBeenCalled();
+    expect(transcribe).not.toHaveBeenCalled();
   });
 });

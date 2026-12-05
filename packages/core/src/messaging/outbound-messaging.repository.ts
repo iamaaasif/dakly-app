@@ -198,6 +198,7 @@ export class OutboundMessagingRepository {
       tx
         .select({
           id: messages.id,
+          createdAt: messages.createdAt,
           conversationId: messages.conversationId,
           body: messages.body,
           attachments: messages.attachments,

@@ -63,10 +63,12 @@ it('requires specific opt-in for the current verified number and stops after opt
     service.save(storeId, ownerUserId, { enabled: true, phone: '01812345678' }),
   ).rejects.toMatchObject({ code: 'WHATSAPP_DIGEST_VERIFIED_PHONE_REQUIRED' });
   await service.save(storeId, ownerUserId, { enabled: true, phone });
+  await expect(service.hasCurrentConsent(storeId, ownerUserId)).resolves.toBe(true);
   await expect(
     service.authorizeDispatch(storeId, ownerUserId, async (phone) => phone),
   ).resolves.toBe(phone);
   await service.save(storeId, ownerUserId, { enabled: false });
+  await expect(service.hasCurrentConsent(storeId, ownerUserId)).resolves.toBe(false);
   await expect(
     service.authorizeDispatch(storeId, ownerUserId, async (phone) => phone),
   ).resolves.toBeUndefined();
