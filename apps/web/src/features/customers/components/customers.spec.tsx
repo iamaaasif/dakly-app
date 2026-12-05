@@ -408,7 +408,7 @@ describe('All customers', () => {
     respond(() => apiError(503, 'UNAVAILABLE', 'Customers are not available right now'));
     show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
     expect(await screen.findByText('Customers are not available right now')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Retry customers' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('shows the phone as the API sent it, the stats and the type, and links to the next page', async () => {
@@ -516,7 +516,7 @@ describe('All customers', () => {
     const search = await screen.findByRole('searchbox', { name: 'Search' });
     await waitFor(() => expect(search.getAttribute('aria-invalid')).toBe('true'));
     expect(screen.getByRole('alert').textContent).toBe('Type at least 3 letters to search by name');
-    expect(screen.queryByRole('button', { name: 'Retry customers' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('puts the search in the address when Enter is pressed and starts from the first page', async () => {

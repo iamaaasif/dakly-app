@@ -73,13 +73,7 @@ function QueueResults({
   query: FollowUpQueueQuery;
 }) {
   if (result.error)
-    return (
-      <QueryError
-        message={result.error.message}
-        onRetry={() => void result.refetch()}
-        retryLabel="Retry"
-      />
-    );
+    return <QueryError message={result.error.message} onRetry={() => void result.refetch()} />;
   if (result.isPending) return <RowsSkeleton label="Loading follow-ups" />;
   if (!result.data.items.length)
     return <EmptyState icon={CalendarCheck} title={empty[query.bucket]} className="py-16" />;

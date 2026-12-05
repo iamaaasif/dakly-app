@@ -42,7 +42,6 @@ export function EditPostScreen({ postId }: { postId: string }) {
         <QueryError
           message={failed.message}
           onRetry={() => void Promise.all([accounts.refetch(), post.refetch()])}
-          retryLabel="Retry Edit post"
         />
       </main>
     );

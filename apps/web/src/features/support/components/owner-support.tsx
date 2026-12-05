@@ -24,11 +24,7 @@ export function OwnerSupport() {
       <Button onClick={() => list.refetch()}>Refresh requests</Button>
       {list.isPending ? <p role="status">Loading requests…</p> : null}
       {list.error ? (
-        <QueryError
-          message={list.error.message}
-          onRetry={() => void list.refetch()}
-          retryLabel="Retry requests"
-        />
+        <QueryError message={list.error.message} onRetry={() => void list.refetch()} />
       ) : null}
       {list.data?.items.length === 0 ? (
         <EmptyState

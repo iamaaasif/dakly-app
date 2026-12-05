@@ -418,7 +418,7 @@ describe('Products screen', () => {
     show();
     expect((await screen.findByRole('alert')).textContent).toContain('Products could not load');
     failed = false;
-    await userEvent.click(screen.getByRole('button', { name: 'Retry products' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'No product created yet' })).toBeTruthy();
     const catalogue = screen.getByRole('region', { name: 'Product catalogue' });
     expect(

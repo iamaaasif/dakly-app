@@ -24,13 +24,7 @@ function PromptVersionResults({ period }: { period: AnalyticsView['period'] }) {
       <Skeleton role="status" aria-label="Loading prompt version report" className="h-40 w-full" />
     );
   if (report.error)
-    return (
-      <QueryError
-        message={report.error.message}
-        onRetry={() => report.refetch()}
-        retryLabel="Retry prompt version report"
-      />
-    );
+    return <QueryError message={report.error.message} onRetry={() => report.refetch()} />;
   if (!report.data.versions.length)
     return (
       <Card className="p-4 text-text-muted">

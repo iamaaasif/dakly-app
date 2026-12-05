@@ -6,7 +6,7 @@ type QueryErrorProps = {
   retryLabel?: string;
 };
 
-export function QueryError({ message, onRetry, retryLabel = 'Retry' }: QueryErrorProps) {
+export function QueryError({ message, onRetry, retryLabel = 'Try again' }: QueryErrorProps) {
   return (
     <div role="alert">
       <p>{message}</p>

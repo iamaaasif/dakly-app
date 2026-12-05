@@ -145,7 +145,7 @@ function NewOrderHeader({
       >
         <ArrowLeft aria-hidden="true" size={20} />
       </Link>
-      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">Create new order</h1>
+      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">Create order</h1>
       {confirming ? (
         <div
           role="alertdialog"
@@ -166,7 +166,7 @@ function NewOrderHeader({
             Cancel
           </Button>
           <Button type="submit" loading={creating} className="hidden lg:inline-flex">
-            {retry ? 'Retry save' : 'Create'}
+            {retry ? 'Try again' : 'Create'}
           </Button>
         </div>
       )}

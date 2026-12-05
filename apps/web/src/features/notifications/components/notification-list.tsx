@@ -49,7 +49,6 @@ export function NotificationList({
       <QueryError
         message={notifications.error.message}
         onRetry={() => void notifications.refetch()}
-        retryLabel="Retry notifications"
       />
     );
 

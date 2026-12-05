@@ -28,7 +28,6 @@ export function IntegrationsScreen() {
             void connections.refetch();
             if (smsAvailable) void senders.refetch();
           }}
-          retryLabel="Retry integrations"
         />
       </main>
     );

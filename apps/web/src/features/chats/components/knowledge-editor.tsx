@@ -106,9 +106,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         >
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         </Link>
-        <h1 className="flex-1 text-lg font-semibold">
-          {id ? 'Edit Knowledge' : 'Add new Knowledge'}
-        </h1>
+        <h1 className="flex-1 text-lg font-semibold">{id ? 'Edit knowledge' : 'Add knowledge'}</h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
           className={buttonVariants({ variant: 'secondary' })}

@@ -15,7 +15,7 @@ export function RowsSkeleton({ rows = 3, label }: { rows?: number; label: string
 }
 
 export function PartError({ error, onRetry }: { error: Error; onRetry: () => void }) {
-  return <QueryError message={error.message} onRetry={onRetry} retryLabel="Retry" />;
+  return <QueryError message={error.message} onRetry={onRetry} />;
 }
 
 export function PartEmpty({ children }: { children: string }) {

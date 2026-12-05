@@ -110,13 +110,7 @@ function ProductResultList({ products, columns, onReadiness, ...rest }: ResultLi
   const trail = usePageTrail(query);
   if (products.isPending) return <ProductsLoading />;
   if (products.error)
-    return (
-      <QueryError
-        message={products.error.message}
-        onRetry={() => void products.refetch()}
-        retryLabel="Retry products"
-      />
-    );
+    return <QueryError message={products.error.message} onRetry={() => void products.refetch()} />;
   const { items, nextCursor, totalCount } = products.data;
   const counted = Math.max(1, Math.ceil(totalCount / query.limit));
   const pageCount = nextCursor ? Math.max(counted, trail.page + 1) : trail.page;

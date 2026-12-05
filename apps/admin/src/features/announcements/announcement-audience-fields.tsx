@@ -102,7 +102,7 @@ function AnnouncementShopsField() {
               {shops.isPending ? <p role="status">Loading shops…</p> : null}
               {shops.isError ? (
                 <Button variant="secondary" onClick={() => shops.refetch()}>
-                  Retry shops
+                  Try again
                 </Button>
               ) : null}
               {shops.data ? (

@@ -28,11 +28,7 @@ export function OrderInquiries({ query, total }: OrderInquiriesProps) {
   if (inquiries.isPending) return <OrdersLoading label="inquiries" />;
   if (inquiries.error)
     return (
-      <QueryError
-        message={inquiries.error.message}
-        onRetry={() => void inquiries.refetch()}
-        retryLabel="Retry inquiries"
-      />
+      <QueryError message={inquiries.error.message} onRetry={() => void inquiries.refetch()} />
     );
   const { items, nextCursor } = inquiries.data;
   return (

@@ -44,9 +44,7 @@ export function Dashboard({
         ) : (
           <>
             <DashboardGreeting data={data} name={firstName} />
-            {error && (
-              <QueryError message={error.message} onRetry={refetch} retryLabel="Retry dashboard" />
-            )}
+            {error && <QueryError message={error.message} onRetry={refetch} />}
             {setupCard}
             <DashboardOverview
               data={data}
