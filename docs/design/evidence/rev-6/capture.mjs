@@ -110,6 +110,7 @@ const replies = {
       canViewChats: true,
       canViewDueBook: true,
       canEditDueBook: true,
+      canViewStoreSettings: true,
       canEditStoreSettings: true,
       canEditProducts: true,
     },
@@ -117,6 +118,7 @@ const replies = {
   },
   '/me/stores': { items: [store], nextCursor: null },
   '/notifications': empty,
+  '/announcements': { items: [] },
   '/store/closure': { status: 'active', deleteAfter: null },
   '/contacts': { ...empty, total: 0 },
   '/contacts/counts': {
@@ -394,6 +396,12 @@ try {
 
   await page.goto(`${webOrigin}/social/posts`);
   await capture('my-posts-no-channel', page.getByRole('heading', { name: 'Connect your channel' }));
+
+  await page.goto(`${webOrigin}/customers`);
+  await page.getByRole('link', { name: 'Create an order' }).waitFor();
+  await page.getByRole('link', { name: 'Manage contacts' }).waitFor();
+  await page.getByRole('link', { name: 'Connect a channel' }).waitFor();
+  await capture('customers-empty-actions', page.getByRole('heading', { name: 'No customers yet' }));
 
   await page.goto(`${webOrigin}/segments`);
   await capture('segments-empty', page.getByRole('heading', { name: /have any segment yet/ }));

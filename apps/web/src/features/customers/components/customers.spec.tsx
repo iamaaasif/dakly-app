@@ -100,7 +100,16 @@ async function clickToastUndo(user: ReturnType<typeof userEvent.setup>) {
 // Set by a test that needs Send campaign, which only a member who edits campaigns sees.
 let canEditCampaigns = false;
 
-function show(child: ReactNode, canEdit = true, canExport = false) {
+function show(
+  child: ReactNode,
+  canEdit = true,
+  permissions: Partial<
+    Pick<
+      NonNullable<SessionContext['currentStore']>,
+      'canExportCustomers' | 'canEditOrders' | 'canViewStoreSettings' | 'canEditStoreSettings'
+    >
+  > = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'member', name: 'Member' },
@@ -126,7 +135,7 @@ function show(child: ReactNode, canEdit = true, canExport = false) {
       canEditAutomations: false,
       canViewCustomers: true,
       canCreateCustomer: canEdit,
-      canExportCustomers: canExport,
+      canExportCustomers: false,
       canViewChats: true,
       canEditChats: true,
       canViewSegments: true,
@@ -139,6 +148,7 @@ function show(child: ReactNode, canEdit = true, canExport = false) {
       canViewStoreSettings: false,
       canEditStoreSettings: false,
       canChangeExtensions: false,
+      ...permissions,
     },
     contextTag: 'verified',
     hasMemberships: true,
@@ -261,17 +271,43 @@ describe('All customers', () => {
     expect(push).toHaveBeenCalledWith('/customers?type=vip');
   });
 
-  it('says the store has no customers yet, without tabs or filters', async () => {
+  it('links an empty customer list to the actions a shop owner can take', async () => {
     respondWithList([]);
-    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
-    expect(await screen.findByText("You don't have any customer yet")).toBeTruthy();
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />, true, {
+      canEditOrders: true,
+      canViewStoreSettings: true,
+      canEditStoreSettings: true,
+    });
+
+    expect(await screen.findByRole('heading', { name: 'No customers yet' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Create an order' }).getAttribute('href')).toBe(
+      '/orders/new',
+    );
+    expect(screen.getByRole('link', { name: 'Manage contacts' }).getAttribute('href')).toBe(
+      '/contacts',
+    );
+    expect(screen.getByRole('link', { name: 'Connect a channel' }).getAttribute('href')).toBe(
+      '/integrations',
+    );
     expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('offers contacts to a viewer who cannot create orders or edit integrations', async () => {
+    respondWithList([]);
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />, false, {
+      canViewStoreSettings: true,
+    });
+
+    expect(await screen.findByRole('link', { name: 'View contacts' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create an order' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Connect a channel' })).toBeNull();
   });
 
   it('says no customer matches the filters and offers to clear them', async () => {
     respondWithList([]);
     show(<CustomersScreen query={{ ...ordered, type: 'vip' }} columns={defaultCustomerColumns} />);
     expect(await screen.findByText('No customers match')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Manage contacts' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Clear filters' }).getAttribute('href')).toBe(
       '/customers',
     );
@@ -1310,7 +1346,7 @@ describe('Import customers', () => {
         columns={defaultCustomerColumns}
       />,
       true,
-      true,
+      { canExportCustomers: true },
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Export' }));

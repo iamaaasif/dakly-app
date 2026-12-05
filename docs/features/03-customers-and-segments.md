@@ -173,9 +173,10 @@ The web app has two customer screens.
   the WhatsApp number, or the phone when none is set. Location is the district, or for a customer
   with none saved the area and district of their latest order sent to themselves. Type is one
   pill: VIP, else High-value, else the lifecycle stage. An empty cell says what is missing (No
-  email, No location, No tags). There is no Add button here, because a customer comes from an
-  order. The Contacts page (DSN-21) lists everyone and owns Add contact and Import. Scan your
-  khata opens `/customers/khata-scan` (KHT-3, feature 13).
+  email, No location, No tags). On the first visit with no orders, the empty state links to
+  Create an order and Connect a channel when the member has those permissions. It links to
+  Contacts to view, add by hand or voice, or import people. Filtered empty results offer Clear
+  filters. Scan your khata opens `/customers/khata-scan` (KHT-3, feature 13).
 - The Contacts page (`/contacts`, DSN-21) lists everyone, ordered or not, with `GET /contacts` and
   `GET /contacts/counts` and no `hasOrdered`. Header "All contacts" with the counts line and an Add
   contact button. Tabs All, New, Returning, VIP, Inactive, High-value and At-risk with counts, and
