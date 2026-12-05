@@ -121,7 +121,7 @@ function SalesBars({ entries }: { entries: { day: string; amount: bigint }[] }) 
     </ol>
   ) : (
     <p className="mt-5 grid min-h-44 place-items-center rounded-md bg-surface-muted p-4 text-center text-sm text-text-muted">
-      No sales in this period.
+      No sales in this period. Sales from orders placed during these dates will appear here.
     </p>
   );
 }

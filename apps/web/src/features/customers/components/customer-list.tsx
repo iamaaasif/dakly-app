@@ -17,10 +17,12 @@ import {
 } from '../customer-columns';
 import { channelLabels, customerPhone, customerTypePill } from '../customer-labels';
 import { CustomerBulkBar } from './customer-bulk-bar';
+import { CustomerCardPhone } from './customer-card-phone';
 import { CustomerTags } from './customer-tags';
+import { CustomerWhatsAppNumber } from './customer-whatsapp-number';
 import { formatShortDate } from '@/lib/format-date';
-import { formatPhone } from '@/lib/format-phone';
 import { initialsOf } from '@/lib/initials';
+import { useSessionContext } from '@/lib/session-context';
 
 // Keep the optional columns in the order of the design.
 const leadingColumns = ['phone', 'whatsapp', 'email', 'location'] as const;
@@ -260,6 +262,8 @@ function CustomerMobileList({
   columns,
   withOrders = true,
 }: Omit<CustomerListProps, 'onSelectionChange'>) {
+  const { data } = useSessionContext();
+  const canChat = withOrders && data?.currentStore?.canEditChats === true;
   return (
     <ul className="divide-y divide-border md:hidden">
       {customers.map((customer) => (
@@ -269,7 +273,7 @@ function CustomerMobileList({
             <div className="min-w-0 flex-1">
               <CustomerLink customer={customer} />
               {columns.includes('phone') ? (
-                <p className="font-mono text-text-muted">{customerPhone(customer)}</p>
+                <CustomerCardPhone customer={customer} canCall={withOrders} />
               ) : null}
             </div>
             <TypePill customer={customer} />
@@ -280,7 +284,7 @@ function CustomerMobileList({
               <div key={column} className="flex items-baseline gap-2">
                 <dt className="w-20 shrink-0 text-text-muted">{customerColumnLabels[column]}</dt>
                 <dd className="min-w-0 break-words">
-                  <ColumnValue customer={customer} column={column} />
+                  <ColumnValue customer={customer} column={column} canChat={canChat} />
                 </dd>
               </div>
             ))}
@@ -386,21 +390,13 @@ function Missing({ children }: { children: string }) {
   return <span className="text-text-subtle">{children}</span>;
 }
 
-type ColumnProps = { customer: ContactListItemResponse };
+type ColumnProps = { customer: ContactListItemResponse; canChat?: boolean };
 
 const columnValues: Record<CustomerColumn, (props: ColumnProps) => ReactNode> = {
   phone: ({ customer }) => (
     <span className="font-mono tracking-tight">{customerPhone(customer)}</span>
   ),
-  // Messages go to the WhatsApp number, or the phone when none is set.
-  whatsapp: ({ customer }) => {
-    const number = customer.whatsappPhone ?? customer.phone;
-    return number ? (
-      <span className="font-mono tracking-tight">{formatPhone(number)}</span>
-    ) : (
-      <Missing>No number</Missing>
-    );
-  },
+  whatsapp: (props) => <CustomerWhatsAppNumber {...props} />,
   email: ({ customer }) => customer.email ?? <Missing>No email</Missing>,
   location: ({ customer }) => customer.district ?? <Missing>No location</Missing>,
   orders: ({ customer }) => customer.ordersCount,
@@ -430,6 +426,6 @@ const columnValues: Record<CustomerColumn, (props: ColumnProps) => ReactNode> = 
   },
 };
 
-function ColumnValue({ customer, column }: ColumnProps & { column: CustomerColumn }) {
-  return columnValues[column]({ customer });
+function ColumnValue({ column, ...props }: ColumnProps & { column: CustomerColumn }) {
+  return columnValues[column](props);
 }

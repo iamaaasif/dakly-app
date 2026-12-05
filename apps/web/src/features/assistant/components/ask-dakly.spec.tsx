@@ -114,6 +114,21 @@ describe('Ask Dakly AI panel', () => {
     ]);
   });
 
+  it('offers a welcome draft in Content Studio without asking or using credits', () => {
+    const bodies = serve(() => Response.json(sales));
+    show({ canViewSocial: true, canEditSocial: true });
+
+    const link = screen.getByRole('link', { name: 'Draft a welcome message' });
+    expect(link.getAttribute('href')).toBe('/content-studio?starter=welcome');
+    expect(bodies).toEqual([]);
+  });
+
+  it('leaves the welcome draft out for a member with view-only Social access', () => {
+    show({ canViewSocial: true, canEditSocial: false });
+
+    expect(screen.queryByRole('link', { name: 'Draft a welcome message' })).toBeNull();
+  });
+
   it('suggests nothing for an area that has no report tool', () => {
     const areas = new Set<string>(assistantTools.map(({ area }) => area));
     for (const { text, canAsk } of askSuggestions)

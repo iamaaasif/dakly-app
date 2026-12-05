@@ -9,6 +9,7 @@ import { useWriteCaption } from '../../api/write-caption';
 import { postTypeLabels } from '../../social-labels';
 import { AskDaklyBox } from './ask-dakly-box';
 import { useBrief } from './use-brief';
+import { useBrowserOnline } from '@/lib/use-browser-online';
 
 const writingLanguages = { bangla: 'bn', english: 'en', banglish: 'banglish' } as const;
 
@@ -32,8 +33,10 @@ function useContentWriting() {
   const { brief } = useBrief();
   const caption = watch('caption') ?? '';
   const write = useWriteCaption();
+  const online = useBrowserOnline();
   const started = useRef(false);
-  const run = (input: ContentWriteInput, then?: () => void) =>
+  const run = (input: ContentWriteInput, then?: () => void) => {
+    if (!online) return;
     write.mutate(input, {
       onSuccess: ({ options: [text] }) => {
         if (!text) return;
@@ -42,6 +45,7 @@ function useContentWriting() {
         then?.();
       },
     });
+  };
   const generate = () =>
     run({ ...writingBase(brief), operation: 'generate', single: true, topic: topicOf(brief) });
   const change = (instruction: string, then: () => void) =>
@@ -54,13 +58,13 @@ function useContentWriting() {
     generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival
   }, []);
-  return { caption, write, generate, change };
+  return { caption, write, generate, change, online };
 }
 
 // Step 2: the post text is written from step 1, then the owner types over it or asks Dakly AI to change it.
 export function ContentStep() {
   const { setValue } = useFormContext<CreatePostInput>();
-  const { caption, write, generate, change } = useContentWriting();
+  const { caption, write, generate, change, online } = useContentWriting();
   return (
     <div className="space-y-6">
       <section
@@ -94,8 +98,8 @@ export function ContentStep() {
         placeholder="e.g. Make it shorter, write in English, add the price ৳1,850"
         pending={write.isPending}
         error={write.isError ? write.error.message : null}
-        canAsk={Boolean(caption.trim())}
-        canRegenerate
+        canAsk={online && Boolean(caption.trim())}
+        canRegenerate={online}
         onRegenerate={generate}
         onChange={change}
       />

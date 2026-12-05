@@ -8,6 +8,7 @@ import { Button } from '@dakly/ui/button';
 
 import { useContentCredits } from '../api/get-credits';
 import { useWriteContent } from '../api/write-content';
+import type { ContentStudioView } from '../content-studio-view';
 import { CreditsNote } from './credits-note';
 import { requestOf, type GenerateInput, type GenerateValues } from './generate-form-types';
 import { KindPicker } from './kind-picker';
@@ -23,20 +24,32 @@ function submitLabel(written: boolean, failed: boolean): string {
   return written ? 'Write 3 new options' : 'Write 3 options';
 }
 
-export function CreateTab() {
+const writingDefaults: GenerateValues = {
+  operation: 'generate',
+  kind: 'facebook_post',
+  tone: 'friendly',
+  language: 'bn',
+  length: 'medium',
+  hashtags: true,
+  orderLine: true,
+  idea: 'New arrival',
+  notes: '',
+};
+
+const welcomeDefaults: GenerateValues = {
+  ...writingDefaults,
+  kind: 'whatsapp',
+  length: 'short',
+  hashtags: false,
+  orderLine: false,
+  idea: null,
+  notes: 'Write a short welcome message for new customers.',
+};
+
+export function CreateTab({ starter }: Pick<ContentStudioView, 'starter'>) {
   const form = useForm<GenerateValues>({
     resolver: writeResolver,
-    defaultValues: {
-      operation: 'generate',
-      kind: 'facebook_post',
-      tone: 'friendly',
-      language: 'bn',
-      length: 'medium',
-      hashtags: true,
-      orderLine: true,
-      idea: 'New arrival',
-      notes: '',
-    },
+    defaultValues: starter === 'welcome' ? welcomeDefaults : writingDefaults,
   });
   const [asked, setAsked] = useState<GenerateInput | null>(null);
   const write = useWriteContent();

@@ -14,11 +14,13 @@ import {
 
 export function TemplateCard({
   template,
+  connectionRequirement,
   inUse,
   pending,
   onUse,
 }: {
   template: WorkflowTemplateCard;
+  connectionRequirement?: string;
   inUse: boolean;
   pending: boolean;
   onUse: () => void;
@@ -54,7 +56,7 @@ export function TemplateCard({
         )}
       >
         <p className="min-w-0 text-xs text-text-muted">
-          {template.channels.map((key) => channelLabels[key]).join(' · ')}
+          {connectionRequirement ?? template.channels.map((key) => channelLabels[key]).join(' · ')}
         </p>
         {template.available ? (
           <Button className="shrink-0" disabled={pending} onClick={onUse}>

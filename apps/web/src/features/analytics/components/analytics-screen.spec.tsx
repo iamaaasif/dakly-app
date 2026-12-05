@@ -122,10 +122,12 @@ describe('Analytics screen', () => {
     expect(screen.getByText('No money from marketing yet')).toBeTruthy();
   });
 
-  it('shows social posts with no money or taps, because Dakly links in posts are not tracked', async () => {
+  it('explains where orders linked to tracked posts are counted', async () => {
     show({ tab: 'channels' });
     expect(await screen.findByText('10,330 people reached')).toBeTruthy();
-    expect(screen.getByText('Dakly links in posts are not tracked yet')).toBeTruthy();
+    expect(
+      screen.getByText('Orders linked to tracked posts are included in Money from marketing.'),
+    ).toBeTruthy();
     expect(screen.getByText('Free')).toBeTruthy();
   });
 
@@ -139,6 +141,9 @@ describe('Analytics screen', () => {
     expect(within(rows[0]!).getByText('6,120')).toBeTruthy();
     expect(screen.getByText('10,330 people reached · 540 reactions')).toBeTruthy();
     expect(screen.getByText(/update these numbers for up to 2 days/)).toBeTruthy();
+    expect(
+      screen.getByText(/Orders linked to tracked posts are included in Money from marketing/),
+    ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'See all posts' }).getAttribute('href')).toBe(
       '/social/posts',
     );

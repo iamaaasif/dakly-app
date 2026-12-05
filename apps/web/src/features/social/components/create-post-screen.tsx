@@ -22,7 +22,7 @@ export function CreatePostScreen({
   const piece = useContentPiece(pieceId);
   const save = useSavePost();
   const router = useRouter();
-  const failed = accounts.error ?? piece.error;
+  const failed = [accounts, piece].find(({ isLoadingError }) => isLoadingError)?.error;
   if (failed)
     return (
       <main className="p-4 md:p-8">

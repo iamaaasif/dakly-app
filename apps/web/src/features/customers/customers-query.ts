@@ -7,7 +7,7 @@ import {
   parseCustomerColumns,
 } from './customer-columns';
 
-const defaultCustomerSort = 'last_purchase';
+export const defaultCustomerSort = 'last_purchase';
 
 // The Customers page lists only people who ordered, so `hasOrdered` is set here and never in the address.
 export function parseCustomersAddress(raw: Record<string, string | undefined>) {

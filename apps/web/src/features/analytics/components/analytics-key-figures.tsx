@@ -134,8 +134,9 @@ function deltaFor(compare: boolean) {
 }
 
 function moneyNote(windowDays: number | undefined) {
+  const posts = 'Tracked social posts use 7 days.';
   if (windowDays === undefined)
-    return 'Orders placed after a message or post, including returns up to today.';
+    return `Orders appear here when Dakly links them to your marketing. ${posts}`;
   const unit = windowDays === 1 ? 'day' : 'days';
-  return `Orders placed within ${windowDays} ${unit} of a message or post, including returns up to today.`;
+  return `Orders appear here when Dakly links them to your marketing. For campaign and workflow messages, your window is ${windowDays} ${unit}. ${posts}`;
 }

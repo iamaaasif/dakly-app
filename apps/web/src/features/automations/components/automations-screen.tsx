@@ -26,7 +26,8 @@ export function AutomationsScreen() {
   const params = useSearchParams();
   const selected = tabs.find(({ key }) => key === params.get('tab'))?.key ?? 'all';
   const { data } = useSessionContext();
-  const canEdit = data?.currentStore?.canEditAutomations === true;
+  const store = data?.currentStore;
+  const canEdit = store?.canEditAutomations === true;
   const workflows = useAutomations();
   const items = workflows.data?.items ?? [];
   const selectedItems = items.filter(({ status }) => selected === 'all' || status === selected);
@@ -34,7 +35,7 @@ export function AutomationsScreen() {
     <main className="space-y-6 p-4 md:p-8">
       <WorkflowHeader canEdit={canEdit} />
       {workflows.data && items.length === 0 ? (
-        <AutomationsEmpty canEdit={canEdit} />
+        <AutomationsEmpty store={store} />
       ) : (
         <Tabs
           value={selected}

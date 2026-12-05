@@ -182,6 +182,17 @@ test('picks and saves a Tag added trigger from the canvas', async ({ page, conte
     await screenshotBoth(page, evidence, 'tag-trigger');
     await change.getByRole('button', { name: 'Change trigger' }).click();
     await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+    await context.setOffline(true);
+    try {
+      await expect(page.getByText('You’re offline. Check your internet connection.')).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Publish changes', includeHidden: true }),
+      ).toBeDisabled();
+      await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByText('You’re offline. Check your internet connection.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Publish changes' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
@@ -754,7 +765,15 @@ test('edits and saves a tap split, goal and exit in the workflow canvas', async 
     await expect(picker).toHaveText('Tapped the link in step 1');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Start workflow', exact: true }).click();
-    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click();
+    const publish = page.getByRole('button', { name: 'Publish workflow', exact: true });
+    await expect(publish).toBeEnabled();
+    await context.setOffline(true);
+    try {
+      await expect(publish).toBeDisabled();
+    } finally {
+      await context.setOffline(false);
+    }
+    await publish.click();
     await expect(page).toHaveURL(/\/automations\?tab=active$/);
     const published = page.getByRole('listitem').filter({ hasText: 'Check collection link taps' });
     await expect(published.getByText('Active', { exact: true })).toBeVisible();

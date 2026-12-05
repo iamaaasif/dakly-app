@@ -10,6 +10,7 @@ export type CampaignMetrics = {
   sent: string | null;
   clickRate: string | null;
   openRate: string | null;
+  orders: string | null;
   revenue: string | null;
 };
 
@@ -20,13 +21,14 @@ export function campaignMetrics({
   attribution,
 }: Pick<CampaignResponse, 'status' | 'channel' | 'counts' | 'attribution'>): CampaignMetrics {
   if (notStarted.includes(status))
-    return { sent: null, clickRate: null, openRate: null, revenue: null };
+    return { sent: null, clickRate: null, openRate: null, orders: null, revenue: null };
   const { sent, tapped, read, recipients } = counts;
   return {
     sent: sent === 0 && recipients > 0 ? `${formatCount(recipients)} planned` : formatCount(sent),
     clickRate: sent > 0 ? formatPercent(tapped / sent) : null,
     // SMS gives no read receipts, so an open rate would read as zero opens.
     openRate: sent > 0 && channel !== 'sms' ? formatPercent(read / sent) : null,
+    orders: attribution ? formatCount(BigInt(attribution.orders)) : null,
     revenue: attribution ? formatMoney(BigInt(attribution.revenuePoisha)) : null,
   };
 }
