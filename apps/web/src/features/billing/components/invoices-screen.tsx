@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Receipt } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -8,6 +8,7 @@ import type { PlanOverview } from '@dakly/contracts/billing';
 import { formatMoney } from '@dakly/contracts/money';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
@@ -16,6 +17,7 @@ import { usePlanOverview } from '../api/plan-overview';
 import { cycleLabels } from '../billing-data';
 import { InvoiceList } from './invoice-list';
 import { PaymentMethods } from './payment-methods';
+import { BanglaLine } from '@/components/bangla-line';
 import { SettingsWorkspace } from '@/components/settings-workspace';
 import { formatLongDate } from '@/lib/format-date';
 
@@ -38,9 +40,17 @@ export function InvoicesScreen({ billingInformation }: { billingInformation: Rea
         )}
         {invoices.isPending && <Skeleton className="h-20 w-full" />}
         {rows?.length === 0 && (
-          <p className="text-sm text-text-muted">
-            Your invoices appear here after your first payment.
-          </p>
+          <EmptyState
+            icon={Receipt}
+            title="No invoices yet"
+            description={
+              <>
+                Your invoices appear here after your first payment.
+                <BanglaLine>প্রথম পেমেন্টের পর আপনার ইনভয়েস এখানে দেখা যাবে।</BanglaLine>
+              </>
+            }
+            className="py-10"
+          />
         )}
         {rows && rows.length > 0 && <InvoiceList invoices={rows} />}
         {invoices.hasNextPage && (

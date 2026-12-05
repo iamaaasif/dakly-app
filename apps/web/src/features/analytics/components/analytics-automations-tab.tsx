@@ -1,16 +1,18 @@
-import { ChevronRight, Zap } from 'lucide-react';
+import { ChevronRight, Workflow, Zap } from 'lucide-react';
 import Link from 'next/link';
 
 import type { AnalyticsAutomationRow, AnalyticsView } from '@dakly/contracts/analytics';
 import { formatCount } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { channelLabels } from '../analytics-labels';
 import { useAnalyticsAutomations } from '../api/analytics-overview';
 import { ChannelTile } from './channel-tile';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatWholeTaka } from '@/lib/format-money';
 
 export function AnalyticsAutomationsTab({ view }: { view: AnalyticsView }) {
@@ -46,9 +48,17 @@ export function AnalyticsAutomationsTab({ view }: { view: AnalyticsView }) {
         </div>
       </div>
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-text-muted">
-          No automation was live in this period. Turn one on from Automations.
-        </p>
+        <EmptyState
+          icon={Workflow}
+          title="No automations ran"
+          description={
+            <>
+              No automation was live in this period. Turn one on from Automations.
+              <BanglaLine>এই সময়ে কোনো অটোমেশন চালু ছিল না। অটোমেশন থেকে একটি চালু করুন।</BanglaLine>
+            </>
+          }
+          className="py-10"
+        />
       ) : (
         <ul aria-label="Automations" className="divide-y divide-border">
           {rows.map((row) => (

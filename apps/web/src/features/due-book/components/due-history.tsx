@@ -5,6 +5,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useDueHistory } from '../api/due-history';
 import { dueEntryKindLabels } from '../due-labels';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatShortDate } from '@/lib/format-date';
 
 type DueHistoryProps = { contactId: string };
@@ -14,7 +15,13 @@ export function DueHistory({ contactId }: DueHistoryProps) {
   if (history.isPending) return <Skeleton className="h-10 w-full" />;
   if (history.isError)
     return <QueryError message={history.error.message} onRetry={() => void history.refetch()} />;
-  if (!history.data.items.length) return <p className="text-text-muted">No entries yet.</p>;
+  if (!history.data.items.length)
+    return (
+      <p className="py-3 text-center text-sm text-text-muted">
+        No entries yet.
+        <BanglaLine>এখনো কোনো এন্ট্রি নেই।</BanglaLine>
+      </p>
+    );
   return (
     <ul className="divide-y divide-border">
       {history.data.items.map((entry) => (

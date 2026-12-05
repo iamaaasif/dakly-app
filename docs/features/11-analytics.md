@@ -266,3 +266,5 @@ None.
 ## Reports navigation
 
 Reports keeps the existing sales, campaign, automation, channel, social, AI agent and profit views, their current time ranges, and their available exports. The Chats tab shows a snapshot of the current inbox for members with Chats access. Historical conversation metrics are listed in the [backend notes](../development/frontend-polish-backend-todo.md).
+
+Empty campaign, automation and social post lists show an icon, a short reason and the next step in English with a Bangla line under it.

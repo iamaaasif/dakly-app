@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Download, Receipt } from 'lucide-react';
 import Link from 'next/link';
 
 import type { InvoiceSummary } from '@dakly/contracts/billing';
@@ -6,10 +6,12 @@ import { formatMoney } from '@dakly/contracts/money';
 import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useInvoices } from '../api/invoices';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatLongDate, formatShortDate } from '@/lib/format-date';
 
 const statusLabels = { paid: 'Paid', open: 'Open', void: 'Void' } as const;
@@ -39,9 +41,17 @@ export function PaymentHistory() {
       )}
       {history.isPending && <Skeleton className="h-24 w-full" />}
       {history.isSuccess && !invoices.length && (
-        <p className="border-t border-border pt-4 text-sm text-text-muted">
-          Your invoices appear here after your first payment.
-        </p>
+        <EmptyState
+          icon={Receipt}
+          title="No payments yet"
+          description={
+            <>
+              Your invoices appear here after your first payment.
+              <BanglaLine>প্রথম পেমেন্টের পর আপনার ইনভয়েস এখানে দেখা যাবে।</BanglaLine>
+            </>
+          }
+          className="border-t border-border py-8"
+        />
       )}
       {invoices.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">

@@ -1,9 +1,12 @@
+import { TrendingUp } from 'lucide-react';
 import { useState } from 'react';
 
 import type { DashboardResponse } from '@dakly/contracts/dashboard';
 import { cn } from '@dakly/ui/cn';
+import { EmptyState } from '@dakly/ui/empty-state';
 
 import { useDashboard } from '../api/dashboard';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatMonthDay, shiftDayKey, shopDayKey } from '@/lib/format-date';
 import { formatWholeTaka } from '@/lib/format-money';
 
@@ -120,8 +123,16 @@ function SalesBars({ entries }: { entries: { day: string; amount: bigint }[] }) 
       ))}
     </ol>
   ) : (
-    <p className="mt-5 grid min-h-44 place-items-center rounded-md bg-surface-muted p-4 text-center text-sm text-text-muted">
-      No sales in this period. Sales from orders placed during these dates will appear here.
-    </p>
+    <EmptyState
+      icon={TrendingUp}
+      title="No sales in this period"
+      description={
+        <>
+          Sales from orders placed during these dates will appear here.
+          <BanglaLine>এই সময়ের অর্ডার থেকে বিক্রি এখানে দেখা যাবে।</BanglaLine>
+        </>
+      }
+      className="mt-5 min-h-44 rounded-md bg-surface-muted py-8"
+    />
   );
 }

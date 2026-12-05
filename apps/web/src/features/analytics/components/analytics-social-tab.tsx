@@ -1,14 +1,16 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Share2 } from 'lucide-react';
 import Link from 'next/link';
 
 import type { AnalyticsSocialPostRow, AnalyticsView } from '@dakly/contracts/analytics';
 import { formatCount } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useAnalyticsSocialPosts } from '../api/analytics-overview';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatShortDate } from '@/lib/format-date';
 
 const networkLabels = { facebook: 'Facebook', instagram: 'Instagram' } as const;
@@ -46,9 +48,17 @@ export function AnalyticsSocialTab({ view, timeZone }: { view: AnalyticsView; ti
         {formatCount(totals.reach)} people reached · {formatCount(totals.reactions)} reactions
       </p>
       {posts.length === 0 ? (
-        <p className="py-8 text-center text-text-muted">
-          No post was published in this period. Create one from Social posts.
-        </p>
+        <EmptyState
+          icon={Share2}
+          title="No posts published"
+          description={
+            <>
+              No post was published in this period. Create one from Social posts.
+              <BanglaLine>এই সময়ে কোনো পোস্ট প্রকাশ হয়নি। সোশ্যাল পোস্ট থেকে একটি তৈরি করুন।</BanglaLine>
+            </>
+          }
+          className="py-10"
+        />
       ) : (
         <ul aria-label="Social posts" className="divide-y divide-border">
           {posts.map((post) => (

@@ -1,13 +1,16 @@
 'use client';
+import { ScrollText } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useAuditLog } from '../api/audit-log';
 import { actionLabel, actorLabel } from './audit-labels';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatDateTime } from '@/lib/format-date';
 
 export function AuditLogScreen() {
@@ -25,7 +28,7 @@ export function AuditLogScreen() {
       {log.error ? (
         <QueryError message={log.error.message} onRetry={() => void log.refetch()} />
       ) : null}
-      {log.data?.items.length === 0 ? <p role="status">No activity yet.</p> : null}
+      {log.data?.items.length === 0 ? <NoActivity /> : null}
       <ol className="max-w-3xl space-y-3">
         {log.data?.items.map((item) => (
           <li key={item.id}>
@@ -61,5 +64,22 @@ export function AuditLogScreen() {
         ) : null}
       </nav>
     </main>
+  );
+}
+
+function NoActivity() {
+  return (
+    <div role="status" className="max-w-3xl rounded-lg border border-border bg-surface">
+      <EmptyState
+        icon={ScrollText}
+        title="No activity yet"
+        description={
+          <>
+            Changes to your shop appear here as they happen.
+            <BanglaLine>আপনার শপে কোনো পরিবর্তন হলে তা এখানে দেখা যাবে।</BanglaLine>
+          </>
+        }
+      />
+    </div>
   );
 }

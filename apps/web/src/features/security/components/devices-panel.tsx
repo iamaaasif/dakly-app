@@ -1,15 +1,18 @@
+import { Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
 import type { DeviceSession } from '@dakly/contracts/sessions';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useDevices } from '../api/devices';
 import { DeviceCard } from './device-card';
 import { DeviceConfirmation } from './device-confirmation';
+import { BanglaLine } from '@/components/bangla-line';
 
 export function DevicesPanel({ before }: { before?: string }) {
   const devices = useDevices(before);
@@ -37,7 +40,7 @@ export function DevicesPanel({ before }: { before?: string }) {
       </div>
 
       {devices.data.items.length === 0 ? (
-        <p className="text-text-muted">No active devices on this page.</p>
+        <NoDevices />
       ) : (
         <Card className="overflow-hidden p-0">
           <ul aria-label="Devices" className="divide-y divide-border">
@@ -67,5 +70,20 @@ export function DevicesPanel({ before }: { before?: string }) {
         <DeviceConfirmation device={selected} onClose={() => setSelected(undefined)} />
       ) : null}
     </section>
+  );
+}
+
+function NoDevices() {
+  return (
+    <EmptyState
+      icon={Smartphone}
+      title="No active devices on this page"
+      description={
+        <>
+          Devices signed in to your account show here.
+          <BanglaLine>আপনার অ্যাকাউন্টে সাইন-ইন থাকা ডিভাইস এখানে দেখা যাবে।</BanglaLine>
+        </>
+      }
+    />
   );
 }
