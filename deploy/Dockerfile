@@ -4,6 +4,8 @@ FROM node:22-alpine AS build
 RUN corepack enable
 WORKDIR /app
 COPY . .
+# Next writes the API proxy destination into its routes manifest at build time.
+ENV WEB_API_URL=http://api:4000
 RUN pnpm install --frozen-lockfile && pnpm build
 # Install into an empty workspace tree so the image keeps only production packages and links.
 RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
@@ -28,6 +30,7 @@ WORKDIR /app/apps/worker
 CMD ["node", "dist/main.js"]
 
 FROM runtime AS web
+ENV WEB_API_URL=http://api:4000
 WORKDIR /app/apps/web
 CMD ["node_modules/.bin/next", "start", "--port", "3000"]
 
