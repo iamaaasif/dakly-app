@@ -10,6 +10,9 @@ import { Button } from '@dakly/ui/button';
 import { integrationsKeys } from '../api/integrations-keys';
 import { DisconnectDialog } from './disconnect-dialog';
 import { WhatsAppConnectDialog } from './whatsapp-connect-dialog';
+import { formatDate } from '@/lib/format-date';
+
+const accessWarningMs = 7 * 24 * 60 * 60 * 1000;
 
 const tierLimits: Record<string, string> = {
   TIER_50: '50 customers',
@@ -106,6 +109,7 @@ type WhatsAppNumberProps = {
 function WhatsAppNumber(props: WhatsAppNumberProps) {
   const { connection, canEdit, showQuality, onReconnect, onDisconnect } = props;
   const needsReconnect = connection.status === 'needs_reconnect';
+  const expiry = accessExpiryNote(connection);
   const quality = showQuality ? qualityOf(connection) : undefined;
   return (
     <li className="rounded-md border border-border p-3">
@@ -121,19 +125,42 @@ function WhatsAppNumber(props: WhatsAppNumberProps) {
             </Badge>
             {quality ? <Badge variant={quality.variant}>{quality.label}</Badge> : null}
           </p>
-          <p className="text-sm text-text-muted">{numberNote(connection)}</p>
+          <p className="text-sm text-text-muted">{expiry ?? numberNote(connection)}</p>
         </div>
-        {canEdit ? (
-          <div className="flex gap-2">
-            {needsReconnect ? <Button onClick={onReconnect}>Reconnect</Button> : null}
-            <Button variant="secondary" onClick={onDisconnect}>
-              Disconnect
-            </Button>
-          </div>
-        ) : null}
+        {canEdit && (
+          <WhatsAppNumberActions
+            needsReconnect={needsReconnect}
+            expiring={Boolean(expiry)}
+            onReconnect={onReconnect}
+            onDisconnect={onDisconnect}
+          />
+        )}
       </div>
       {needsReconnect ? null : <DailyLimit tier={connection.whatsapp?.messagingTier} />}
     </li>
+  );
+}
+
+function WhatsAppNumberActions({
+  needsReconnect,
+  expiring,
+  onReconnect,
+  onDisconnect,
+}: Pick<WhatsAppNumberProps, 'onReconnect' | 'onDisconnect'> & {
+  needsReconnect: boolean;
+  expiring: boolean;
+}) {
+  return (
+    <div className="flex gap-2">
+      {(needsReconnect || expiring) && (
+        <Button variant={needsReconnect ? 'primary' : 'secondary'} onClick={onReconnect}>
+          Reconnect
+        </Button>
+      )}
+      <Button variant="secondary" onClick={onDisconnect}>
+        Disconnect
+      </Button>
+    </div>
   );
 }
 
@@ -178,6 +205,14 @@ function numberNote(connection: ChannelConnection) {
   if (connection.status === 'needs_reconnect')
     return 'Meta no longer accepts this connection. Messages are paused until you reconnect.';
   return `${connection.whatsapp?.displayPhoneNumber ?? 'WhatsApp number'} · Verified by Meta`;
+}
+
+function accessExpiryNote({ status, tokenExpiresAt }: ChannelConnection) {
+  if (status !== 'active' || !tokenExpiresAt) return;
+  const now = new Date();
+  const remaining = Date.parse(tokenExpiresAt) - now.getTime();
+  if (!(remaining > 0 && remaining <= accessWarningMs)) return;
+  return `WhatsApp access ends: ${formatDate(tokenExpiresAt, now.toISOString())}. Reconnect to keep messages coming in.`;
 }
 
 function DailyLimit({ tier }: { tier: string | null | undefined }) {
