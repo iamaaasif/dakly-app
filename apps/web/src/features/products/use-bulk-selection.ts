@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import { MAX_BULK_EDIT_PRODUCTS } from '@dakly/contracts/product-bulk-edits';
+import { MAX_BULK_EDIT_PRODUCTS } from '@dakly/contracts/product-bulk-edit-limit';
 import type { ProductResponse } from '@dakly/contracts/products';
 
 type Preset = 'hide' | 'category' | undefined;

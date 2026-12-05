@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { canSearch, chatScreenQuerySchema, chatsHref, conversationFilters } from './chat-filters';
+import { canSearch, chatsHref, conversationFilters } from './chat-filters';
+import { chatScreenQuerySchema } from './chat-screen-query';
 
 describe('chat filters', () => {
   it('searches names from three letters and phones from the first digit', () => {

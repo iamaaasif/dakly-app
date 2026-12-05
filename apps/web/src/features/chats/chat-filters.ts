@@ -1,13 +1,15 @@
-import { z } from 'zod';
-
-import { chatChannels, type ChannelConnection } from '@dakly/contracts/channels';
+import { type ChannelConnection } from '@dakly/contracts/channels';
+import { type ConversationListQuery } from '@dakly/contracts/chats';
 import {
-  conversationFolders,
-  conversationStates,
-  type ConversationListQuery,
-} from '@dakly/contracts/chats';
+  type conversationFolders,
+  type conversationStates,
+} from '@dakly/contracts/conversation-lists';
 
-export const chatSorts = ['needs_you', 'unread', 'waiting'] as const;
+import { chatScreenChannels, type chatSorts } from './chat-screen-constants';
+import type { ChatScreenQuery } from './chat-screen-query';
+
+export type { ChatScreenQuery };
+
 export const chatSortLabels: Record<(typeof chatSorts)[number], string> = {
   needs_you: 'Needs you first',
   unread: 'Unread first',
@@ -30,9 +32,6 @@ export const chatStateLabels: Record<(typeof conversationStates)[number], string
   snoozed: 'Snoozed',
   resolved: 'Resolved',
 };
-
-// Comments are not a conversation channel: they have their own list, so the filter adds them here.
-export const chatScreenChannels = [...chatChannels, 'comments'] as const;
 
 export const chatChannelLabels: Record<(typeof chatScreenChannels)[number], string> = {
   messenger: 'Messenger',
@@ -63,26 +62,6 @@ export function connectedScreenChannels(
     channel === 'comments' ? hasComments : channels.has(channel),
   );
 }
-
-export const chatScreenQuerySchema = z.strictObject({
-  folder: z.enum(conversationFolders).default('all'),
-  state: z.enum(conversationStates).default('open'),
-  channel: z.enum(chatScreenChannels).optional(),
-  sort: z.enum(chatSorts).default('needs_you'),
-  // The list's search words; a name, a phone number or the start of one.
-  q: z.string().trim().min(1).max(120).optional(),
-  assignee: z.uuid().optional(),
-  // A label is a contact tag.
-  label: z.string().trim().min(1).max(50).optional(),
-  // The conversation open beside the list.
-  chat: z.uuid().optional(),
-  // On a narrow screen the customer panel takes the place of the thread.
-  panel: z.literal('customer').optional(),
-  // The post open in the Comments view: its id on Meta.
-  post: z.string().min(1).max(200).optional(),
-});
-
-export type ChatScreenQuery = z.infer<typeof chatScreenQuerySchema>;
 
 export function conversationFilters(query: ChatScreenQuery): Partial<ConversationListQuery> {
   return {

@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
+import { aiFeedbackFilters } from './ai-feedback-filters';
 import type { aiRatings } from './chats';
 import {
   knowledgeAnswerSchema,
   knowledgeKeywordsSchema,
   knowledgeQuestionSchema,
 } from './knowledge';
+
+export { aiFeedbackFilters };
 
 export const aiRatingReasons = [
   'wrong_information',
@@ -31,7 +34,6 @@ export const fixAiReplySchema = z.strictObject({
   keywords: knowledgeKeywordsSchema.optional(),
 });
 
-export const aiFeedbackFilters = ['needs_fixing', 'bad', 'good', 'all'] as const;
 export const aiFeedbackQuerySchema = z.strictObject({
   filter: z.enum(aiFeedbackFilters).default('bad'),
 });

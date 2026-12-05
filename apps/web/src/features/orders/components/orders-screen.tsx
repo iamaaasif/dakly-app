@@ -11,13 +11,12 @@ import { cn } from '@dakly/ui/cn';
 
 import { useOrderTabCounts } from '../api/order-tabs';
 import { ordersSearch, useOrders } from '../api/orders';
-import { parseOrdersScreen } from '../orders-url';
 import { OrderAlertStrip } from './order-alert-strip';
 import { OrderTabs } from './order-tabs';
 import { OrdersResults } from './orders-results';
 import { StorePage } from '@/components/store-page';
 import { useSessionContext } from '@/lib/session-context';
-import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
+import { useLazyUrlQuery, useUrlRouter } from '@/lib/use-url-query';
 
 // The sheet opens on a tap and the export menu on a click, so neither belongs in the first load.
 const loadOrderDetailSheet = () => import('./order-detail-sheet');
@@ -31,8 +30,16 @@ type OrdersScreenProps = {
   tab?: 'inquiries';
 };
 
+const loadOrdersScreenParser = () =>
+  import('../orders-screen-query').then((m) => m.parseOrdersScreen);
+
 export function OrdersScreen(initial: OrdersScreenProps) {
-  const { query, selected, labelOrderIds = [], tab } = useUrlQuery(initial, parseOrdersScreen);
+  const {
+    query,
+    selected,
+    labelOrderIds = [],
+    tab,
+  } = useLazyUrlQuery(initial, loadOrdersScreenParser);
   // Inquiries are chats. The order list still runs, one row deep, because the alerts ride on it.
   const orders = useOrders(tab === 'inquiries' ? { limit: 1 } : query);
   const alerts = useRememberedAlerts(orders.data?.alerts);

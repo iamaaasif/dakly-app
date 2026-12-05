@@ -10,7 +10,7 @@ import type { CommentResponse } from '@dakly/contracts/comments';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { ToastProvider } from '@dakly/ui/toast';
 
-import { chatScreenQuerySchema } from '../chat-filters';
+import { chatScreenQuerySchema } from '../chat-screen-query';
 import { ChatsScreen } from './chats-screen';
 import { ConversationMoreMenu } from './conversation-more-menu';
 import { ShellNavigationCollapse } from '@/components/shell-navigation-collapse';
@@ -18,7 +18,7 @@ import { sessionContextKey } from '@/lib/session-context';
 
 const release = vi.hoisted(() => ({ publicLinksAvailable: false }));
 
-vi.mock('@dakly/contracts/order-link', () => ({
+vi.mock('@dakly/contracts/order-link-availability', () => ({
   get publicOrderLinksAvailable() {
     return release.publicLinksAvailable;
   },

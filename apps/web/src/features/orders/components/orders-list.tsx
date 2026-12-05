@@ -1,6 +1,6 @@
 import { useDeferredValue } from 'react';
 
-import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-labels';
+import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-label-limit';
 import type { OrderListItem } from '@dakly/contracts/orders';
 import { QueryError } from '@dakly/ui/query-error';
 

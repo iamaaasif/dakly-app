@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { chatScreenQuerySchema } from '../chat-filters';
+import { chatScreenQuerySchema } from '../chat-screen-query';
 import { ChatChannelFilter } from './chat-channel-filter';
 
 vi.mock('../api/chat-channels', () => ({

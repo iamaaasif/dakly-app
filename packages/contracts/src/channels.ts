@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import { chatChannels } from './chat-channels';
+
+export { chatChannels };
+
 export const releaseOneMessagingChannels: readonly (
   'messenger' | 'instagram' | 'whatsapp' | 'email' | 'sms'
 )[] = ['messenger', 'instagram', 'whatsapp', 'email'];
@@ -11,8 +15,6 @@ export const channelConnectionKinds = [
   'website',
 ] as const;
 export const channelConnectionStatuses = ['active', 'needs_reconnect', 'disconnected'] as const;
-// Chat channels. SMS is sent through Dakly's own SMS driver and is never a chat.
-export const chatChannels = ['messenger', 'instagram', 'whatsapp', 'website'] as const;
 
 // Meta chats are the only ones Dakly sends through a vendor; WhatsApp sending is not built and a
 // website visitor reads replies from the chat history (pushed by the socket in WSC-3).

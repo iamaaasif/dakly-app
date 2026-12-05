@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { CATEGORY_PATH_SEPARATOR } from '@dakly/contracts/product-category-path';
 import type {
   ProductBrandListResponse,
   ProductCollectionListResponse,
@@ -7,7 +8,6 @@ import type {
   ProductCategoryResponse,
   ProductTagListResponse,
 } from '@dakly/contracts/product-lists';
-import { CATEGORY_PATH_SEPARATOR } from '@dakly/contracts/product-lists';
 
 import { productsKeys } from '@/lib/product-query-keys';
 import { useSessionContext } from '@/lib/session-context';

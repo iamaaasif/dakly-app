@@ -4,13 +4,8 @@ import dynamic from 'next/dynamic';
 import { PageHeader } from '@dakly/ui/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
-import {
-  agentHref,
-  agentTabs,
-  agentViewSchema,
-  type AgentTab,
-  type AgentView,
-} from '../agent-tabs';
+import { agentHref, agentTabs, type AgentTab, type AgentView } from '../agent-tabs';
+import { agentViewSchema } from '../agent-view-schema';
 import { useLeaveGuard } from '../hooks/use-leave-guard';
 import { AddKnowledgeLink } from './add-knowledge-link';
 import { GoLiveProgressBanner } from './go-live-progress-banner';

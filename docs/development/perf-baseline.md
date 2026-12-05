@@ -206,3 +206,22 @@ Top remaining causes of TBT:
 2. The contracts bundle still loads on `/chats`, `/orders` and `/products` (a 94 KB gzip chunk that carries zod, 107 to 154 KB gzip of zod chunks per route). `/dashboard` does not load it, which is most of its 127 KB gain. See [frontend-polish-backend-todo.md](frontend-polish-backend-todo.md).
 3. `/chats` hydrates 30 server-rendered rows plus the thread, composer and customer panel at once, so little of it can be split off. About 113 KB of the JavaScript each route loads is unused on first paint.
 4. `/orders` showed one run with a 4.4 s script task in the page's own chunk; the other runs were far lower. Check it again on a quieter machine before acting on it.
+
+## After POL-27 (zod off the first load)
+
+Same stack as above with the fixture shop (no seeded rows), run locally on a shared cloud machine: Chromium at 360 x 640 touch, 4x CPU slowdown, 1.6 Mbit/s and 150 ms latency, median of 9 runs. `main` and this branch ran the same script on the same machine, one after the other. "Early" is up to one second after the network went quiet; "Total" adds five more seconds, which is when the parser chunk that loads after the page settles has arrived. The machine is noisy (the dashboard, which this change does not touch, moved from 527 to 428 ms between the two runs), so read the JavaScript size as the firm number.
+
+| Route        | Gzip JS early before | Gzip JS early after | TBT early before | TBT early after | TBT total before | TBT total after |
+| ------------ | -------------------- | ------------------- | ---------------- | --------------- | ---------------- | --------------- |
+| `/dashboard` | 230                  | 230                 | 527              | 428             | 527              | 428             |
+| `/chats`     | 418                  | 282                 | 767              | 376             | 767              | 407             |
+| `/orders`    | 418                  | 424                 | 560              | 599             | 560              | 599             |
+| `/products`  | 359                  | 260                 | 538              | 463             | 538              | 550             |
+
+What changed:
+
+- Constants that sat in schema files (`orderTabs`, `couriers`, `conversationFolders`, `chatChannels`, `maxOrderShippingLabels` and others) moved to files without zod. The old files re-export them, so the API is unchanged.
+- The address parsers of `/chats`, `/orders` and `/products` moved to their own files. The server still parses the address for the first paint. The browser loads the parser about two seconds after the page settles, or at once if the address changes first, and until it arrives the server value stays on screen.
+- Forms that only need zod when someone submits load it then (`lazyZodResolver`): the product search box, the restock dialog, the make order form on the customer panel and the orders filter popover. The two chat dialogs (not a customer, block) load when opened. The chat photo upload loads its schema on first use.
+
+`/orders` did not move. The order sheet is fetched while the page is idle so the first tap on a row opens it at once, and that sheet holds the stage, edit, refund and reconcile dialogs, which carry zod. Making those dialogs load on open is the next piece of work for this route.

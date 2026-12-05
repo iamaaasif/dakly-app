@@ -7,11 +7,11 @@ import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@dakly/ui
 import { useChatChannels } from '../api/chat-channels';
 import {
   chatChannelLabels,
-  chatScreenChannels,
   connectedScreenChannels,
   chatsHref,
   type ChatScreenQuery,
 } from '../chat-filters';
+import { chatScreenChannels } from '../chat-screen-constants';
 
 export function ChatChannelFilter({
   query,

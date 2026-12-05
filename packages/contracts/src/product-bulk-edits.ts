@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { MAX_BULK_EDIT_PRODUCTS } from './product-bulk-edit-limit';
 import { changeProductSchema, MAX_STOCK_QUANTITY, takaInput } from './products';
 
-export const MAX_BULK_EDIT_PRODUCTS = 100;
+export { MAX_BULK_EDIT_PRODUCTS };
+
 export const BULK_EDIT_UNDO_HOURS = 24;
 export const bulkEditStockReasons = ['Restock', 'Recount', 'Damage', 'Other'] as const;
 export type BulkEditStockReason = (typeof bulkEditStockReasons)[number];
