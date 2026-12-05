@@ -53,6 +53,7 @@ it('returns only closed-month measures across the Dhaka year boundary', async ()
     new Date('2026-11-30T18:00:00Z'),
     new Date('2026-12-31T18:00:00Z'),
     true,
+    new Date('2026-12-31T18:00:00Z'),
   );
   await expect(reports.report('support', '2026-12')).resolves.toEqual({
     month: '2026-12',

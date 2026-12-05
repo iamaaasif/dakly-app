@@ -48,7 +48,10 @@ const groups = [
   ['AI', ['ai', 'khata-scans']],
   ['Content, campaigns and automations', ['social', 'campaigns', 'automations']],
   ['Billing', ['billing', 'ai-credits']],
-  ['Platform and reporting', ['platform', 'data-requests', 'analytics', 'tasks']],
+  [
+    'Platform and reporting',
+    ['platform', 'data-requests', 'analytics', 'company-metric-facts', 'tasks'],
+  ],
 ];
 
 function primaryColumns(table) {
