@@ -6,6 +6,8 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('keeps a stale edit and reloads the latest saved product', async ({
   page,
   context,
@@ -37,7 +39,7 @@ test('keeps a stale edit and reloads the latest saved product', async ({
   );
   try {
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto(`/products/${id}`);
+    await openPage(page, `/products/${id}`);
     const product = (await (await loaded).json()) as ProductResponse;
     const name = page.getByLabel('Title', { exact: true });
     const description = page.getByLabel('Description', { exact: true });

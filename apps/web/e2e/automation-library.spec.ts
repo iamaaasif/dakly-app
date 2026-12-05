@@ -8,6 +8,7 @@ import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
 
 import { messengerWelcomeGraph } from './automation-fixtures';
+import { openPage } from './page-ready';
 
 test('filters the template library and copies a ready workflow into a draft', async ({
   context,
@@ -26,7 +27,7 @@ test('filters the template library and copies a ready workflow into a draft', as
   const existing = new Set(before.items.map(({ id }) => id));
   const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
   try {
-    await page.goto('/automations');
+    await openPage(page, '/automations');
     await page.getByRole('link', { name: 'Create workflow' }).click();
     await expect(page.getByRole('heading', { name: 'Pick a ready-made workflow' })).toBeVisible();
     await expect(
@@ -98,7 +99,7 @@ test('filters the template library and copies a ready workflow into a draft', as
       headers,
     });
     expect(publish.ok()).toBe(true);
-    await page.goto('/automations/new');
+    await openPage(page, '/automations/new');
     await expect(
       page.getByRole('article').filter({ hasText: template.name }).getByText('In use'),
     ).toBeVisible();
@@ -159,7 +160,7 @@ for (const { name, templateKey, evidenceName, goal } of [
     const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
     let id: string | undefined;
     try {
-      await page.goto('/automations/new?type=post_purchase' + (goal ? '&goal=' + goal : ''));
+      await openPage(page, '/automations/new?type=post_purchase' + (goal ? '&goal=' + goal : ''));
       const card = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name, exact: true }) });

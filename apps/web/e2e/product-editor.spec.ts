@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('creates a product on its page, manages photos, edits it and changes stock', async ({
@@ -67,7 +69,7 @@ test('creates a product on its page, manages photos, edits it and changes stock'
     expect((await request('/me/active-store', { storeId: fixture.storeIds[0] })).status()).toBe(
       204,
     );
-    await page.goto('/products/new');
+    await openPage(page, '/products/new');
     await page.getByLabel('Title', { exact: true }).fill(name);
     const createdResponse = page.waitForResponse(
       (response) =>
@@ -159,16 +161,16 @@ test('creates a product on its page, manages photos, edits it and changes stock'
     await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toHaveText('Active');
 
     // The product page opens from the list and offers stock corrections.
-    await page.goto(`/products?search=${encodeURIComponent('Silk scarf editor')}`);
+    await openPage(page, `/products?search=${encodeURIComponent('Silk scarf editor')}`);
     await page.getByRole('link', { name, exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/products/${productId}$`));
     await changeStockOnPage('4');
     await expect.poll(async () => (await saved()).variants[0]!.onHand).toBe(4);
 
     // Old addresses for the removed modal and drawer land on the full pages.
-    await page.goto(`/products?product=${productId}`);
+    await openPage(page, `/products?product=${productId}`);
     await expect(page).toHaveURL(new RegExp(`/products/${productId}$`));
-    await page.goto('/products?create=1');
+    await openPage(page, '/products?create=1');
     await expect(page).toHaveURL(/\/products\/new$/);
   } finally {
     try {

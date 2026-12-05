@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('downloads the filtered Orders pipeline and fits the Export menu on desktop and phone', async ({
@@ -63,7 +65,7 @@ test('downloads the filtered Orders pipeline and fits the Export menu on desktop
       [randomUUID(), storeId, orderId, variantId],
     );
 
-    await page.goto('/orders?stage=to_confirm&source=manual&search=Nusrat');
+    await openPage(page, '/orders?stage=to_confirm&source=manual&search=Nusrat');
     await expect(page.getByText('Cotton Panjabi (L) × 1')).toBeVisible();
     const trigger = page.getByRole('button', { name: 'Export', exact: true });
     for (const [width, height, format] of [

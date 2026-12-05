@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('shows AI credits used and what they went on, grouped by billing category', async ({
   page,
   context,
@@ -58,7 +60,7 @@ test('shows AI credits used and what they went on, grouped by billing category',
       [360, 800],
     ] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto('/billing/usage');
+      await openPage(page, '/billing/usage');
       await expect(page.getByText(/^Resets /)).toBeVisible();
       await expect(page.getByRole('link', { name: 'Add AI credits' })).toBeVisible();
       await expect(page.getByRole('progressbar', { name: 'Customers' })).toHaveAttribute(

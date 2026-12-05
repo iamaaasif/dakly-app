@@ -4,6 +4,8 @@ import { test, expect } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('adds a contact, lists it as a customer after an order and opens the profile', async ({
@@ -33,8 +35,8 @@ test('adds a contact, lists it as a customer after an order and opens the profil
       data: { storeId: fixture.storeIds[0] },
     });
     expect(selected.status()).toBe(204);
-    await page.goto('/contacts');
-    await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+    await openPage(page, '/contacts');
+    await page.getByRole('button', { name: 'Add contact', exact: true }).first().click();
     await page.getByRole('button', { name: /Add manually/ }).click();
     await page.getByLabel('Full name', { exact: true }).fill(name);
     await page.getByLabel('Mobile number', { exact: true }).fill(phone);
@@ -42,7 +44,7 @@ test('adds a contact, lists it as a customer after an order and opens the profil
     await expect(page.getByRole('status')).toHaveText('Contact added');
 
     // A contact is a customer once it has an order, so the list stays empty of it until then.
-    await page.goto(`/customers?search=${encodeURIComponent(name)}`);
+    await openPage(page, `/customers?search=${encodeURIComponent(name)}`);
     await expect(page.getByText('No customers match')).toBeVisible();
     // The worker recomputes stats from orders when it handles contact.created and would overwrite
     // the row below, so wait until it has written the contact's own row.

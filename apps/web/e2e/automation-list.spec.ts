@@ -8,6 +8,7 @@ import type { AutomationResponse } from '@dakly/contracts/automations';
 import { createDatabase } from '@dakly/db/client';
 
 import { messengerWelcomeGraph } from './automation-fixtures';
+import { openPage } from './page-ready';
 
 test('lists workflows, counts recent entries and switches tabs and status', async ({
   page,
@@ -66,7 +67,7 @@ test('lists workflows, counts recent entries and switches tabs and status', asyn
         values($1,(now() at time zone 'Asia/Dhaka')::date,'marketing_revenue',$2,342800)`,
       [storeId, `automation:${active.id}`],
     );
-    await page.goto('/automations');
+    await openPage(page, '/automations');
     await expect(page.getByRole('tab', { name: 'All 4' })).toHaveAttribute('aria-selected', 'true');
     expect(
       await page
@@ -164,7 +165,7 @@ test('offers the three starter workflows when the shop has none', async ({
   });
   expect(response.status()).toBe(204);
   try {
-    await page.goto('/automations');
+    await openPage(page, '/automations');
     await expect(page.getByRole('heading', { name: 'You have no workflows yet' })).toBeVisible();
     const starters = page.getByRole('region', { name: 'Start your first workflow' });
     for (const name of [

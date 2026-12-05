@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const fileId = '5f0b7a52-3a3b-4a6e-9d8b-2f2f2f2f2f2f';
@@ -69,7 +71,7 @@ test('a shop adds its own header picture to a new WhatsApp template and sends it
   ] as const) {
     submitted = null;
     await page.setViewportSize({ width, height });
-    await page.goto('/integrations/whatsapp-templates');
+    await openPage(page, '/integrations/whatsapp-templates');
     await page.getByRole('button', { name: /New template/ }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Header picture').setInputFiles({

@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { test, expect, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/wsc-6-install-screen');
@@ -36,7 +38,7 @@ test('a shop adds website chat, sees the code once, and later sees only the key 
     { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
   ]);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/integrations');
+  await openPage(page, '/integrations');
   const card = page.getByRole('region', { name: 'Website chat' });
   await expect(card).toBeVisible();
   await capture(page, 'empty');

@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('builds options with chips, applies a price to all and flags a price below cost', async ({
@@ -44,7 +46,7 @@ test('builds options with chips, applies a price to all and flags a price below 
   });
   expect(activated.status()).toBe(204);
 
-  await page.goto('/products/new');
+  await openPage(page, '/products/new');
   await page.getByLabel('Title', { exact: true }).fill('Linen shirt');
   await page.getByLabel('Regular price', { exact: true }).fill('1200');
   await page.getByLabel('Product cost', { exact: true }).fill('650');

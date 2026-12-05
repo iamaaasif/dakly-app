@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('shows the line discount and AI price offer in order history', async ({
   page,
   context,
@@ -59,7 +61,7 @@ test('shows the line discount and AI price offer in order history', async ({
       [auditId, storeId, orderId],
     );
 
-    await page.goto(`/orders?stage=to_confirm&selected=${orderId}`);
+    await openPage(page, `/orders?stage=to_confirm&selected=${orderId}`);
     const detail = page.getByRole('dialog', { name: 'Order #1060' });
     const history = detail.getByRole('region', { name: 'Order history' });
     await expect(history.getByText('AI price offer', { exact: true })).toBeVisible();

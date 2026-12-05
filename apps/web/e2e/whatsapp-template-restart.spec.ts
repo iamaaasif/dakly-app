@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('a WhatsApp chat past 24 hours offers an approved template instead of a text box', async ({
@@ -99,7 +101,7 @@ test('a WhatsApp chat past 24 hours offers an approved template instead of a tex
       [360, 800],
     ] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto(`/chats?chat=${conversationId}`);
+      await openPage(page, `/chats?chat=${conversationId}`);
       await expect(page.getByText('Window over')).toBeVisible();
       await expect(page.getByLabel('Write a reply')).toBeHidden();
       await page.getByRole('combobox', { name: 'Template' }).click();

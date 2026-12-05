@@ -8,6 +8,7 @@ import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
 import { seedMessengerPage } from './campaign-fixtures';
+import { openPage } from './page-ready';
 
 async function captureCampaignList(page: Page, screen = 'list') {
   const evidence = process.env.CAMP4_LIST_SCREENSHOT_DIR;
@@ -84,7 +85,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
               ($1,(now() at time zone 'Asia/Dhaka')::date,'marketing_orders',$2,12)`,
       [storeId, `campaign:${sent}`],
     );
-    await page.goto('/campaigns');
+    await openPage(page, '/campaigns');
     await expect(page.getByRole('link', { name: 'Campaigns', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -179,7 +180,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     await page.getByRole('tab', { name: /^All/ }).click();
     await expect(page).not.toHaveURL(/status=/);
     // An old link with a date range opens the list without it, since the screen has no control for it.
-    await page.goto('/campaigns?createdFrom=2020-01-01&createdThrough=2019-01-01');
+    await openPage(page, '/campaigns?createdFrom=2020-01-01&createdThrough=2019-01-01');
     await expect(winter).toBeVisible();
     await search.fill('Puja');
     await expect(page).toHaveURL(/search=Puja/);
@@ -210,7 +211,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
       [otherCampaign, otherStoreId],
     );
     ids.push(otherCampaign);
-    await page.goto('/campaigns?limit=1');
+    await openPage(page, '/campaigns?limit=1');
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeEnabled();
     const listStatus = page.getByRole('region', { name: 'Campaign list' }).getByRole('status');
@@ -225,7 +226,7 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     await expect(page.getByRole('link', { name: 'First page' })).toHaveCount(0);
     await page.getByRole('combobox', { name: 'Current shop' }).selectOption(storeId);
     await expect(page.getByRole('link', { name: longName, exact: true })).toBeVisible();
-    await page.goto(`/campaigns?limit=1&cursor=${otherCampaign}`);
+    await openPage(page, `/campaigns?limit=1&cursor=${otherCampaign}`);
     await expect(listStatus).toContainText('This page has no campaigns');
     await page.getByRole('link', { name: 'First page' }).click();
     await expect(page.getByRole('link', { name: longName, exact: true })).toBeVisible();
@@ -288,7 +289,7 @@ test('shows an empty state with a create button when the shop has no campaigns',
   });
   expect(response.status()).toBe(204);
   try {
-    await page.goto('/campaigns');
+    await openPage(page, '/campaigns');
     await expect(page.getByRole('heading', { name: 'No campaign created yet' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Create campaign' })).toHaveCount(2);
     await expect(page.getByRole('link', { name: 'Create campaign' }).last()).toHaveAttribute(
@@ -297,7 +298,7 @@ test('shows an empty state with a create button when the shop has no campaigns',
     );
     await expect(page.getByRole('search')).toHaveCount(0);
     await captureCampaignList(page, 'empty');
-    await page.goto('/campaigns?search=zzzz');
+    await openPage(page, '/campaigns?search=zzzz');
     await expect(page.getByRole('heading', { name: 'No campaigns match' })).toBeVisible();
   } finally {
     // The active shop is saved on the shared session, so later specs would run in the other shop.

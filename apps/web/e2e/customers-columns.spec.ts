@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('shows the columns picked in the Columns menu and keeps them in the address', async ({
@@ -59,7 +61,7 @@ test('shows the columns picked in the Columns menu and keeps them in the address
     // An open menu hides the page from role queries, so the table is found by tag.
     const table = page.locator('table');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/customers?search=${encodeURIComponent(name)}`);
+    await openPage(page, `/customers?search=${encodeURIComponent(name)}`);
     await expect(page.getByRole('link', { name })).toBeVisible();
     await expect(table.locator('th', { hasText: 'Email' })).toBeVisible();
     await expect(table.locator('th', { hasText: 'Consent' })).toHaveCount(0);
@@ -95,7 +97,8 @@ test('shows the columns picked in the Columns menu and keeps them in the address
 
     await page.setViewportSize({ width: 360, height: 800 });
     await page.keyboard.press('Escape');
-    await page.goto(
+    await openPage(
+      page,
       `/customers?search=${encodeURIComponent(name)}&columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Corders%2Cspent%2Clast_purchase%2Csource%2Ctags%2Cconsent`,
     );
     await expect(page.getByRole('listitem').getByText('arif@example.test')).toBeVisible();

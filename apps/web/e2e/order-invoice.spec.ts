@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('opens the saved invoice in a new tab and prints the loaded order', async ({
   page,
   context,
@@ -73,7 +75,7 @@ test('opens the saved invoice in a new tab and prints the loaded order', async (
         [randomUUID(), storeId, orderId, variantId],
       );
 
-      await page.goto(`/orders?selected=${orderId}`);
+      await openPage(page, `/orders?selected=${orderId}`);
       const drawer = page.getByRole('dialog', { name: 'Order #1054' });
       const [invoice] = await Promise.all([
         context.waitForEvent('page'),

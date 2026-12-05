@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 
 import type { NagadShopCredential } from '@dakly/contracts/payments';
 
+import { openPage } from './page-ready';
+
 test.use({ deviceScaleFactor: 1 });
 
 test('connects a shop sandbox account and clears the keys after saving', async ({
@@ -47,7 +49,7 @@ test('connects a shop sandbox account and clears the keys after saving', async (
       new URL(response.url()).pathname === '/api/payment-gateways/nagad' &&
       response.request().method() === 'GET',
   );
-  await page.goto('/billing/shop-payments');
+  await openPage(page, '/billing/shop-payments');
   expect((await accountsResponse).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: 'Shop payments' })).toBeVisible();
   const privateKey = page.getByLabel('Merchant private key');
@@ -119,7 +121,7 @@ test('replaces keys for the existing mode without exposing saved credentials', a
     });
   });
 
-  await page.goto('/billing/shop-payments');
+  await openPage(page, '/billing/shop-payments');
   const replace = page.getByRole('button', { name: 'Replace Sandbox keys' });
   await replace.click();
   const dialog = page.getByRole('dialog', { name: 'Replace Sandbox Nagad keys' });

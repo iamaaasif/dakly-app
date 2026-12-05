@@ -5,6 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const samplePhoto =
@@ -228,7 +230,7 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
     );
     await page.clock.setFixedTime(new Date(`${calendarYear}-11-06T10:00:00+06:00`));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/social/posts');
+    await openPage(page, '/social/posts');
     await expect(page.getByRole('heading', { name: 'My posts', level: 1 })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reconnect @urbantrend.bd' })).toContainText(
       '7 scheduled Instagram posts',
@@ -279,7 +281,7 @@ test('shows scheduled and published posts on a calendar', async ({ page, context
 
     // A phone starts on the list, because the month grid is too small to read.
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('/social/posts');
+    await openPage(page, '/social/posts');
     await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -332,7 +334,7 @@ test('moves a scheduled post to another day by dragging it', async ({ page, cont
       [storeId, post.rows[0]!.id, account.rows[0]!.id],
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/social/posts?view=month&date=2099-03-01');
+    await openPage(page, '/social/posts?view=month&date=2099-03-01');
     await page
       .getByRole('button', { name: /Drag me to Friday/ })
       .dragTo(
@@ -371,7 +373,7 @@ test('asks to connect a channel when none is connected', async ({ page, context,
     { name: 'dakly_session', value: fixture.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
   ]);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/social/posts');
+  await openPage(page, '/social/posts');
   await expect(page.getByRole('heading', { name: 'Connect your channel' })).toBeVisible();
   await page.getByRole('link', { name: 'Connect with channel' }).click();
   await expect(page).toHaveURL(/\/social$/);

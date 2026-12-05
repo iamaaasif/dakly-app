@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ deviceScaleFactor: 1 });
 
 test('shows the verified shop plan beside its name at both widths', async ({
@@ -44,7 +46,7 @@ test('shows the verified shop plan beside its name at both widths', async ({
       data: { storeId },
     });
     expect(selected.status()).toBe(204);
-    await page.goto('/dashboard');
+    await openPage(page, '/dashboard');
     await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
 
     const chooser = page.getByRole('combobox', { name: 'Current shop' });

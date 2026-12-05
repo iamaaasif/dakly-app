@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('shows profit from marketing orders and leaves out orders without a cost price', async ({
   page,
   context,
@@ -86,7 +88,7 @@ test('shows profit from marketing orders and leaves out orders without a cost pr
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/analytics?tab=profit');
+    await openPage(page, '/analytics?tab=profit');
 
     // 2,00,000 − goods 70,000 − delivery 7,000 − messages 5,000 = ৳1,180; the third order has an unknown cost.
     await expect(page.getByRole('heading', { name: 'Profit from marketing' })).toBeVisible();

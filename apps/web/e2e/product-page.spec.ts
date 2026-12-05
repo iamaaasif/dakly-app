@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('adds a product on a full page and keeps Save in the top bar', async ({
@@ -52,7 +54,7 @@ test('adds a product on a full page and keeps Save in the top bar', async ({
     });
     expect(activated.status()).toBe(204);
 
-    await page.goto('/products');
+    await openPage(page, '/products');
     await page.locator('header').getByRole('button', { name: 'Add product', exact: true }).click();
     await page.getByRole('button', { name: /More details/ }).click();
     await expect(page).toHaveURL(/\/products\/new$/);

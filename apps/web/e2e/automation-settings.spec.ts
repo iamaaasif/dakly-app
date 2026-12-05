@@ -7,6 +7,8 @@ import type { AutomationDetailResponse } from '@dakly/contracts/automations';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('publishes ready settings and keeps a refused draft saved', async ({
   page,
   context,
@@ -21,7 +23,7 @@ test('publishes ready settings and keeps a refused draft saved', async ({
   const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
   const ids: string[] = [];
   try {
-    await page.goto('/automations/new');
+    await openPage(page, '/automations/new');
     await page.getByRole('button', { name: 'Use workflow Welcome new subscribers' }).click();
     await expect(page).toHaveURL(/\/automations\/[\da-f-]{36}\/canvas$/);
     const id = new URL(page.url()).pathname.split('/').at(-2)!;
@@ -91,7 +93,7 @@ test('publishes ready settings and keeps a refused draft saved', async ({
     expect(unready.status()).toBe(201);
     const { id: draftId } = (await unready.json()) as { id: string };
     ids.push(draftId);
-    await page.goto(`/automations/${draftId}/canvas`);
+    await openPage(page, `/automations/${draftId}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
     await expect(unit).toHaveText('hours');
     await delay.fill('1.5');

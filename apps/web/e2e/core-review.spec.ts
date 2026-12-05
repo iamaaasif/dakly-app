@@ -3,6 +3,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { scrubPage } from './auth-browser';
+import { openPage } from './page-ready';
 
 test.use({ screenshot: 'off' });
 type ReviewFixture = {
@@ -53,7 +54,7 @@ test('fences two real support delegations and discards stale drafts and late res
       { name: 'dakly_session', value: f.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
     ]);
     await exchange(context, f.grantIds[0]!, f);
-    await page.goto('/support');
+    await openPage(page, '/support');
     await expect(page.getByLabel('Active Dakly support access')).toContainText('North 1');
     await page.getByLabel('Name', { exact: true }).fill('Stale A draft');
     await page.getByLabel('Phone', { exact: true }).fill('01812345678');
@@ -81,7 +82,7 @@ test('fences two real support delegations and discards stale drafts and late res
       await route.continue().catch(() => undefined);
     });
     await exchange(context, f.grantIds[1]!, f);
-    await other.goto('/support');
+    await openPage(other, '/support');
     await expect(other.getByLabel('Active Dakly support access')).toContainText('North 2');
     const stale = page.waitForResponse(
       (response) =>
@@ -137,7 +138,7 @@ test('keeps an off-page current shop readable and loads picker pages deliberatel
       { name: 'dakly_session', value: f.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
     ]);
     await page.setViewportSize({ width: 360, height: 900 });
-    await page.goto('/security');
+    await openPage(page, '/security');
     const chooser = page.getByRole('combobox', { name: 'Current shop' });
     await expect(chooser).toHaveValue(f.storeIds.at(-1)!);
     await expect(chooser.locator('option')).toHaveCount(52);

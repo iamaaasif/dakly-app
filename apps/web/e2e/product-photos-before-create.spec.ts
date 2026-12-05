@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 // A 1x1 PNG that differs from the fixture, so the two photos have different bytes.
@@ -51,7 +53,7 @@ test('adds photos before the product exists, reorders them and attaches them on 
     });
     expect(activated.status()).toBe(204);
 
-    await page.goto('/products/new');
+    await openPage(page, '/products/new');
     await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible();
     await page.getByLabel('Title', { exact: true }).fill('Photo first scarf');
     await page.getByLabel('Regular price', { exact: true }).fill('900');

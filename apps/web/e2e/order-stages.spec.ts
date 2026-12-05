@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/ord-5-fulfilment');
 
 async function capture(page: Page, name: string) {
@@ -79,7 +81,7 @@ test('records manual dispatch, a partly delivered parcel and the COD actually co
       [randomUUID(), storeId, orderId, variantId, panjabi, randomUUID(), largerVariant],
     );
 
-    await page.goto('/orders?stage=to_pack');
+    await openPage(page, '/orders?stage=to_pack');
     const opener = page.getByRole('link', { name: 'Book courier for order #1050' });
     await opener.click();
     const detail = page.getByRole('dialog', { name: 'Order #1050' });

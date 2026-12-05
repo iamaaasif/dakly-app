@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('builds a variants grid and records inline stock edits', async ({
@@ -93,7 +95,7 @@ test('builds a variants grid and records inline stock edits', async ({
     });
     expect(activated.status()).toBe(204);
 
-    await page.goto('/products/new');
+    await openPage(page, '/products/new');
     await page.getByLabel('Title', { exact: true }).fill(name);
     await page.getByLabel('Regular price', { exact: true }).fill('1200');
     await page.getByLabel('Product cost', { exact: true }).fill('650');

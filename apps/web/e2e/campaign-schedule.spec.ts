@@ -8,6 +8,7 @@ import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
 import { seedMessengerPage, seedMessengerRecipient } from './campaign-fixtures';
+import { openPage } from './page-ready';
 
 async function capture(page: Page, screen: string, fullPage = false) {
   const evidence = process.env.CAMP4_SCREENSHOT_DIR;
@@ -106,7 +107,7 @@ test('suggests a send time from past receipts, approves, and confirms', async ({
     expect(created.status()).toBe(201);
     campaignId = ((await created.json()) as CampaignResponse).id;
 
-    await page.goto(`/campaigns/${campaignId}?step=schedule`);
+    await openPage(page, `/campaigns/${campaignId}?step=schedule`);
     await expect(page.getByRole('heading', { name: 'When should it go out?' })).toBeVisible();
     const recommended = page.getByRole('radio', { name: /Recommended time/ });
     await expect(recommended).toBeVisible();

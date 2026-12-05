@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('the WhatsApp sign-up dialog offers a new number or the WhatsApp Business app number', async ({
@@ -31,7 +33,7 @@ test('the WhatsApp sign-up dialog offers a new number or the WhatsApp Business a
     [360, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto('/integrations');
+    await openPage(page, '/integrations');
     await page
       .getByRole('region', { name: 'WhatsApp' })
       .getByRole('button', { name: 'Connect WhatsApp' })

@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -89,7 +91,7 @@ test('lists who owes, collects a payment and adds baki by phone', async ({
     };
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/due-book');
+    await openPage(page, '/due-book');
     await expect(page.getByText('৳7,930')).toBeVisible();
     await expect(page.getByText('5 customers', { exact: true })).toBeVisible();
     await expect(page.getByText('৳5,300')).toBeVisible();

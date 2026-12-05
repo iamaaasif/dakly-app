@@ -8,6 +8,8 @@ import type {
   AnalyticsAiVersionsResponse,
 } from '@dakly/contracts/analytics';
 
+import { openPage } from './page-ready';
+
 test.use({ deviceScaleFactor: 1 });
 
 test('shows the prompt version outcome report at desktop and phone widths', async ({
@@ -75,7 +77,7 @@ test('shows the prompt version outcome report at desktop and phone widths', asyn
       headers: { 'x-session-context': route.request().headers()['x-session-context']! },
     });
   });
-  await page.goto('/analytics?tab=ai-agent&period=30');
+  await openPage(page, '/analytics?tab=ai-agent&period=30');
   const section = page.getByRole('region', { name: 'Outcomes by prompt version' });
   await expect(section.getByRole('heading', { name: 'chat-reply.v23' })).toBeVisible({
     timeout: 15_000,

@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('an owner records a Nagad refund and sees the new COD balance', async ({
   page,
   context,
@@ -43,7 +45,7 @@ test('an owner records a Nagad refund and sees the new COD balance', async ({
     );
 
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto(`/orders?selected=${orderId}`);
+    await openPage(page, `/orders?selected=${orderId}`);
     const order = page.getByRole('dialog', { name: 'Order #2408' });
     await order.getByRole('button', { name: 'Record refund' }).click();
     const refund = page.getByRole('dialog', { name: 'Record Nagad refund' });

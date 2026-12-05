@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { test, expect, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-12-picture-step');
@@ -77,7 +79,7 @@ test('draws the post picture in a style and changes it by prompt', async ({
     }),
   );
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/social/posts/new');
+  await openPage(page, '/social/posts/new');
   await page.getByRole('combobox', { name: 'Product' }).click();
   await page.getByRole('option', { name: 'Ladies High Heel Sandal' }).click();
   await page.getByRole('button', { name: /Write my Post/ }).click();

@@ -5,6 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-5-content-studio-library');
@@ -63,7 +65,7 @@ test('lists saved writing, filters it and deletes a piece', async ({ page, conte
       [storeId],
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/content-studio?tab=library');
+    await openPage(page, '/content-studio?tab=library');
     await expect(page.getByRole('article')).toHaveCount(5);
     await capture(page, 'library');
 
@@ -73,7 +75,7 @@ test('lists saved writing, filters it and deletes a piece', async ({ page, conte
     await expect(page.getByRole('article')).toHaveCount(1);
     await expect(page).toHaveURL(/group=messages&q=eid/);
 
-    await page.goto('/content-studio?tab=library');
+    await openPage(page, '/content-studio?tab=library');
     await page.getByRole('button', { name: 'Delete SMS' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByRole('article')).toHaveCount(4);

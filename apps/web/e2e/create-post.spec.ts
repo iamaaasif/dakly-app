@@ -5,6 +5,8 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/dsn-20-post-wizard');
@@ -81,7 +83,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
       }),
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/social/posts/new');
+    await openPage(page, '/social/posts/new');
     await expect(
       page.getByRole('heading', { name: 'Create a Facebook post', level: 1 }),
     ).toBeVisible();
@@ -207,7 +209,7 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
         json: { code: 'CONTENT_INVALID', message: 'Could not write options with those details' },
       }),
     );
-    await page.goto('/social/posts/new');
+    await openPage(page, '/social/posts/new');
     await page.getByRole('button', { name: /Write my Post/ }).click();
     await page.getByRole('textbox', { name: 'Post text' }).fill('Typed by a person');
     await page.getByRole('button', { name: 'Save draft' }).click();

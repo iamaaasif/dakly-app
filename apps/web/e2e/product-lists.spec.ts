@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('manages categories and brands, filters by them and bulk edits them', async ({
@@ -62,7 +64,7 @@ test('manages categories and brands, filters by them and bulk edits them', async
     expect((await request('/me/active-store', { storeId })).status()).toBe(204);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.goto('/products/lists');
+    await openPage(page, '/products/lists');
     await expect(page.getByText('No categories yet.')).toBeVisible();
     await expect(page.getByText('No brands yet.')).toBeVisible();
     await capture('lists-empty');
@@ -86,7 +88,7 @@ test('manages categories and brands, filters by them and bulk edits them', async
       products.push(await response.json());
     }
 
-    await page.goto('/products/lists');
+    await openPage(page, '/products/lists');
     await expect(page.getByLabel('Name of Accessories')).toBeVisible();
     // A name that exists already is refused with a message on the row.
     const row = page.getByRole('listitem').filter({ has: page.getByLabel('Name of Accessories') });
@@ -96,14 +98,14 @@ test('manages categories and brands, filters by them and bulk edits them', async
     await expect(row.getByRole('button', { name: 'Delete' })).toBeDisabled();
     await capture('lists-in-use');
 
-    await page.goto('/products');
+    await openPage(page, '/products');
     await expect(page.getByRole('table', { name: 'Products' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Category' }).click();
     await page.getByRole('option', { name: 'Men', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Products' }).getByRole('row')).toHaveCount(2);
     await capture('filters');
 
-    await page.goto('/products');
+    await openPage(page, '/products');
     await page.getByLabel('Select all products on this page').check();
     await page.getByRole('button', { name: 'Edit in grid' }).click();
     await expect(page.getByRole('table', { name: 'Edit products in a grid' })).toBeVisible();

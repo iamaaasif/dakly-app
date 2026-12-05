@@ -7,6 +7,8 @@ import { expect, test, type Locator } from '@playwright/test';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('filters product readiness, adjusts stock and drops drafts when the shop changes', async ({
@@ -97,7 +99,7 @@ test('filters product readiness, adjusts stock and drops drafts when the shop ch
     expect((await request('/me/active-store', { storeId: fixture.storeIds[0] })).status()).toBe(
       204,
     );
-    await page.goto('/products');
+    await openPage(page, '/products');
     await expect(emptyHeading).toBeVisible();
     await capture('empty', redesignEvidence, { target: emptyAddProduct });
 
@@ -177,7 +179,7 @@ test('filters product readiness, adjusts stock and drops drafts when the shop ch
     fileIds.push(issued.fileId);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/products');
+    await openPage(page, '/products');
     await expect(page.getByRole('table', { name: 'Products' })).toBeVisible();
     await expect(page.getByRole('table').getByRole('row')).toHaveCount(4);
     await expect(
@@ -280,7 +282,7 @@ test('filters product readiness, adjusts stock and drops drafts when the shop ch
     await expect(page.getByText('No products on this page')).toBeVisible();
     await expect(page.getByRole('button', { name: /Adjust stock/ })).toHaveCount(0);
 
-    await page.goto('/products');
+    await openPage(page, '/products');
     await expect(emptyHeading).toBeVisible();
     await expect(emptyAddProduct).toHaveCount(0);
   } finally {
@@ -379,7 +381,7 @@ for (const mode of ['editable', 'read-only'] as const) {
           [fixture.storeIds[0], session.user.id],
         );
       await page.setViewportSize({ width: 360, height: 800 });
-      await page.goto('/products?search=Long');
+      await openPage(page, '/products?search=Long');
       if (mode === 'editable') {
         const trigger = page.getByRole('button', {
           name: `Adjust stock for ${name}, ${label}`,

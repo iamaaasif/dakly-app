@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { scrubPage } from './auth-browser';
+import { openPage } from './page-ready';
 
 async function captureAtBothSizes(page: Page, name: string) {
   const evidence = process.env.ANA3_EVIDENCE;
@@ -189,7 +190,7 @@ test('shows the overview from the glossary reports and keeps the period and togg
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/analytics');
+    await openPage(page, '/analytics');
 
     await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
     await expect(page.getByText(/^from \d+ orders in the last 30 days$/)).toBeVisible();
@@ -217,12 +218,12 @@ test('shows the overview from the glossary reports and keeps the period and togg
       ['channels', page.getByRole('heading', { name: 'WhatsApp' })],
       ['social', page.getByText('Thank you for 18,000 followers.', { exact: false })],
     ] as const) {
-      await page.goto(`/analytics?tab=${tab}`);
+      await openPage(page, `/analytics?tab=${tab}`);
       await expect(ready).toBeVisible();
       await captureAtBothSizes(page, tab);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/analytics?tab=campaigns');
+    await openPage(page, '/analytics?tab=campaigns');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Download' }).click(),
@@ -231,7 +232,7 @@ test('shows the overview from the glossary reports and keeps the period and togg
       /^dakly-analytics-campaigns-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/,
     );
 
-    await page.goto('/analytics');
+    await openPage(page, '/analytics');
     await expect(
       page.getByText(/For campaign and workflow messages, your window is 7 days/),
     ).toBeVisible();
@@ -262,7 +263,7 @@ test('shows the overview from the glossary reports and keeps the period and togg
     await captureAtBothSizes(page, 'recalculating');
     await page.unroute('**/api/store/attribution');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/analytics');
+    await openPage(page, '/analytics');
     await page.getByRole('checkbox', { name: 'Compare with before' }).click();
     await expect(page).toHaveURL(/compare=off/);
     await expect(page.getByText(/vs the 30 days before/)).toHaveCount(0);

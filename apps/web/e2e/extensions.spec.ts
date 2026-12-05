@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('turns an extension off and on from its card', async ({ page, context, baseURL }) => {
@@ -56,7 +58,7 @@ test('turns an extension off and on from its card', async ({ page, context, base
     await mkdir(evidence, { recursive: true });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/extensions');
+    await openPage(page, '/extensions');
     const pages = [
       ['Sales', 'Orders'],
       ['Chats', 'Chats'],

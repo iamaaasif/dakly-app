@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('opens the AI Agent page, saves a switch and keeps it after a reload', async ({
@@ -41,7 +43,7 @@ test('opens the AI Agent page, saves a switch and keeps it after a reload', asyn
         })
       ).status(),
     ).toBe(204);
-    await page.goto('/chats');
+    await openPage(page, '/chats');
     await page.getByRole('link', { name: 'Sales Agent' }).click();
     await expect(page).toHaveURL(/ai-agent/);
     const drawer = page.getByRole('main');
@@ -133,7 +135,7 @@ test('shows practice mode, keeps the person informed during Go live and survives
       await route.fulfill({ status: 502, body: 'Bad gateway' });
     });
 
-    await page.goto('/ai-agent?tab=go-live');
+    await openPage(page, '/ai-agent?tab=go-live');
     const drawer = page.getByRole('main');
     await expect(drawer.getByText('Practice')).toBeVisible();
     await drawer
@@ -234,7 +236,7 @@ test('lists Knowledge, adds an answer and a link, and deletes one', async ({
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/ai-agent');
+    await openPage(page, '/ai-agent');
     const drawer = page.getByRole('main');
     await expect(drawer.getByText('Where is your showroom?')).toBeVisible();
     await expect(drawer.getByText('Return policy.pdf')).toBeVisible();
@@ -271,7 +273,7 @@ test('lists Knowledge, adds an answer and a link, and deletes one', async ({
     await drawer.getByRole('button', { name: 'Delete Exchange' }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(drawer.getByText('Exchange', { exact: true })).toBeHidden();
-    await page.goto('/ai-agent/knowledge/new');
+    await openPage(page, '/ai-agent/knowledge/new');
     await page.getByRole('combobox', { name: 'Knowledge Type' }).click();
     await page.getByRole('option', { name: 'Upload PDF' }).click();
     await capture(page, 'knowledge-add-pdf');
@@ -342,7 +344,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
         json: answers[question] ?? { kind: 'handover', reason: 'refund' },
       });
     });
-    await page.goto('/ai-agent?tab=test');
+    await openPage(page, '/ai-agent?tab=test');
     const drawer = page.getByRole('main');
     await expect(drawer.getByRole('tab', { name: 'Test the Agent' })).toBeVisible();
     await capture(page, 'test');
@@ -466,7 +468,7 @@ test('shows the rated replies in the Feedback tab and filters them', async ({
       headers: { Origin: baseURL! },
       data: { storeId },
     });
-    await page.goto('/ai-agent?tab=feedback');
+    await openPage(page, '/ai-agent?tab=feedback');
     const drawer = page.getByRole('main');
     await expect(drawer.getByText('Habib Rahman')).toBeVisible();
     await expect(drawer.getByText('Sadia Islam')).toBeVisible();

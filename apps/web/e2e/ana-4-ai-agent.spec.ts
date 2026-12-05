@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('shows what the AI agent did from chats, orders and AI runs', async ({
   page,
   context,
@@ -85,7 +87,7 @@ test('shows what the AI agent did from chats, orders and AI runs', async ({
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/analytics?tab=ai-agent');
+    await openPage(page, '/analytics?tab=ai-agent');
 
     const figures = page.getByRole('list', { name: 'Key figures' });
     await expect(figures.getByText('12', { exact: true })).toBeVisible();

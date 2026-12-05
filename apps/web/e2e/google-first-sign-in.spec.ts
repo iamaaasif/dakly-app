@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('a first Google sign-in finishes at the business step and starts on the free plan', async ({
@@ -22,13 +24,13 @@ test('a first Google sign-in finishes at the business step and starts on the fre
     });
     expect(signIn.status()).toBe(204);
 
-    await page.goto('/dashboard');
+    await openPage(page, '/dashboard');
     await expect(page).toHaveURL(`${baseURL}/sign-up/business`);
     await expect(page.getByRole('heading', { name: 'Tell us about your business' })).toBeVisible();
     await expect(page.getByLabel('Your name')).toHaveValue('Rina Akter');
     await expect(page.getByLabel('Your name')).toHaveJSProperty('readOnly', true);
     // The old setup address leads to the same step.
-    await page.goto('/setup');
+    await openPage(page, '/setup');
     await expect(page).toHaveURL(`${baseURL}/sign-up/business`);
 
     for (const width of [1440, 360]) {
@@ -60,7 +62,7 @@ test('a first Google sign-in finishes at the business step and starts on the fre
       },
     ]);
 
-    await page.goto('/sign-up/business');
+    await openPage(page, '/sign-up/business');
     await expect(page).toHaveURL(`${baseURL}/dashboard`);
   } finally {
     await database.pool.end();

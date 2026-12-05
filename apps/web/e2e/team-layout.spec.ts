@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 test('keeps roles and the complete permission form usable at phone and desktop widths', async ({
   page,
@@ -10,7 +12,7 @@ test('keeps roles and the complete permission form usable at phone and desktop w
   await context.addCookies([
     { name: 'dakly_session', value: team.token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
   ]);
-  await page.goto('/team?tab=roles');
+  await openPage(page, '/team?tab=roles');
   const create = page.getByRole('button', { name: 'Create role', exact: true });
   await expect(create).toBeVisible();
   for (const width of [360, 1280]) {

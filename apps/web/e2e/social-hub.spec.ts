@@ -5,6 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const samplePhoto =
@@ -97,7 +99,7 @@ test('shows accounts, drafts and the reconnect banner', async ({ page, context, 
       route.fulfill({ contentType: 'image/png', body: Buffer.from(samplePhoto, 'base64') }),
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/social');
+    await openPage(page, '/social');
     await expect(page.getByRole('heading', { name: 'Social hub', level: 1 })).toBeVisible();
     const channels = page.getByRole('region', { name: 'Connected channels' });
     await expect(channels.getByText('Access expired')).toBeVisible();
