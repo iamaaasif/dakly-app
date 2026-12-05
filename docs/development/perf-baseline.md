@@ -118,4 +118,4 @@ Main-thread blocking after first paint, measured in Playwright at 360 x 640, 4x 
 
 `/chats` did not move: the list, conversation, composer and customer panel are all on screen at first paint, so little of it can leave the first load. LCP on `/dashboard` (about 3.9 s) and `/chats` (about 4.8 s) is unchanged because it waits on data, not on script size. That is the next piece of work.
 
-What now loads on demand: the AI agent tabs, comments view, template reply panel, order detail sheet, order export menu, product import, quick add, restock and bulk edit dialogs, the six analytics report tabs other than overview, the three campaign channel drafts, the notification list and the Ask Dakly panel.
+What now loads on demand: the AI agent tabs, comments view, template reply panel, order detail sheet, order export menu, product import, quick add and bulk edit dialogs, the six analytics report tabs other than overview, the three campaign channel drafts, the notification list and the Ask Dakly panel.

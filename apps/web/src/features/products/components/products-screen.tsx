@@ -11,12 +11,14 @@ import { parseProductsScreen } from '../products-url';
 import { useBulkSelection } from '../use-bulk-selection';
 import { ProductBulkSection } from './product-bulk-section';
 import { ProductResults } from './product-results';
+import { RestockDialog } from './restock-dialog';
 import { StorePage } from '@/components/store-page';
 import { handOffProductChange, useHandedOffProductChange } from '@/lib/assistant-product-handoff';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
 
-// Dialogs open on a tap, so each loads when first needed.
+// Dialogs open on a tap, so each loads when first needed. The restock dialog stays in the
+// page because it reads the focused opener when it mounts, and a late mount loses it.
 const ImportProductsDialog = dynamic(() =>
   import('./import-products-dialog').then((m) => m.ImportProductsDialog),
 );
@@ -24,7 +26,6 @@ const ProductBulkPanel = dynamic(() =>
   import('./product-bulk-panel').then((m) => m.ProductBulkPanel),
 );
 const QuickAddModal = dynamic(() => import('./quick-add-modal').then((m) => m.QuickAddModal));
-const RestockDialog = dynamic(() => import('./restock-dialog').then((m) => m.RestockDialog));
 
 type ProductsScreenProps = {
   query: ProductListQuery;
