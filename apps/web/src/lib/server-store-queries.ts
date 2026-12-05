@@ -1,7 +1,6 @@
 import { dehydrate, QueryClient, type DehydratedState } from '@tanstack/react-query';
 import { cookies } from 'next/headers';
 
-
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { ApiError, readJson } from '@dakly/ui/api-client';
 
