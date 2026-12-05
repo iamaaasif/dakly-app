@@ -10,7 +10,6 @@ const urlChanged = 'dakly:urlchange';
 // Once the address has changed in the browser, the props from the last server render may be for
 // an older address, such as after a shop switch remounts the screen, so they are no longer used.
 let changedInBrowser = false;
-const parserWarmUpMilliseconds = 2000;
 
 function subscribe(onChange: () => void) {
   const markChanged = () => {
@@ -51,7 +50,7 @@ export function useUrlQuery<Value>(
 type Parse<Value> = (raw: Record<string, string>) => Value | undefined;
 
 // The same as useUrlQuery, for a parser that pulls in zod. The first paint uses the value the
-// server parsed, so the parser loads a moment after the page settles, or at once if the address
+// server parsed, so the parser loads in idle time right after hydration, or at once if the address
 // changes before that, and until it arrives the server value stays on screen.
 export function useLazyUrlQuery<Value>(
   initial: Value,
@@ -65,10 +64,12 @@ export function useLazyUrlQuery<Value>(
       void loadParse().then((loaded) => {
         if (current) setParse(() => loaded);
       });
-    const timer = window.setTimeout(load, unchanged ? parserWarmUpMilliseconds : 0);
+    // Idle time after hydration, so a tap soon after the page opens finds the parser loaded.
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
+    if (unchanged) idle(load, { timeout: 1000 });
+    else load();
     return () => {
       current = false;
-      window.clearTimeout(timer);
     };
     // The loader is a module-level function that never changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
