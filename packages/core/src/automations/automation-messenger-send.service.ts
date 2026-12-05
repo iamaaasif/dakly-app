@@ -318,10 +318,7 @@ export class AutomationMessengerSendService {
         const prepared = await this.orderText.prepare(storeId, orderId, text);
         let body = text;
         if (prepared) body = preview ? prepared.counted : await prepared.render();
-        return body.replace(
-          /\{(?:first_name|link|last_product|recommended_product|bought_together_product)\}/g,
-          (field) => replacements.get(field) ?? field,
-        );
+        return body.replace(/\{\w+\}/g, (field) => replacements.get(field) ?? field);
       },
     };
   }
