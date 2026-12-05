@@ -4,7 +4,7 @@ import type { ConfirmationOutcome, ConfirmationView } from './order-confirmation
 
 // This page is served without the web app's stylesheet, so the values below repeat the theme
 // tokens in docs/design/theme.md once: action, on-primary and input-border.
-const STYLE = `:root{--action:#C24F04;--on-primary:#FFFFFF;--input-border:#8F8178}
+const STYLE = `:root{--action:#0049F7;--on-primary:#FFFFFF;--input-border:#737373}
 body{font-family:system-ui,sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem;line-height:1.5}
 table{width:100%;border-collapse:collapse}td{padding:.25rem 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}
 .total td{border-top:1px solid;font-weight:600}.actions{display:flex;gap:.75rem;margin-top:1.5rem}

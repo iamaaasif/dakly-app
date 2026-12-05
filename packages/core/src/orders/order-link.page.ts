@@ -7,7 +7,7 @@ import type { OrderLinkView } from './order-link.service';
 // Served without the web app's stylesheet, so the values repeat the theme tokens in
 // docs/design/theme.md: background, surface, surface-muted, border, text, text-muted, action,
 // on-primary, input-border, danger, danger-soft, success, success-soft.
-const STYLE = `:root{--background:#FAF9F5;--surface:#FFFFFF;--muted:#F3EFEB;--border:#EEE8E3;--text:#211A16;--text-muted:#766C65;--action:#C24F04;--on-primary:#FFFFFF;--input-border:#8F8178;--danger:#B4231A;--danger-soft:#FDECEA;--success:#14663D;--success-soft:#E6F4EC}
+const STYLE = `:root{--background:#F0F0F0;--surface:#FFFFFF;--muted:#F7F7F7;--border:#DBDBDB;--text:#0E0E0E;--text-muted:#525252;--action:#0049F7;--on-primary:#FFFFFF;--input-border:#737373;--danger:#991B1B;--danger-soft:#FEF2F2;--success:#065F46;--success-soft:#ECFDF3}
 *{box-sizing:border-box}input{accent-color:var(--action)}body{margin:0;background:var(--background);color:var(--text);font:14px/22px system-ui,sans-serif}
 main{max-width:34rem;margin:0 auto;padding:1rem 1rem 2rem}
 header{display:flex;align-items:center;gap:.75rem;padding:.5rem 0 1rem}
