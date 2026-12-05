@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { Button } from '@dakly/ui/button';
@@ -11,6 +10,8 @@ import { ShopDetailTabs } from './shop-detail-tabs';
 import { ShopStatus } from './shop-status';
 import { ShopSuspensionBanner } from './shop-suspension-banner';
 import { formatDate } from '@/lib/format-date';
+import { BackLink } from '@/platform/layout/staff-page';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 type Props = {
   storeId: string;
@@ -36,11 +37,9 @@ export function ShopDetailScreen({
 }: Props) {
   const { data: shop, error, isPending, isFetching, refetch } = useShop(storeId, canReviewAbuse);
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4">
-      <Link href="/shops" className="text-action underline">
-        All shops
-      </Link>
-      {isPending ? <p role="status">Loading shop…</p> : null}
+    <main className="mx-auto max-w-4xl space-y-5 px-4 py-4 md:px-6 md:py-8 max-sm:[&_button:not([role=checkbox]):not([role=switch])]:min-h-11">
+      <BackLink href="/shops">All shops</BackLink>
+      {isPending ? <ListSkeleton label="Loading shop…" /> : null}
       {error ? (
         <div className="space-y-2">
           <p role="alert">{error.message}</p>
@@ -52,10 +51,10 @@ export function ShopDetailScreen({
       {shop && !error ? (
         <>
           <header className="space-y-1">
-            <h1 className="text-xl font-semibold">{shop.name}</h1>
+            <h1 className="text-page font-bold tracking-tight">{shop.name}</h1>
             <p className="flex flex-wrap items-center gap-2">
               <ShopStatus status={shop.status} />
-              <span className="text-muted">Signed up {formatDate(shop.createdAt)}</span>
+              <span className="text-text-muted">Signed up {formatDate(shop.createdAt)}</span>
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
               {canReviewAbuse ? (

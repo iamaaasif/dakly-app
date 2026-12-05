@@ -63,13 +63,7 @@ function ConversationQueue({ queue }: { queue: Queue }) {
         </h2>
         <p className="text-sm text-text-muted">Current chats across all connected channels.</p>
       </div>
-      {queue.error && (
-        <QueryError
-          message={queue.error.message}
-          onRetry={() => queue.refetch()}
-          retryLabel="Retry inbox counts"
-        />
-      )}
+      {queue.error && <QueryError message={queue.error.message} onRetry={() => queue.refetch()} />}
       {!data && queue.isPending && (
         <div role="status">
           <span className="sr-only">Loading inbox counts</span>

@@ -24,7 +24,7 @@ export function ShopFilters() {
       }}
     >
       <label className="space-y-1">
-        <span className="text-muted text-sm">Search shops</span>
+        <span className="text-sm text-text-muted">Search shops</span>
         <Input
           name="search"
           defaultValue={params.get('search') ?? ''}
@@ -32,7 +32,7 @@ export function ShopFilters() {
         />
       </label>
       <label className="space-y-1">
-        <span className="text-muted text-sm">Status</span>
+        <span className="text-sm text-text-muted">Status</span>
         <select
           name="status"
           defaultValue={params.get('status') ?? ''}

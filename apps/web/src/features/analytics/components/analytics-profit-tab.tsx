@@ -13,13 +13,7 @@ export function AnalyticsProfitTab({ view }: { view: AnalyticsView }) {
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading profit" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry profit"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const data = query.data;
   const profit = BigInt(data.profit.currentPoisha);
   return (

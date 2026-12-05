@@ -10,13 +10,7 @@ export function BrandProfileTab() {
   const profile = useBrandProfile();
   const { data: session } = useSessionContext();
   if (profile.error)
-    return (
-      <QueryError
-        message={profile.error.message}
-        onRetry={() => void profile.refetch()}
-        retryLabel="Retry Brand profile"
-      />
-    );
+    return <QueryError message={profile.error.message} onRetry={() => void profile.refetch()} />;
   if (!profile.data)
     return (
       <div role="status" className="space-y-4">

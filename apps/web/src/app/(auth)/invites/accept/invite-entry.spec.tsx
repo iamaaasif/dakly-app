@@ -196,7 +196,7 @@ it.each([
         Response.json({ error: { code: 'UNAVAILABLE', message: 'Unavailable' } }, { status: 503 }),
       ),
     );
-    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
     expect(totp.matches(':disabled')).toBe(true);
     await user.click(retry);
     await waitFor(() => expect(totp.matches(':disabled')).toBe(false));

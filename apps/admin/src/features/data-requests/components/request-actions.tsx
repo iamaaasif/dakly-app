@@ -10,7 +10,7 @@ export function RequestActions({ request, staffId, role }: Props) {
   if (request.status === 'open') return <ClaimForm requestId={request.id} />;
   if (request.status !== 'in_progress') return null;
   if (request.handledByStaffId !== staffId)
-    return <p className="text-muted">Another staff member has claimed this request.</p>;
+    return <p className="text-text-muted">Another staff member has claimed this request.</p>;
   return (
     <>
       {request.kind === 'store_delete' && role !== 'super_admin' ? (

@@ -85,9 +85,7 @@ export function KnowledgeTable({
         ) : null}
       </Toolbar>
       {view.rows.length === 0 ? (
-        <p className="border-t border-border p-6 text-center text-text-muted">
-          No knowledge matches that.
-        </p>
+        <p className="p-6 text-center text-text-muted">No knowledge matches that.</p>
       ) : (
         <KnowledgeRows
           shown={shown}
@@ -135,7 +133,7 @@ function SelectAll({ shown, selected, onChange }: SelectAllProps) {
 
 function Toolbar({ view, children }: { view: TableView; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 p-3">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
       <div className="relative min-w-48 flex-1 md:max-w-80">
         <Search
           aria-hidden="true"
@@ -200,6 +198,7 @@ function Pager({ view }: { view: TableView }) {
       <div className="flex items-center gap-2">
         <Button
           variant="secondary"
+          size="sm"
           disabled={view.current === 1}
           onClick={() => view.setPage(view.current - 1)}
         >
@@ -210,6 +209,7 @@ function Pager({ view }: { view: TableView }) {
         </span>
         <Button
           variant="secondary"
+          size="sm"
           disabled={view.current === view.pages}
           onClick={() => view.setPage(view.current + 1)}
         >

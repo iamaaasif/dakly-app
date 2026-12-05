@@ -12,6 +12,8 @@ import { StaffAccountActions } from './staff-account-actions';
 import { StaffInviteGuidance } from './staff-invite-guidance';
 import { adminApi } from '@/lib/api-client';
 import { formatDate } from '@/lib/format-date';
+import { StaffPage } from '@/platform/layout/staff-page';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 const roles: Record<StaffRosterEntry['role'], string> = {
   super_admin: 'Super admin',
@@ -25,16 +27,9 @@ const roles: Record<StaffRosterEntry['role'], string> = {
 export function StaffRoster() {
   const cursor = useSearchParams().get('cursor');
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4">
-      <Link href="/" className="inline-flex min-h-10 items-center text-action underline">
-        Staff home
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Staff accounts</h1>
-        <StaffInviteGuidance />
-      </div>
+    <StaffPage title="Staff accounts" actions={<StaffInviteGuidance />}>
       <RosterResults cursor={cursor} />
-    </main>
+    </StaffPage>
   );
 }
 
@@ -44,7 +39,7 @@ function RosterResults({ cursor }: { cursor: string | null }) {
     queryFn: () =>
       adminApi<StaffRosterPage>(cursor ? `staff?cursor=${encodeURIComponent(cursor)}` : 'staff'),
   });
-  if (roster.isPending) return <p role="status">Loading staff accounts…</p>;
+  if (roster.isPending) return <ListSkeleton label="Loading staff accounts…" />;
   if (roster.isError) {
     return (
       <div className="space-y-2">

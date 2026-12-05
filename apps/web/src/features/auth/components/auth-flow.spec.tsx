@@ -179,7 +179,7 @@ describe('Sign in', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Email or mobile number'), '01712345678');
     await user.type(screen.getByLabelText('Password'), 'password123');
-    await user.click(screen.getByRole('button', { name: /^Log in$/ }));
+    await user.click(screen.getByRole('button', { name: /^Sign in$/ }));
     await waitFor(() =>
       expect(screen.getByLabelText('Email or mobile number').getAttribute('aria-invalid')).toBe(
         'true',

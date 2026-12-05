@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -11,6 +10,7 @@ import {
 import { AbuseFilters } from './abuse-filters';
 import { AbuseQueueResults } from './abuse-queue-results';
 import { ResolveReportDialog } from './resolve-report-dialog';
+import { StaffPage } from '@/platform/layout/staff-page';
 
 export function AbuseQueue() {
   const params = new URLSearchParams(Object.fromEntries(useSearchParams()));
@@ -31,13 +31,7 @@ export function AbuseQueue() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4">
-      <Link href="/" className="inline-flex min-h-10 items-center text-action underline">
-        Staff home
-      </Link>
-      <h1 ref={title} tabIndex={-1} className="text-xl font-semibold">
-        Abuse reports
-      </h1>
+    <StaffPage title="Abuse reports" titleRef={title}>
       <AbuseFilters key={params.toString()} params={params} onChange={changeQueueUrl} />
       <p role="status" className={notice ? 'text-success' : 'sr-only'}>
         {notice}
@@ -70,7 +64,7 @@ export function AbuseQueue() {
           }}
         />
       ) : null}
-    </main>
+    </StaffPage>
   );
 }
 

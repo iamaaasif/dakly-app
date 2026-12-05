@@ -1,9 +1,5 @@
-import { Skeleton } from '@dakly/ui/skeleton';
+import { StaffPageSkeleton } from '@/platform/layout/staff-skeleton';
 
 export default function Loading() {
-  return (
-    <main className="mx-auto max-w-lg p-6">
-      <Skeleton className="h-40 w-full" />
-    </main>
-  );
+  return <StaffPageSkeleton label="Loading" />;
 }

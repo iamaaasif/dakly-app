@@ -22,13 +22,7 @@ export function RolePicker({ value, onChange, error, presentation = 'select' }: 
   const roles = useRoleOptions();
   if (roles.isPending) return <p role="status">Loading roles…</p>;
   if (roles.error)
-    return (
-      <QueryError
-        message={roles.error.message}
-        onRetry={() => void roles.refetch()}
-        retryLabel="Retry roles"
-      />
-    );
+    return <QueryError message={roles.error.message} onRetry={() => void roles.refetch()} />;
   const builtInRoles = roles.data.pages[0]?.builtInRoles ?? [];
   const customRoles = roles.data.pages.flatMap((page) => page.items);
   return (

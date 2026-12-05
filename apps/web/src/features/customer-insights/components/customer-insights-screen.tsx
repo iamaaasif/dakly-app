@@ -98,11 +98,7 @@ export function CustomerInsightsScreen({ source, view }: CustomerInsightsQuery) 
         </TabsList>
       </Tabs>
       {insights.error ? (
-        <QueryError
-          message={insights.error.message}
-          onRetry={() => void insights.refetch()}
-          retryLabel="Retry"
-        />
+        <QueryError message={insights.error.message} onRetry={() => void insights.refetch()} />
       ) : null}
       {insights.isPending ? <InsightsSkeleton /> : null}
       {insights.data ? (

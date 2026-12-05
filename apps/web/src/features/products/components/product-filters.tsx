@@ -22,7 +22,7 @@ import { useUrlRouter } from '@/lib/use-url-query';
 const searchSchema = productListBaseQuerySchema.pick({ search: true });
 const allValue = 'all';
 const readinessKeys = Object.keys(readinessLabels) as ProductReadiness[];
-const selectClass = 'w-auto min-w-36 bg-surface';
+const selectClass = 'w-auto min-w-36 bg-surface max-sm:flex-1';
 
 type ProductFiltersProps = { query: ProductListQuery };
 

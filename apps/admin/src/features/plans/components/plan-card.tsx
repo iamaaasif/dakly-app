@@ -27,22 +27,22 @@ export function PlanCard({ plan, canEdit }: { plan: AdminPlan; canEdit: boolean 
       {mode === 'view' ? (
         <>
           <dl className="grid grid-cols-2 gap-1">
-            <dt className="text-muted">Monthly</dt>
+            <dt className="text-text-muted">Monthly</dt>
             <dd>{formatMoney(plan.monthlyPricePoisha)}</dd>
-            <dt className="text-muted">Yearly</dt>
+            <dt className="text-text-muted">Yearly</dt>
             <dd>{formatMoney(plan.yearlyPricePoisha)}</dd>
-            <dt className="text-muted">Trial</dt>
+            <dt className="text-text-muted">Trial</dt>
             <dd>{plan.trialDays} days</dd>
             {Object.entries(plan.limits).map(([name, value]) => (
               <div key={name} className="contents">
-                <dt className="text-muted">{name.replaceAll('_', ' ')}</dt>
+                <dt className="text-text-muted">{name.replaceAll('_', ' ')}</dt>
                 <dd>{value}</dd>
               </div>
             ))}
           </dl>
-          <p className="text-muted">Changed {formatDate(plan.updatedAt)}</p>
+          <p className="text-text-muted">Changed {formatDate(plan.updatedAt)}</p>
           {canEdit && !retired ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="button" onClick={() => setMode('edit')}>
                 Edit {plan.name}
               </Button>

@@ -48,7 +48,9 @@ export function KnowledgeFileDrop({ label, accept, limit, file, onFile }: Knowle
         )}
       >
         <Upload aria-hidden="true" size={18} strokeWidth={1.75} className="text-text-muted" />
-        <span className="font-medium">{file ? file.name : 'Click or drag files to upload'}</span>
+        <span className="text-md font-medium">
+          {file ? file.name : 'Click or drag files to upload'}
+        </span>
         <span className="text-sm text-text-muted">{limit}</span>
       </button>
     </>

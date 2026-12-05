@@ -98,3 +98,11 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Why: The shell no longer loads zod (POL-14), so these three screens are the only routes where it still sits on the first load. Dashboard dropped from 323 to 229 KB gzip JS.
 - Expected change: Either move constants and label maps into files without schemas (for example `orders-constants.ts`), or build contracts as ESM with `"sideEffects": false` and pure-annotated schema declarations. The web app then imports the constants file and parses URLs with a lazily loaded schema.
 - Workaround in the UI: None. The screens keep working; they carry the extra weight.
+
+### Title for PDF and link knowledge
+
+- Screen: Add new Knowledge with Upload PDF or Website URL (POL-9, `ai-agent-design/add-pdf-1440.png`).
+- Missing: The design shows a Title field for every knowledge type. The create contract takes a title only for answers.
+- Why: Owners could name a PDF or link in the list instead of seeing the file name or address.
+- Expected API: `title` (optional string, up to 120 characters) on the `file` and `url` variants of `POST /knowledge-items`, returned as `title` in the item.
+- Workaround in the UI: The Title field is shown for answers only; PDF and link rows are listed by file name and address.

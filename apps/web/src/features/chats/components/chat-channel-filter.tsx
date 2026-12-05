@@ -31,7 +31,7 @@ export function ChatChannelFilter({
     query.channel && !connected.includes(query.channel) ? [...connected, query.channel] : connected;
   // One channel means nothing to choose between.
   if (channels.length < 2) return null;
-  const label = query.channel ? chatChannelLabels[query.channel] : 'All Channels';
+  const label = query.channel ? chatChannelLabels[query.channel] : 'All channels';
   const picker = (
     <Popover>
       <PopoverTrigger asChild>

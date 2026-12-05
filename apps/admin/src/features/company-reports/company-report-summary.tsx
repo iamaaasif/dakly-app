@@ -26,7 +26,7 @@ export function CompanyReportSummary({
           <h2 id="company-report-month" className="text-lg font-semibold">
             {formatMonth(report.month)}
           </h2>
-          <p className="text-muted text-sm">
+          <p className="text-sm text-text-muted">
             {current ? (
               <>
                 Month to date through{' '}

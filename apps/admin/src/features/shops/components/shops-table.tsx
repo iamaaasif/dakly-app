@@ -35,7 +35,7 @@ export function ShopsTable({ rows, canReviewAbuse }: ShopsListProps) {
             </TableCell>
             <TableCell>
               {shop.ownerName ?? 'No owner'}
-              <span className="text-muted block">{shop.ownerPhoneMasked}</span>
+              <span className="block text-text-muted">{shop.ownerPhoneMasked}</span>
             </TableCell>
             <TableCell>{shop.planName ?? 'No plan'}</TableCell>
             <TableCell>
@@ -69,13 +69,13 @@ export function ShopCards({ rows, canReviewAbuse }: ShopsListProps) {
               <ShopStatus status={shop.status} /> {shop.planName ?? 'No plan'} ·{' '}
               {formatMoney(shop.mrrPoisha)}
             </p>
-            <p className="text-muted">
+            <p className="text-text-muted">
               {shop.ownerName ?? 'No owner'} {shop.ownerPhoneMasked}
             </p>
             {canReviewAbuse ? (
               <ShopAbuseFlag storeId={shop.storeId} count={shop.openAbuseReports} />
             ) : null}
-            <p className="text-muted">Last active: {lastActive(shop)}</p>
+            <p className="text-text-muted">Last active: {lastActive(shop)}</p>
           </Card>
         </li>
       ))}

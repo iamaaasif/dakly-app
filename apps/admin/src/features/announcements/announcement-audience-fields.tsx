@@ -15,6 +15,7 @@ import { Input } from '@dakly/ui/input';
 
 import { adminApi } from '@/lib/api-client';
 import { shopsKeys } from '@/lib/shops-keys';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export const announcementSelectClass =
   'min-h-10 w-full rounded-md border border-input-border bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-surface-muted aria-invalid:border-danger';
@@ -49,7 +50,7 @@ export function useAnnouncementPlans() {
 function AnnouncementPlanField() {
   const { register } = useFormContext<ScheduleAnnouncementInput>();
   const plans = useAnnouncementPlans();
-  if (plans.isPending) return <p role="status">Loading plans…</p>;
+  if (plans.isPending) return <ListSkeleton label="Loading plans…" />;
   if (plans.isError)
     return (
       <Button variant="secondary" onClick={() => plans.refetch()}>
@@ -99,10 +100,10 @@ function AnnouncementShopsField() {
                 names={names}
                 onRemove={(id) => field.onChange(field.value.filter((value) => value !== id))}
               />
-              {shops.isPending ? <p role="status">Loading shops…</p> : null}
+              {shops.isPending ? <ListSkeleton label="Loading shops…" /> : null}
               {shops.isError ? (
                 <Button variant="secondary" onClick={() => shops.refetch()}>
-                  Retry shops
+                  Try again
                 </Button>
               ) : null}
               {shops.data ? (

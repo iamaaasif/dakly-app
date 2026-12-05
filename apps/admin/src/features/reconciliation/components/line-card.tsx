@@ -35,16 +35,16 @@ export function LineCard({
         <Badge>{lineLabels[line.status]}</Badge>
       </div>
       <dl className="grid grid-cols-2 gap-1">
-        <dt className="text-muted">Transaction</dt>
+        <dt className="text-text-muted">Transaction</dt>
         <dd className="break-all">{line.gatewayTransactionId}</dd>
-        <dt className="text-muted">Amount</dt>
+        <dt className="text-text-muted">Amount</dt>
         <dd>{formatMoney(line.amountPoisha)}</dd>
-        <dt className="text-muted">Fee</dt>
+        <dt className="text-text-muted">Fee</dt>
         <dd>{formatMoney(line.feePoisha)}</dd>
-        <dt className="text-muted">Report date</dt>
+        <dt className="text-text-muted">Report date</dt>
         <dd>{line.settlementDate}</dd>
       </dl>
-      {line.note ? <p className="text-muted">Note: {line.note}</p> : null}
+      {line.note ? <p className="text-text-muted">Note: {line.note}</p> : null}
       {canEdit ? (
         <>
           <ManualMatch lineId={line.id} />

@@ -97,7 +97,7 @@ function ShopListStatus({ shops }: { shops: ReturnType<typeof useStoreOptions>['
         <p role="alert">
           Could not load shops.{' '}
           <Button variant="secondary" onClick={() => void shops.refetch()}>
-            Retry shops
+            Try again
           </Button>
         </p>
       ) : null}

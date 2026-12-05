@@ -60,13 +60,13 @@ function AssignedRequests({ requests }: { requests: AssignedAdminRequest[] }) {
           </Link>
         </div>
         {requests.length === 0 ? (
-          <p className="text-muted text-sm">No open data requests assigned to you.</p>
+          <p className="text-sm text-text-muted">No open data requests assigned to you.</p>
         ) : (
           <ul className="divide-y divide-border">
             {requests.map((request) => (
               <li key={request.id} className="space-y-1 py-2">
                 <p className="font-medium">{requestLabels[request.kind]}</p>
-                <p className="text-muted text-sm">
+                <p className="text-sm text-text-muted">
                   Due <time dateTime={request.dueAt}>{formatDate(request.dueAt)}</time>
                 </p>
               </li>

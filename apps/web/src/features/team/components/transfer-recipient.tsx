@@ -25,13 +25,7 @@ export function TransferRecipient({ cursor, onSent }: TransferRecipientProps) {
   const code = useTransferCode();
   if (members.isPending) return <TeamLoading />;
   if (members.error)
-    return (
-      <QueryError
-        message={members.error.message}
-        onRetry={() => void members.refetch()}
-        retryLabel="Retry members"
-      />
-    );
+    return <QueryError message={members.error.message} onRetry={() => void members.refetch()} />;
   const eligible = members.data.items.filter(
     (member) => member.status === 'active' && member.userId !== session?.user.id,
   );

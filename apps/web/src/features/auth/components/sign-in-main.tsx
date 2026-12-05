@@ -29,9 +29,9 @@ const invitedCopy = {
   submit: 'Sign in',
 };
 const pageCopy = {
-  title: 'Log in to Dakly',
+  title: 'Sign in to Dakly',
   subtitle: 'Welcome back. Your customers are waiting.',
-  submit: 'Log in',
+  submit: 'Sign in',
 };
 export function SignInMain({
   config,

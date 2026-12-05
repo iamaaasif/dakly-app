@@ -30,7 +30,11 @@ export function MakeItTools({ piece, tone, onEdited }: MakeItToolsProps) {
   const tools = [
     { operation: 'shorten', label: 'Shorter', icon: Scissors },
     { operation: 'friendlier', label: 'Friendlier', icon: Smile },
-    { operation: 'translate', label: toBangla ? 'To Bangla' : 'To English', icon: Languages },
+    {
+      operation: 'translate',
+      label: toBangla ? 'Translate to Bangla' : 'Translate to English',
+      icon: Languages,
+    },
   ] as const;
   return (
     <div className="flex flex-wrap items-center gap-2">

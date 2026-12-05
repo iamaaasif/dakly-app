@@ -42,7 +42,7 @@ function DuplicateProduct({ productId }: { productId: string }) {
   if (!data && error)
     return (
       <div className="p-6">
-        <QueryError message={error.message} onRetry={() => refetch()} retryLabel="Retry product" />
+        <QueryError message={error.message} onRetry={() => refetch()} />
       </div>
     );
   if (!data) return <ProductsLoading />;
@@ -96,7 +96,7 @@ export function EditProductPage({ productId }: { productId: string }) {
   if (!data && error)
     return (
       <div className="p-6">
-        <QueryError message={error.message} onRetry={() => refetch()} retryLabel="Retry product" />
+        <QueryError message={error.message} onRetry={() => refetch()} />
       </div>
     );
   if (!data) return <ProductsLoading />;

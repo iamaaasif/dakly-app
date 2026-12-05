@@ -39,7 +39,7 @@ export function RefundPaymentCard({
         {formatMoney(payment.paidPoisha)} by {payment.gateway}
         {payment.succeededAt ? `, paid ${formatDate(payment.succeededAt)}` : ''}
       </p>
-      <p className="text-muted break-all">
+      <p className="break-all text-text-muted">
         Transaction {payment.gatewayTransactionId ?? 'unknown'}. Refunded{' '}
         {formatMoney(payment.refundedPoisha)}, left to refund{' '}
         {formatMoney(payment.refundablePoisha)}.

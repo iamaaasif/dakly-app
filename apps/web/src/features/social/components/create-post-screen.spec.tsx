@@ -167,7 +167,7 @@ it('schedules at the chosen time and says when it will go out', async () => {
   expect(await screen.findByText('Sat, Nov 7 at 8:30 pm')).toBeTruthy();
   await user.type(screen.getByLabelText('Schedule date'), '2099-11-07');
   await user.type(screen.getByLabelText('Schedule time'), '20:30');
-  await user.click(screen.getByRole('button', { name: 'Schedule Post' }));
+  await user.click(screen.getByRole('button', { name: 'Schedule post' }));
   expect(await screen.findByRole('heading', { name: 'Your post is scheduled' })).toBeTruthy();
   expect(screen.getByText(/Sat, Nov 7 at 8:30 pm/)).toBeTruthy();
   const schedule = requests.find(({ url }) => url.endsWith('/schedule'));
@@ -180,7 +180,7 @@ it('posts now to the chosen Page and says it is on its way', async () => {
   await openContent(user);
   await user.click(await screen.findByRole('button', { name: /Continue to Picture/ }));
   await user.click(screen.getByRole('button', { name: /Continue to Publish/ }));
-  await user.click(await screen.findByRole('button', { name: 'Post Now' }));
+  await user.click(await screen.findByRole('button', { name: 'Post now' }));
   expect(await screen.findByRole('heading', { name: 'Your post is on its way' })).toBeTruthy();
   expect(
     screen.getByText(
@@ -203,7 +203,7 @@ it('offers Instagram, shows its preview and asks for a picture before posting', 
   await user.click(await screen.findByRole('checkbox', { name: 'Post to urbantrend.bd' }));
   await user.type(screen.getByLabelText(/Instagram first comment/), 'Order in DM');
   expect(screen.getByRole('article', { name: 'Instagram preview' })).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: 'Post Now' }));
+  await user.click(screen.getByRole('button', { name: 'Post now' }));
   expect(await screen.findByText(/Instagram needs a picture/)).toBeTruthy();
   expect(requests.some(({ url }) => url.endsWith('/posts'))).toBe(false);
 });

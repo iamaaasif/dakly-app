@@ -14,7 +14,7 @@ export function HomeMetrics({ home }: { home: AdminHomeResponse }) {
         <h2 id="metrics-heading" className="text-lg font-semibold">
           Today at a glance
         </h2>
-        <time className="text-muted text-sm" dateTime={home.day}>
+        <time className="text-sm text-text-muted" dateTime={home.day}>
           {home.day} · Asia/Dhaka
         </time>
       </div>
@@ -23,7 +23,7 @@ export function HomeMetrics({ home }: { home: AdminHomeResponse }) {
           .filter((metric) => metric.value !== undefined)
           .map(({ label, value, href }) => (
             <Card key={label} className="space-y-1 p-4">
-              <dt className="text-muted text-sm">
+              <dt className="text-sm text-text-muted">
                 {href ? (
                   <Link href={href} className="text-action underline">
                     {label}
@@ -77,9 +77,9 @@ function homeFigures(home: AdminHomeResponse) {
 function AiSpendMetric({ spend }: { spend: NonNullable<AdminHomeResponse['aiSpend']> }) {
   return (
     <Card className="space-y-1 p-4">
-      <dt className="text-muted text-sm">AI spend</dt>
+      <dt className="text-sm text-text-muted">AI spend</dt>
       <dd className="text-2xl font-semibold tabular-nums">{formatMicroUsd(spend.totalMicroUsd)}</dd>
-      <dd className="text-muted text-sm">
+      <dd className="text-sm text-text-muted">
         {spend.budgetMicroUsd === null
           ? 'Daily budget not set'
           : `Daily budget ${formatMicroUsd(spend.budgetMicroUsd)}`}
