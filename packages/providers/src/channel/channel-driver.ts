@@ -222,11 +222,13 @@ export type WhatsAppNumber = {
   messagingTier: string | null;
 };
 
+export type WhatsAppSignupToken = { accessToken: string; expiresInSeconds: number | null };
+
 export type WhatsAppSignupDriver = {
   // The ids the browser needs to open Meta's Embedded Signup pop-up.
   signupConfiguration(): { appId: string; configId: string } | null;
   // Turns the pop-up's code into the shop's business token.
-  exchangeSignupCode(code: string): Promise<string>;
+  exchangeSignupCode(code: string): Promise<WhatsAppSignupToken>;
   listNumbers(accessToken: string, wabaId: string): Promise<WhatsAppNumber[]>;
   subscribeBusinessAccount(accessToken: string, wabaId: string): Promise<void>;
   registerNumber(accessToken: string, phoneNumberId: string, pin: string): Promise<void>;

@@ -18,6 +18,7 @@ type MetaConnection = Pick<
   | 'displayName'
   | 'accessTokenCiphertext'
   | 'keyVersion'
+  | 'tokenExpiresAt'
   | 'connectedByUserId'
   | 'settings'
   | 'whatsappQualityRating'
@@ -231,7 +232,12 @@ export class ChannelConnectionsRepository {
 
       await tx
         .update(channelConnections)
-        .set({ ...account, status: 'active', tokenExpiresAt: null, updatedAt: now })
+        .set({
+          ...account,
+          status: 'active',
+          tokenExpiresAt: account.tokenExpiresAt ?? null,
+          updatedAt: now,
+        })
         .where(
           and(eq(channelConnections.storeId, storeId), eq(channelConnections.id, existing.id)),
         );
