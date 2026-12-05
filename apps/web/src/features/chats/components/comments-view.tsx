@@ -60,11 +60,7 @@ function PostRows({
   if (comments.error)
     return (
       <div className="p-3">
-        <QueryError
-          message={comments.error.message}
-          onRetry={() => void comments.refetch()}
-          retryLabel="Retry comments"
-        />
+        <QueryError message={comments.error.message} onRetry={() => void comments.refetch()} />
       </div>
     );
   if (comments.isPending)

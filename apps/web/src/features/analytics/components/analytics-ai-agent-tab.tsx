@@ -17,13 +17,7 @@ export function AnalyticsAiAgentTab({ view }: { view: AnalyticsView }) {
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading AI agent report" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry AI agent report"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const data = query.data;
   if (data.chats.current === 0 && data.chats.previous === 0)
     return (

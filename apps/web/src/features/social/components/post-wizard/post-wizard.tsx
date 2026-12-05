@@ -36,7 +36,7 @@ export function PostWizard({ accounts, initial, initialPhotos, ...frame }: PostW
   const preview = usePostPreview(post, accounts, initialPhotos);
   const current = wizardSteps[step] ?? wizardSteps[0];
   const photoCheck = current.id === 'publish' ? preview.photoCheck : 'loaded';
-  const publishLabel = publishTime.mode === 'time' ? 'Schedule Post' : 'Post Now';
+  const publishLabel = publishTime.mode === 'time' ? 'Schedule post' : 'Post now';
   if (wizard.result) return <ResultStep result={wizard.result} onCreateAnother={wizard.restart} />;
   return (
     <FormProvider {...form}>

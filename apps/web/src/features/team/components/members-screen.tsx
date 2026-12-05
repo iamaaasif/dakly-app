@@ -112,11 +112,7 @@ function MemberResults({ members, cursor, filters, ...table }: MemberResultsProp
   if (members.error)
     return (
       <div className="p-4">
-        <QueryError
-          message={members.error.message}
-          onRetry={() => void members.refetch()}
-          retryLabel="Retry members"
-        />
+        <QueryError message={members.error.message} onRetry={() => void members.refetch()} />
       </div>
     );
   const { items, nextCursor } = members.data;

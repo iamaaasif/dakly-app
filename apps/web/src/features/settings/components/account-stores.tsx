@@ -45,11 +45,7 @@ function StoreList({ session }: { session: SessionContext }) {
         {shops.isPending && session.hasMemberships ? <Skeleton className="m-4 h-12" /> : null}
         {shops.error ? (
           <div className="p-4">
-            <QueryError
-              message="Could not load stores."
-              onRetry={() => void shops.refetch()}
-              retryLabel="Retry stores"
-            />
+            <QueryError message="Could not load stores." onRetry={() => void shops.refetch()} />
           </div>
         ) : null}
         {options.length ? (

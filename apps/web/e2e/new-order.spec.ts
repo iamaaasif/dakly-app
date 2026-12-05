@@ -91,7 +91,7 @@ test('takes a staff order on the new order page and edits it', async ({
     await page.goto('/orders');
     await page.getByRole('link', { name: 'New order' }).click();
     await expect(page).toHaveURL(/\/orders\/new$/);
-    await expect(page.getByRole('heading', { name: 'Create new order' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Create order' })).toBeVisible();
     await capture(page, 'empty');
 
     // Product search: keyboard only, variant chips, stock limits.

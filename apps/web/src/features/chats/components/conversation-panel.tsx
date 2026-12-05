@@ -116,7 +116,6 @@ function ConversationContent({
         <QueryError
           message={conversation.error.message}
           onRetry={() => void conversation.refetch()}
-          retryLabel="Retry chat"
         />
       </div>
     );
@@ -252,11 +251,7 @@ function MessageList({ panel, messages, onQuote }: MessageListProps) {
   if (messages.isError && !messages.data)
     return (
       <div className="flex-1 p-3">
-        <QueryError
-          message={messages.error.message}
-          onRetry={() => void messages.refetch()}
-          retryLabel="Retry messages"
-        />
+        <QueryError message={messages.error.message} onRetry={() => void messages.refetch()} />
       </div>
     );
   if (!messages.data)
@@ -292,7 +287,7 @@ function MessageHistory({ panel, messages, onQuote }: MessageListProps) {
           disabled={messages.isFetchingNextPage}
           onClick={loadEarlier}
         >
-          {messages.isFetchNextPageError ? 'Retry earlier messages' : 'Show earlier messages'}
+          {messages.isFetchNextPageError ? 'Try again' : 'Show earlier messages'}
         </Button>
       ) : null}
       {items.length ? (

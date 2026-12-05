@@ -73,11 +73,7 @@ function OrderDetailContent({ query, stage }: OrderDetailContentProps) {
     <>
       {query.isPending ? <p role="status">Loading order…</p> : null}
       {query.error ? (
-        <QueryError
-          message={query.error.message}
-          onRetry={() => void query.refetch()}
-          retryLabel="Retry order"
-        />
+        <QueryError message={query.error.message} onRetry={() => void query.refetch()} />
       ) : null}
       {query.data ? <OrderDetails order={query.data} stageRef={stage} /> : null}
     </>

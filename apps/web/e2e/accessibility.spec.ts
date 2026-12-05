@@ -63,7 +63,7 @@ for (const viewport of viewports) {
     test('sign-in form', async ({ page }, info) => {
       await page.goto('/sign-in');
       await expect(
-        page.getByRole('heading', { name: 'Log in to Dakly', exact: true }),
+        page.getByRole('heading', { name: 'Sign in to Dakly', exact: true }),
       ).toBeVisible();
       const violations = await scan(page);
       await info.attach('accessibility', {

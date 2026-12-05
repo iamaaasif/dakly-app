@@ -51,13 +51,7 @@ type OpenSegmentProps = {
 
 function OpenSegment({ segments, openId, view, canEdit, readOnly }: OpenSegmentProps) {
   if (segments.error)
-    return (
-      <QueryError
-        message={segments.error.message}
-        onRetry={() => void segments.refetch()}
-        retryLabel="Retry segments"
-      />
-    );
+    return <QueryError message={segments.error.message} onRetry={() => void segments.refetch()} />;
   // There is no single-segment route, so the segment comes from the list page it was opened on.
   const opened = segments.data?.items.find((segment) => segment.id === openId);
   if (!opened)

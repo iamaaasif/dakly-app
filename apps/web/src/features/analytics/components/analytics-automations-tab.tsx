@@ -20,13 +20,7 @@ export function AnalyticsAutomationsTab({ view }: { view: AnalyticsView }) {
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading automations" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry automations"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const rows = [...query.data.automations].sort((a, b) =>
     BigInt(b.revenuePoisha) > BigInt(a.revenuePoisha) ? 1 : -1,
   );

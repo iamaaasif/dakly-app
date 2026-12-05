@@ -361,7 +361,7 @@ describe('Chat list', () => {
     connectionKinds = ['facebook_page', 'whatsapp'];
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All channels' }));
     expect(await screen.findByRole('link', { name: 'Messenger' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -372,7 +372,7 @@ describe('Chat list', () => {
     connectionsForbidden = true;
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All channels' }));
     expect(await screen.findByRole('link', { name: 'Instagram' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -420,7 +420,7 @@ describe('Chat list', () => {
     );
     show();
     expect(await screen.findByText('Chats is not turned on')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Retry chats' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
 

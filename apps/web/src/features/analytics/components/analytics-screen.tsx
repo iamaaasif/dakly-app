@@ -41,11 +41,7 @@ export function AnalyticsScreen(initial: { view: AnalyticsView }) {
         </div>
       )}
       {overview.error && (
-        <QueryError
-          message={overview.error.message}
-          onRetry={() => overview.refetch()}
-          retryLabel="Retry analytics"
-        />
+        <QueryError message={overview.error.message} onRetry={() => overview.refetch()} />
       )}
       {overview.data && (
         <AnalyticsReport

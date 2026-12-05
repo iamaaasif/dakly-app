@@ -82,11 +82,7 @@ function ItemsAndAmounts({ order }: ItemsAndAmountsProps) {
         }}
       />
       {stock.error && (
-        <QueryError
-          message={stock.error.message}
-          onRetry={() => void stock.refetch()}
-          retryLabel="Retry stock"
-        />
+        <QueryError message={stock.error.message} onRetry={() => void stock.refetch()} />
       )}
       {formState.errors.items && (
         <p role="alert" className="text-danger">

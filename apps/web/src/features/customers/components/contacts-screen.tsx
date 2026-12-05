@@ -155,11 +155,7 @@ function ContactResults({
   if (contacts.error)
     return (
       <div className="p-4">
-        <QueryError
-          message={contacts.error.message}
-          onRetry={() => void contacts.refetch()}
-          retryLabel="Retry contacts"
-        />
+        <QueryError message={contacts.error.message} onRetry={() => void contacts.refetch()} />
       </div>
     );
   if (contacts.isPending || !contacts.data)

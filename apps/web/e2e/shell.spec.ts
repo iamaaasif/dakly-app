@@ -58,7 +58,7 @@ async function verifyPhoneNavigation(page: Page) {
   const close = drawer.getByRole('button', { name: 'Close navigation' });
   await expect(close).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(drawer.getByRole('button', { name: 'Log out', exact: true })).toBeFocused();
+  await expect(drawer.getByRole('button', { name: 'Sign out', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Escape');
