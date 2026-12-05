@@ -128,7 +128,13 @@ function SecondaryActionsMenu({ actions, disabled, onSelectAction }: SecondaryAc
 
 function refocusStageBadge(badge: RefObject<HTMLSpanElement | null>) {
   const focused = document.activeElement;
-  if (!focused || focused === document.body || !focused.isConnected) {
+  // The button leaves before the server answers now, so the sheet may already hold focus itself.
+  if (
+    !focused ||
+    focused === document.body ||
+    !focused.isConnected ||
+    focused.matches('[role="dialog"]')
+  ) {
     badge.current?.focus();
   }
 }
