@@ -8,8 +8,13 @@ export const companyReportBillingRoles: StaffIdentity['role'][] = [
   'analyst',
 ];
 
-export type CompanyReport = Pick<CompanyMetrics, 'signUps'> &
-  Partial<Omit<CompanyMetrics, 'signUps'>> & {
+export type CompanyReportMetrics = CompanyMetrics & {
+  payingShops: number;
+  activeTrials: number;
+};
+
+export type CompanyReport = Pick<CompanyReportMetrics, 'signUps'> &
+  Partial<Omit<CompanyReportMetrics, 'signUps'>> & {
     month: string;
     asOf: string;
   };
