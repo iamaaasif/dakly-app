@@ -15,13 +15,13 @@ import {
   customerColumnLabels,
   orderColumns,
 } from '../customer-columns';
-import { channelLabels, customerPhone, customerTypePill } from '../customer-labels';
+import { channelLabels, customerPhone } from '../customer-labels';
+import { Avatar, TypePill } from './customer-avatar';
 import { CustomerBulkBar } from './customer-bulk-bar';
 import { CustomerCardPhone } from './customer-card-phone';
 import { CustomerTags } from './customer-tags';
 import { CustomerWhatsAppNumber } from './customer-whatsapp-number';
 import { formatShortDate } from '@/lib/format-date';
-import { initialsOf } from '@/lib/initials';
 import { useSessionContext } from '@/lib/session-context';
 
 // Keep the optional columns in the order of the design.
@@ -37,12 +37,35 @@ type CustomerListProps = {
   withOrders?: boolean;
 };
 
-export function CustomerList(props: CustomerListProps) {
+type SelectionProps = {
+  selected: ReadonlySet<string>;
+  onToggle: (id: string, on: boolean) => void;
+};
+
+export function CustomerList({ onSelectionChange, ...props }: CustomerListProps) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const choose = (next: Set<string>) => {
+    setSelected(next);
+    onSelectionChange(next.size);
+  };
+  const onToggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    choose(next);
+  };
+  const chosen = props.customers.filter((customer) => selected.has(customer.id));
   return (
-    <>
-      <CustomerMobileList {...props} />
-      <CustomerTable {...props} />
-    </>
+    <div className={`relative ${chosen.length ? 'pb-28 md:pb-16' : ''}`}>
+      <CustomerMobileList {...props} selected={selected} onToggle={onToggle} />
+      <CustomerTable {...props} selected={selected} onToggle={onToggle} choose={choose} />
+      {chosen.length ? (
+        <CustomerBulkBar
+          contactIds={chosen.map((customer) => customer.id)}
+          onClear={() => choose(new Set())}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -88,23 +111,14 @@ const orderCellClasses = {
 function CustomerTable({
   customers,
   columns,
-  onSelectionChange,
+  selected,
+  onToggle,
+  choose,
   withOrders = true,
-}: CustomerListProps) {
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const choose = (next: Set<string>) => {
-    setSelected(next);
-    onSelectionChange(next.size);
-  };
-  const toggle = (id: string, on: boolean) => {
-    const next = new Set(selected);
-    if (on) next.add(id);
-    else next.delete(id);
-    choose(next);
-  };
-  const chosen = customers.filter((customer) => selected.has(customer.id));
+}: Omit<CustomerListProps, 'onSelectionChange'> &
+  SelectionProps & { choose: (next: Set<string>) => void }) {
   return (
-    <div className="relative hidden md:block">
+    <div className="hidden md:block">
       {/* The box scrolls both ways, so the header and the name column stay in view. */}
       <Table
         bare
@@ -125,17 +139,11 @@ function CustomerTable({
               columns={columns}
               withOrders={withOrders}
               selected={selected.has(customer.id)}
-              onToggle={(on) => toggle(customer.id, on)}
+              onToggle={(on) => onToggle(customer.id, on)}
             />
           ))}
         </TableBody>
       </Table>
-      {chosen.length ? (
-        <CustomerBulkBar
-          contactIds={chosen.map((customer) => customer.id)}
-          onClear={() => choose(new Set())}
-        />
-      ) : null}
     </div>
   );
 }
@@ -260,8 +268,10 @@ function CustomerTableRow({
 function CustomerMobileList({
   customers,
   columns,
+  selected,
+  onToggle,
   withOrders = true,
-}: Omit<CustomerListProps, 'onSelectionChange'>) {
+}: Omit<CustomerListProps, 'onSelectionChange'> & SelectionProps) {
   const { data } = useSessionContext();
   const canChat = withOrders && data?.currentStore?.canEditChats === true;
   return (
@@ -269,6 +279,11 @@ function CustomerMobileList({
       {customers.map((customer) => (
         <MobileRow key={customer.id} customer={customer}>
           <div className="flex items-center gap-3">
+            <Checkbox
+              aria-label={`Select ${customer.name ?? 'No name'}`}
+              checked={selected.has(customer.id)}
+              onCheckedChange={(on) => onToggle(customer.id, on === true)}
+            />
             <Avatar name={customer.name} />
             <div className="min-w-0 flex-1">
               <CustomerLink customer={customer} />
@@ -331,39 +346,6 @@ function MobileRow({
     <li onClick={open} className="cursor-pointer space-y-2 p-4 active:bg-surface-hover">
       {children}
     </li>
-  );
-}
-
-// Initials sit on a soft tint picked from the name, so the same person keeps the same colour.
-const avatarTints = [
-  'bg-primary-soft text-action-hover',
-  'bg-info-soft text-info',
-  'bg-success-soft text-success',
-  'bg-ai-soft text-ai-text',
-  'bg-warning-soft text-warning',
-  'bg-danger-soft text-danger',
-];
-
-function Avatar({ name }: { name: string | null }) {
-  const label = name ?? 'No name';
-  const tint =
-    avatarTints[[...label].reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarTints.length];
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${tint}`}
-    >
-      {initialsOf(label)}
-    </span>
-  );
-}
-
-function TypePill({ customer }: { customer: ContactListItemResponse }) {
-  const { label, variant } = customerTypePill(customer);
-  return (
-    <Badge variant={variant} className="whitespace-nowrap">
-      {label}
-    </Badge>
   );
 }
 

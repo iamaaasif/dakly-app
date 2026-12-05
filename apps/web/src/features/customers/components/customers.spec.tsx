@@ -214,6 +214,11 @@ function respondWithList(items: ContactListItemResponse[], extra: Record<string,
   });
 }
 
+// The phone cards and the table both render in jsdom, which has no CSS; the table comes last.
+async function tableCheckbox(name: string) {
+  return (await screen.findAllByRole('checkbox', { name })).at(-1)!;
+}
+
 describe('All customers', () => {
   it('links the full mobile number on a customer card to the phone dialer', async () => {
     respondWithList([{ ...rahimaInList, ...stats, phone: '01712345678' }]);
@@ -491,7 +496,7 @@ describe('All customers', () => {
     respondWithList([rahimaInList]);
     show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     expect(screen.getByText('Showing 1 of 1 customers · 1 selected')).toBeTruthy();
   });
 
@@ -630,7 +635,7 @@ describe('All contacts', () => {
     respondWithList([rahimaInList]);
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     expect(screen.getAllByText(/1 selected/).length).toBeGreaterThan(0);
   });
 
@@ -638,7 +643,7 @@ describe('All contacts', () => {
     respondWithList([rahimaInList]);
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     const bar = screen.getByRole('region', { name: 'Selected rows' });
     expect(within(bar).getByText('1 selected')).toBeTruthy();
     await user.click(within(bar).getByRole('button', { name: 'Clear' }));
@@ -657,7 +662,7 @@ describe('All contacts', () => {
     });
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     await user.click(screen.getByRole('button', { name: 'Add tag' }));
     await user.type(screen.getByRole('textbox', { name: 'Tag' }), 'eid');
     await user.click(screen.getByRole('button', { name: 'Add' }));
@@ -703,7 +708,7 @@ describe('All contacts', () => {
     });
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     await user.click(screen.getByRole('button', { name: 'Add to segment' }));
     expect(await screen.findByRole('button', { name: 'Eid picks' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Dhaka' })).toBeNull();
@@ -726,7 +731,7 @@ describe('All contacts', () => {
     canEditCampaigns = true;
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     await user.click(screen.getByRole('button', { name: 'Send campaign' }));
     expect(screen.queryByRole('textbox', { name: 'Segment name' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -745,7 +750,7 @@ describe('All contacts', () => {
     canEditCampaigns = true;
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     await user.click(screen.getByRole('button', { name: 'Send campaign' }));
     await user.click(screen.getByRole('checkbox', { name: 'Save as segment' }));
     expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
@@ -763,7 +768,7 @@ describe('All contacts', () => {
     respondWithList([rahimaInList]);
     show(<ContactsScreen query={everyone} columns={columns} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select Rahima Akter' }));
+    await user.click(await tableCheckbox('Select Rahima Akter'));
     expect(screen.queryByRole('button', { name: 'Send campaign' })).toBeNull();
   });
 
@@ -771,10 +776,8 @@ describe('All contacts', () => {
     respondWithList([rahimaInList]);
     show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
     const user = userEvent.setup();
-    const row = (await screen.findByRole('checkbox', { name: 'Select Rahima Akter' })).closest(
-      'tr',
-    )!;
-    await user.click(screen.getByRole('checkbox', { name: 'Select Rahima Akter' }));
+    const row = (await tableCheckbox('Select Rahima Akter')).closest('tr')!;
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Rahima Akter' }).at(-1)!);
     expect(push).not.toHaveBeenCalledWith(`/customers/${contactId}`);
     await user.click(within(row).getByText('Sylhet'));
     expect(push).toHaveBeenCalledWith(`/customers/${contactId}`);
