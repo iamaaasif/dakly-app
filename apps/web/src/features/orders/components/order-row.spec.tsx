@@ -48,7 +48,15 @@ function renderRow(row: OrderListItem, canEdit: boolean) {
     <ToastProvider>
       <QueryClientProvider client={new QueryClient()}>
         <ul>
-          <OrderRow order={row} href="/orders?selected=order-id" canEdit={canEdit} />
+          <OrderRow
+            order={row}
+            href="/orders?selected=order-id"
+            canEdit={canEdit}
+            selectable={false}
+            checked={false}
+            disabled={false}
+            onToggle={() => undefined}
+          />
         </ul>
       </QueryClientProvider>
     </ToastProvider>,

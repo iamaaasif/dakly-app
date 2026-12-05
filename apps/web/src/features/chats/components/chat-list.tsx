@@ -4,7 +4,7 @@ import { cn } from '@dakly/ui/cn';
 import { QueryError } from '@dakly/ui/query-error';
 
 import { useConversations } from '../api/conversations';
-import { conversationFilters, type ChatScreenQuery } from '../chat-filters';
+import { chatsHref, conversationFilters, type ChatScreenQuery } from '../chat-filters';
 import { AiNotLiveBanner } from './ai-not-live-banner';
 import { ChatRow } from './chat-row';
 import { ChatRowsLoading } from './chat-rows-loading';
@@ -53,7 +53,12 @@ function ChatRows({ query }: { query: ChatScreenQuery }) {
     <>
       <ul className="divide-y divide-border">
         {items.map((conversation) => (
-          <ChatRow key={conversation.id} conversation={conversation} query={query} />
+          <ChatRow
+            key={conversation.id}
+            conversation={conversation}
+            href={chatsHref({ ...query, chat: conversation.id })}
+            selected={query.chat === conversation.id}
+          />
         ))}
       </ul>
       {conversations.hasNextPage ? (

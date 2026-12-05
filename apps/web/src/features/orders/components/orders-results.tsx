@@ -1,3 +1,5 @@
+import { useCallback, useRef } from 'react';
+
 import type { OrderTabCounts } from '@dakly/contracts/order-inquiries';
 import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-labels';
 import { TableCard } from '@dakly/ui/table';
@@ -28,11 +30,14 @@ export function OrdersResults({ query, orders, counts, selected }: OrdersResults
   function changeLabelSelection(ids: string[]) {
     router.replace(`/orders?${ordersSearch({ ...query, selected, labelOrderIds: ids })}`);
   }
-  function toggleLabel(id: string) {
+  // Rows hold on to this handler, so it must not change on every render.
+  const latestToggle = useRef((_id: string) => {});
+  latestToggle.current = (id: string) => {
     if (selectedIds.includes(id)) changeLabelSelection(selectedIds.filter((each) => each !== id));
     else if (selectedIds.length < maxOrderShippingLabels)
       changeLabelSelection([...selectedIds, id]);
-  }
+  };
+  const toggleLabel = useCallback((id: string) => latestToggle.current(id), []);
 
   return (
     <TabsContent value={current ?? noTabValue} className="space-y-3 pt-3">

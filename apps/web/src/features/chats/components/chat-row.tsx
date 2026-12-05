@@ -1,10 +1,11 @@
+import { memo } from 'react';
+
 import type { ConversationResponse } from '@dakly/contracts/chats';
 import { Badge } from '@dakly/ui/badge';
 import { cn } from '@dakly/ui/cn';
 
 import { useAiBlockers } from '../ai-blockers';
 import { useConversationAssignees } from '../api/conversations';
-import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { contactDisplayName } from '../contact-name';
 import { handoverReasonLabels } from '../handover-reasons';
 import { ChannelLogo } from '@/components/channel-logo';
@@ -22,21 +23,25 @@ const channelMarks: Record<ConversationResponse['channel'], { label: string; col
 
 type ChatRowProps = {
   conversation: ConversationResponse;
-  query: ChatScreenQuery;
+  href: string;
+  selected: boolean;
 };
 
 // Rows scrolled out of view skip layout and paint, which keeps a long list smooth.
 const offscreenRow = '[contain-intrinsic-size:auto_84px] [content-visibility:auto]';
 
-const rowClasses = 'flex gap-3 border-l-2 border-transparent px-3.5 py-3 hover:bg-surface-muted';
+const rowClasses =
+  'flex gap-3 border-l-2 border-transparent px-3.5 py-3 hover:bg-surface-muted active:bg-surface-muted';
 
-export function ChatRow({ conversation, query }: ChatRowProps) {
+// Plain props let a row skip drawing when another chat opens: only the two rows whose selected
+// state changes redraw.
+export const ChatRow = memo(function ChatRow({ conversation, href, selected }: ChatRowProps) {
   const name = contactDisplayName(conversation);
   return (
     <li className={offscreenRow}>
       <UrlLink
-        href={chatsHref({ ...query, chat: conversation.id })}
-        aria-current={query.chat === conversation.id ? 'true' : undefined}
+        href={href}
+        aria-current={selected ? 'true' : undefined}
         className={cn(
           rowClasses,
           'aria-[current=true]:border-primary aria-[current=true]:bg-primary-soft',
@@ -46,7 +51,7 @@ export function ChatRow({ conversation, query }: ChatRowProps) {
       </UrlLink>
     </li>
   );
-}
+});
 
 function ChatRowContent({
   conversation,

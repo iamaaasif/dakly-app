@@ -178,6 +178,18 @@
     transition-timing-function: var(--motion-ease);
   }
 
+  /* A tap acts at once: no wait for a possible double tap to zoom. */
+  a[href],
+  button,
+  summary,
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  [role='checkbox'],
+  [role='switch'] {
+    touch-action: manipulation;
+  }
+
   /* Press feedback uses the individual scale property so it never fights a translate or rotate. */
   button:not(:disabled):active,
   [role='tab']:active,
