@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { CompanyMetrics } from './admin-home';
 import type { StaffIdentity } from './staff-auth';
 
@@ -18,3 +20,16 @@ export type CompanyReport = Pick<CompanyReportMetrics, 'signUps'> &
     month: string;
     asOf: string;
   };
+
+export const companyReportMonthSchema = z.string().regex(/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/);
+export const companyReportQuerySchema = z.strictObject({
+  month: companyReportMonthSchema.optional(),
+});
+export type CompanyReportQuery = z.infer<typeof companyReportQuerySchema>;
+
+export type HistoricalCompanyReport = Pick<
+  CompanyReport,
+  'month' | 'signUps' | 'newPayingShops'
+> & {
+  until: string;
+};
