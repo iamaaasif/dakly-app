@@ -41,12 +41,15 @@ export function DraftsCard({ drafts, accounts, canEdit, bare, onNotice }: Drafts
               draft={draft}
               accounts={accounts}
               canEdit={canEdit}
-              duplicating={duplicate.isPending && duplicate.variables.id === draft.id}
+              duplicating={duplicate.isPending && duplicate.variables.draft.id === draft.id}
               onDuplicate={() =>
-                duplicate.mutate(draft, {
-                  onSuccess: () => onNotice('Draft duplicated.'),
-                  onError: (error) => onNotice(error.message, 'error'),
-                })
+                duplicate.mutate(
+                  { draft },
+                  {
+                    onSuccess: () => onNotice('Draft duplicated.'),
+                    onError: (error) => onNotice(error.message, 'error'),
+                  },
+                )
               }
               onDelete={() => setDeleting(draft)}
             />

@@ -90,6 +90,7 @@ function MyPosts({ accounts, posts, drafts }: MyPostsProps) {
         <PostDetailsDialog
           entry={open}
           accounts={accounts}
+          canEdit={canEdit}
           onMove={canEdit ? move : undefined}
           onClose={() => setOpen(null)}
         />
