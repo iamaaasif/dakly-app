@@ -378,6 +378,13 @@ The [inbox with no channel](../design/evidence/chat-5-no-channel/inbox-no-channe
 
 REV-6 stays open for the design and fixture gaps above and the error and usage-limit states in the prototype review.
 
+### Publish recovery and plan limits
+
+- A confirmed failed Social post destination can open a private retry draft with only that destination. A published destination or unknown result stays outside retry. The draft editor requires explicit review and publication. [Retry draft](../design/evidence/rev-6/my-posts-retry-draft-360.png).
+- Customers shows the recorded customer and lead count and current allowance near the limit to staff with Billing view. It leaves imports and order capture available. Team shows View plans when seats are full. [Customer capacity](../design/evidence/rev-6/customer-capacity-notice-360.png).
+- A downgrade shows the current period and what the new plan includes before it is scheduled. [Downgrade preview](../design/evidence/rev-6/billing-downgrade-review-360.png).
+- The release uses the plan catalogue. There is no Starter automation allowance or AI segment entitlement to enforce. ACC-R8 governs how product logic handles contacts over the limit. WhatsApp Templates uses Meta’s rejection reason and the existing manual edit and resubmit path.
+
 ## Screenshot coverage record
 
 All 117 WebP files under `docs/design/screenshots` were inventoried and checked for duplicate bytes and image dimensions. None had a dimension below 300 pixels. Exactly two byte-identical pairs were found: social list/week, and analytics social-posts/how-dakly-counts-orders. Inventory is not visual validation.
