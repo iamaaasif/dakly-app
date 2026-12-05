@@ -3,7 +3,6 @@ import { test, expect, type Page } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { privateInput, scrubPage, messageText, authenticatorCode, signOut } from './auth-browser';
-
 import { openPage } from './page-ready';
 
 test.use({ screenshot: 'off', actionTimeout: 15000, deviceScaleFactor: 1 });
