@@ -67,14 +67,14 @@ export function CampaignChannelCards({
   return (
     <section aria-label="Campaign channels" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {channels.map(({ name, reachKey, icon, description }) => (
-        <Card key={name} className="flex min-w-0 flex-col items-start gap-3">
-          <span className="inline-flex size-14 items-center justify-center rounded-lg bg-primary-soft text-action-hover">
+        <Card key={name} className="flex min-w-0 flex-col items-start gap-3 p-5">
+          <span className="inline-flex size-12 items-center justify-center rounded-lg bg-primary-soft text-action-hover">
             {icon}
           </span>
-          <h2 className="text-lg font-semibold text-action">{name}</h2>
-          <p>{description}</p>
+          <h2 className="text-md font-semibold text-action">{name}</h2>
+          <p className="text-sm">{description}</p>
           {(reachKey !== 'sms' || smsAvailable) && (
-            <p className="flex flex-1 items-start gap-2 text-sm text-text-muted">
+            <p className="flex flex-1 items-start gap-2 text-xs text-text-muted">
               <ShieldCheck aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5" />
               {reach ? `${formatCount(reach[reachKey])} customers can receive` : 'Counting…'}
             </p>
