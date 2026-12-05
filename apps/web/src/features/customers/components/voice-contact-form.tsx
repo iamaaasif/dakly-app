@@ -5,6 +5,7 @@ import {
   customerVoiceInputSchema,
   customerVoiceLanguages,
   customerVoiceTypes,
+  detectCustomerVoiceType,
   voiceContactLabels,
   type CustomerVoiceDraft,
   type CustomerVoiceLanguage,
@@ -48,10 +49,17 @@ function useVoiceDraft(language: CustomerVoiceLanguage) {
     }
     setReading(true);
     try {
+      const contentType = detectCustomerVoiceType(
+        new Uint8Array(await selected.blob.slice(0, 12).arrayBuffer()),
+      );
+      if (!contentType) {
+        setError('Choose a WebM, M4A, MP3, WAV or OGG recording.');
+        return;
+      }
       const audio = await readAsBase64(selected.blob);
       const body = customerVoiceInputSchema.safeParse({
         audio,
-        contentType: selected.blob.type.split(';')[0],
+        contentType,
         attemptId: selected.attemptId,
         language,
       });
@@ -64,7 +72,21 @@ function useVoiceDraft(language: CustomerVoiceLanguage) {
     }
   }
 
-  return { selected, choose, read, preview, error, busy: reading || preview.isPending };
+  function replaceRecording() {
+    preview.reset();
+    setSelected(undefined);
+    setError('');
+  }
+
+  return {
+    selected,
+    choose,
+    read,
+    preview,
+    error,
+    replaceRecording,
+    busy: reading || preview.isPending,
+  };
 }
 
 export function VoiceContactForm({
@@ -75,11 +97,19 @@ export function VoiceContactForm({
   onCancel: () => void;
 }) {
   const [language, setLanguage] = useState<CustomerVoiceLanguage>('mixed');
-  const { selected, choose, read, preview, error, busy } = useVoiceDraft(language);
+  const { selected, choose, read, preview, error, busy, replaceRecording } =
+    useVoiceDraft(language);
   const recording = useVoiceRecording((blob) => choose(blob, 'Microphone recording'));
 
   if (preview.data)
-    return <VoiceReview draft={preview.data} onAdded={onAdded} onCancel={onCancel} />;
+    return (
+      <VoiceReview
+        draft={preview.data}
+        onAdded={onAdded}
+        onCancel={onCancel}
+        onReplace={replaceRecording}
+      />
+    );
 
   return (
     <div className="space-y-4">
@@ -214,10 +244,12 @@ function VoiceReview({
   draft,
   onAdded,
   onCancel,
+  onReplace,
 }: {
   draft: CustomerVoiceDraft;
   onAdded: () => void;
   onCancel: () => void;
+  onReplace: () => void;
 }) {
   const { fields, transcript } = draft;
   return (
@@ -245,7 +277,12 @@ function VoiceReview({
           })}
         </ul>
       </section>
-      <ContactForm initialValues={contactValues(draft)} onAdded={onAdded} onCancel={onCancel} />
+      <ContactForm
+        initialValues={contactValues(draft)}
+        onAdded={onAdded}
+        onCancel={onCancel}
+        onReplaceRecording={onReplace}
+      />
     </div>
   );
 }

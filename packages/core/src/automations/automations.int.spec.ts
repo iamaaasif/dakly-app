@@ -483,6 +483,7 @@ describe('AutomationsService (Postgres)', () => {
       steps: {
         welcome: {
           reached: 2,
+          skipped: 0,
           sent: 2,
           delivered: 2,
           read: 0,
@@ -492,6 +493,7 @@ describe('AutomationsService (Postgres)', () => {
         },
         wait: {
           reached: 1,
+          skipped: 0,
           sent: 0,
           delivered: 0,
           read: 0,

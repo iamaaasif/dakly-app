@@ -10,7 +10,7 @@ import {
   type sendCategories,
 } from './graph';
 
-// Library types in feature 09. AUTO-R2 ranks transactional, then abandoned, then welcome.
+// Library types in feature 09. AUTO-R2 ranks marketing sends by Abandoned, Welcome, then other categories.
 export const templateCategories = [
   'transactional',
   'abandoned',

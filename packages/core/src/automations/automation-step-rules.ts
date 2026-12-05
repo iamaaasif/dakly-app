@@ -79,7 +79,7 @@ export type GateResult =
   | 'not_live'
   | 'balance_paused'
   | { outcome: 'late'; balanceResumedAt: Date | null }
-  | { outcome: 'destination_changed' }
+  | { outcome: 'destination_changed' | 'lower_priority' }
   | { outcome: 'message_unavailable'; problem: string }
   | { exitReason: AutomationExitReason; at: Date }
   | { decision: Exclude<SendDecision, { action: 'send' }> }
@@ -151,6 +151,8 @@ export function firstSendStop(
   const row = { stepKey: claim.stepKey, kind: 'send', category: step.category } as const;
   if ('exitReason' in started) return { ...exited(started.exitReason, at), claim };
   if ('outcome' in started) {
+    if (started.outcome === 'lower_priority')
+      return { ...goOn(step.next, at), claim, step: { ...row, outcome: started.outcome } };
     if (started.outcome === 'late')
       return { ...lateSend(step, claim.stepKey, { ...started, wakeAt }, at), claim };
     if (started.outcome === 'message_unavailable')
@@ -258,7 +260,10 @@ export function endWithUnknownOutcome(held: StepResult): StepResult {
 }
 
 // Checked before every step.
-export function holdOrEnd(run: ClaimedRun, now: Date): StepResult | undefined {
+export function holdOrEnd(
+  run: Pick<ClaimedRun, 'attempts' | 'automationStatus' | 'wakeAt' | 'isVersionStopped'>,
+  now: Date,
+): StepResult | undefined {
   if (run.attempts > MAX_CLAIMS_WITHOUT_PROGRESS)
     return failed('This step failed too many times in a row', now);
   // Pausing holds everyone where they are; the sweep skips the run until the workflow is enabled.
