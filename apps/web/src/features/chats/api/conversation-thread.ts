@@ -14,8 +14,10 @@ import type {
 } from '@dakly/contracts/chats';
 import type { ConfirmProductPhotoInput } from '@dakly/contracts/products';
 import { ApiError } from '@dakly/ui/api-client';
+import { useToast } from '@dakly/ui/toast';
 
 import { chatsKeys } from './chats-keys';
+import { patchConversationEverywhere } from './optimistic-conversation';
 import { useStoreRequest } from '@/lib/store-request';
 
 type MessagePage = { items: ConversationMessageResponse[]; nextCursor: string | null };
@@ -46,13 +48,19 @@ export function useConversationMessages(id: string) {
   });
 }
 
-// Opening a chat reads it, so the unread number on its row clears.
+// Opening a chat reads it, so the unread number on its row clears at once and returns if the save fails.
 export function useMarkConversationRead() {
   const { request, contextTag } = useStoreRequest();
   const client = useQueryClient();
+  const showToast = useToast();
   return useMutation({
     mutationFn: (id: string) =>
       request<ConversationResponse>(`/conversations/${id}/read`, { method: 'POST' }),
+    onMutate: (id) => patchConversationEverywhere(client, { contextTag, id }, { unreadCount: 0 }),
+    onError: (_error, _id, rollBack) => {
+      rollBack?.();
+      showToast("Couldn't mark this chat as read.");
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: ['chats', contextTag, 'list'] }),
   });
 }

@@ -54,11 +54,6 @@ export function ConversationActions({ conversation }: { conversation: Conversati
           Done
         </Button>
       )}
-      {update.error ? (
-        <p role="alert" className="basis-full text-danger">
-          {update.error.message}
-        </p>
-      ) : null}
     </div>
   );
 }

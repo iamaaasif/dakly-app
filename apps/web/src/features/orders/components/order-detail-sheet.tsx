@@ -128,7 +128,13 @@ function SecondaryActionsMenu({ actions, disabled, onSelectAction }: SecondaryAc
 
 function refocusStageBadge(badge: RefObject<HTMLSpanElement | null>) {
   const focused = document.activeElement;
-  if (!focused || focused === document.body || !focused.isConnected) {
+  // The button leaves before the server answers now, so the sheet may already hold focus itself.
+  if (
+    !focused ||
+    focused === document.body ||
+    !focused.isConnected ||
+    focused.matches('[role="dialog"]')
+  ) {
     badge.current?.focus();
   }
 }
@@ -178,19 +184,6 @@ function PrimaryStageButton({ action, disabled, onAction }: PrimaryStageButtonPr
     >
       {stageActionLabels[action]}
     </Button>
-  );
-}
-
-type OrderTransitionErrorProps = {
-  error?: { message: string } | null;
-};
-
-function OrderTransitionError({ error }: OrderTransitionErrorProps) {
-  if (!error) return null;
-  return (
-    <p role="alert" className="w-full text-danger">
-      {error.message}
-    </p>
   );
 }
 
@@ -345,7 +338,6 @@ function OrderStageFooter(props: OrderStageFooterProps) {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <OrderTransitionError error={transition.error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <PrintInvoiceLink orderId={order.id} />
