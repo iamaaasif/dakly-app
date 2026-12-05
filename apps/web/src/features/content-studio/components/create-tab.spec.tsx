@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import type { ContentStudioView } from '../content-studio-view';
 import { CreateTab } from './create-tab';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -87,6 +88,7 @@ function show(
     owner = false,
     canWrite = (): boolean => true,
     eligibility = (): boolean | undefined => undefined,
+    starter = undefined as ContentStudioView['starter'],
   } = {},
 ) {
   const serveWeeklyPlan = weeklyPlanRequests();
@@ -133,7 +135,7 @@ function show(
   });
   render(
     <QueryClientProvider client={client}>
-      <CreateTab />
+      <CreateTab starter={starter} />
     </QueryClientProvider>,
   );
 }
@@ -150,6 +152,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it('opens an editable welcome message without making a write request', () => {
+  show({}, { starter: 'welcome' });
+
+  expect(screen.getByRole('radio', { name: /WhatsApp message/ })).toHaveProperty('checked', true);
+  expect(screen.getByLabelText(/Anything else Dakly should know/)).toHaveProperty(
+    'value',
+    'Write a short welcome message for new customers.',
+  );
+  expect(posted()).toEqual([]);
 });
 
 it('asks for the chosen settings and shows three options', async () => {

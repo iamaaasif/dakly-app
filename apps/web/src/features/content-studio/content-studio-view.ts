@@ -10,6 +10,7 @@ export const contentStudioViewSchema = z.object({
   tab: z.enum(contentStudioTabs).catch('create'),
   group: z.enum(libraryGroups).catch('all'),
   q: z.string().trim().max(100).catch(''),
+  starter: z.literal('welcome').optional().catch(undefined),
 });
 
 export type ContentStudioView = z.infer<typeof contentStudioViewSchema>;

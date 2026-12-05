@@ -294,6 +294,8 @@ Web (HOME-4 part 2):
 
 Dashboard cards follow the area permissions behind each card. Ask Dakly AI only uses report tools the member's role can see.
 
+An empty Ask Dakly conversation offers Draft a welcome message to staff who can view and edit Social. Ask Dakly does not write campaign copy. The link opens Content Studio with an editable WhatsApp welcome brief, which works before the shop has sales or campaign data. The shop chooses when to ask Studio to write, when to save and how to use the draft. [Welcome draft link on a phone](../design/evidence/rev-6/ask-welcome-link-360.png).
+
 ### Events
 
 Listens to most events to create notifications: `conversation.handed_over`, `payment.failed`, `channel.needs_reconnect`, `usage.threshold_reached`, `post.failed`, `subscription.past_due`.

@@ -285,13 +285,21 @@ function Composer({ question, onQuestion, onSend, isPending, creditsLeft }: Comp
 
 function Suggestions({ onPick, disabled }: { onPick: (text: string) => void; disabled: boolean }) {
   const { data } = useSessionContext();
-  const shown = askSuggestions
-    .filter(({ canAsk }) => data?.currentStore?.[canAsk])
-    .slice(0, MAX_SUGGESTIONS);
-  if (!shown.length) return null;
+  const store = data?.currentStore;
+  const canDraftMessage = store?.canViewSocial && store.canEditSocial;
+  const shown = askSuggestions.filter(({ canAsk }) => store?.[canAsk]).slice(0, MAX_SUGGESTIONS);
+  if (!shown.length && !canDraftMessage) return null;
   return (
     <section aria-label="Suggested for this page" className="space-y-2">
       <h3 className="text-sm text-text-muted">Suggested for this page</h3>
+      {canDraftMessage && (
+        <Link
+          href="/content-studio?starter=welcome"
+          className={buttonVariants({ variant: 'secondary', className: 'w-full justify-start' })}
+        >
+          Draft a welcome message
+        </Link>
+      )}
       {shown.map(({ text }) => (
         <button
           key={text}
