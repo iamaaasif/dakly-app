@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import type { CompanyReport } from '@dakly/contracts/company-reports';
+import type { CompanyReport, HistoricalCompanyReport } from '@dakly/contracts/company-reports';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import { Button } from '@dakly/ui/button';
 import { Skeleton } from '@dakly/ui/skeleton';
@@ -13,13 +13,18 @@ import { adminApi } from '@/lib/api-client';
 export function CompanyReportsScreen({
   staffId,
   role,
+  month,
 }: {
   staffId: string;
   role: StaffIdentity['role'];
+  month?: string;
 }) {
   const report = useQuery({
-    queryKey: ['company-reports', staffId, role],
-    queryFn: () => adminApi<CompanyReport>('company-reports'),
+    queryKey: ['company-reports', staffId, role, month],
+    queryFn: () =>
+      adminApi<CompanyReport | HistoricalCompanyReport>(
+        month ? `company-reports?${new URLSearchParams({ month })}` : 'company-reports',
+      ),
     retry: false,
   });
   if (report.isPending)

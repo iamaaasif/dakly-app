@@ -1,4 +1,5 @@
 import { MAX_AUTOMATIONS_PER_STORE } from '@dakly/contracts/automations';
+import { restockMarketingMessage } from '@dakly/contracts/automations/text';
 import type { ValidationField } from '@dakly/contracts/errors';
 
 import { AppError, type ErrorCatalog } from '../platform/errors/app-error';
@@ -35,6 +36,10 @@ const AUTOMATION_ERRORS = {
   AUTOMATION_ACTION_UNAVAILABLE: {
     status: 409,
     message: 'The store does not have this action yet',
+  },
+  AUTOMATION_RECOMMENDATION_NEEDS_MARKETING: {
+    status: 409,
+    message: restockMarketingMessage,
   },
   AUTOMATION_REPLY_BUTTON_UNAVAILABLE: {
     status: 422,

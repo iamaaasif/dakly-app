@@ -19,6 +19,7 @@ import {
   type AutomationStep,
   nextStepKeys,
 } from '@dakly/contracts/automations/graph';
+import { restockCategoryProblem } from '@dakly/contracts/automations/restock-recommendation';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
 import type { StoreAccess } from '@dakly/contracts/team';
 
@@ -403,6 +404,11 @@ function checkRunnable({ workflowFilters, steps }: AutomationGraph) {
       { path: 'workflowFilters', message: 'Use a split after the message to check for a tap' },
     ]);
   for (const [key, step] of Object.entries(steps)) {
+    const problem = restockCategoryProblem(step);
+    if (problem)
+      throw automationError('AUTOMATION_RECOMMENDATION_NEEDS_MARKETING', [
+        { path: `steps.${key}.message`, message: problem },
+      ]);
     if (step.kind === 'action' && !RUNNABLE_ACTIONS.includes(step.action.action))
       throw automationError('AUTOMATION_ACTION_UNAVAILABLE', [
         { path: `steps.${key}`, message: `${step.action.action} is not available yet` },

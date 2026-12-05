@@ -26,6 +26,7 @@ import { runWithJobContext } from '../platform/logging/job-context';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
 import { AutomationPriorityRepository } from './automation-priority.repository';
+import { AutomationReviewService } from './automation-review.service';
 import { AutomationRunsModule } from './automation-runs.module';
 import { AutomationsModule } from './automations.module';
 import { AutomationsService } from './automations.service';
@@ -345,8 +346,18 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
-      await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
-      await admin.pool.query('delete from products where store_id=$1', [storeId]);
+      await admin.pool.query('delete from restock_requests where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
+      await admin.pool.query('delete from product_variants where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
+      await admin.pool.query('delete from products where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
       await admin.pool.query('delete from product_categories where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
@@ -1029,16 +1040,152 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     expect(await outcome(blocked)).toMatchObject({ run: { status: 'failed' } });
   });
 
-  async function relatedProduct(name: string, categoryId: string | null) {
+  it('fails a persisted transactional restock recommendation even if approved', async () => {
+    const buyer = await shopper([
+      { pageId: pages.newer, psid: 'invalid-restock-offer', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(await relatedProduct('নীল শাড়ি', null), buyer);
+    const step = sendStep(['messenger']);
+    const runId = await dueRun(
+      {
+        ...step,
+        category: 'transactional',
+        message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
+      },
+      buyer,
+    );
+    await admin.pool.query(
+      "update automation_runs set review_approved_step_key='first' where id=$1",
+      [runId],
+    );
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    await runStep(runId);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(runId)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  it('fills a back-in-stock product from the recipient’s waiting list and skips an unavailable send', async () => {
+    const buyer = await shopper([{ pageId: pages.newer, psid: 'waiting-for-stock', hoursAgo: 2 }]);
+    const [older, current, cancelled, hidden] = await Promise.all([
+      relatedProduct('পুরনো শাড়ি', null),
+      relatedProduct('নীল শাড়ি', null),
+      relatedProduct('বাতিল শাড়ি', null),
+      relatedProduct('লুকানো শাড়ি', null),
+    ]);
+    await admin.pool.query(
+      `insert into restock_requests(id,store_id,variant_id,contact_id,status,created_at) values
+        (gen_random_uuid(),$1,$2,$6,'waiting',now() - interval '4 days'),(gen_random_uuid(),$1,$3,$6,'waiting',now() - interval '3 days'),
+        (gen_random_uuid(),$1,$4,$6,'cancelled',now() - interval '2 days'),(gen_random_uuid(),$1,$5,$6,'waiting',now() - interval '1 day')`,
+      [storeId, older, current, cancelled, hidden, buyer],
+    );
+    await admin.pool.query(
+      `update products set status='hidden' where store_id=$1 and id=(select product_id from product_variants where id=$2)`,
+      [storeId, hidden],
+    );
+    const otherBuyer = await shopper([]);
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [storeId, await relatedProduct('অন্যের শাড়ি', null), otherBuyer],
+    );
+    await admin.pool.query(
+      "insert into stores(id,name) values($1,'অন্য দোকান') on conflict do nothing",
+      [otherStoreId],
+    );
+    const foreignBuyer = await shopper([], otherStoreId);
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [otherStoreId, await relatedProduct('অন্য দোকানের শাড়ি', null, otherStoreId), foreignBuyer],
+    );
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const offer = {
+      ...step,
+      message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
+    };
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'back-in-stock-product' });
+    const eligible = await dueRun(offer, buyer);
+    await approveRestockOffer(eligible);
+    expect(provider.mock.lastCall?.[1].text).toBe('নীল শাড়ি আবার আছে।');
+
+    provider.mockClear();
+    const capped = await dueRun(offer, buyer);
+    await approveRestockOffer(capped);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(capped)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'frequency_cap' },
+    ]);
+
+    const noConsent = await shopper(
+      [{ pageId: pages.newer, psid: 'restock-without-consent', hoursAgo: 2 }],
+      storeId,
+      false,
+    );
+    await addWaitingRequest(current, noConsent);
+    const optedOut = await dueRun(offer, noConsent);
+    await approveRestockOffer(optedOut);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(optedOut)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'no_consent' },
+    ]);
+
+    const stockLost = await shopper([
+      { pageId: pages.newer, psid: 'restock-sold-out', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(current, stockLost);
+
+    await admin.pool.query(
+      'update product_variants set reserved=on_hand where store_id=$1 and id in ($2,$3)',
+      [storeId, older, current],
+    );
+    provider.mockClear();
+    const unavailable = await dueRun(offer, stockLost);
+    await approveRestockOffer(unavailable);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(unavailable)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  async function addWaitingRequest(variantId: string, contactId: string) {
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [storeId, variantId, contactId],
+    );
+  }
+
+  async function approveRestockOffer(runId: string) {
+    await runStep(runId);
+    expect(await outcome(runId)).toMatchObject({ run: { status: 'waiting' }, steps: [] });
+    const { rows } = await admin.pool.query<{ automation_id: string }>(
+      'select automation_id from automation_runs where store_id=$1 and id=$2 and held_for_review_at is not null',
+      [storeId, runId],
+    );
+    const approved = await app.get(AutomationReviewService).approve(
+      storeId,
+      rows[0]!.automation_id,
+      { runIds: [runId] },
+      {
+        role: 'owner',
+        areas: { automations: 'edit' },
+        seeFullPhone: true,
+        exportLists: true,
+        refund: true,
+      },
+    );
+    expect(approved).toEqual({ count: 1 });
+    await runStep(runId);
+  }
+
+  async function relatedProduct(name: string, categoryId: string | null, shop = storeId) {
     const productId = randomUUID();
     const variantId = randomUUID();
     await admin.pool.query(
       'insert into products(id,store_id,name,category_id) values($1,$2,$3,$4)',
-      [productId, storeId, name, categoryId],
+      [productId, shop, name, categoryId],
     );
     await admin.pool.query(
       "insert into product_variants(id,store_id,product_id,title,on_hand) values($1,$2,$3,'Default',1)",
-      [variantId, storeId, productId],
+      [variantId, shop, productId],
     );
     return variantId;
   }

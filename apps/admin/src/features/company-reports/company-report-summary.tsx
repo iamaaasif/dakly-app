@@ -1,4 +1,8 @@
-import { companyReportBillingRoles, type CompanyReport } from '@dakly/contracts/company-reports';
+import {
+  companyReportBillingRoles,
+  type CompanyReport,
+  type HistoricalCompanyReport,
+} from '@dakly/contracts/company-reports';
 import { formatCount, formatMoney } from '@dakly/contracts/money';
 import type { StaffIdentity } from '@dakly/contracts/staff-auth';
 import { Card } from '@dakly/ui/card';
@@ -9,11 +13,11 @@ export function CompanyReportSummary({
   report,
   role,
 }: {
-  report: CompanyReport;
+  report: CompanyReport | HistoricalCompanyReport;
   role: StaffIdentity['role'];
 }) {
   const showBilling = companyReportBillingRoles.includes(role);
-  const { payingShops, activeTrials, mrrPoisha } = report;
+  const current = 'asOf' in report ? report : undefined;
   return (
     <div className="space-y-6">
       <section className="space-y-4" aria-labelledby="company-report-month">
@@ -22,7 +26,14 @@ export function CompanyReportSummary({
             {formatMonth(report.month)}
           </h2>
           <p className="text-muted text-sm">
-            Month to date through <time dateTime={report.asOf}>{formatDate(report.asOf)}</time>
+            {current ? (
+              <>
+                Month to date through{' '}
+                <time dateTime={current.asOf}>{formatDate(current.asOf)}</time>
+              </>
+            ) : (
+              'Closed month (Asia/Dhaka)'
+            )}
           </p>
         </div>
         <dl className="grid gap-3 sm:grid-cols-2">
@@ -32,28 +43,33 @@ export function CompanyReportSummary({
           )}
         </dl>
       </section>
-      {showBilling && (
-        <section className="space-y-4" aria-labelledby="company-report-current">
-          <h2 id="company-report-current" className="text-lg font-semibold">
-            Current subscriptions
-          </h2>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {payingShops !== undefined && (
-              <ReportFigure label="Paying shops" value={formatCount(payingShops)} />
-            )}
-            {activeTrials !== undefined && (
-              <ReportFigure label="Active trials" value={formatCount(activeTrials)} />
-            )}
-            {mrrPoisha !== undefined && (
-              <ReportFigure
-                label="Current monthly recurring revenue"
-                value={mrrPoisha === null ? 'Unavailable' : formatMoney(mrrPoisha)}
-              />
-            )}
-          </dl>
-        </section>
-      )}
+      {showBilling && current && <CurrentSubscriptions report={current} />}
     </div>
+  );
+}
+
+function CurrentSubscriptions({ report }: { report: CompanyReport }) {
+  const { payingShops, activeTrials, mrrPoisha } = report;
+  return (
+    <section className="space-y-4" aria-labelledby="company-report-current">
+      <h2 id="company-report-current" className="text-lg font-semibold">
+        Current subscriptions
+      </h2>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {payingShops !== undefined && (
+          <ReportFigure label="Paying shops" value={formatCount(payingShops)} />
+        )}
+        {activeTrials !== undefined && (
+          <ReportFigure label="Active trials" value={formatCount(activeTrials)} />
+        )}
+        {mrrPoisha !== undefined && (
+          <ReportFigure
+            label="Current monthly recurring revenue"
+            value={mrrPoisha === null ? 'Unavailable' : formatMoney(mrrPoisha)}
+          />
+        )}
+      </dl>
+    </section>
   );
 }
 

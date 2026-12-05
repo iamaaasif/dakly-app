@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { hasReplyLink, privateReplyProblem } from '@dakly/contracts/automations/comment-reply';
+import { backInStockProductField } from '@dakly/contracts/automations/text';
 import type { ProductResponse } from '@dakly/contracts/products';
 
 import { BuyerOrdersService } from '../orders/buyer-orders.service';
 import { AppError } from '../platform/errors/app-error';
 import { ProductsService } from '../products/products.service';
+import { RestockRequestsService } from '../products/restock-requests.service';
 
 type Candidate = Pick<
   ProductResponse,
@@ -31,7 +33,11 @@ function offerName(item: Candidate, purchasedProductId: string): string | undefi
     ? item.variants.some((variant) => variant.available > 0)
     : item.stockStatus === 'in_stock' && item.variants.length > 0;
   if (!available) return undefined;
-  const name = item.name.replace(/\s+/gu, ' ').trim();
+  return safeProductName(item.name);
+}
+
+function safeProductName(value: string | undefined): string | undefined {
+  const name = value?.replace(/\s+/gu, ' ').trim();
   return name && !/\p{Sc}/u.test(name) && !privateReplyProblem(name) && !hasReplyLink(name)
     ? name
     : undefined;
@@ -45,6 +51,7 @@ export class AutomationProductRecommendation {
   constructor(
     @Inject(BuyerOrdersService) private readonly orders: BuyerOrdersService,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(RestockRequestsService) private readonly restock: RestockRequestsService,
   ) {}
 
   // Message fields this send uses, or the problem that stops the step before dispatch.
@@ -61,10 +68,15 @@ export class AutomationProductRecommendation {
       ? await this.boughtTogether(storeId, contactId)
       : '';
     if (boughtTogether === undefined) return { problem: 'No in-stock product bought together' };
+    const backInStock = texts.some((text) => text.includes(backInStockProductField))
+      ? safeProductName(await this.restock.latestAvailableWaitingProductName(storeId, contactId))
+      : '';
+    if (backInStock === undefined) return { problem: 'No waiting-list product is back in stock' };
     return {
       replacements: [
         [RECOMMENDED_PRODUCT, recommended],
         [BOUGHT_TOGETHER, boughtTogether],
+        [backInStockProductField, backInStock],
       ] as const,
     };
   }

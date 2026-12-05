@@ -41,6 +41,42 @@ export class RestockRequestsRepository {
     });
   }
 
+  async latestAvailableWaitingProductName(storeId: string, contactId: string) {
+    const [item] = await this.database.forStore(storeId, (tx) =>
+      tx
+        .select({ name: products.name })
+        .from(restockRequests)
+        .innerJoin(
+          productVariants,
+          and(
+            eq(productVariants.storeId, restockRequests.storeId),
+            eq(productVariants.id, restockRequests.variantId),
+          ),
+        )
+        .innerJoin(
+          products,
+          and(
+            eq(products.storeId, productVariants.storeId),
+            eq(products.id, productVariants.productId),
+          ),
+        )
+        .where(
+          and(
+            eq(restockRequests.storeId, storeId),
+            eq(restockRequests.contactId, contactId),
+            eq(restockRequests.status, 'waiting'),
+            eq(products.status, 'active'),
+            eq(products.isStockTracked, true),
+            eq(productVariants.status, 'active'),
+            sql`${productVariants.onHand} > ${productVariants.reserved}`,
+          ),
+        )
+        .orderBy(desc(restockRequests.createdAt), desc(restockRequests.id))
+        .limit(1),
+    );
+    return item?.name;
+  }
+
   // The partial unique index keeps one waiting row per person and size, so a repeat returns it.
   insertWaiting(storeId: string, input: NewRestockRequest): Promise<RestockRequest | undefined> {
     return this.database.forStore(storeId, async (tx) => {

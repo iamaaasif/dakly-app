@@ -242,6 +242,76 @@ test('saves plain-text workflow link tracking from the send step', async ({
   }
 });
 
+test('shows and saves the back-in-stock recommendation only in a marketing message', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { headers } = await signIn(context, baseURL!);
+  const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
+  const draftIds: string[] = [];
+  const evidence = resolve(process.cwd(), 'e2e-artifacts/camp-14-restock');
+  const text = 'দেখুন {back_in_stock_product}';
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  const done = page.getByRole('button', { name: 'Done' });
+  const save = page.getByRole('button', { name: 'Publish changes' });
+  const start = page.getByRole('button', { name: 'Start workflow', exact: true });
+  try {
+    await mkdir(evidence, { recursive: true });
+    for (const workflow of [
+      { templateKey: 'cod_order_confirmation', name: 'Confirm a COD order' },
+      { templateKey: 'cross_sell_after_delivery', name: 'Recommend an available product' },
+    ]) {
+      const draft = await context.request.post('/api/automations', { headers, data: workflow });
+      expect(draft.status()).toBe(201);
+      draftIds.push(((await draft.json()) as { id: string }).id);
+    }
+
+    await page.goto(`/automations/${draftIds[0]}/canvas`);
+    await page.getByRole('button', { name: 'Edit step 1' }).click();
+    await message.fill(text);
+    await done.click();
+    await expect(start).toBeDisabled();
+    const checks = page.getByRole('region', { name: 'Workflow checks' });
+    await expect(checks.getByText(/use a separate marketing message/i)).toBeVisible();
+    await screenshotBoth(page, evidence, 'restock-marketing-required');
+    await save.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    const rejected = await context.request.post(`/api/automations/${draftIds[0]}/publish`, {
+      headers,
+    });
+    expect(rejected.status()).toBe(409);
+
+    await page.goto(`/automations/${draftIds[1]}/canvas`);
+    const edit = page.getByRole('button', { name: 'Edit step 2' });
+    await edit.click();
+    await message.fill(text);
+    await expect(page.getByText('{back_in_stock_product}', { exact: true })).toBeVisible();
+    await expect(page.getByText(/messages with this field require send approval/i)).toBeVisible();
+    await screenshotBoth(page, evidence, 'restock-field');
+    await done.click();
+    await save.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await page.reload();
+    await edit.click();
+    await expect(message).toHaveValue(text);
+    await done.click();
+    await start.click();
+    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click();
+    await expect(page).toHaveURL(/\/automations\?tab=active$/);
+  } finally {
+    await db.pool.query(
+      'update automations set published_version_id=null where id=any($1::uuid[])',
+      [draftIds],
+    );
+    await db.pool.query('delete from automation_versions where automation_id=any($1::uuid[])', [
+      draftIds,
+    ]);
+    await db.pool.query('delete from automations where id=any($1::uuid[])', [draftIds]);
+    await db.pool.end();
+  }
+});
+
 test('adds and saves a staff follow-up task on the canvas', async ({ page, context, baseURL }) => {
   const { headers } = await signIn(context, baseURL!);
   const db = createDatabase(process.env.DATABASE_ADMIN_URL!);
