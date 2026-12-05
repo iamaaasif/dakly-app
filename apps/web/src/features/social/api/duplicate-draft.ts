@@ -9,7 +9,7 @@ export function useDuplicateDraft() {
   const { request, contextTag } = useStoreRequest();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (draft: PostResponse) => {
+    mutationFn: ({ draft, idempotencyKey }: { draft: PostResponse; idempotencyKey?: string }) => {
       const copy: CreatePostInput = {
         kind: draft.kind,
         caption: draft.caption,
@@ -27,7 +27,7 @@ export function useDuplicateDraft() {
       return request<PostResponse>('/posts', {
         method: 'POST',
         body: copy,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idempotencyKey ?? crypto.randomUUID(),
       });
     },
     onSuccess: () => client.invalidateQueries({ queryKey: socialKeys.drafts(contextTag) }),

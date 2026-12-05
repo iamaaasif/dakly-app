@@ -1,6 +1,8 @@
 import { Button } from '@dakly/ui/button';
 
+import { OfflineNotice } from '@/components/offline-notice';
 import { SessionDialog } from '@/components/session-dialog';
+import { useBrowserOnline } from '@/lib/use-browser-online';
 
 type Props = {
   count: number;
@@ -19,6 +21,7 @@ export function WorkflowPublishDialog({
   onClose,
   onPublish,
 }: Props) {
+  const online = useBrowserOnline();
   return (
     <SessionDialog
       open
@@ -33,7 +36,8 @@ export function WorkflowPublishDialog({
           {error}
         </p>
       )}
-      <Button className="mt-4" onClick={onPublish} loading={pending}>
+      <OfflineNotice />
+      <Button className="mt-4" onClick={onPublish} loading={pending} disabled={!online}>
         Publish workflow
       </Button>
     </SessionDialog>

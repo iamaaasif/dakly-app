@@ -103,6 +103,15 @@ test('writes a caption with AI and queues the post', async ({ page, context, bas
     await page.getByLabel('What should Dakly AI change?').fill('make it shorter');
     await page.getByRole('button', { name: 'Send the change' }).click();
     await expect(post).toHaveValue('Winter kurtis, 15% off. Order now.');
+    await context.setOffline(true);
+    try {
+      await expect(page.getByText('You’re offline. Check your internet connection.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+      await expect(post).toHaveValue('Winter kurtis, 15% off. Order now.');
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeEnabled();
     await capture(page, 'step-2-content-changed');
     await page.getByRole('button', { name: /Continue to Picture/ }).click();
 

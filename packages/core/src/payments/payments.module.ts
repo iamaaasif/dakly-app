@@ -27,6 +27,7 @@ import {
 import { CustomerPaymentQuotesController } from './customer-payment-quotes.controller';
 import { CustomerPaymentQuotesService } from './customer-payment-quotes.service';
 import { ProcessPaymentCallbackJob } from './jobs/process-payment-callback.job';
+import { LegacyNagadRecheckService } from './legacy-nagad-recheck.service';
 import { NagadShopCredentialsController } from './nagad-shop-credentials.controller';
 import {
   NAGAD_SHOP_WEB_ORIGIN,
@@ -84,6 +85,7 @@ import { ShopRefundsService } from './shop-refunds.service';
     { provide: CUSTOMER_PAYMENT_LINK_BASE, useFactory: () => loadEnv().SHORT_LINK_BASE_URL },
     { provide: CUSTOMER_PAYMENT_BOT_CHECK, useFactory: customerPaymentBotCheck },
     OrderPaymentLinksService,
+    LegacyNagadRecheckService,
     NagadShopCredentialsService,
     { provide: NAGAD_SHOP_WEB_ORIGIN, useFactory: () => loadEnv().WEB_ORIGINS[0] },
     BillingPaymentStartService,

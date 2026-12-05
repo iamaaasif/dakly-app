@@ -110,7 +110,9 @@ function SocialPostsCard({ posts, reach }: { posts: number; reach: number }) {
       </div>
       <div>
         <p className="text-2xl font-bold tabular-nums">—</p>
-        <p className="text-text-muted">Dakly links in posts are not tracked yet</p>
+        <p className="text-text-muted">
+          Orders linked to tracked posts are included in Money from marketing.
+        </p>
       </div>
       <ReturnBar returnPerTaka={null} bestReturn={1} barClass="bg-primary" />
       <dl className="mt-auto space-y-2 text-sm">

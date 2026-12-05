@@ -21,6 +21,8 @@ import {
 } from '../workflow-library';
 import { WorkflowPageHeader } from './workflow-page-header';
 import { TemplateCard } from './workflow-template-card';
+import { OfflineNotice } from '@/components/offline-notice';
+import { useBrowserOnline } from '@/lib/use-browser-online';
 
 const groups = [
   {
@@ -73,6 +75,7 @@ export function WorkflowLibrary() {
   const router = useRouter();
   const search = useSearchParams();
   const action = useCreateAutomation();
+  const online = useBrowserOnline();
   const workflows = useAutomations();
   const selected: Selected = (facet) => selectedFacet(search.get(facet), facet);
   const templateKey = search.get('template');
@@ -100,12 +103,13 @@ export function WorkflowLibrary() {
       <WorkflowPageHeader title="Create workflow">
         <Button
           variant="secondary"
-          disabled={action.isPending}
+          disabled={!online || action.isPending}
           onClick={() => create({ name: 'Untitled workflow', graph: emptyWorkflow })}
         >
           Create from scratch
         </Button>
       </WorkflowPageHeader>
+      <OfflineNotice />
       <div className="mx-auto grid max-w-7xl gap-6 p-4 md:grid-cols-[12rem_minmax(0,1fr)] md:p-8">
         <LibraryFilters selected={selected} choose={choose} />
         <div className="space-y-4">
@@ -118,7 +122,7 @@ export function WorkflowLibrary() {
           <LibraryResults
             results={results}
             activeTemplates={activeTemplates}
-            pending={action.isPending}
+            pending={!online || action.isPending}
             error={action.error?.message}
             create={create}
           />

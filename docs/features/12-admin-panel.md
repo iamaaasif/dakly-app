@@ -180,21 +180,27 @@ Super admins and Ops can open Announcements from Staff home. They can schedule B
 
 #### Metrics
 
-The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all staff. Super admins, finance, operations, and analysts also see new paying shops this month and current MRR. The scoped staff reporting function uses the ANA-4 glossary definitions and the discounted full-period price for prorated upgrades. Current MRR is unavailable when an older receipt is missing the period data needed to determine its discount. Historical month-end MRR, churn, trial conversion, and activation require dated reporting data.
+The Company reports page shows Dhaka calendar month-to-date shop sign-ups to all staff. Super admins, finance, operations, and analysts also see new paying shops this month and a snapshot of paying shops, active trials, and MRR. Paying shops are shops with an active subscription and a verified paid period covering the report time. Active trials come from unexpired trial subscriptions. The scoped staff reporting function uses the ANA-4 glossary definitions and the discounted full-period price for prorated upgrades. Current MRR is unavailable when an older receipt is missing the period data needed to determine its discount.
+
+The Month filter opens closed Dhaka calendar months. `GET /admin/company-reports?month=YYYY-MM` counts sign-ups and, for the same billing roles, shops whose first verified paid period began that month. Both counts stop before midnight on the first day of the following month (`until` in the response). A renewal is excluded when the shop already had a qualifying period. The current month keeps the full month-to-date report. Billing roles also see recorded month-end MRR and subscription counts, along with churn, trial conversion, and activation for covered signup and billing cohorts. The month filter is shown in the [desktop](../design/evidence/adm-8/report-history-1440.png) and [phone](../design/evidence/adm-8/report-history-360.png) captures.
+
+Company metric history starts when recording is enabled. It saves the subscription state, current period and coupon terms in the transaction that changes them. It saves only the first qualifying connected chat channel and first sent or received chat timestamp for each newly signed-up shop. Drafts, failed sends, internal notes and system lines do not count. The records hold shop IDs, dates and billing terms without message content or customer details. A month-end snapshot requires evidence recorded by the close. A cohort requires coverage from the start of its month. Churn and trial conversion wait seven days after the close, and activation waits fourteen. Churn hides the rate and its counts when fewer than 20 shops were paying at the start. A shop returning to a verified paid period in the grace window or moving to Free before that window closes is excluded from churn. Pausing messages or suspending a shop does not change its billing state. Trial conversion uses the last recorded trial end, excluding trials stopped before that date. Earlier periods have no fallback estimate. The saved facts remain when the underlying chat or closed shop data is purged. The [desktop](../design/evidence/adm-8/measured-history-1440.png) and [phone](../design/evidence/adm-8/measured-history-360.png) views show synthetic measurements.
 
 - MRR, ARR, new MRR, expansion, contraction, churned MRR, net MRR movement by month.
-- Paying shops, trials, trial-to-paid conversion, logo churn, revenue churn.
+- Trial-to-paid conversion, logo churn, revenue churn.
 - Activation: share of new shops that connected a channel and sent or received their first chat message within 14 days of signup.
 - Usage: messages, AI replies, orders created, campaign sends per day.
 - All definitions come from the Glossary tab; the admin panel uses the same metric service as the shop app, so numbers never disagree.
 
 #### Staff and audit
 
-- Staff list, roles, last sign-in, 2FA method, active sessions. Invite, change role, disable. Disabling ends all sessions at once.
+- Staff list, roles, last sign-in, 2FA method and active sessions. Super admins can change roles and disable staff. Disabling ends all sessions at once.
 - The staff disable API requires a super admin and a reason. It protects the last active enrolled super admin, records the actor and the status change, and revokes the disabled account’s sessions, challenges and support grants. Repeating a disable preserves the original audit entry.
 - Super admins can change a staff role with a reason. The API rejects a stale role selection, protects the last active enrolled super admin and revokes the target’s existing sessions before the account can sign in under its new role.
 - Super admins can open Staff accounts from the staff home. The roster shows each staff member’s role, enrollment status, last sign-in in Dhaka time, configured two-step methods and currently usable session count.
+- **How to invite staff** on the roster explains the role and reason handoff to the trusted-host operator. The operator verifies the employee’s Cloudflare Access identity, attests their contacts and privately delivers an audited one-use enrollment proof. Follow the [staff authentication runbook](../development/staff-authentication.md#provisioning) for provisioning and renewal.
 - The staff roster offers role changes and account disable for active accounts. Both forms require a reason for the audit log and refresh the roster after the change.
+- Admin-screen staff invitations are deferred from Release 1 (D53). The screen explains the handoff. A trusted-host operator provisions staff and issues enrollment proof through the [staff authentication runbook](../development/staff-authentication.md).
 - **Audit log:** every admin action with who, when, IP, shop, action, before and after values, and reason. Searchable and exportable by super admins. Append-only; nobody can edit or delete it.
 
 #### Data requests

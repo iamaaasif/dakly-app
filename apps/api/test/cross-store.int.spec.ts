@@ -973,6 +973,91 @@ fixture('GET /orders/:orderId/payment-links', async () => {
   expect((await success(b, 'GET', `/orders/${id}/payment-links`, 200)).json()).toEqual([]);
 });
 
+const legacyReconciliationUrl = (id: string) => `/orders/${id}/payment-links/legacy-reconciliation`;
+const originalOrderAdvance = {
+  manualAdvancePaidPoisha: 1500,
+  evidenceReference: 'SHOP-RECEIPT-18',
+};
+
+async function orderWithLegacyNagad(shop: Shop, paid: boolean) {
+  const id = await order(shop);
+  const credentialId = await paymentCredential(shop);
+  const { id: intentId } = (
+    await success(shop, 'POST', `/orders/${id}/payment-links`, 201, {
+      gateway: 'nagad',
+      credentialId,
+      kind: 'advance',
+      amountPoisha: 3000,
+    })
+  ).json() as { id: string };
+  await f.admin.pool.query('update orders set manual_advance_paid_poisha=null where id=$1', [id]);
+  await f.admin.pool.query(
+    `update payment_intents set status=$2, gateway_payment_id=$3,
+      verified_amount_poisha=case when $4::boolean then amount_poisha end,
+      gateway_transaction_id=case when $4::boolean then $5::text end,
+      succeeded_at=case when $4::boolean then now() end where id=$1`,
+    [intentId, paid ? 'succeeded' : 'pending', `gw-${intentId}`, paid, `trx-${intentId}`],
+  );
+  return id;
+}
+
+fixture('GET /orders/:orderId/payment-links/legacy-reconciliation', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, false);
+  const result = await success(a, 'GET', legacyReconciliationUrl(own), 200);
+  expect(result.json()).toEqual({ status: 'waiting_for_gateway', unresolvedPayments: 1 });
+  await hidden(b, 'GET', legacyReconciliationUrl, own);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'GET', legacyReconciliationUrl(own))).statusCode).toBe(403);
+});
+
+fixture('POST /orders/:orderId/payment-links/legacy-reconciliation', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, true);
+  await hidden(b, 'POST', legacyReconciliationUrl, own, () => originalOrderAdvance);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect(
+    (await f.request(a.member, 'POST', legacyReconciliationUrl(own), originalOrderAdvance))
+      .statusCode,
+  ).toBe(403);
+  await success(a, 'POST', legacyReconciliationUrl(own), 400, {
+    ...originalOrderAdvance,
+    gatewayAdvancePoisha: 6000,
+  });
+  const result = await success(a, 'POST', legacyReconciliationUrl(own), 200, originalOrderAdvance);
+  expect(result.json()).toEqual({
+    status: 'reconciled',
+    advancePaidPoisha: 4500,
+    codAmountPoisha: 4500,
+  });
+  expect(await f.row('orders', own)).toMatchObject({ manual_advance_paid_poisha: 1500 });
+});
+
+fixture('POST /orders/:orderId/payment-links/legacy-reconciliation/recheck', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, false);
+  const url = (id: string) => `${legacyReconciliationUrl(id)}/recheck`;
+  await hidden(b, 'POST', url, own);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'POST', url(own))).statusCode).toBe(403);
+  const first = await success(a, 'POST', url(own), 200);
+  expect(first.json()).toEqual({ scheduledPayments: 0 });
+  await f.admin.pool.query(
+    `update payment_intents set status='expired',next_check_at=null,
+      updated_at=now()-interval '5 minutes' where store_id=$1 and order_id=$2`,
+    [a.id, own],
+  );
+  const second = await success(a, 'POST', url(own), 200);
+  expect(second.json()).toEqual({ scheduledPayments: 1 });
+  expect(await f.row('orders', own)).toMatchObject({ manual_advance_paid_poisha: null });
+});
+
 fixture('POST /orders/:orderId/payment-links/:intentId/void', async () => {
   const { a, b } = await pair();
   const foreign = await order(a);
@@ -1156,7 +1241,7 @@ async function queueTask(shop: Shop, contactId: string, title: string, dueAt: Da
 fixture('POST /contacts/voice-drafts', async () => {
   const { a, b } = await pair();
   const path = '/contacts/voice-drafts';
-  const payload = { audio: 'YWJjZA==', contentType: 'audio/webm', attemptId: randomUUID() };
+  const payload = { audio: 'GkXfow==', contentType: 'audio/webm', attemptId: randomUUID() };
   const usage = app.get(UsageService);
   const ai = app.get(AiService);
   const allowance = vi.spyOn(usage, 'hasAllowance').mockResolvedValue(true);
@@ -1171,6 +1256,13 @@ fixture('POST /contacts/voice-drafts', async () => {
     expect((await f.request(b.owner, 'POST', path, { ...payload, storeId: a.id })).statusCode).toBe(
       400,
     );
+    const mismatched = await f.request(a.owner, 'POST', path, {
+      ...payload,
+      contentType: 'audio/wav',
+    });
+    expect(mismatched.statusCode).toBe(400);
+    expect(mismatched.json().error.code).toBe('CONTACT_VOICE_TYPE');
+    expect(transcribe).not.toHaveBeenCalled();
     expect((await success(a, 'POST', path, 200, payload)).json()).toEqual({
       transcript: 'নাম রিনা',
       fields: {},
@@ -3683,40 +3775,51 @@ fixture('GET /automations/:automationId', async () => {
   await hidden(b, 'GET', (value) => `/automations/${value}`, id);
 });
 fixture('GET /automations/:automationId/step-stats', async () => {
-  const { a, b } = await pair(),
-    { id, versionId } = await publishedAutomation(a);
-  const contactId = randomUUID();
-  const runId = randomUUID();
-  await f.admin.pool.query(
-    "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
-    [contactId, a.id],
-  );
-  await f.admin.pool.query(
-    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,wake_at)
-     values($1,$2,$3,$4,$5,'consent-1','welcome','waiting',now()+interval '1 day')`,
-    [runId, a.id, id, versionId, contactId],
-  );
-  await f.admin.pool.query(
-    `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
-     values(gen_random_uuid(),$1,$2,$3,'welcome','send','sent',now(),now())`,
-    [a.id, runId, contactId],
-  );
-  const own = await success(a, 'GET', `/automations/${id}/step-stats`, 200);
-  expect(own.json()).toEqual({
-    steps: {
-      welcome: {
-        reached: 1,
-        sent: 1,
-        delivered: 0,
-        read: 0,
-        tapped: 1,
-        orders: 0,
-        revenuePoisha: 0,
-      },
-    },
+  const { a, b } = await pair();
+  const url = (id: string) => `/automations/${id}/step-stats`;
+  const seed = async (shop: Shop, outcomes: ('sent' | 'lower_priority')[]) => {
+    const { id, versionId } = await publishedAutomation(shop);
+    const contactId = randomUUID();
+    await f.admin.pool.query(
+      "insert into contacts(id,store_id,name,source,kind) values($1,$2,'রিনা','manual','customer')",
+      [contactId, shop.id],
+    );
+    for (const outcome of outcomes) {
+      const runId = randomUUID();
+      await f.admin.pool.query(
+        `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status)
+         values($1,$2,$3,$4,$5,$6,'end','done')`,
+        [runId, shop.id, id, versionId, contactId, outcome],
+      );
+      await f.admin.pool.query(
+        `insert into automation_run_steps(id,store_id,run_id,contact_id,step_key,kind,outcome,sent_at,tapped_at)
+         values(gen_random_uuid(),$1,$2,$3,'welcome','send',$4,
+           case when $4 = 'sent' then now() end, case when $4 = 'sent' then now() end)`,
+        [shop.id, runId, contactId, outcome],
+      );
+    }
+    return id;
+  };
+  const aId = await seed(a, ['sent', 'lower_priority']);
+  const bId = await seed(b, ['sent']);
+  const sent = {
+    sent: 1,
+    delivered: 0,
+    read: 0,
+    tapped: 1,
+    orders: 0,
+    revenuePoisha: 0,
+  };
+  expect((await success(a, 'GET', url(aId), 200)).json()).toEqual({
+    steps: { welcome: { ...sent, reached: 2, skipped: 1 } },
     splits: {},
   });
-  await hidden(b, 'GET', (value) => `/automations/${value}/step-stats`, id);
+  expect((await success(b, 'GET', url(bId), 200)).json()).toEqual({
+    steps: { welcome: { ...sent, reached: 1, skipped: 0 } },
+    splits: {},
+  });
+  await hidden(b, 'GET', url, aId);
+  await hidden(a, 'GET', url, bId);
 });
 async function heldRun(shop: Shop) {
   const { id, versionId } = await publishedAutomation(shop);

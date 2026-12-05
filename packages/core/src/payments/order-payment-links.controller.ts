@@ -11,8 +11,11 @@ import {
 
 import {
   createOrderPaymentLinkSchema,
+  reconcileLegacyOrderAdvanceSchema,
   type CreateOrderPaymentLink,
+  type LegacyOrderReconciliation,
   type OrderPaymentLink,
+  type ReconcileLegacyOrderAdvance,
 } from '@dakly/contracts/payments';
 import type { StoreAccess } from '@dakly/contracts/team';
 
@@ -52,6 +55,40 @@ export class OrderPaymentLinksController {
     const links = await this.links.list(storeId, orderId);
     if (this.team.canRecordShopRefund(access)) return links;
     return links.map((link) => ({ ...link, gatewayTransactionId: null, refundablePoisha: 0 }));
+  }
+
+  @Get('legacy-reconciliation')
+  @RequirePermission('orders.edit')
+  legacyReconciliation(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<LegacyOrderReconciliation> {
+    return this.links.legacyReconciliation(storeId, orderId, userId);
+  }
+
+  @Post('legacy-reconciliation')
+  @RequirePermission('orders.edit')
+  @HttpCode(200)
+  reconcileLegacyAdvance(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body(new ZodValidationPipe(reconcileLegacyOrderAdvanceSchema))
+    input: ReconcileLegacyOrderAdvance,
+  ): Promise<LegacyOrderReconciliation> {
+    return this.links.reconcileLegacyAdvance(storeId, orderId, userId, input);
+  }
+
+  @Post('legacy-reconciliation/recheck')
+  @RequirePermission('orders.edit')
+  @HttpCode(200)
+  recheckLegacyAdvance(
+    @CurrentStore() storeId: string,
+    @CurrentUser() userId: string,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.links.recheckLegacyAdvance(storeId, orderId, userId);
   }
 
   @Post(':intentId/void')

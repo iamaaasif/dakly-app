@@ -1,19 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { AiUsage, PlanOverview, PlansResponse } from '@dakly/contracts/billing';
+import type { AiUsage, PlansResponse } from '@dakly/contracts/billing';
 
 import { apiRequest } from '@/lib/api-client';
 import { useStoreRequest } from '@/lib/store-request';
 
-export function usePlanOverview() {
-  const { request, contextTag } = useStoreRequest();
-  return useQuery({
-    queryKey: ['billing', contextTag, 'overview'] as const,
-    queryFn: ({ signal }) => request<PlanOverview>('/billing/overview', { signal }),
-    enabled: Boolean(contextTag),
-    retry: false,
-  });
-}
+export { usePlanOverview } from '@/lib/use-plan-overview';
 
 export function usePlanCatalogue() {
   return useQuery({

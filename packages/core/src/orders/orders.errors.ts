@@ -26,6 +26,14 @@ const ORDER_ERRORS = {
     status: 409,
     message: 'Reconcile the earlier payment link before making a new one',
   },
+  ORDER_LEGACY_ADVANCE_CONFLICT: {
+    status: 409,
+    message: 'This order already has a different advance breakdown or source record',
+  },
+  ORDER_LEGACY_ADVANCE_TOTAL_INVALID: {
+    status: 409,
+    message: 'The advances and collected COD cannot exceed the order total',
+  },
   ORDER_ADVANCE_ALREADY_PAID: { status: 409, message: 'An advance has already been recorded' },
   ORDER_DELIVERED_QUANTITY_INVALID: {
     status: 400,

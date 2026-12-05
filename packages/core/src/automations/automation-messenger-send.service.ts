@@ -14,6 +14,7 @@ import { SendPolicyService, type SkipReason } from '../sending/send-policy.servi
 import { StoresService } from '../stores/stores.service';
 import { WhatsAppTemplateLookupService } from '../whatsapp-templates/whatsapp-template-lookup.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationProductRecommendation } from './automation-product-recommendation';
 import { AutomationRunsRepository, type RunClaim } from './automation-runs.repository';
 import {
   failed,
@@ -53,6 +54,8 @@ export class AutomationMessengerSendService {
     @Inject(LinksService) private readonly links: LinksService,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(BuyerOrdersService) private readonly buyerOrders: BuyerOrdersService,
+    @Inject(AutomationProductRecommendation)
+    private readonly recommendations: Pick<AutomationProductRecommendation, 'replacementsFor'>,
   ) {}
 
   // Prefer a live chat so a closed window can fall through to another available chat.
@@ -198,6 +201,13 @@ export class AutomationMessengerSendService {
     );
   }
 
+  async canRender(
+    storeId: string,
+    { route, ...input }: Omit<ReserveInput, 'claim' | 'storeId'> & { route: Route | undefined },
+  ) {
+    return !!route && !('problem' in (await this.plan(storeId, { ...input, route }, true)));
+  }
+
   private async plan(
     storeId: string,
     {
@@ -206,21 +216,30 @@ export class AutomationMessengerSendService {
       route,
       ...recipient
     }: Pick<ReserveInput, 'orderId' | 'contactId' | 'step' | 'channel'> & { route: Route },
+    preview = false,
   ) {
     const wanted = channel === 'whatsapp' ? step.message.whatsappTemplate : undefined;
     if (wanted)
-      return this.planTemplate(storeId, {
-        recipient,
-        wanted,
-        category: step.category,
-        connectionId: route.connectionId,
-      });
+      return this.planTemplate(
+        storeId,
+        {
+          recipient,
+          wanted,
+          category: step.category,
+          connectionId: route.connectionId,
+        },
+        preview,
+      );
     const text =
       channel === 'whatsapp'
         ? step.message.text
         : (step.message.messengerText ?? step.message.text);
     const fallback = /\p{Script=Bengali}/u.test(text) ? 'বন্ধু' : 'there';
-    const renderer = await this.messageRenderer(storeId, recipient, [text], fallback);
+    const renderer = await this.messageRenderer(storeId, recipient, {
+      texts: [text],
+      fallback,
+      preview,
+    });
     if ('problem' in renderer) return renderer;
     return { body: await renderer.render(text), template: undefined };
   }
@@ -238,6 +257,7 @@ export class AutomationMessengerSendService {
       category: SendStep['category'];
       connectionId: string;
     },
+    preview: boolean,
   ) {
     const found = await this.templates.check(storeId, wanted.templateId, {
       category,
@@ -247,7 +267,11 @@ export class AutomationMessengerSendService {
     if ('problem' in found) return found;
     const { templateId, name, language, renderBody } = found.template;
     const fallback = language.split(/[-_]/u)[0] === 'bn' ? 'বন্ধু' : 'there';
-    const renderer = await this.messageRenderer(storeId, recipient, wanted.variables, fallback);
+    const renderer = await this.messageRenderer(storeId, recipient, {
+      texts: wanted.variables,
+      fallback,
+      preview,
+    });
     if ('problem' in renderer) return renderer;
     const { render } = renderer;
     // Meta refuses a variable with a line break, a tab or a run of spaces.
@@ -263,8 +287,7 @@ export class AutomationMessengerSendService {
   private async messageRenderer(
     storeId: string,
     { contactId, orderId }: Pick<ReserveInput, 'contactId' | 'orderId'>,
-    texts: string[],
-    fallback: string,
+    { texts, fallback, preview }: { texts: string[]; fallback: string; preview: boolean },
   ): Promise<{ problem: string } | { render: (text: string) => Promise<string> }> {
     let storefront = '';
     if (texts.some((text) => text.includes(STOREFRONT_LINK))) {
@@ -276,6 +299,8 @@ export class AutomationMessengerSendService {
     const lastProduct = await this.lastProductForText(storeId, contactId, texts);
     if (lastProduct === undefined)
       return { problem: 'No delivered product to use in this message' };
+    const related = await this.recommendations.replacementsFor(storeId, contactId, texts);
+    if ('problem' in related) return related;
     const recipient = texts.some((text) => text.includes(FIRST_NAME))
       ? await this.contacts.findRecipient(storeId, contactId)
       : undefined;
@@ -286,15 +311,14 @@ export class AutomationMessengerSendService {
       [FIRST_NAME, firstName],
       [STOREFRONT_LINK, storefront],
       [LAST_PRODUCT, lastProduct],
+      ...related.replacements,
     ]);
     return {
       render: async (text: string) => {
         const prepared = await this.orderText.prepare(storeId, orderId, text);
-        const body = prepared ? await prepared.render() : text;
-        return body.replace(
-          /\{(?:first_name|link|last_product)\}/g,
-          (field) => replacements.get(field) ?? field,
-        );
+        let body = text;
+        if (prepared) body = preview ? prepared.counted : await prepared.render();
+        return body.replace(/\{\w+\}/g, (field) => replacements.get(field) ?? field);
       },
     };
   }

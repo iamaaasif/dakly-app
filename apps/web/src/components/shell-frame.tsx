@@ -10,6 +10,7 @@ import { CollapseNavigation } from './collapse-navigation';
 import { DaklyWordmark } from './dakly-wordmark';
 import { KeyboardShortcuts } from './keyboard-shortcuts';
 import { MobileNavigation } from './mobile-navigation';
+import { OfflineNotice } from './offline-notice';
 import { ShellNavigation } from './shell-navigation';
 import { ShellNavigationCollapse } from './shell-navigation-collapse';
 import { StoreRequired } from './store-required';
@@ -56,6 +57,7 @@ export function ShellFrame({
           onCollapse: () => setCollapsed(!collapsed),
         }}
       />
+      {!blocked && <OfflineNotice />}
       <div className="flex min-h-0 flex-1">
         <aside
           className={cn(

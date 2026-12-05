@@ -1,5 +1,9 @@
-import { ListPageSkeleton } from '@/components/route-skeletons';
+import { ProductsLoading } from '@/features/products/components/products-loading';
 
-export default function Loading() {
-  return <ListPageSkeleton label="Loading products…" />;
+export default function ProductsRouteLoading() {
+  return (
+    <main className="p-4 md:p-8">
+      <ProductsLoading />
+    </main>
+  );
 }

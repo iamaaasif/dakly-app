@@ -23,8 +23,16 @@ export class BuyerOrdersService {
     return this.repository.hasPlacedOrder(storeId, range);
   }
 
-  lastDeliveredProduct(storeId: string, contactId: string) {
-    return this.repository.lastDeliveredProduct(storeId, contactId);
+  async lastDeliveredProduct(storeId: string, contactId: string) {
+    return (await this.lastDeliveredItem(storeId, contactId))?.name;
+  }
+
+  lastDeliveredItem(storeId: string, contactId: string) {
+    return this.repository.lastDeliveredItem(storeId, contactId);
+  }
+
+  coPurchasedVariants(storeId: string, variantId: string) {
+    return this.repository.coPurchasedVariants(storeId, variantId);
   }
 
   async get(storeId: string, contactId: string, number: number) {

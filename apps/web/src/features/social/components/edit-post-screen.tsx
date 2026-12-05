@@ -35,7 +35,7 @@ export function EditPostScreen({ postId }: { postId: string }) {
   const post = usePost(postId);
   const update = useUpdateDraft();
   const router = useRouter();
-  const failed = accounts.error ?? (post.data ? null : post.error);
+  const failed = [accounts, post].find(({ isLoadingError }) => isLoadingError)?.error;
   if (failed)
     return (
       <main className="p-4 md:p-8">

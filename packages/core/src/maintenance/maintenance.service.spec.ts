@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AccountSecurityEventsService } from '../account-security-events/account-security-events.service';
+import type { OutboxRelayService } from '../platform/outbox/outbox-relay.service';
 import type { OutboxService } from '../platform/outbox/outbox.service';
 import type { SessionsService } from '../sessions/sessions.service';
 import type { StorePurgeService } from '../stores/store-purge.service';
@@ -25,6 +26,7 @@ function build(rollUp: () => Promise<void>) {
     retention: { purgeStoreTables: done(), archiveStoreMessages: done() },
     sessions: { purgeExpired: done() },
     outbox: { purgePublished: done() },
+    outboxRelay: { scrubLegacyPostbacks: done() },
     usage: { purgeExpired: done() },
     storePurge: { purgeDueStores: done() },
   };
@@ -36,6 +38,7 @@ function build(rollUp: () => Promise<void>) {
     parts.retention as unknown as RetentionPurgeService,
     parts.sessions as unknown as SessionsService,
     parts.outbox as unknown as OutboxService,
+    parts.outboxRelay as unknown as OutboxRelayService,
     parts.usage as unknown as UsageService,
     parts.storePurge as unknown as StorePurgeService,
   );
@@ -73,6 +76,8 @@ describe('MaintenanceService', () => {
   });
 
   it('finishes quietly when every step works', async () => {
-    await build(() => Promise.resolve()).service.run();
+    const { service, outbox, outboxRelay } = build(() => Promise.resolve());
+    await service.run();
+    expect(outbox.purgePublished).toHaveBeenCalledBefore(outboxRelay.scrubLegacyPostbacks);
   });
 });

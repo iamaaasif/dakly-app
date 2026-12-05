@@ -207,7 +207,10 @@ function ProductRow({ product, columns, onAdjust, selection }: RowProps) {
 function ProductCard({ product, onAdjust, selection }: RowProps) {
   const open = useOpenProduct(product.id);
   return (
-    <li className="cursor-pointer space-y-3 p-4" onClick={open}>
+    <li
+      className="cursor-pointer space-y-3 p-4 [contain-intrinsic-size:auto_160px] [content-visibility:auto]"
+      onClick={open}
+    >
       <div className="flex items-start gap-3">
         <SelectProduct product={product} selection={selection} />
         <ProductIdentity product={product} />

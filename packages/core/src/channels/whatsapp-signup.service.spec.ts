@@ -25,14 +25,19 @@ const input = {
   coexistence: false,
 };
 
-function build({ canManage = true, foreignOwner = false } = {}) {
+function build({
+  canManage = true,
+  foreignOwner = false,
+  expiresInSeconds = null,
+}: { canManage?: boolean; foreignOwner?: boolean; expiresInSeconds?: number | null } = {}) {
   const driver = new FakeMetaChannelDriver('https://shop.example.test/meta');
   const register = vi.spyOn(driver, 'registerNumber');
   // Raised here so the test shares the service's own error class.
   vi.spyOn(driver, 'exchangeSignupCode').mockImplementation(async (code) => {
     if (code !== fakeWhatsAppSignupCode) throw new MetaRequestError('auth_error');
-    return 'fake-whatsapp-business-credential';
+    return { accessToken: 'fake-whatsapp-business-credential', expiresInSeconds };
   });
+  const clock = { now: vi.fn(() => new Date('2026-11-30T00:00:00Z')) };
   const saveMeta = vi.fn(async () => ({ id: 'connection-1', connected: true, created: true }));
   const publish = vi.fn(async () => undefined);
   const service = new WhatsAppSignupService(
@@ -48,9 +53,9 @@ function build({ canManage = true, foreignOwner = false } = {}) {
     } as unknown as ChannelConnectionsRepository,
     { runLocked: (_storeId: string, work: () => unknown) => work() } as unknown as StoreTransaction,
     { publish } as unknown as OutboxService,
-    { now: () => new Date('2026-11-30T00:00:00Z') } as Clock,
+    clock as unknown as Clock,
   );
-  return { service, register, saveMeta, publish };
+  return { service, register, saveMeta, publish, clock };
 }
 
 describe('WhatsAppSignupService', () => {
@@ -66,6 +71,7 @@ describe('WhatsAppSignupService', () => {
         kind: 'whatsapp',
         externalAccountId: fakeWhatsAppNumber.id,
         displayName: fakeWhatsAppNumber.verifiedName,
+        tokenExpiresAt: null,
         settings: {
           whatsappBusinessAccountId: fakeWhatsAppAccountId,
           displayPhoneNumber: fakeWhatsAppNumber.displayPhoneNumber,
@@ -76,6 +82,17 @@ describe('WhatsAppSignupService', () => {
       expect.any(Date),
     );
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({ type: 'channel.connected' }));
+  });
+
+  it('measures expiry from the code exchange rather than the later connection save', async () => {
+    const { service, saveMeta, clock } = build({ expiresInSeconds: 3_600 });
+    clock.now.mockReturnValueOnce(new Date('2026-11-29T23:59:45Z'));
+    await service.connect('store-1', 'user-1', access, input);
+    expect(saveMeta).toHaveBeenCalledWith(
+      'store-1',
+      expect.objectContaining({ tokenExpiresAt: new Date('2026-11-30T00:59:45Z') }),
+      new Date('2026-11-30T00:00:00Z'),
+    );
   });
 
   it('does not register a number that stays on the WhatsApp Business app', async () => {

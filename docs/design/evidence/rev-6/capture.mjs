@@ -110,6 +110,7 @@ const replies = {
       canViewChats: true,
       canViewDueBook: true,
       canEditDueBook: true,
+      canViewStoreSettings: true,
       canEditStoreSettings: true,
       canEditProducts: true,
     },
@@ -117,6 +118,7 @@ const replies = {
   },
   '/me/stores': { items: [store], nextCursor: null },
   '/notifications': empty,
+  '/announcements': { items: [] },
   '/store/closure': { status: 'active', deleteAfter: null },
   '/contacts': { ...empty, total: 0 },
   '/contacts/counts': {
@@ -395,6 +397,12 @@ try {
   await page.goto(`${webOrigin}/social/posts`);
   await capture('my-posts-no-channel', page.getByRole('heading', { name: 'Connect your channel' }));
 
+  await page.goto(`${webOrigin}/customers`);
+  await page.getByRole('link', { name: 'Create an order' }).waitFor();
+  await page.getByRole('link', { name: 'Manage contacts' }).waitFor();
+  await page.getByRole('link', { name: 'Connect a channel' }).waitFor();
+  await capture('customers-empty-actions', page.getByRole('heading', { name: 'No customers yet' }));
+
   await page.goto(`${webOrigin}/segments`);
   await capture('segments-empty', page.getByRole('heading', { name: /have any segment yet/ }));
 
@@ -406,6 +414,7 @@ try {
 
   await page.goto(`${webOrigin}/dashboard`);
   await page.getByText('0 of 3 done', { exact: true }).waitFor();
+  await page.getByText(/Sales from orders placed during these dates/).waitFor();
   await capture(
     'dashboard-new-shop',
     page.getByText('Nothing needs you right now.', { exact: true }),
@@ -440,6 +449,7 @@ try {
     ['social', 'social-posts', 'No post was published in this period.'],
   ]) {
     await page.goto(`${webOrigin}/analytics?tab=${tab}`);
+    await page.getByText(/For campaign and workflow messages, your window is 3 days/).waitFor();
     await capture(`reports-${name}-empty`, page.getByText(text, { exact: false }));
   }
   channels = { ...empty, items: [connectedPage] };

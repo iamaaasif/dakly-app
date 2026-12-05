@@ -16,7 +16,7 @@ import { TransferRequest } from './transfer-request';
 import { sessionContextKey } from '@/lib/session-context';
 
 const permissions = { areas: {}, seeFullPhone: false, exportLists: false, refund: false };
-function show(child: ReactNode, edit = false) {
+function show(child: ReactNode, edit = false, canViewBilling = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const context: SessionContext = {
     user: { id: 'actor', name: 'Actor' },
@@ -32,7 +32,7 @@ function show(child: ReactNode, edit = false) {
       canExportOrders: false,
       canPrintShippingLabels: false,
       canViewDueBook: false,
-      canViewBilling: false,
+      canViewBilling,
       canEditDueBook: false,
       canViewCampaigns: false,
       canViewAnalytics: false,
@@ -73,6 +73,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('Team screens', () => {
+  it.each([
+    { used: 5, canViewBilling: true, showsPlans: true },
+    { used: 5, canViewBilling: false, showsPlans: false },
+    { used: 4, canViewBilling: true, showsPlans: false },
+  ])(
+    'offers plans only at the seat limit with billing access ($used seats, billing $canViewBilling)',
+    async ({ used, canViewBilling, showsPlans }) => {
+      vi.stubGlobal('fetch', async () =>
+        response({ seats: { used, limit: 5 }, items: [], nextCursor: null }),
+      );
+      show(<MembersScreen />, true, canViewBilling);
+      await screen.findByRole('meter', { name: 'Team seats' });
+
+      const plans = screen.queryByRole('link', { name: 'View plans' });
+      expect(plans?.getAttribute('href') ?? null).toBe(showsPlans ? '/billing/plans' : null);
+    },
+  );
+
   it.each(['email', 'phone'] as const)(
     'keeps invitations on email when the configured mode is %s',
     (channel) => {

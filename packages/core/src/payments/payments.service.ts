@@ -21,6 +21,7 @@ import { AppError, PLATFORM_ERRORS } from '../platform/errors/app-error';
 import { OutboxService } from '../platform/outbox/outbox.service';
 import { DAY_MS, JOB_POLL_INTERVAL_MS, MINUTE_MS } from '../platform/time';
 import { requireSmsAvailable } from '../sms/sms.service';
+import { confirmsExpiredLegacyCancellation } from './legacy-nagad-recheck.service';
 import { PAYMENT_ERRORS } from './payments.errors';
 import { PaymentsRepository } from './payments.repository';
 
@@ -293,6 +294,8 @@ export class PaymentsService {
   }
 
   private unpaidChange(intent: Intent, result: PaymentStatus, now: Date) {
+    if (result.status === 'cancelled' && confirmsExpiredLegacyCancellation(intent))
+      return { status: 'cancelled' } as const;
     if (intent.status !== 'pending') return;
     if (intent.expiresAt <= now) {
       return {

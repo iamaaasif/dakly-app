@@ -225,8 +225,16 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
   await expect(page.getByText('৳9,423')).toBeVisible();
   await page.getByRole('button', { name: 'Monthly' }).click();
   await captureWidths(page, 'plans', evidence);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/billing/invoices');
+  const invoiceCards = page.getByRole('list', { name: 'Invoices' });
+  const amount = invoiceCards.getByText('৳3,490', { exact: true });
+  await amount.scrollIntoViewIfNeeded();
+  await expect(amount).toBeInViewport({ ratio: 1 });
+  await expect(
+    invoiceCards.getByRole('link', { name: `Download invoice ${invoice.number}` }),
+  ).toHaveAttribute('href', `/billing/invoices/${invoiceId}/print#print`);
   if (evidence) {
-    await page.goto('/billing/invoices');
     await expect(page.getByRole('heading', { name: 'Payment methods' })).toBeVisible();
     for (const width of [360, 1440]) {
       await page.setViewportSize({ width, height: 1200 });

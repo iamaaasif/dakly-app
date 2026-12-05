@@ -8,7 +8,7 @@ import type { Queue } from 'bullmq';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
-import { automationTemplates } from '@dakly/contracts/automations/templates';
+import { automationTemplates, type TemplateKey } from '@dakly/contracts/automations/templates';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { createDatabase } from '@dakly/db/client';
 import { MetaRequestError } from '@dakly/providers/channel/channel-driver';
@@ -25,8 +25,11 @@ import { DatabaseModule } from '../platform/database/database.module';
 import { runWithJobContext } from '../platform/logging/job-context';
 import { QUEUES } from '../platform/queue/queues';
 import { toRedisConnection } from '../platform/queue/redis-connection';
+import { AutomationPriorityRepository } from './automation-priority.repository';
+import { AutomationReviewService } from './automation-review.service';
 import { AutomationRunsModule } from './automation-runs.module';
 import { AutomationsModule } from './automations.module';
+import { AutomationsService } from './automations.service';
 import { AnswerAutomationConfirmationTap } from './jobs/answer-automation-confirmation-tap.job';
 import { ContinueAutomationRunJob } from './jobs/continue-automation-run.job';
 import { WakeDueRunsJob } from './jobs/wake-due-runs.job';
@@ -111,7 +114,9 @@ async function shopper(
   return contactId;
 }
 
-function sendStep(channels: ('messenger' | 'instagram' | 'sms')[]): AutomationStep {
+function sendStep(
+  channels: ('messenger' | 'instagram' | 'sms')[],
+): Extract<AutomationStep, { kind: 'send' }> {
   return {
     kind: 'send',
     category: 'marketing',
@@ -124,13 +129,26 @@ function sendStep(channels: ('messenger' | 'instagram' | 'sms')[]): AutomationSt
 }
 
 // A run due on the send step now; returns what the worker needs to run it.
-async function dueRun(step: AutomationStep, contactId: string, orderId?: string) {
-  const confirmation = automationTemplates.cod_order_confirmation.graph;
+async function dueRun(
+  step: AutomationStep,
+  contactId: string,
+  orderId?: string,
+  {
+    templateKey,
+    runId = randomUUID(),
+    enteredAt,
+  }: {
+    templateKey?: TemplateKey;
+    runId?: string;
+    enteredAt?: Date;
+  } = {},
+) {
+  const orderGraph = automationTemplates[templateKey ?? 'cod_order_confirmation'].graph;
   const graph: AutomationGraph = orderId
     ? {
-        ...confirmation,
+        ...orderGraph,
         firstStepKey: 'first',
-        steps: { ...confirmation.steps, first: step },
+        steps: { ...orderGraph.steps, first: step },
       }
     : {
         trigger: { key: 'consent_given', filters: [] },
@@ -143,10 +161,14 @@ async function dueRun(step: AutomationStep, contactId: string, orderId?: string)
       };
   const automationId = randomUUID();
   const versionId = randomUUID();
-  const runId = randomUUID();
   await admin.pool.query(
     "insert into automations(id,store_id,name,trigger_type,draft_graph,status,template_key) values($1,$2,'স্বাগতম',$3,'{}','active',$4)",
-    [automationId, storeId, graph.trigger.key, orderId ? 'cod_order_confirmation' : null],
+    [
+      automationId,
+      storeId,
+      graph.trigger.key,
+      templateKey ?? (orderId ? 'cod_order_confirmation' : null),
+    ],
   );
   await admin.pool.query(
     'insert into automation_versions(id,store_id,automation_id,version,graph) values($1,$2,$3,1,$4)',
@@ -157,9 +179,18 @@ async function dueRun(step: AutomationStep, contactId: string, orderId?: string)
     automationId,
   ]);
   await admin.pool.query(
-    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,wake_at,trigger_order_id)
-     values($1,$2,$3,$4,$5,$6,'first','waiting',now() - interval '1 minute',$7)`,
-    [runId, storeId, automationId, versionId, contactId, `event-${runId}`, orderId ?? null],
+    `insert into automation_runs(id,store_id,automation_id,version_id,contact_id,trigger_key,current_step_key,status,wake_at,trigger_order_id,entered_at)
+     values($1,$2,$3,$4,$5,$6,'first','waiting',now() - interval '1 minute',$7,coalesce($8,now()))`,
+    [
+      runId,
+      storeId,
+      automationId,
+      versionId,
+      contactId,
+      `event-${runId}`,
+      orderId ?? null,
+      enteredAt ?? null,
+    ],
   );
   return runId;
 }
@@ -170,15 +201,20 @@ async function confirmationRun(
   step = automationTemplates.cod_order_confirmation.graph.steps.ask!,
 ) {
   const contactId = await shopper([{ pageId: pages.newer, psid: 'cod', hoursAgo }]);
+  const orderId = await seedOrder(contactId, number, 'to_confirm');
+  const runId = await dueRun(step, contactId, orderId);
+  return { contactId, orderId, runId };
+}
+
+async function seedOrder(contactId: string, number: number, stage: 'to_confirm' | 'with_courier') {
   const orderId = randomUUID();
   await admin.pool.query(
     `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,recipient_name,
       recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,delivery_charge_poisha,cod_amount_poisha)
-     values($1,$2,$3,$4,'manual','user','to_confirm','সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000)`,
-    [orderId, storeId, number, contactId],
+     values($1,$2,$3,$4,'manual','user',$5,'সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000)`,
+    [orderId, storeId, number, contactId, stage],
   );
-  const runId = await dueRun(step, contactId, orderId);
-  return { contactId, orderId, runId };
+  return orderId;
 }
 
 async function tapEvent(shop: string, contactId: string, postback: string, pageId = pages.newer) {
@@ -190,9 +226,9 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
      where c.store_id=$1 and c.contact_id=$2 and c.channel_connection_id=$3`,
     [shop, contactId, pageId],
   );
-  return {
+  return persistTapEvent({
     id: randomUUID(),
-    type: 'message.postback_received',
+    type: 'message.postback_received' as const,
     storeId: shop,
     occurredAt: noon.toISOString(),
     payload: {
@@ -203,7 +239,24 @@ async function tapEvent(shop: string, contactId: string, postback: string, pageI
       identityId: conversation!.identityId,
       tapKey: randomBytes(32).toString('hex'),
     },
-  };
+  });
+}
+
+async function persistTapEvent<
+  T extends {
+    id: string;
+    storeId: string;
+    type: string;
+    occurredAt: string;
+    payload: object;
+  },
+>(event: T): Promise<T> {
+  const { id, storeId, type, occurredAt, payload } = event;
+  await admin.pool.query(
+    'insert into outbox_events (id,store_id,type,occurred_at,payload,published_at) values ($1,$2,$3,$4,$5,now())',
+    [id, storeId, type, occurredAt, payload],
+  );
+  return event;
 }
 
 async function orderState(orderId: string) {
@@ -216,11 +269,19 @@ async function orderState(orderId: string) {
 }
 
 async function runStep(runId: string) {
+  await runSteps([runId]);
+}
+
+async function runSteps(runIds: string[]) {
   await app.get(WakeDueRunsJob).handle({});
   const jobs = await app.get<Queue>(getQueueToken(QUEUES.workflow)).getJobs(['waiting']);
-  const job = jobs.find((candidate) => candidate.data.automationRunId === runId)!;
-  await job.remove();
-  await runWithJobContext(() => app.get(ContinueAutomationRunJob).handle(job.data));
+  await Promise.all(
+    runIds.map(async (runId) => {
+      const job = jobs.find((candidate) => candidate.data.automationRunId === runId)!;
+      await job.remove();
+      await runWithJobContext(() => app.get(ContinueAutomationRunJob).handle(job.data));
+    }),
+  );
 }
 
 async function outcome(runId: string) {
@@ -285,8 +346,19 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from users where id=$1', [ownerId]);
       await admin.pool.query('delete from order_confirmations where store_id=$1', [storeId]);
       await admin.pool.query('delete from orders where store_id=$1', [storeId]);
-      await admin.pool.query('delete from product_variants where store_id=$1', [storeId]);
-      await admin.pool.query('delete from products where store_id=$1', [storeId]);
+      await admin.pool.query('delete from restock_requests where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
+      await admin.pool.query('delete from product_variants where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
+      await admin.pool.query('delete from products where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
+      await admin.pool.query('delete from product_categories where store_id=$1', [storeId]);
       await admin.pool.query('delete from audit_log where store_id=$1', [storeId]);
       await admin.pool.query('delete from messages where store_id=$1', [storeId]);
       await admin.pool.query('delete from conversations where store_id=$1', [storeId]);
@@ -297,7 +369,10 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       await admin.pool.query('delete from automation_versions where store_id=$1', [storeId]);
       await admin.pool.query('delete from automations where store_id=$1', [storeId]);
       await admin.pool.query('delete from wallet_ledger where store_id=$1', [storeId]);
-      await admin.pool.query('delete from outbox_events where store_id=$1', [storeId]);
+      await admin.pool.query('delete from outbox_events where store_id in ($1,$2)', [
+        storeId,
+        otherStoreId,
+      ]);
       await admin.pool.query('delete from tracked_links where store_id=$1', [storeId]);
       await admin.pool.query('delete from channel_connections where store_id=$1', [storeId]);
       await admin.pool.query('delete from contacts where store_id=$1', [storeId]);
@@ -313,6 +388,255 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       resetEnvForTests();
       await admin.pool.end();
     }
+  });
+
+  it.each([false, true])(
+    'sends Abandoned over Welcome over other due workflows regardless of job order (%s)',
+    async (winnerFirst) => {
+      const contactId = await shopper([
+        { pageId: pages.newer, psid: 'priority', hoursAgo: 1 },
+        { pageId: pages.instagram, psid: 'priority', hoursAgo: 1, channel: 'instagram' },
+      ]);
+      const provider = vi
+        .spyOn(FakeMetaChannelDriver.prototype, 'send')
+        .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+      const step = sendStep(['messenger']);
+      const other = await dueRun({ ...step, ifNotReachable: 'exit' }, contactId);
+      const welcome = await dueRun(sendStep(['instagram']), contactId, undefined, {
+        templateKey: 'welcome_new_subscriber',
+      });
+      const abandoned = await dueRun(step, contactId, undefined, { templateKey: 'chat_follow_up' });
+
+      for (const id of winnerFirst ? [abandoned, welcome, other] : [other, welcome, abandoned]) {
+        await runStep(id);
+      }
+
+      expect(provider).toHaveBeenCalledOnce();
+      expect((await outcome(abandoned)).steps).toMatchObject([{ outcome: 'sent' }]);
+      for (const id of [other, welcome]) {
+        expect(await outcome(id)).toMatchObject({
+          run: { current_step_key: 'end' },
+          steps: [{ outcome: 'lower_priority' }],
+        });
+      }
+    },
+  );
+
+  it.each([false, true])(
+    'uses entry time before run ID and breaks exact entry ties by run ID (%s)',
+    async (sameEntry) => {
+      const contactId = await shopper([{ pageId: pages.newer, psid: 'priority-tie', hoursAgo: 1 }]);
+      const provider = vi
+        .spyOn(FakeMetaChannelDriver.prototype, 'send')
+        .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+      const step = sendStep(['messenger']);
+      const entry = new Date(Date.now() - 5 * 60_000);
+      const smaller = await dueRun(step, contactId, undefined, {
+        runId: `00000000-${randomUUID().slice(9)}`,
+        enteredAt: entry,
+      });
+      const larger = await dueRun(step, contactId, undefined, {
+        runId: `ffffffff-${randomUUID().slice(9)}`,
+        enteredAt: new Date(entry.getTime() - (sameEntry ? 0 : 1000)),
+      });
+      const [winner, loser] = sameEntry ? [smaller, larger] : [larger, smaller];
+
+      await runSteps([loser, winner]);
+
+      expect(provider).toHaveBeenCalledOnce();
+      expect((await outcome(winner)).steps).toMatchObject([{ outcome: 'sent' }]);
+      expect((await outcome(loser)).steps).toMatchObject([{ outcome: 'lower_priority' }]);
+    },
+  );
+
+  it('ignores waits, future sends, pending reviews and an unreachable higher-priority send', async () => {
+    const contactId = await shopper([
+      { pageId: pages.newer, psid: 'priority-eligible', hoursAgo: 1 },
+    ]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+    const step = sendStep(['messenger']);
+    const template = { templateKey: 'chat_follow_up' } as const;
+    const higher = await dueRun(sendStep(['instagram']), contactId, undefined, template);
+    await dueRun({ ...step, reviewBeforeSending: true }, contactId, undefined, template);
+    const future = await dueRun(step, contactId, undefined, template);
+    await admin.pool.query(
+      "update automation_runs set wake_at=now()+interval '1 hour' where id=$1",
+      [future],
+    );
+    await dueRun(
+      automationTemplates.chat_follow_up.graph.steps[
+        automationTemplates.chat_follow_up.graph.firstStepKey
+      ]!,
+      contactId,
+      undefined,
+      template,
+    );
+    const current = await dueRun(step, contactId);
+
+    await runStep(current);
+
+    expect(provider).toHaveBeenCalledOnce();
+    expect((await outcome(current)).steps).toMatchObject([{ outcome: 'sent' }]);
+    expect((await outcome(higher)).steps).toEqual([]);
+  });
+
+  it('sends two transactional order updates while marketing competes and the marketing cap is full', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'priority-order', hoursAgo: 1 }]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+    const marketing = sendStep(['messenger']);
+    const prior = await dueRun(marketing, contactId);
+    await runStep(prior);
+    await dueRun(marketing, contactId, undefined, { templateKey: 'chat_follow_up' });
+    const transactional = automationTemplates.shipped_order.graph.steps.shipped!;
+    const orderA = await seedOrder(contactId, 9001, 'with_courier');
+    const orderB = await seedOrder(contactId, 9002, 'with_courier');
+    const first = await dueRun(transactional, contactId, orderA, { templateKey: 'shipped_order' });
+    const second = await dueRun(transactional, contactId, orderB, { templateKey: 'shipped_order' });
+
+    await runSteps([first, second]);
+
+    expect(provider).toHaveBeenCalledTimes(3);
+    expect((await outcome(first)).steps).toMatchObject([{ outcome: 'sent' }]);
+    expect((await outcome(second)).steps).toMatchObject([{ outcome: 'sent' }]);
+  });
+
+  it('sends the next transactional update after priority skips marketing set to exit when unreachable', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'priority-mixed', hoursAgo: 1 }]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+    const marketing = sendStep(['messenger']);
+    const orderId = await seedOrder(contactId, 9003, 'with_courier');
+    const mixed = await dueRun(
+      { ...marketing, ifNotReachable: 'exit', next: 'shipped' },
+      contactId,
+      orderId,
+      { templateKey: 'shipped_order' },
+    );
+    const higher = await dueRun(marketing, contactId, undefined, { templateKey: 'chat_follow_up' });
+
+    const workflows = app.get(AutomationsService);
+    const date = noon.toISOString().slice(0, 10);
+    const range = { from: date, through: date, timeZone: 'UTC' };
+    const before =
+      (await workflows.messageTotals(storeId, range)).find((row) => row.channel === 'messenger')
+        ?.sent ?? 0;
+
+    await runStep(higher);
+    await runStep(mixed);
+
+    expect(provider).toHaveBeenCalledOnce();
+    expect(await outcome(mixed)).toMatchObject({
+      run: { status: 'running', current_step_key: 'shipped' },
+      steps: [{ outcome: 'lower_priority', skip_reason: null }],
+    });
+
+    // The first job queues the next step. This runs that job under its renewed claim.
+    await runStep(mixed);
+
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(provider.mock.lastCall?.[1].text).toContain('#9003');
+    expect(await outcome(mixed)).toMatchObject({
+      run: { status: 'running', current_step_key: 'end' },
+      steps: expect.arrayContaining([
+        expect.objectContaining({ outcome: 'lower_priority', skip_reason: null }),
+        expect.objectContaining({ outcome: 'sent', skip_reason: null }),
+      ]),
+    });
+    const {
+      rows: [{ automation_id: automationId }],
+    } = await admin.pool.query<{ automation_id: string }>(
+      'select automation_id from automation_runs where store_id=$1 and id=$2',
+      [storeId, mixed],
+    );
+    expect(await workflows.stepStats(storeId, automationId)).toMatchObject({
+      steps: {
+        first: { reached: 1, skipped: 1, sent: 0, delivered: 0, read: 0, tapped: 0, orders: 0 },
+        shipped: { reached: 1, skipped: 0, sent: 1 },
+      },
+    });
+    expect(await workflows.messageTotals(storeId, range)).toContainEqual(
+      expect.objectContaining({ channel: 'messenger', sent: before + 1 }),
+    );
+  });
+
+  it('uses Welcome ahead of other due sends and keeps both candidate reads in the shop and contact', async () => {
+    const contactId = await shopper([{ pageId: pages.newer, psid: 'priority-scope', hoursAgo: 1 }]);
+    const otherContact = await shopper([
+      { pageId: pages.newer, psid: 'priority-other', hoursAgo: 1 },
+    ]);
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => ({ externalMessageId: randomUUID() }));
+    const step = sendStep(['messenger']);
+    const other = await dueRun(step, contactId);
+    const welcome = await dueRun(step, contactId, undefined, {
+      templateKey: 'welcome_new_subscriber',
+    });
+    await dueRun(step, otherContact, undefined, { templateKey: 'chat_follow_up' });
+    const repository = app.get(AutomationPriorityRepository);
+
+    expect(await repository.dueMarketingSteps(storeId, contactId, other, new Date())).toMatchObject(
+      [{ runId: welcome }],
+    );
+    expect(await repository.dueMarketingSteps(otherStoreId, contactId, other, new Date())).toEqual(
+      [],
+    );
+    expect(await repository.dueMarketingSteps(storeId, otherContact, other, new Date())).toEqual(
+      [],
+    );
+
+    await runStep(other);
+    await runStep(welcome);
+
+    const range = new Date(0);
+    expect(
+      await repository.committedMarketingSteps(storeId, contactId, other, range),
+    ).toMatchObject([{ templateKey: 'welcome_new_subscriber' }]);
+    expect(await repository.committedMarketingSteps(otherStoreId, contactId, other, range)).toEqual(
+      [],
+    );
+    expect(await repository.committedMarketingSteps(storeId, otherContact, other, range)).toEqual(
+      [],
+    );
+    expect(provider).toHaveBeenCalledOnce();
+    expect((await outcome(other)).steps).toMatchObject([{ outcome: 'lower_priority' }]);
+    expect((await outcome(welcome)).steps).toMatchObject([{ outcome: 'sent' }]);
+  });
+
+  it('honors a cross-channel reservation while the winning provider call is still in flight', async () => {
+    const contactId = await shopper([
+      { pageId: pages.newer, psid: 'priority-in-flight', hoursAgo: 1 },
+      { pageId: pages.instagram, psid: 'priority-in-flight', hoursAgo: 1, channel: 'instagram' },
+    ]);
+    const lower = await dueRun(sendStep(['instagram']), contactId);
+    const higher = await dueRun(sendStep(['messenger']), contactId, undefined, {
+      templateKey: 'chat_follow_up',
+    });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<{ externalMessageId: string }>();
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockImplementation(async () => {
+        started.resolve();
+        return release.promise;
+      });
+    const winner = runStep(higher);
+    try {
+      await Promise.race([started.promise, winner]);
+      expect((await outcome(higher)).steps).toMatchObject([{ outcome: 'sending' }]);
+      await runStep(lower);
+      expect((await outcome(lower)).steps).toMatchObject([{ outcome: 'lower_priority' }]);
+      expect(provider).toHaveBeenCalledOnce();
+    } finally {
+      release.resolve({ externalMessageId: randomUUID() });
+      await winner;
+    }
+    expect((await outcome(higher)).steps).toMatchObject([{ outcome: 'sent' }]);
   });
 
   it.each(['literal', 'field'])('tracks workflow links from %s', async (source) => {
@@ -434,7 +758,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
       expect(postback).toMatch(new RegExp(`^workflow:[0-9a-f-]{36}:${key}$`, 'u'));
       const event = await tapEvent(storeId, contactId, postback!);
       const handler = app.get(AnswerAutomationConfirmationTap);
-      await handler.handle({ ...event, id: randomUUID() });
+      await handler.handle(await persistTapEvent({ ...event, id: randomUUID() }));
       const {
         rows: [buttonFact],
       } = await admin.pool.query(
@@ -447,7 +771,7 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
         stage,
         confirmation_method: key === 'confirm' ? 'chat_reply' : null,
       });
-      await handler.handle(event);
+      await handler.handle({ id: event.id, storeId: event.storeId, type: event.type });
       expect(await orderState(orderId)).toEqual(result);
       const { rows } = await admin.pool.query(
         "select body from messages where conversation_id=$1 and direction='out' and status='queued'",
@@ -673,6 +997,217 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     });
   });
 
+  it('fills related product names and skips the send when eligible stock is gone', async () => {
+    const buyer = await shopper([{ pageId: pages.newer, psid: 'related-customer', hoursAgo: 2 }]);
+    const category = randomUUID();
+    await admin.pool.query(
+      "insert into product_categories(id, store_id, name) values($1,$2,'Jamdani')",
+      [category, storeId],
+    );
+    const anchor = await relatedProduct('নীল জামদানি', category);
+    const related = await relatedProduct('সবুজ জামদানি', category);
+    const companion = await relatedProduct('Cotton dupatta', null);
+    await deliveredBasket(9461, buyer, [anchor]);
+    await deliveredBasket(9462, await shopper([]), [anchor, companion]);
+
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const offer = {
+      ...step,
+      message: {
+        ...step.message,
+        text: 'দেখুন {recommended_product} and {bought_together_product}.',
+      },
+    };
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'related-products' });
+    await runStep(await dueRun(offer, buyer));
+    expect(provider.mock.lastCall?.[1].text).toBe('দেখুন সবুজ জামদানি and Cotton dupatta.');
+
+    await admin.pool.query(
+      'update product_variants set reserved=on_hand where store_id=$1 and id=$2',
+      [storeId, related],
+    );
+    provider.mockClear();
+    const freshBuyer = await shopper([
+      { pageId: pages.newer, psid: 'related-out-of-stock', hoursAgo: 2 },
+    ]);
+    await deliveredBasket(9463, freshBuyer, [anchor]);
+    const blocked = await dueRun(offer, freshBuyer);
+    await runStep(blocked);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(blocked)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  it('fails a persisted transactional restock recommendation even if approved', async () => {
+    const buyer = await shopper([
+      { pageId: pages.newer, psid: 'invalid-restock-offer', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(await relatedProduct('নীল শাড়ি', null), buyer);
+    const step = sendStep(['messenger']);
+    const runId = await dueRun(
+      {
+        ...step,
+        category: 'transactional',
+        message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
+      },
+      buyer,
+    );
+    await admin.pool.query(
+      "update automation_runs set review_approved_step_key='first' where id=$1",
+      [runId],
+    );
+    const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
+    await runStep(runId);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(runId)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  it('fills a back-in-stock product from the recipient’s waiting list and skips an unavailable send', async () => {
+    const buyer = await shopper([{ pageId: pages.newer, psid: 'waiting-for-stock', hoursAgo: 2 }]);
+    const [older, current, cancelled, hidden] = await Promise.all([
+      relatedProduct('পুরনো শাড়ি', null),
+      relatedProduct('নীল শাড়ি', null),
+      relatedProduct('বাতিল শাড়ি', null),
+      relatedProduct('লুকানো শাড়ি', null),
+    ]);
+    await admin.pool.query(
+      `insert into restock_requests(id,store_id,variant_id,contact_id,status,created_at) values
+        (gen_random_uuid(),$1,$2,$6,'waiting',now() - interval '4 days'),(gen_random_uuid(),$1,$3,$6,'waiting',now() - interval '3 days'),
+        (gen_random_uuid(),$1,$4,$6,'cancelled',now() - interval '2 days'),(gen_random_uuid(),$1,$5,$6,'waiting',now() - interval '1 day')`,
+      [storeId, older, current, cancelled, hidden, buyer],
+    );
+    await admin.pool.query(
+      `update products set status='hidden' where store_id=$1 and id=(select product_id from product_variants where id=$2)`,
+      [storeId, hidden],
+    );
+    const otherBuyer = await shopper([]);
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [storeId, await relatedProduct('অন্যের শাড়ি', null), otherBuyer],
+    );
+    await admin.pool.query(
+      "insert into stores(id,name) values($1,'অন্য দোকান') on conflict do nothing",
+      [otherStoreId],
+    );
+    const foreignBuyer = await shopper([], otherStoreId);
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [otherStoreId, await relatedProduct('অন্য দোকানের শাড়ি', null, otherStoreId), foreignBuyer],
+    );
+    const step = sendStep(['messenger']);
+    if (step.kind !== 'send') throw new Error('expected a send step');
+    const offer = {
+      ...step,
+      message: { ...step.message, text: '{back_in_stock_product} আবার আছে।' },
+    };
+    const provider = vi
+      .spyOn(FakeMetaChannelDriver.prototype, 'send')
+      .mockResolvedValue({ externalMessageId: 'back-in-stock-product' });
+    const eligible = await dueRun(offer, buyer);
+    await approveRestockOffer(eligible);
+    expect(provider.mock.lastCall?.[1].text).toBe('নীল শাড়ি আবার আছে।');
+
+    provider.mockClear();
+    const capped = await dueRun(offer, buyer);
+    await approveRestockOffer(capped);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(capped)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'frequency_cap' },
+    ]);
+
+    const noConsent = await shopper(
+      [{ pageId: pages.newer, psid: 'restock-without-consent', hoursAgo: 2 }],
+      storeId,
+      false,
+    );
+    await addWaitingRequest(current, noConsent);
+    const optedOut = await dueRun(offer, noConsent);
+    await approveRestockOffer(optedOut);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await outcome(optedOut)).steps).toMatchObject([
+      { outcome: 'skipped', skip_reason: 'no_consent' },
+    ]);
+
+    const stockLost = await shopper([
+      { pageId: pages.newer, psid: 'restock-sold-out', hoursAgo: 2 },
+    ]);
+    await addWaitingRequest(current, stockLost);
+
+    await admin.pool.query(
+      'update product_variants set reserved=on_hand where store_id=$1 and id in ($2,$3)',
+      [storeId, older, current],
+    );
+    provider.mockClear();
+    const unavailable = await dueRun(offer, stockLost);
+    await approveRestockOffer(unavailable);
+    expect(provider).not.toHaveBeenCalled();
+    expect(await outcome(unavailable)).toMatchObject({ run: { status: 'failed' } });
+  });
+
+  async function addWaitingRequest(variantId: string, contactId: string) {
+    await admin.pool.query(
+      'insert into restock_requests(id,store_id,variant_id,contact_id) values(gen_random_uuid(),$1,$2,$3)',
+      [storeId, variantId, contactId],
+    );
+  }
+
+  async function approveRestockOffer(runId: string) {
+    await runStep(runId);
+    expect(await outcome(runId)).toMatchObject({ run: { status: 'waiting' }, steps: [] });
+    const { rows } = await admin.pool.query<{ automation_id: string }>(
+      'select automation_id from automation_runs where store_id=$1 and id=$2 and held_for_review_at is not null',
+      [storeId, runId],
+    );
+    const approved = await app.get(AutomationReviewService).approve(
+      storeId,
+      rows[0]!.automation_id,
+      { runIds: [runId] },
+      {
+        role: 'owner',
+        areas: { automations: 'edit' },
+        seeFullPhone: true,
+        exportLists: true,
+        refund: true,
+      },
+    );
+    expect(approved).toEqual({ count: 1 });
+    await runStep(runId);
+  }
+
+  async function relatedProduct(name: string, categoryId: string | null, shop = storeId) {
+    const productId = randomUUID();
+    const variantId = randomUUID();
+    await admin.pool.query(
+      'insert into products(id,store_id,name,category_id) values($1,$2,$3,$4)',
+      [productId, shop, name, categoryId],
+    );
+    await admin.pool.query(
+      "insert into product_variants(id,store_id,product_id,title,on_hand) values($1,$2,$3,'Default',1)",
+      [variantId, shop, productId],
+    );
+    return variantId;
+  }
+
+  async function deliveredBasket(number: number, buyer: string, variantIds: string[]) {
+    const orderId = randomUUID();
+    await admin.pool.query(
+      `insert into orders(id,store_id,number,buyer_contact_id,source,created_by_type,stage,
+        recipient_name,recipient_phone,recipient_address,recipient_district,items_subtotal_poisha,
+        delivery_charge_poisha,cod_amount_poisha,delivered_at)
+        values($1,$2,$3,$4,'manual','user','delivered','সুমি','01811000001','Mirpur','Dhaka',120000,6000,126000,$5)`,
+      [orderId, storeId, number, buyer, new Date(noon.getTime() - HOUR)],
+    );
+    for (const variantId of variantIds)
+      await admin.pool.query(
+        `insert into order_items(id,store_id,order_id,variant_id,product_name,variant_title,quantity,
+          delivered_quantity,unit_price_poisha,is_stock_tracked)
+          values(gen_random_uuid(),$1,$2,$3,'Delivered product','Default',1,1,60000,false)`,
+        [storeId, orderId, variantId],
+      );
+  }
+
   it('ends a queued automation without sending when the shop is suspended', async () => {
     const contactId = await shopper([{ pageId: pages.newer, psid: 'psid-held', hoursAgo: 2 }]);
     const provider = vi.spyOn(FakeMetaChannelDriver.prototype, 'send');
@@ -877,15 +1412,24 @@ describe('Workflow Messenger send steps (Postgres and Valkey)', () => {
     ]);
   });
 
-  it('ignores a queued tap after the buyer has been deleted', async () => {
-    const { orderId, contactId, runId } = await confirmationRun(1047);
+  it.each([
+    ['buyer deletion', 1047],
+    ['replay expiry', 1057],
+  ] as const)('ignores a queued tap after %s', async (reason, orderNumber) => {
+    const { orderId, contactId, runId } = await confirmationRun(orderNumber);
     const provider = vi
       .spyOn(FakeMetaChannelDriver.prototype, 'send')
       .mockResolvedValue({ externalMessageId: 'cod-deleted-buyer' });
     await runStep(runId);
     const postback = provider.mock.lastCall?.[1].buttons?.[0]?.payload;
     const event = await tapEvent(storeId, contactId, postback!);
-    await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    if (reason === 'buyer deletion')
+      await admin.pool.query('update contacts set deleted_at=now() where id=$1', [contactId]);
+    else
+      await admin.pool.query(
+        "update outbox_events set published_at=now()-interval '8 days' where id=$1 and store_id=$2",
+        [event.id, storeId],
+      );
     await app.get(AnswerAutomationConfirmationTap).handle(event);
     expect(await orderState(orderId)).toMatchObject({ stage: 'to_confirm' });
   });

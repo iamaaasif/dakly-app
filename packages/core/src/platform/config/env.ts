@@ -14,6 +14,8 @@ const envSchema = z.object({
   QUEUE_PREFIX: z.string().min(1).default('bull'),
   // Enable after every worker and the rollback image can consume outbox tag references.
   OUTBOX_CONTACT_TAG_REFERENCES: z.stringbool().default(false),
+  // Drain full-envelope relays before enabling postback references and queue cleanup.
+  OUTBOX_POSTBACK_REFERENCES: z.stringbool().default(false),
   EMAIL_DRIVER: z.enum(['smtp', 'sendgrid']).optional(),
   SIGNUP_CODE_CHANNEL: signUpCodeChannelSchema,
   EMAIL_FROM: z.email().optional(),

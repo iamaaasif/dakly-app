@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { InvoiceDetail, InvoiceListResponse, PlanOverview } from '@dakly/contracts/billing';
@@ -72,10 +72,16 @@ describe('Payments and invoices', () => {
     expect(screen.queryByText('bKash')).toBeNull();
     expect(screen.queryByText('City Bank cards')).toBeNull();
     expect(screen.queryByText('Bangla QR')).toBeNull();
-    const link = await screen.findByRole('link', { name: 'Download invoice DK-2026-27-000123' });
-    expect(link.getAttribute('href')).toBe(
-      '/billing/invoices/0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e5f/print#print',
-    );
+    const cards = await screen.findByRole('list', { name: 'Invoices' });
+    expect(within(cards).getByText('Amount')).toBeTruthy();
+    expect(within(cards).getByText('৳4,013.50')).toBeTruthy();
+    expect(within(cards).getByText('৳523.50')).toBeTruthy();
+    for (const view of [cards, screen.getByRole('table')]) {
+      const link = within(view).getByRole('link', { name: 'Download invoice DK-2026-27-000123' });
+      expect(link.getAttribute('href')).toBe(
+        '/billing/invoices/0193a3c0-7b1e-7c3a-9f00-5a1b2c3d4e5f/print#print',
+      );
+    }
   });
 });
 

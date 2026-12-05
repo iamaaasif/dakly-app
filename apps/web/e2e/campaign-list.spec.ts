@@ -124,6 +124,12 @@ test('finds a campaign, opens its builder and reads a sent campaign summary', as
     await page.setViewportSize({ width: 360, height: 800 });
     await expect(page.getByRole('list', { name: 'Campaigns' })).toBeVisible();
     await expect(page.getByRole('link', { name: longName, exact: true })).toBeVisible();
+    const sentCard = page.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: 'Puja winback', exact: true }),
+    });
+    await expect(
+      sentCard.getByText('Orders', { exact: true }).locator('xpath=following-sibling::dd'),
+    ).toHaveText('12');
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);

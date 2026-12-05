@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
+import { restockCategoryProblem } from '@dakly/contracts/automations/restock-recommendation';
+import { backInStockProductField } from '@dakly/contracts/automations/text';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 
@@ -18,6 +20,7 @@ import { AutomationConditionsService } from './automation-conditions.service';
 import { AutomationEventWakeService } from './automation-event-wake.service';
 import { AutomationMessengerSendService } from './automation-messenger-send.service';
 import { AutomationOrderTextService } from './automation-order-text.service';
+import { AutomationPriorityService } from './automation-priority.service';
 import {
   AutomationRunsRepository,
   type ClaimedRun,
@@ -85,6 +88,8 @@ export class AutomationRunsService {
     @Inject(AutomationsService) private readonly automations: AutomationsService,
     @Inject(AutomationActionsService) private readonly actions: AutomationActionsService,
     @Inject(AutomationEventWakeService) private readonly eventWaits: EventWaitScheduler,
+    @Inject(AutomationPriorityService)
+    private readonly priority: Pick<AutomationPriorityService, 'hasHigherPriority'>,
   ) {}
 
   attributionSources(storeId: string, contactId: string, ids: string[]) {
@@ -134,10 +139,11 @@ export class AutomationRunsService {
     });
   }
 
-  private async holdRun(storeId: string, run: ClaimedRun, now: Date) {
+  private async holdRun(storeId: string, run: ClaimedRun, step: AutomationStep, now: Date) {
     if (await this.stores.isWorkObsolete(storeId, run.enteredAt)) return failed(CLOSED_RUN, now);
     if (await this.stores.isSuspended(storeId)) return failed('This shop is suspended', now);
-    return holdOrEnd(run, now);
+    const problem = restockCategoryProblem(step);
+    return problem ? failed(problem, now) : holdOrEnd(run, now);
   }
 
   private async runStep(
@@ -151,7 +157,7 @@ export class AutomationRunsService {
       step.kind === 'send'
         ? await this.repository.findSendingStep(storeId, claim.runId, claim.stepKey)
         : undefined;
-    const held = await this.holdRun(storeId, run, now);
+    const held = await this.holdRun(storeId, run, step, now);
     if (held) return started ? endWithUnknownOutcome(held) : held;
     const runContext = { ...run, storeId, runId: claim.runId };
     const facts: RunFacts = {
@@ -283,6 +289,15 @@ export class AutomationRunsService {
     if (late) return late;
     if (firstTriedAt.getTime() - claim.claimedAt.getTime() >= WORKFLOW_LEASE_MS)
       return { decision: { action: 'defer', until: facts.wakeAt ?? firstTriedAt } };
+    if (
+      await this.priority.hasHigherPriority(facts, {
+        category: step.category,
+        dispatchAt: at,
+        schedulerTime: firstTriedAt,
+        decision,
+      })
+    )
+      return { outcome: 'lower_priority' };
     if (decision.action !== 'send') {
       await this.orderText.notifyUnreachableConfirmation(facts, decision);
       return { decision };
@@ -293,6 +308,8 @@ export class AutomationRunsService {
         checked.route,
         { sentAt: at, firstTriedAt },
       );
+    if (step.message.text.includes(backInStockProductField))
+      return { outcome: 'message_unavailable', problem: 'This product field needs a chat' };
     return this.reserveFirstSend(
       { storeId, claim, contactId, orderId: facts.orderId, step, destination },
       facts,

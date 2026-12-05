@@ -84,25 +84,17 @@ export class BuyerOrdersRepository {
     return rows.length > 0;
   }
 
-  async lastDeliveredProduct(storeId: string, contactId: string): Promise<string | undefined> {
+  async lastDeliveredItem(storeId: string, contactId: string) {
     const [item] = await this.database.forStore(storeId, (tx) =>
       tx
-        .select({ name: orderItems.productName })
+        .select({ name: orderItems.productName, variantId: orderItems.variantId })
         .from(orders)
         .innerJoin(
           orderItems,
           and(eq(orderItems.storeId, orders.storeId), eq(orderItems.orderId, orders.id)),
         )
         .where(
-          and(
-            eq(orders.storeId, storeId),
-            eq(orders.buyerContactId, contactId),
-            inArray(orders.stage, ['delivered', 'partially_delivered']),
-            or(
-              gt(orderItems.deliveredQuantity, 0),
-              and(eq(orders.stage, 'delivered'), isNull(orderItems.deliveredQuantity)),
-            ),
-          ),
+          and(eq(orders.storeId, storeId), eq(orders.buyerContactId, contactId), deliveredLine()),
         )
         .orderBy(
           desc(sql`coalesce(${orders.deliveredAt}, ${orders.createdAt})`),
@@ -112,7 +104,38 @@ export class BuyerOrdersRepository {
         )
         .limit(1),
     );
-    return item?.name;
+    return item;
+  }
+
+  coPurchasedVariants(storeId: string, variantId: string) {
+    return this.database.forStore(storeId, async (tx) => {
+      const anchorOrders = tx
+        .select({ id: orders.id })
+        .from(orders)
+        .innerJoin(
+          orderItems,
+          and(eq(orderItems.storeId, storeId), eq(orderItems.orderId, orders.id)),
+        )
+        .where(
+          and(eq(orders.storeId, storeId), eq(orderItems.variantId, variantId), deliveredLine()),
+        );
+      const rows = await tx
+        .select({ variantId: orderItems.variantId })
+        .from(orderItems)
+        .innerJoin(orders, and(eq(orders.storeId, storeId), eq(orders.id, orderItems.orderId)))
+        .where(
+          and(
+            eq(orderItems.storeId, storeId),
+            ne(orderItems.variantId, variantId),
+            inArray(orderItems.orderId, anchorOrders),
+            deliveredLine(),
+          ),
+        )
+        .groupBy(orderItems.variantId)
+        .orderBy(desc(sql`count(distinct ${orderItems.orderId})`), orderItems.variantId)
+        .limit(8);
+      return rows.map((row) => row.variantId);
+    });
   }
 
   items(storeId: string, orderId: string) {
@@ -129,4 +152,14 @@ export class BuyerOrdersRepository {
         .orderBy(orderItems.variantId, orderItems.id),
     );
   }
+}
+
+function deliveredLine() {
+  return and(
+    inArray(orders.stage, ['delivered', 'partially_delivered']),
+    or(
+      gt(orderItems.deliveredQuantity, 0),
+      and(eq(orders.stage, 'delivered'), isNull(orderItems.deliveredQuantity)),
+    ),
+  );
 }

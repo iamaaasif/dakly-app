@@ -16,6 +16,24 @@ check() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; failures=$((failures + 1)); fi
 }
 
+# The SSH workflow checks its configuration before touching the deployment host.
+preflight() {
+  env -i PATH="$PATH" "$@" bash "$ops/check-deploy-config.sh"
+}
+deploy_settings=(
+  'DAKLY_REGISTRY=registry.test'
+  'DEPLOY_HOST=staging.test'
+  'DEPLOY_HOST_KEY=fixture-host-key'
+  'DEPLOY_USER=fixture-user'
+  'DEPLOY_SSH_KEY=fixture-private-key'
+)
+missing=$(preflight "${deploy_settings[@]:0:4}" 2>&1) && status=0 || status=$?
+check "deploy preflight refuses a missing SSH key" "1" "$status"
+check "deploy preflight names missing configuration" "Missing deployment configuration: DEPLOY_SSH_KEY" "$missing"
+check "deploy preflight accepts fixture configuration" "" "$(preflight "${deploy_settings[@]}")"
+preflight "${deploy_settings[@]}" >/dev/null && status=0 || status=$?
+check "deploy preflight succeeds with complete configuration" "0" "$status"
+
 # docker records "<tag> <args>"; "run" fails when FAIL_MIGRATE is set.
 cat >"$bin/docker" <<'STUB'
 #!/usr/bin/env bash

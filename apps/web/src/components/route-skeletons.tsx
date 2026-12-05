@@ -71,30 +71,3 @@ export function DetailPageSkeleton({ label = 'Loading…' }: { label?: string })
     </Frame>
   );
 }
-
-// The Inbox owns the whole viewport, so its placeholder is a list pane beside a thread pane.
-export function InboxSkeleton() {
-  return (
-    <div role="status" aria-busy="true" className="flex min-h-0 flex-1">
-      <p className="sr-only">Loading your inbox…</p>
-      <div className="w-full space-y-3 border-border p-3 md:w-96 md:border-r">
-        <Skeleton className="h-10 w-full bg-border" />
-        {Array.from({ length: 8 }, (_, row) => (
-          <div key={row} className="flex items-center gap-3">
-            <Skeleton className="size-10 shrink-0 rounded-full bg-border" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-2/3 bg-border" />
-              <Skeleton className="h-3 w-full bg-border" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="hidden flex-1 space-y-3 p-6 md:block">
-        <Skeleton className="h-6 w-48 bg-border" />
-        <Skeleton className="ml-auto h-12 w-2/5 rounded-lg bg-border" />
-        <Skeleton className="h-12 w-1/2 rounded-lg bg-border" />
-        <Skeleton className="ml-auto h-12 w-1/3 rounded-lg bg-border" />
-      </div>
-    </div>
-  );
-}

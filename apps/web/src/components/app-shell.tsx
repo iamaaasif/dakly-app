@@ -4,6 +4,7 @@ import { type ReactNode } from 'react';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { Skeleton } from '@dakly/ui/skeleton';
 
+import { OfflineNotice } from './offline-notice';
 import { SessionActions } from './session-actions';
 import { SessionInteraction } from './session-interaction';
 import { SessionVerificationStatus } from './session-verification-status';
@@ -28,12 +29,15 @@ export function AppShell({ initialContext, actions, children }: AppShellProps) {
   return (
     <>
       {blocked ? (
-        <SessionVerificationStatus
-          expired={boundary.expired}
-          failure={boundary.failure}
-          error={error}
-          onRetry={boundary.verify}
-        />
+        <>
+          <OfflineNotice />
+          <SessionVerificationStatus
+            expired={boundary.expired}
+            failure={boundary.failure}
+            error={error}
+            onRetry={boundary.verify}
+          />
+        </>
       ) : null}
       <SessionInteraction.Provider value={blocked}>
         <div hidden={blocked && !boundary.expired} inert={blocked}>

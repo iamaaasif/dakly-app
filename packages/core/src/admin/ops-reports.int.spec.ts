@@ -198,8 +198,8 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
   });
 
   it('uses the first live paid period and normalizes quarterly and yearly pre-VAT charges', async () => {
-    const [monthly, quarterly, yearly, sandbox, readOnly, trial] = await Promise.all(
-      Array.from({ length: 6 }, () => shopWithRuns([])),
+    const [monthly, quarterly, yearly, sandbox, readOnly, trial, expiredTrial] = await Promise.all(
+      Array.from({ length: 7 }, () => shopWithRuns([])),
     );
     const from = new Date('2050-03-01T00:00:00.000Z');
     const asOf = new Date('2050-03-01T12:00:00.000Z');
@@ -210,12 +210,22 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     ]);
     await database.pool.query(
       `insert into subscriptions
-         (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end)
+         (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end, trial_ends_at)
        select gen_random_uuid(), store_id, plans.id, case
          when store_id = $2::uuid then 'read_only'
-         when store_id = $3::uuid then 'trialing' else 'active' end, 99000, $4, '2050-04-01T02:00:00Z'
+         when store_id = any($3::uuid[]) then 'trialing' else 'active' end, 99000, $4, '2050-04-01T02:00:00Z',
+         case when store_id = $5::uuid then '2050-03-02T00:00:00Z'::timestamptz
+              when store_id = $6::uuid then $7::timestamptz end
        from unnest($1::uuid[]) as store_id cross join plans where plans.code='starter'`,
-      [[monthly, quarterly, yearly, sandbox, readOnly, trial], readOnly, trial, currentPeriodStart],
+      [
+        [monthly, quarterly, yearly, sandbox, readOnly, trial, expiredTrial],
+        readOnly,
+        [trial, expiredTrial],
+        currentPeriodStart,
+        trial,
+        expiredTrial,
+        asOf,
+      ],
     );
     for (const period of [
       { store: monthly, from: currentPeriodStart, to: '2050-04-01T02:00:00Z', net: 12000 },
@@ -285,6 +295,13 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       signUps: 4,
       newPayingShops: 2,
       mrrPoisha: 30417,
+    });
+    await expect(app.get(AdminHomeRepository).companyReport(from, asOf, true)).resolves.toEqual({
+      signUps: 4,
+      newPayingShops: 2,
+      mrrPoisha: 30417,
+      payingShops: 3,
+      activeTrials: 1,
     });
     await expect(
       app.get(AdminHomeRepository).operations({
@@ -368,8 +385,9 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       const repository = app.get(AdminHomeRepository);
       const from = new Date('2052-12-01T00:00:00Z');
       const asOf = new Date('2053-01-01T00:00:00Z');
-      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+      await expect(repository.companyReport(from, asOf, true)).resolves.toMatchObject({
         newPayingShops: 1,
+        payingShops: 2,
         mrrPoisha: 25000,
       });
 
@@ -379,8 +397,9 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
          where store_id=$1`,
         [free, coupon, periodEnd],
       );
-      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+      await expect(repository.companyReport(from, asOf, true)).resolves.toMatchObject({
         newPayingShops: 1,
+        payingShops: 2,
         mrrPoisha: null,
       });
     } finally {
@@ -417,6 +436,54 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     ]);
   });
 
+  it('reports only retained sign-ups and first paid periods before the Dhaka month closes', async () => {
+    const from = '2004-11-30T18:00:00Z';
+    const until = '2004-12-31T18:00:00Z';
+    const [first, renewal, sandbox, late, next] = await Promise.all(
+      Array.from({ length: 5 }, () => shopWithRuns([])),
+    );
+    await database.pool.query('update stores set created_at=$1 where id=any($2::uuid[])', [
+      from,
+      [first, sandbox],
+    ]);
+    await database.pool.query('update stores set created_at=$1 where id=$2', [until, next]);
+    for (const [shop, started, paid, isSandbox] of [
+      [first, from, from, false],
+      [first, '2004-12-12T18:00:00Z', '2004-12-12T18:00:00Z', false],
+      [renewal, '2004-11-01T00:00:00Z', '2004-11-01T00:00:00Z', false],
+      [renewal, from, from, false],
+      [sandbox, from, from, true],
+      [late, from, until, false],
+      [next, until, until, false],
+    ] as const) {
+      const invoiceId = randomUUID();
+      await database.pool.query(
+        `insert into invoices (id, store_id, number, financial_year, lines, bill_to, subtotal_poisha,
+          vat_rate_basis_points, vat_poisha, total_poisha, status, paid_at, purchase_kind, period_start, period_end)
+         values ($1,$2,$3,'2004-05','[]','{}',100,0,0,100,'paid',$4,'subscription',$5,$5::timestamptz + interval '1 month')`,
+        [invoiceId, shop, invoiceId, paid, started],
+      );
+      await database.pool.query(
+        `insert into payment_intents (id, store_id, flow, purpose, gateway, amount_poisha, merchant_reference,
+           status, verified_amount_poisha, expires_at, succeeded_at, is_sandbox, invoice_id)
+         values (gen_random_uuid(),$1,'billing','subscription','nagad',100,$2,'succeeded',100,$3,$3,$4,$5)`,
+        [shop, invoiceId, paid, isSandbox, invoiceId],
+      );
+    }
+    const url = '/admin/company-reports?month=2004-12';
+    const analyst = await staff('analyst');
+    const response = await get(analyst, url);
+    expect(response.statusCode, response.body).toBe(200);
+    const basic = { month: '2004-12', until: new Date(until).toISOString(), signUps: 2 };
+    expect(response.json()).toEqual({ ...basic, newPayingShops: 1 });
+    expect((await get(await staff('support'), url)).json()).toEqual(basic);
+    for (const month of ['2004-13', '9999-01']) {
+      const invalid = await get(analyst, '/admin/company-reports?month=' + month);
+      expect(invalid.statusCode, invalid.body).toBe(400);
+      expect(invalid.json()).toMatchObject({ error: { code: 'VALIDATION_FAILED' } });
+    }
+  });
+
   it('scopes company reports to staff and limits basic roles to shop sign-ups', async () => {
     const url = '/admin/company-reports';
     const missingStaff = await app.inject({ method: 'GET', url });
@@ -434,6 +501,8 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       signUps: before.json().signUps + 1,
       newPayingShops: expect.any(Number),
       mrrPoisha: expect.any(Number),
+      payingShops: expect.any(Number),
+      activeTrials: expect.any(Number),
     });
 
     for (const role of ['super_admin', 'finance', 'ops'] as const) {

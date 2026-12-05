@@ -232,7 +232,9 @@ test('shows the overview from the glossary reports and keeps the period and togg
     );
 
     await page.goto('/analytics');
-    await expect(page.getByText(/Orders placed within 7 days of a message or post/)).toBeVisible();
+    await expect(
+      page.getByText(/For campaign and workflow messages, your window is 7 days/),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'How Dakly counts orders' }).click();
     const sheet = page.getByRole('dialog', { name: 'How Dakly counts orders' });
     await expect(sheet.getByRole('radio', { name: '7 days' })).toBeChecked();
@@ -242,7 +244,10 @@ test('shows the overview from the glossary reports and keeps the period and togg
     await sheet.getByRole('radio', { name: '3 days' }).click();
     await expect(page.getByText('Recalculating with the new 3-day window')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByText(/Orders placed within 3 days of a message or post/)).toBeVisible();
+    await expect(
+      page.getByText(/For campaign and workflow messages, your window is 3 days/),
+    ).toBeVisible();
+    await expect(page.getByText(/Tracked social posts use 7 days/)).toBeVisible();
     // The test worker may finish the recount before the phone-size capture, so the state is held for the pictures.
     await page.route('**/api/store/attribution', (route) =>
       route.request().method() === 'GET'

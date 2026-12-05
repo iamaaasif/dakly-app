@@ -661,7 +661,25 @@ describe('MetaGraphChannelDriver', () => {
         });
         return Response.json({ access_token: 'business-credential' });
       });
-      await expect(driver.exchangeSignupCode('popup-code')).resolves.toBe('business-credential');
+      await expect(driver.exchangeSignupCode('popup-code')).resolves.toEqual({
+        accessToken: 'business-credential',
+        expiresInSeconds: null,
+      });
+    });
+
+    it.each([
+      [3600, 3600],
+      [0, null],
+      [-1, null],
+      ['3600', null],
+    ])('keeps only a positive numeric lifetime from Meta (%s)', async (expiresIn, expected) => {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ access_token: 'business-credential', expires_in: expiresIn }),
+      );
+      await expect(driver.exchangeSignupCode('popup-code')).resolves.toEqual({
+        accessToken: 'business-credential',
+        expiresInSeconds: expected,
+      });
     });
 
     it('lists the numbers on a business account with their quality and tier', async () => {

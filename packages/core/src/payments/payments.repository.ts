@@ -41,6 +41,7 @@ const intentColumns = {
   credentialId: paymentIntents.credentialId,
   amountPoisha: paymentIntents.amountPoisha,
   createdAt: paymentIntents.createdAt,
+  updatedAt: paymentIntents.updatedAt,
   currency: paymentIntents.currency,
   merchantReference: paymentIntents.merchantReference,
   shortCode: paymentIntents.shortCode,
@@ -329,14 +330,15 @@ export class PaymentsRepository {
     });
   }
 
-  listForOrder(storeId: string, orderId: string) {
-    return this.database.forStore(storeId, (tx) =>
-      tx
+  listForOrder(storeId: string, orderId: string, lock = false) {
+    return this.database.forStore(storeId, (tx) => {
+      const query = tx
         .select(intentColumns)
         .from(paymentIntents)
         .where(and(eq(paymentIntents.storeId, storeId), eq(paymentIntents.orderId, orderId)))
-        .orderBy(desc(paymentIntents.createdAt)),
-    );
+        .orderBy(lock ? paymentIntents.id : desc(paymentIntents.createdAt));
+      return lock ? query.for('no key update') : query;
+    });
   }
 
   // A link that has not been paid yet stops taking new attempts; one already at the gateway can

@@ -8,7 +8,7 @@ The staging Droplet keeps everything in `/opt/dakly`: `compose.yml` (a copy of `
 
 ## Images
 
-One build makes four images: `dakly-api`, `dakly-worker`, `dakly-web` and `dakly-migrate`. Tag them with the git commit.
+One build makes four images: `dakly-api`, `dakly-worker`, `dakly-web` and `dakly-migrate`. Tag them with the git commit. The web image uses the Compose `api` service for its built proxy routes and server-side session checks.
 
 ```bash
 docker build --target api -t "$DAKLY_REGISTRY/dakly-api:$SHA" -f deploy/Dockerfile .

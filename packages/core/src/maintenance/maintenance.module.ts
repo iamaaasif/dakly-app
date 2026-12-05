@@ -9,6 +9,7 @@ import { MessageArchiveModule } from '../messaging/message-archive.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
+import { OutboxRelayModule } from '../platform/outbox/outbox-relay.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { StoresModule } from '../stores/stores.module';
@@ -34,6 +35,7 @@ import { RetentionPurgeService } from './retention-purge.service';
     MessageArchiveModule,
     NotificationsModule,
     OutboxModule,
+    OutboxRelayModule,
     SessionsModule,
     UsageModule,
     StoresModule,

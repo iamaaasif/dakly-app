@@ -139,6 +139,8 @@ describe('Campaigns list', () => {
   it('gives a shop with no campaigns a way to make the first', async () => {
     show([]);
     expect(await screen.findByText('No campaign created yet')).toBeTruthy();
+    expect(screen.getByText(/Promote a new collection/)).toBeTruthy();
+    expect(screen.getByText(/agreed to hear from you/)).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /Create campaign/ })).toHaveLength(2);
   });
 
@@ -159,5 +161,6 @@ describe('Campaigns list', () => {
   it('says so when a filter matches nothing', async () => {
     show([], { search: 'zzz' });
     expect(await screen.findByText('No campaigns match')).toBeTruthy();
+    expect(screen.queryByText(/Promote a new collection/)).toBeNull();
   });
 });

@@ -19,6 +19,7 @@ import { Input } from '@dakly/ui/input';
 import { useChangeSegment } from '../api/change-segment';
 import { useCreateSegment } from '../api/create-segment';
 import { groupLooseConditions, newGroup } from '../segment-labels';
+import { segmentStarters, type SegmentStarter } from '../segment-starters';
 import { LiveCount } from './live-count';
 import { SegmentConditions } from './segment-conditions';
 import { SuggestRulesCard } from './suggest-rules-card';
@@ -27,19 +28,18 @@ import { formError } from '@/lib/form-error';
 type SegmentBuilderProps = {
   segment?: SegmentResponse;
   listHref: string;
+  starter?: SegmentStarter;
   canEdit?: boolean;
   // Opened from View: the same screen with every field locked.
   readOnly?: boolean;
 };
 
 // The form, and the save that returns to the list or marks a taken name on its field.
-function useSegmentForm(segment: SegmentResponse | undefined, listHref: string) {
+function useSegmentForm({ segment, listHref, starter }: SegmentBuilderProps) {
   const router = useRouter();
   const form = useForm<CreateSegmentInput>({
     resolver: zodResolver(createSegmentSchema),
-    defaultValues: segment
-      ? { name: segment.name, rules: groupLooseConditions(segment.rules) }
-      : { name: '', rules: { match: 'all', conditions: [newGroup()] } },
+    defaultValues: segmentDefaults(segment, starter),
   });
   const create = useCreateSegment();
   const change = useChangeSegment(segment?.id ?? '');
@@ -57,13 +57,23 @@ function useSegmentForm(segment: SegmentResponse | undefined, listHref: string) 
   return { form, handleSubmit, isPending: create.isPending || change.isPending };
 }
 
+function segmentDefaults(segment?: SegmentResponse, starter?: SegmentStarter): CreateSegmentInput {
+  if (segment) return { name: segment.name, rules: groupLooseConditions(segment.rules) };
+  if (starter) {
+    const { name, rules } = segmentStarters[starter];
+    return { name, rules };
+  }
+  return { name: '', rules: { match: 'all', conditions: [newGroup()] } };
+}
+
 export function SegmentBuilder({
   segment,
   listHref,
+  starter,
   canEdit = true,
   readOnly = false,
 }: SegmentBuilderProps) {
-  const { form, handleSubmit, isPending } = useSegmentForm(segment, listHref);
+  const { form, handleSubmit, isPending } = useSegmentForm({ segment, listHref, starter });
 
   return (
     <FormProvider {...form}>

@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { formatCount } from '@dakly/contracts/money';
 import { ApiError } from '@dakly/ui/api-client';
+import { buttonVariants } from '@dakly/ui/button';
 import { EmptyState } from '@dakly/ui/empty-state';
 import { PageHeader } from '@dakly/ui/page-header';
 import { QueryError } from '@dakly/ui/query-error';
@@ -19,12 +20,14 @@ import {
   hasCustomerFilters,
   parseCustomersAddress,
 } from '../customers-query';
+import { CustomerCapacityNotice } from './customer-capacity-notice';
 import { CustomerFooter } from './customer-footer';
 import { CustomerList } from './customer-list';
 import { CustomerTabs } from './customer-tabs';
 import { CustomerToolbar } from './customer-toolbar';
 import { Refreshing } from '@/components/refreshing';
 import { UrlLink } from '@/components/url-link';
+import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery } from '@/lib/use-url-query';
 
 export function CustomersScreen(initial: CustomersScreenState) {
@@ -50,14 +53,10 @@ export function CustomersScreen(initial: CustomersScreenState) {
         }
         actions={<CustomerHeaderLinks />}
       />
+      <CustomerCapacityNotice />
       <TableCard className="motion-enter">
         {noCustomersAtAll ? (
-          <EmptyState
-            icon={Users}
-            title="You don't have any customer yet"
-            description="A person shows here after their first order."
-            className="py-24"
-          />
+          <FirstCustomer />
         ) : (
           <>
             <CustomerTabs query={query} columns={columns} counts={counts.data} />
@@ -74,6 +73,47 @@ export function CustomersScreen(initial: CustomersScreenState) {
         )}
       </TableCard>
     </main>
+  );
+}
+
+function FirstCustomer() {
+  const { data } = useSessionContext();
+  const {
+    canEditOrders,
+    canViewCustomers,
+    canCreateCustomer,
+    canViewStoreSettings,
+    canEditStoreSettings,
+  } = data?.currentStore ?? {};
+  return (
+    <EmptyState
+      icon={Users}
+      title="No customers yet"
+      description={
+        canCreateCustomer
+          ? 'People appear here after their first order. Use Contacts to add someone manually, by voice, or from a spreadsheet.'
+          : 'People appear here after their first order.'
+      }
+      action={
+        <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
+          {canEditOrders ? (
+            <Link href="/orders/new" className={buttonVariants()}>
+              Create an order
+            </Link>
+          ) : null}
+          {canViewCustomers ? (
+            <Link href="/contacts" className={buttonVariants({ variant: 'secondary' })}>
+              {canCreateCustomer ? 'Manage contacts' : 'View contacts'}
+            </Link>
+          ) : null}
+          {canViewStoreSettings && canEditStoreSettings ? (
+            <Link href="/integrations" className={buttonVariants({ variant: 'secondary' })}>
+              Connect a channel
+            </Link>
+          ) : null}
+        </div>
+      }
+    />
   );
 }
 

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { AnalyticsSocialPostRow, AnalyticsView } from '@dakly/contracts/analytics';
 import { formatCount } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
+import { cn } from '@dakly/ui/cn';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
@@ -56,8 +57,8 @@ export function AnalyticsSocialTab({ view, timeZone }: { view: AnalyticsView; ti
         </ul>
       )}
       <p className="pt-2 text-sm text-text-muted">
-        Facebook and Instagram update these numbers for up to 2 days. Link taps and orders from
-        posts are not tracked yet, because Dakly links in posts are not tracked.
+        Facebook and Instagram update these numbers for up to 2 days. Orders linked to tracked posts
+        are included in Money from marketing.
       </p>
     </Card>
   );
@@ -85,8 +86,8 @@ function PostRow({
           {where} · {formatShortDate(post.publishedAt, timeZone)}
         </p>
       </div>
-      <dl className="grid grid-cols-4 gap-3 text-right text-sm whitespace-nowrap">
-        <Figure label="Reached" value={countOrDash(post.reach)} />
+      <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4 md:text-right md:whitespace-nowrap">
+        <Figure label="Reached" value={countOrDash(post.reach)} primary />
         <Figure label="Reactions" value={countOrDash(post.reactions)} />
         <Figure label="Link taps" value={countOrDash(post.linkTaps)} />
         <Figure label="Result" value="—" />
@@ -95,11 +96,15 @@ function PostRow({
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value, primary }: { label: string; value: string; primary?: boolean }) {
   return (
-    <div>
+    <div className={cn('min-w-0', primary && 'col-span-2 md:col-span-1')}>
       <dt className="text-text-muted">{label}</dt>
-      <dd className="font-semibold tabular-nums">{value}</dd>
+      <dd
+        className={cn('font-semibold wrap-anywhere tabular-nums', primary && 'text-xl md:text-sm')}
+      >
+        {value}
+      </dd>
     </div>
   );
 }

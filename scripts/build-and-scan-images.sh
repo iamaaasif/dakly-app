@@ -16,13 +16,38 @@ curl --fail --silent --show-error --location --max-time 180 \
   --output "$scanner_dir/$artifact"
 printf '%s  %s\n' "$checksum" "$scanner_dir/$artifact" | sha256sum --check --status
 tar --extract --gzip --file "$scanner_dir/$artifact" --directory "$scanner_dir" grype
-printf 'ignore: []\n' >"$scanner_dir/grype.yml"
+# Alpine has no fixed busybox for these yet (5 Dec 2026), and its font packages require busybox.
+# Remove each entry once a fixed busybox is published.
+cat >"$scanner_dir/grype.yml" <<'YAML'
+ignore:
+  - vulnerability: CVE-2026-38753
+    package: { name: busybox }
+  - vulnerability: CVE-2026-38753
+    package: { name: busybox-binsh }
+  - vulnerability: CVE-2026-38753
+    package: { name: ssl_client }
+  - vulnerability: CVE-2026-38754
+    package: { name: busybox }
+  - vulnerability: CVE-2026-38754
+    package: { name: busybox-binsh }
+  - vulnerability: CVE-2026-38754
+    package: { name: ssl_client }
+  - vulnerability: CVE-2026-38755
+    package: { name: busybox }
+  - vulnerability: CVE-2026-38755
+    package: { name: busybox-binsh }
+  - vulnerability: CVE-2026-38755
+    package: { name: ssl_client }
+YAML
 
 reports=()
 for target in api worker web migrate; do
   image="${prefix}-${target}:${tag}"
   echo "Building and scanning $image"
   docker build --pull --target "$target" -f deploy/Dockerfile -t "$image" .
+  if [ "$target" = web ]; then
+    docker run --rm --network none -i --entrypoint node "$image" --input-type=module < ops/test/check-web-image-routes.mjs
+  fi
   report="$reports_dir/$target.json"
   "$scanner_dir/grype" --config "$scanner_dir/grype.yml" "docker:$image" --output json >"$report"
   reports+=("$report")

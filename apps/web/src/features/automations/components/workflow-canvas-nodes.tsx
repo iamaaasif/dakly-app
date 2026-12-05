@@ -207,6 +207,7 @@ export type StepStats = AutomationStepStats['steps'];
 
 const noStats = {
   reached: 0,
+  skipped: 0,
   sent: 0,
   delivered: 0,
   read: 0,
@@ -224,13 +225,16 @@ function StatsChip({
   stats: StepStats[string] | undefined;
 }) {
   const counts = stats ?? noStats;
+  const hasSkips = counts.skipped > 0;
+  const engagement = ['delivered', 'read', 'tapped'] as const;
   const parts =
     step.kind === 'send'
       ? [
           `${formatCount(counts.sent)} sent`,
-          `${formatCount(counts.delivered)} delivered`,
-          `${formatCount(counts.read)} read`,
-          `${formatCount(counts.tapped)} tapped`,
+          ...(hasSkips ? [`${formatCount(counts.skipped)} skipped`] : []),
+          ...engagement
+            .filter((metric) => !hasSkips || counts[metric] > 0)
+            .map((metric) => `${formatCount(counts[metric])} ${metric}`),
           ...(counts.orders > 0
             ? [
                 `${formatCount(counts.orders)} ${counts.orders === 1 ? 'order' : 'orders'}`,
@@ -240,7 +244,7 @@ function StatsChip({
         ]
       : [`${formatCount(counts.reached)} ${counts.reached === 1 ? 'entry' : 'entries'}`];
   return (
-    <p className="absolute -top-2.5 right-3 rounded-full border border-border bg-surface px-2 text-xs text-text-muted tabular-nums shadow-card">
+    <p className="absolute right-3 bottom-full translate-y-2 rounded-full border border-border bg-surface px-2 text-xs text-text-muted tabular-nums shadow-card">
       {parts.join(' · ')}
       <span className="sr-only">
         {`. ${formatCount(counts.reached)} ${counts.reached === 1 ? 'entry' : 'entries'} reached this step.`}

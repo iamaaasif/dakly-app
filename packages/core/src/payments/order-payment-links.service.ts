@@ -1,15 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
-import type { CreateOrderPaymentLink, OrderPaymentLink } from '@dakly/contracts/payments';
+import type {
+  CreateOrderPaymentLink,
+  LegacyOrderReconciliation,
+  OrderPaymentLink,
+  ReconcileLegacyOrderAdvance,
+} from '@dakly/contracts/payments';
 
 import { ChatOrdersService } from '../orders/chat-orders.service';
-import { OrderAdvancesService } from '../orders/order-advances.service';
+import { OrderAdvancesService, type LegacyGatewayEvidence } from '../orders/order-advances.service';
 import { Clock } from '../platform/clock';
 import { loadEnv } from '../platform/config/env';
 import { StoreTransaction } from '../platform/database/store-transaction';
 import { AppError } from '../platform/errors/app-error';
 import { HOUR_MS } from '../platform/time';
+import { TeamService } from '../team/team.service';
+import { LegacyNagadRecheckService } from './legacy-nagad-recheck.service';
 import { orderLinkAmount } from './order-link-amount';
 import { PAYMENT_ERRORS } from './payments.errors';
 import { PaymentsRepository } from './payments.repository';
@@ -28,6 +35,8 @@ export class OrderPaymentLinksService {
     @Inject(StoreTransaction) private readonly transaction: StoreTransaction,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(ChatOrdersService) private readonly chatOrders: ChatOrdersService,
+    @Inject(TeamService) private readonly team: TeamService,
+    @Inject(LegacyNagadRecheckService) private readonly legacyChecks: LegacyNagadRecheckService,
   ) {}
 
   // A new link voids the unpaid ones for the order, so only one amount is ever open (PAY-R7).
@@ -101,6 +110,58 @@ export class OrderPaymentLinksService {
     return intents.map((intent) => toLink(intent, canRefund));
   }
 
+  async legacyReconciliation(
+    storeId: string,
+    orderId: string,
+    userId: string,
+  ): Promise<LegacyOrderReconciliation> {
+    await this.requireLegacyReconciliationAccess(storeId, userId);
+    return this.orders.legacyReconciliation(storeId, orderId, async () =>
+      legacyGatewayEvidence(await this.repository.listForOrder(storeId, orderId)),
+    );
+  }
+
+  reconcileLegacyAdvance(
+    storeId: string,
+    orderId: string,
+    userId: string,
+    input: ReconcileLegacyOrderAdvance,
+  ): Promise<LegacyOrderReconciliation> {
+    return this.transaction.runLocked(storeId, async () => {
+      await this.requireLegacyReconciliationAccess(storeId, userId);
+      return this.orders.legacyReconciliation(
+        storeId,
+        orderId,
+        async () =>
+          legacyGatewayEvidence(await this.repository.listForOrder(storeId, orderId, true)),
+        { userId, input },
+      );
+    });
+  }
+
+  recheckLegacyAdvance(storeId: string, orderId: string, userId: string) {
+    return this.transaction.runLocked(storeId, async () => {
+      await this.requireLegacyReconciliationAccess(storeId, userId);
+      const result = await this.orders.withUnresolvedLegacyAdvance(storeId, orderId, async () =>
+        this.legacyChecks.schedule(
+          storeId,
+          await this.repository.listForOrder(storeId, orderId, true),
+        ),
+      );
+      return result ?? { scheduledPayments: 0 };
+    });
+  }
+
+  private async requireLegacyReconciliationAccess(storeId: string, userId: string) {
+    const access = await this.team.accessFor(storeId, userId);
+    if (
+      !access ||
+      !this.team.canAccess(access, 'orders', 'edit') ||
+      !this.team.canRecordShopRefund(access)
+    )
+      throw new AppError('SHOP_REFUND_FORBIDDEN', PAYMENT_ERRORS.SHOP_REFUND_FORBIDDEN);
+  }
+
   private async hasUnreconciledCheckout(storeId: string, orderId: string) {
     const intents = await this.repository.listForOrder(storeId, orderId);
     return intents.some((intent) => !hasNoGatewayAdvance(intent));
@@ -137,7 +198,72 @@ export class OrderPaymentLinksService {
   }
 }
 
+function legacyGatewayEvidence(intents: Intent[]): LegacyGatewayEvidence {
+  let unresolvedPayments = 0;
+  let hasResolvedCheckout = false;
+  let gatewayAdvancePoisha = 0;
+  for (const intent of intents) {
+    if (intent.isSandbox) continue;
+    const netPoisha = verifiedLegacyAdvance(intent);
+    if (netPoisha !== undefined) {
+      hasResolvedCheckout = true;
+      gatewayAdvancePoisha += netPoisha;
+    } else if (!hasConfirmedZeroLegacyAdvance(intent)) {
+      unresolvedPayments++;
+    } else if (intent.status === 'cancelled') {
+      hasResolvedCheckout = true;
+    }
+  }
+  if (unresolvedPayments) return { status: 'waiting_for_gateway', unresolvedPayments };
+  if (!hasResolvedCheckout) return { status: 'not_required' };
+  return { status: 'needs_manual_evidence', gatewayAdvancePoisha };
+}
+
+function hasConfirmedZeroLegacyAdvance(intent: Intent) {
+  // An active link can reach Nagad while it is still marked created.
+  return (
+    hasNoGatewayAdvance(intent) &&
+    !intent.gatewayTransactionId &&
+    intent.reservedRefundPoisha === 0 &&
+    (intent.status !== 'created' || Boolean(intent.voidedAt))
+  );
+}
+
+function verifiedLegacyAdvance(intent: Intent): number | undefined {
+  if (!isNagadOrderPayment(intent)) return;
+  if (
+    !intent.gatewayTransactionId ||
+    !intent.gatewayPaymentId ||
+    !intent.succeededAt ||
+    intent.currency !== 'BDT'
+  )
+    return;
+  const { verifiedAmountPoisha, refundedPoisha } = intent;
+  if (
+    verifiedAmountPoisha !== intent.amountPoisha ||
+    !verifiedAmountPoisha ||
+    intent.reservedRefundPoisha
+  )
+    return;
+  const netPoisha = verifiedAmountPoisha - refundedPoisha;
+  if (verifiedOrderBalance(intent.status, netPoisha, verifiedAmountPoisha)) return netPoisha;
+}
+
+function isNagadOrderPayment(intent: Intent) {
+  return (
+    intent.flow === 'shop' && intent.gateway === 'nagad' && orderPurposes.includes(intent.purpose)
+  );
+}
+
+function verifiedOrderBalance(status: Intent['status'], netPoisha: number, verifiedPoisha: number) {
+  if (status === 'succeeded') return netPoisha === verifiedPoisha;
+  if (status === 'refunded') return netPoisha === 0;
+  return status === 'partially_refunded' && netPoisha > 0 && netPoisha < verifiedPoisha;
+}
+
 function hasNoGatewayAdvance(intent: Intent) {
+  // Sandbox settlements have never contributed to a shop's order balance.
+  if (intent.isSandbox) return true;
   if (intent.verifiedAmountPoisha !== null || intent.succeededAt || intent.refundedPoisha > 0)
     return false;
   if (intent.status === 'created') return intent.gatewayPaymentId === null;
