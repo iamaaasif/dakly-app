@@ -19,8 +19,8 @@ import {
   type AutomationStep,
   nextStepKeys,
 } from '@dakly/contracts/automations/graph';
+import { restockCategoryProblem } from '@dakly/contracts/automations/restock-recommendation';
 import { automationTemplates } from '@dakly/contracts/automations/templates';
-import { restockCategoryProblem } from '@dakly/contracts/automations/text';
 import type { StoreAccess } from '@dakly/contracts/team';
 
 import { AnalyticsService } from '../analytics/analytics.service';

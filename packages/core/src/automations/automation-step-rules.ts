@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
-import { usesBackInStockProduct } from '@dakly/contracts/automations/text';
+import { usesBackInStockProduct } from '@dakly/contracts/automations/restock-recommendation';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 import type { TagChange } from '../contacts/contacts.service';

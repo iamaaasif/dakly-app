@@ -4,7 +4,7 @@ import {
   type AutomationStep,
   nextStepKeys,
 } from '@dakly/contracts/automations/graph';
-import { restockCategoryProblem } from '@dakly/contracts/automations/text';
+import { restockCategoryProblem } from '@dakly/contracts/automations/restock-recommendation';
 
 import { TRIGGER_KEY } from './workflow-canvas-layout';
 import {

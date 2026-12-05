@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
-import { backInStockProductField, restockCategoryProblem } from '@dakly/contracts/automations/text';
+import { restockCategoryProblem } from '@dakly/contracts/automations/restock-recommendation';
+import { backInStockProductField } from '@dakly/contracts/automations/text';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 
