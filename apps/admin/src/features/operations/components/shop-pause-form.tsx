@@ -45,7 +45,7 @@ export function ShopPauseForm() {
           label="Pause for this shop"
         />
       ) : (
-        <p className="text-muted">Enter a full shop ID to pause it.</p>
+        <p className="text-text-muted">Enter a full shop ID to pause it.</p>
       )}
     </Card>
   );

@@ -5,6 +5,7 @@ import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useDataRequests } from '../api/data-requests';
 import { RequestCard } from './request-card';
+import { StaffPage } from '@/platform/layout/staff-page';
 
 const filters = [
   { status: undefined, label: 'Open and in progress' },
@@ -17,16 +18,17 @@ type Props = { staffId: string; role: string; status: 'done' | 'rejected' | unde
 export function DataRequestsScreen({ staffId, role, status }: Props) {
   const requests = useDataRequests(status);
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4">
-      <Link href="/" className="text-action underline">
-        Staff home
-      </Link>
-      <h1 className="text-xl font-semibold">Data requests</h1>
-      <p className="text-muted">
-        Shops ask to export their data, delete their store, or delete a customer. Claim a request,
-        check who asked, then complete or reject it. Each step needs a reason and is written to the
-        staff audit log first.
-      </p>
+    <StaffPage
+      title="Data requests"
+      description={
+        <>
+          Shops ask to export their data, delete their store, or delete a customer. Claim a request,
+          check who asked, then complete or reject it. Each step needs a reason and is written to
+          the staff audit log first.
+        </>
+      }
+      width="wide"
+    >
       <nav aria-label="Request status" className="flex flex-wrap gap-4">
         {filters.map((filter) => (
           <Link
@@ -49,6 +51,6 @@ export function DataRequestsScreen({ staffId, role, status }: Props) {
           <RequestCard key={request.id} request={request} staffId={staffId} role={role} />
         ))}
       </div>
-    </main>
+    </StaffPage>
   );
 }

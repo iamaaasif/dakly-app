@@ -5,6 +5,7 @@ import { Button } from '@dakly/ui/button';
 
 import { useSupportRequests } from '../api/support';
 import { RequestCard } from './request-card';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export function RequestList() {
   const params = useSearchParams();
@@ -16,7 +17,7 @@ export function RequestList() {
       <Button variant="secondary" onClick={() => requests.refetch()}>
         Refresh requests
       </Button>
-      {requests.isPending ? <p role="status">Loading requests…</p> : null}
+      {requests.isPending ? <ListSkeleton label="Loading requests…" /> : null}
       {requests.error ? <p role="alert">{requests.error.message}</p> : null}
       {requests.data?.items.length === 0 ? <p>No support requests yet.</p> : null}
       {requests.data?.nextCursor ? (

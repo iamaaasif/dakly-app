@@ -13,7 +13,7 @@ export function StalledRefunds() {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Refunds with no answer</h2>
-      <p className="text-muted">
+      <p className="text-text-muted">
         Refunds the gateway never answered, at least ten minutes after they were sent. Open the
         shop, check the gateway panel, and mark each one refunded or not refunded.
       </p>
@@ -25,7 +25,7 @@ export function StalledRefunds() {
           <Card key={refund.refundId} className="flex items-center justify-between gap-3 p-4">
             <div>
               <p className="font-semibold">{formatMoney(refund.amountPoisha)}</p>
-              <p className="text-muted">Sent {formatDate(refund.createdAt)}</p>
+              <p className="text-text-muted">Sent {formatDate(refund.createdAt)}</p>
             </div>
             <Link href={`/shops/${refund.storeId}?tab=refunds`} className="text-action underline">
               Open shop

@@ -50,7 +50,7 @@ export function AiCostPanel() {
 
 function AiCostTable({ shops }: { shops: AiCostShop[] }) {
   return (
-    <Table>
+    <Table className="min-w-lg">
       <TableHeader>
         <TableRow>
           <TableHead>Shop</TableHead>
@@ -65,7 +65,7 @@ function AiCostTable({ shops }: { shops: AiCostShop[] }) {
           <TableRow key={shop.storeId}>
             <TableCell className="break-words">
               {shop.name}
-              <span className="text-muted block text-xs break-all">{shop.storeId}</span>
+              <span className="block text-xs break-all text-text-muted">{shop.storeId}</span>
             </TableCell>
             <TableCell>{shop.runs}</TableCell>
             <TableCell>{shop.failedRuns}</TableCell>

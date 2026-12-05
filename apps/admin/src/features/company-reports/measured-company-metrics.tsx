@@ -24,7 +24,7 @@ function CohortRate({ label, total, count }: { label: string; total?: number; co
 export function MeasuredCompanyMetrics({ measured }: { measured?: MeasuredCompanyMonth }) {
   if (!measured)
     return (
-      <p className="text-muted text-sm">
+      <p className="text-sm text-text-muted">
         Month-end figures and cohort rates are unavailable for this month.
       </p>
     );
@@ -51,7 +51,7 @@ export function MeasuredCompanyMetrics({ measured }: { measured?: MeasuredCompan
           <h2 id="company-metric-cohorts" className="text-lg font-semibold">
             Shop cohorts
           </h2>
-          <p className="text-muted text-sm">
+          <p className="text-sm text-text-muted">
             Recording began{' '}
             <time dateTime={coverageStartedAt}>{formatDate(coverageStartedAt)}</time>. Full months
             appear after the observation window closes. Churn needs at least 20 paying shops at the
