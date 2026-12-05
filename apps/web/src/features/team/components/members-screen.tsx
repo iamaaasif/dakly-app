@@ -1,7 +1,9 @@
 'use client';
 import { UsersRound } from 'lucide-react';
+import Link from 'next/link';
 
 import type { MemberListResponse } from '@dakly/contracts/team';
+import { buttonVariants } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
@@ -22,6 +24,8 @@ import { TeamPagination } from './team-pagination';
 import { useSessionContext } from '@/lib/session-context';
 
 export function MemberSeatsCard({ seats }: { seats: { used: number; limit: number } }) {
+  const canViewBilling = useSessionContext().data?.currentStore?.canViewBilling;
+
   return (
     <Card className="space-y-2 p-4 shadow-none">
       <p className="text-sm font-semibold tabular-nums">
@@ -41,10 +45,17 @@ export function MemberSeatsCard({ seats }: { seats: { used: number; limit: numbe
         />
       </div>
       {seats.used >= seats.limit ? (
-        <p role="status" className="text-xs text-warning">
-          Your plan’s {seats.limit} team seats are in use. Remove a member or cancel an invitation
-          to free a seat.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="text-xs text-warning">
+            Your plan’s {seats.limit} team seats are in use. Remove a member or cancel an invitation
+            to free a seat.
+          </p>
+          {canViewBilling && (
+            <Link href="/billing/plans" className={buttonVariants({ variant: 'secondary' })}>
+              View plans
+            </Link>
+          )}
+        </div>
       ) : null}
     </Card>
   );
