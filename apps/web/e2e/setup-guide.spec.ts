@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test('shows the three setup cards and their destinations on the dashboard', async ({
   page,
   context,
@@ -22,7 +24,7 @@ test('shows the three setup cards and their destinations on the dashboard', asyn
   ).toBe(204);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/dashboard');
+  await openPage(page, '/dashboard');
   const guide = page.getByRole('region', { name: 'Get started in 3 steps' });
   await expect(guide.getByText('0 of 3 done')).toBeVisible();
   await expect(guide.getByRole('heading', { level: 3 })).toHaveText([

@@ -1,20 +1,23 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ChannelConnection } from '@dakly/contracts/channels';
 
 import { aiAgentKeys } from './ai-agent-keys';
-import { useStoreRequest } from '@/lib/store-request';
+import { type StoreRequest, useStoreRequest } from '@/lib/store-request';
 
 // A shop has a handful of Pages and Instagram accounts, so one page of 100 holds them all.
-export function useChatChannels() {
-  const { request, contextTag } = useStoreRequest();
-  return useQuery({
+export function chatChannelsQuery(request: StoreRequest, contextTag: string | undefined) {
+  return queryOptions({
     queryKey: aiAgentKeys.channels(contextTag),
-    enabled: Boolean(contextTag),
     retry: false,
     queryFn: ({ signal }) =>
       request<{ items: ChannelConnection[] }>('/channel-connections?limit=100', { signal }),
   });
+}
+
+export function useChatChannels() {
+  const { request, contextTag } = useStoreRequest();
+  return useQuery({ ...chatChannelsQuery(request, contextTag), enabled: Boolean(contextTag) });
 }
 
 // No client timeout: the API runs every test question before it answers, which can take a minute.

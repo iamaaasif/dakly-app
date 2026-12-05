@@ -1,4 +1,10 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 
 import type {
   ConversationAssigneeResponse,
@@ -8,13 +14,16 @@ import type {
 } from '@dakly/contracts/chats';
 
 import { chatsKeys } from './chats-keys';
-import { useStoreRequest } from '@/lib/store-request';
+import { type StoreRequest, useStoreRequest } from '@/lib/store-request';
 
 type ConversationPage = { items: ConversationResponse[]; nextCursor: string | null };
 
-export function useConversations(filters: Partial<ConversationListQuery>) {
-  const { request, contextTag } = useStoreRequest();
-  return useInfiniteQuery({
+export function conversationsQuery(
+  request: StoreRequest,
+  contextTag: string | undefined,
+  filters: Partial<ConversationListQuery>,
+) {
+  return infiniteQueryOptions({
     queryKey: chatsKeys.list(contextTag, filters),
     queryFn: ({ signal, pageParam }) => {
       const params = new URLSearchParams({ limit: '30' });
@@ -24,8 +33,24 @@ export function useConversations(filters: Partial<ConversationListQuery>) {
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    retry: false,
+  });
+}
+
+export function useConversations(filters: Partial<ConversationListQuery>) {
+  const { request, contextTag } = useStoreRequest();
+  return useInfiniteQuery({
+    ...conversationsQuery(request, contextTag, filters),
     enabled: Boolean(contextTag),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function conversationCountsQuery(request: StoreRequest, contextTag: string | undefined) {
+  return queryOptions({
+    queryKey: chatsKeys.counts(contextTag),
+    queryFn: ({ signal }) =>
+      request<ConversationCountsResponse>('/conversations/counts', { signal }),
     retry: false,
   });
 }
@@ -33,11 +58,8 @@ export function useConversations(filters: Partial<ConversationListQuery>) {
 export function useConversationCounts(enabled = true) {
   const { request, contextTag } = useStoreRequest();
   return useQuery({
-    queryKey: chatsKeys.counts(contextTag),
-    queryFn: ({ signal }) =>
-      request<ConversationCountsResponse>('/conversations/counts', { signal }),
+    ...conversationCountsQuery(request, contextTag),
     enabled: Boolean(contextTag && enabled),
-    retry: false,
   });
 }
 

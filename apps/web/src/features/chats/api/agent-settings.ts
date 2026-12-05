@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type {
   AgentSettingsResponse,
@@ -7,16 +7,19 @@ import type {
 } from '@dakly/contracts/ai-agent-settings';
 
 import { aiAgentKeys } from './ai-agent-keys';
-import { useStoreRequest } from '@/lib/store-request';
+import { type StoreRequest, useStoreRequest } from '@/lib/store-request';
 
-export function useAgentSettings() {
-  const { request, contextTag } = useStoreRequest();
-  return useQuery({
+export function agentSettingsQuery(request: StoreRequest, contextTag: string | undefined) {
+  return queryOptions({
     queryKey: aiAgentKeys.settings(contextTag),
-    enabled: Boolean(contextTag),
     retry: false,
     queryFn: ({ signal }) => request<AgentSettingsResponse>('/ai-agent/settings', { signal }),
   });
+}
+
+export function useAgentSettings() {
+  const { request, contextTag } = useStoreRequest();
+  return useQuery({ ...agentSettingsQuery(request, contextTag), enabled: Boolean(contextTag) });
 }
 
 export function useSaveAgentSettings() {
@@ -29,12 +32,15 @@ export function useSaveAgentSettings() {
   });
 }
 
-export function useAgentUsage() {
-  const { request, contextTag } = useStoreRequest();
-  return useQuery({
+export function agentUsageQuery(request: StoreRequest, contextTag: string | undefined) {
+  return queryOptions({
     queryKey: aiAgentKeys.usage(contextTag),
-    enabled: Boolean(contextTag),
     retry: false,
     queryFn: ({ signal }) => request<AgentUsageResponse>('/ai-agent/settings/usage', { signal }),
   });
+}
+
+export function useAgentUsage() {
+  const { request, contextTag } = useStoreRequest();
+  return useQuery({ ...agentUsageQuery(request, contextTag), enabled: Boolean(contextTag) });
 }
