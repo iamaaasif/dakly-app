@@ -27,7 +27,10 @@ export function OrdersToolbar({ query }: OrdersToolbarProps) {
               go({ source: orderSources.find((source) => source === value) })
             }
           >
-            <SelectTrigger aria-label="Source" className="w-auto min-w-36 bg-surface">
+            <SelectTrigger
+              aria-label="Source"
+              className="w-auto min-w-36 bg-surface max-sm:min-w-0 max-sm:flex-1"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -45,7 +48,10 @@ export function OrdersToolbar({ query }: OrdersToolbarProps) {
               go({ sort: orderSorts.find((sort) => sort === value && sort !== 'newest') })
             }
           >
-            <SelectTrigger aria-label="Sort orders" className="w-auto min-w-36 bg-surface">
+            <SelectTrigger
+              aria-label="Sort orders"
+              className="w-auto min-w-36 bg-surface max-sm:min-w-0 max-sm:flex-1"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
