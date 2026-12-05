@@ -181,19 +181,6 @@ function PrimaryStageButton({ action, disabled, onAction }: PrimaryStageButtonPr
   );
 }
 
-type OrderTransitionErrorProps = {
-  error?: { message: string } | null;
-};
-
-function OrderTransitionError({ error }: OrderTransitionErrorProps) {
-  if (!error) return null;
-  return (
-    <p role="alert" className="w-full text-danger">
-      {error.message}
-    </p>
-  );
-}
-
 type ConfirmOrderButtonProps = {
   disabled: boolean;
   onClick: () => void;
@@ -345,7 +332,6 @@ function OrderStageFooter(props: OrderStageFooterProps) {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <OrderTransitionError error={transition.error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <PrintInvoiceLink orderId={order.id} />

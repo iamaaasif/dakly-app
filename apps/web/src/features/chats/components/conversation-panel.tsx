@@ -45,8 +45,12 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditChats);
   const unread = conversation.data?.unreadCount ?? 0;
   const { mutate: read } = markRead;
+  // A failed save puts the number back; asking again for the same number would loop.
+  const asked = useRef('');
   useEffect(() => {
-    if (unread > 0) read(id);
+    if (unread === 0 || asked.current === `${id}:${unread}`) return;
+    asked.current = `${id}:${unread}`;
+    read(id);
   }, [id, unread, read]);
 
   function draftMissingDetails(text: string) {

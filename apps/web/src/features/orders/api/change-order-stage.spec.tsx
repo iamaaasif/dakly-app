@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { it, expect, vi } from 'vitest';
 
+import { ToastProvider } from '@dakly/ui/toast';
+
 import { useOrderStage } from './change-order-stage';
 import { orderDetailKey } from './get-order';
 
@@ -30,7 +32,9 @@ it.each([false, true])(
     const onSaved = vi.fn();
     const { result, unmount } = renderHook(() => useOrderStage(onSaved), {
       wrapper: ({ children }: PropsWithChildren) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        <ToastProvider>
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        </ToastProvider>
       ),
     });
     act(() =>
@@ -48,3 +52,30 @@ it.each([false, true])(
     request.mockClear();
   },
 );
+
+it('shows the new stage at once and puts the old one back when the save fails', async () => {
+  const client = new QueryClient();
+  const key = orderDetailKey('shop-a', 'order-id');
+  let fail!: () => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = () => reject(new Error('Out of stock'));
+      }),
+  );
+  client.setQueryData(key, { id: 'order-id', stage: 'to_confirm' });
+  const { result } = renderHook(() => useOrderStage(), {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <ToastProvider>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </ToastProvider>
+    ),
+  });
+  act(() => result.current.mutate({ id: 'order-id', body: { to: 'to_pack' } }));
+  await waitFor(() =>
+    expect(client.getQueryData(key)).toEqual({ id: 'order-id', stage: 'to_pack' }),
+  );
+  fail();
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(client.getQueryData(key)).toEqual({ id: 'order-id', stage: 'to_confirm' });
+});
