@@ -51,7 +51,7 @@ const plans: PlansResponse = {
       quarterlyPricePoisha: 0,
       yearlyPricePoisha: 0,
       trialDays: 0,
-      limits: {},
+      limits: { seats: 1, ai_credits: 25 },
     },
     {
       code: 'growth',
@@ -178,6 +178,31 @@ describe('Plan and usage', () => {
     show(undefined, 'plans');
     expect(await screen.findByRole('button', { name: 'Downgrade to Free' })).toBeTruthy();
     expect(screen.getByText('500 AI credits a month')).toBeTruthy();
+  });
+
+  it('explains the renewal date and new limits before scheduling a downgrade', async () => {
+    const sent: unknown[] = [];
+    show((path, method, body) => {
+      if (path.endsWith('/plan-change') && method === 'POST' && body) sent.push(JSON.parse(body));
+    }, 'plans');
+    const downgrade = await screen.findByRole('button', { name: 'Downgrade to Free' });
+    await userEvent.click(downgrade);
+
+    const dialog = screen.getByRole('dialog', { name: 'Downgrade to Free?' });
+    expect(within(dialog).getByText(/renews on Dec 1, 2026/)).toBeTruthy();
+    expect(within(dialog).getByText(/1 team seat/)).toBeTruthy();
+    expect(within(dialog).getByText(/25 AI credits/)).toBeTruthy();
+    expect(sent).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(sent).toEqual([]);
+
+    await userEvent.click(downgrade);
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Downgrade to Free?' })).getByRole('button', {
+        name: 'Schedule downgrade',
+      }),
+    );
+    await waitFor(() => expect(sent).toEqual([{ planCode: 'free', billingCycle: 'monthly' }]));
   });
 
   it('shows the server quote and sends the confirmed upgrade to Nagad', async () => {

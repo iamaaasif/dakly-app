@@ -17,11 +17,13 @@ import { cn } from '@dakly/ui/cn';
 import { useSubscriptionAction } from '../api/subscription-actions';
 import { cycleLabels, useCanChangeBilling } from '../billing-data';
 import { billingPrimaryAction } from './billing-layout';
+import { PlanDowngradeDialog } from './plan-downgrade-dialog';
 import { PlanUpgradeDialog } from './plan-upgrade-dialog';
 import { usageLabels } from './usage-meters';
 import { formatLongDate } from '@/lib/format-date';
 
 type PlanGridProps = { plans: PublicPlan[]; overview: PlanOverview };
+type PlanConfirmation = { plan: PublicPlan; kind: 'upgrade' | 'downgrade' };
 
 const descriptions: Record<string, string> = {
   starter: 'For new shops building a repeat customer base.',
@@ -33,10 +35,18 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
   const { planCode: currentCode, billingCycle: currentCycle } = overview;
   const change = useSubscriptionAction({ path: '/billing/plan-change' });
   const canEdit = useCanChangeBilling(overview.status);
-  const [upgrade, setUpgrade] = useState<PublicPlan>();
+  const [confirmation, setConfirmation] = useState<PlanConfirmation>();
   const [cycle, setCycle] = useState<PricingCycle>(currentCycle);
-  const submitChange = (planCode: string, billingCycle: PricingCycle) =>
-    change.mutate({ planCode, billingCycle });
+  const closeConfirmation = () => setConfirmation(undefined);
+  const submitChange = (planCode: string, billingCycle: PricingCycle, onSuccess?: () => void) =>
+    change.mutate({ planCode, billingCycle }, { onSuccess });
+  function selectPlan(plan: PublicPlan, kind: PlanConfirmation['kind'] | 'change') {
+    if (kind === 'change') submitChange(plan.code, cycle);
+    else {
+      change.reset();
+      setConfirmation({ plan, kind });
+    }
+  }
   return (
     <section id="plans" className="space-y-4" aria-label="Available plans">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -58,7 +68,7 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
           </Button>
         )}
       </PendingPlan>
-      {change.error && (
+      {change.error && confirmation?.kind !== 'downgrade' && (
         <p role="alert" className="text-sm text-danger">
           {change.error.message}
         </p>
@@ -69,19 +79,34 @@ export function PlanGrid({ plans, overview }: PlanGridProps) {
         overview={overview}
         cycle={cycle}
         disabled={!canEdit || change.isPending}
-        onSwitch={(plan, immediate) =>
-          immediate ? setUpgrade(plan) : submitChange(plan.code, cycle)
-        }
+        onSwitch={selectPlan}
       />
-      {upgrade && (
-        <PlanUpgradeDialog
-          plan={upgrade}
-          overview={overview}
-          onClose={() => setUpgrade(undefined)}
-        />
-      )}
+      <PlanChangeDialog
+        {...{ confirmation, overview }}
+        pending={change.isPending}
+        error={change.error?.message}
+        onClose={closeConfirmation}
+        onDowngrade={(planCode) => submitChange(planCode, cycle, closeConfirmation)}
+      />
     </section>
   );
+}
+
+type PlanChangeDialogProps = {
+  confirmation?: PlanConfirmation;
+  overview: PlanOverview;
+  pending: boolean;
+  error?: string;
+  onClose: () => void;
+  onDowngrade: (planCode: string) => void;
+};
+
+function PlanChangeDialog({ confirmation, onDowngrade, ...dialog }: PlanChangeDialogProps) {
+  if (!confirmation) return null;
+  const { plan, kind } = confirmation;
+  if (kind === 'upgrade')
+    return <PlanUpgradeDialog plan={plan} overview={dialog.overview} onClose={dialog.onClose} />;
+  return <PlanDowngradeDialog plan={plan} {...dialog} onConfirm={() => onDowngrade(plan.code)} />;
 }
 
 function AvailablePlans({
@@ -93,7 +118,7 @@ function AvailablePlans({
 }: PlanGridProps & {
   cycle: PricingCycle;
   disabled: boolean;
-  onSwitch: (plan: PublicPlan, immediate: boolean) => void;
+  onSwitch: (plan: PublicPlan, kind: PlanConfirmation['kind'] | 'change') => void;
 }) {
   const { planCode, billingCycle, status, isCancellationScheduled } = overview;
   const currentMonthlyPoisha =
@@ -113,18 +138,18 @@ function AvailablePlans({
           current={plan.code === planCode && cycle === billingCycle}
           samePlan={plan.code === planCode}
           currentMonthlyPoisha={currentMonthlyPoisha ?? 0}
-          onSwitch={() =>
-            onSwitch(
-              plan,
-              immediateUpgrade &&
-                currentMonthlyPoisha !== undefined &&
-                plan.monthlyPricePoisha > currentMonthlyPoisha,
-            )
-          }
+          onSwitch={() => onSwitch(plan, changeKind(plan, currentMonthlyPoisha, immediateUpgrade))}
         />
       ))}
     </div>
   );
+}
+
+function changeKind(plan: PublicPlan, currentPrice: number | undefined, immediate: boolean) {
+  if (currentPrice === undefined) return 'change';
+  if (plan.monthlyPricePoisha < currentPrice) return 'downgrade';
+  if (immediate && plan.monthlyPricePoisha > currentPrice) return 'upgrade';
+  return 'change';
 }
 
 function CycleSwitch({
