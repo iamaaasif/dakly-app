@@ -1,0 +1,87 @@
+# Performance baseline
+
+Measured on 2026-12-05 from `main`, before any speed work. Later performance PRs compare against these numbers and put their own in the PR description. Nothing in the app changed to take them.
+
+## How it was measured
+
+- Build: `next build` (Next.js 16.4, Turbopack), production `next start`, API and worker built from the same commit.
+- Data: one shop with 300 conversations (8 messages each), 120 products and 200 orders, all inserted with SQL. Messages are outbound only, because inbound rows need a sender identity.
+- Lighthouse 12 with the mobile profile: 360 x 640 screen, 2x pixel ratio, simulated slow 4G and 4x CPU slowdown. Signed in with a session cookie. Median of 5 runs per route. Chromium ran headless on a shared cloud machine, so use the numbers to compare against each other, not as absolute device speed.
+- Bundle size: the JavaScript files a route loads on first visit (page, layouts and shared chunks), read from the build manifests. Gzip size is the number to watch.
+- Scroll and tap latency: Playwright, 360 x 640 touch viewport, 4x CPU slowdown through the browser protocol.
+
+## Bundle size per route
+
+| Route        | JS chunks | Raw KB | Gzip KB |
+| ------------ | --------- | ------ | ------- |
+| `/dashboard` | 22        | 1,417  | 395     |
+| `/chats`     | 25        | 1,676  | 471     |
+| `/orders`    | 25        | 1,634  | 460     |
+| `/products`  | 26        | 1,607  | 453     |
+
+The four routes share most of their code (the app shell), so about 390 KB gzip is paid on the first screen whichever it is.
+
+## Lighthouse at 360, throttled
+
+| Route        | Score | FCP ms | LCP ms | TBT ms | CLS  | Transfer KB | Requests |
+| ------------ | ----- | ------ | ------ | ------ | ---- | ----------- | -------- |
+| `/dashboard` | 63    | 1,090  | 4,960  | 771    | 0    | 565         | 51       |
+| `/chats`     | 55    | 1,094  | 5,583  | 1,142  | 0.08 | 645         | 56       |
+| `/orders`    | 78    | 718    | 718    | 1,033  | 0    | 632         | 49       |
+| `/products`  | 76    | 1,096  | 1,096  | 1,268  | 0    | 627         | 54       |
+
+Spread over the 5 runs was small (LCP within 3 percent) except `/orders` and `/products`, which alternated between about 650 and 1,100 ms.
+
+What stands out:
+
+- Total blocking time is 770 to 1,270 ms on every route. Lighthouse rates anything above 600 ms as poor. This is the main cause of the "lag" feeling and points at too much JavaScript running at start.
+- LCP on `/dashboard` and `/chats` is 5 to 5.6 seconds while FCP is about 1.1 seconds. The largest element appears long after the first paint, so it waits on data or on a late client render. `/orders` and `/products` paint their largest element with the first paint.
+- `/chats` shifts layout (CLS 0.08) while it loads.
+
+INP is not part of a Lighthouse page load run, so it is measured below.
+
+## Interaction latency (INP proxy)
+
+Taps on the first buttons and tabs of each page at 4x CPU slowdown, using the browser's event timing. This is a small sample, not a full INP report.
+
+| Route        | Interactions | Worst ms | Notes                                |
+| ------------ | ------------ | -------- | ------------------------------------ |
+| `/dashboard` | 15           | 72       | Most taps under 40 ms                |
+| `/chats`     | 3            | 216      | One tap, which opened a conversation |
+| `/orders`    | 3            | 264      | One tap, which led to a route change |
+| `/products`  | 3            | 296      | One tap, which led to a route change |
+
+Taps that change route or open a thread cost 200 to 300 ms at 4x slowdown, above the 200 ms "good" line. Taps that stay on the page are fast.
+
+## Chat list scroll cost
+
+`/chats` at 360 x 640, 4x CPU slowdown, scrolling the list in 120 steps from top to bottom.
+
+| Measure                   | Value                               |
+| ------------------------- | ----------------------------------- |
+| Rows rendered             | 60 of 300 (the list loads in pages) |
+| List height               | 2,913 px                            |
+| DOM nodes on the page     | 1,050                               |
+| Frame time median and p95 | 16.7 ms and 16.7 ms                 |
+| Slowest frame             | 16.8 ms                             |
+| Frames over 33 ms         | 0                                   |
+| Long tasks                | 0                                   |
+
+Scrolling is smooth with 60 rows. This does not yet cover loading the next page of the list or a list with several hundred rows rendered at once, so repeat it after any change to the list.
+
+## Targets for the polish work
+
+These are proposals for the next PRs to work toward, not measured facts.
+
+- TBT under 300 ms on all four routes.
+- LCP under 2,500 ms on `/dashboard` and `/chats`.
+- Gzip JS per route below the numbers above, never above.
+- Tap latency under 200 ms for opening a conversation and changing route.
+
+## Repeat the measurement
+
+1. Start Postgres 16 with pgvector, Valkey or Redis, run migrations, and build with `WEB_API_URL` pointing at the test API.
+2. Start the API, worker and `next start` as `scripts/browser-tests.mjs` does, with a seeded session cookie.
+3. Insert the data described above, then run Lighthouse with the settings above and the scroll script.
+
+The Lighthouse, scroll and tap scripts were run from outside the repository so no dependency changed.
