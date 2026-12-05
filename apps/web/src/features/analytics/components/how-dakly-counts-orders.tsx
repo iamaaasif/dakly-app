@@ -10,7 +10,7 @@ const notCounted = [
   'Cancelled orders.',
   'Walk-in shop sales with no phone number.',
   'Messages the customer received but did not read or tap.',
-  'Reads and taps older than your window.',
+  'Marketing interactions outside the window for that source.',
   'Orders from a customer Dakly cannot match by phone number.',
 ];
 
@@ -41,9 +41,9 @@ export function HowDaklyCountsOrders({
         <section className="space-y-2">
           <h3 className="font-semibold">The rule</h3>
           <p>
-            When a customer orders, Dakly looks back over your window for the messages and posts
-            that customer read or tapped. The last one gets the credit. Each order is credited to
-            one message or post at most.
+            When a customer orders, Dakly looks back for tracked interactions with your marketing.
+            The latest one within its window gets the credit. Campaign and workflow messages use
+            your shop’s window. Tracked posts use 7 days. Each order counts once.
           </p>
         </section>
 

@@ -20,8 +20,9 @@ describe('How Dakly counts orders', () => {
   it('says the window in the Money from marketing note and opens the explanation', async () => {
     show({}, { attribution: { windowDays: 3, rebuilding: false, processedOrders: null } });
     expect(
-      await screen.findByText(/Orders placed within 3 days of a message or post/),
+      await screen.findByText(/For campaign and workflow messages, your window is 3 days/),
     ).toBeTruthy();
+    expect(screen.getByText(/Tracked social posts use 7 days/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'How Dakly counts orders' }));
     const sheet = await screen.findByRole('dialog', { name: 'How Dakly counts orders' });
     expect(within(sheet).getByText('What is not counted')).toBeTruthy();

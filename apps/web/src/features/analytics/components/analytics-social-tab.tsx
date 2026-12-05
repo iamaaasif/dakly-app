@@ -56,8 +56,8 @@ export function AnalyticsSocialTab({ view, timeZone }: { view: AnalyticsView; ti
         </ul>
       )}
       <p className="pt-2 text-sm text-text-muted">
-        Facebook and Instagram update these numbers for up to 2 days. Link taps and orders from
-        posts are not tracked yet, because Dakly links in posts are not tracked.
+        Facebook and Instagram update these numbers for up to 2 days. Orders linked to tracked posts
+        are included in Money from marketing.
       </p>
     </Card>
   );
