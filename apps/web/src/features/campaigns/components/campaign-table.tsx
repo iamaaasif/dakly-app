@@ -150,11 +150,11 @@ function CampaignName({ campaign }: { campaign: CampaignResponse }) {
     <>
       <Link
         href={`/campaigns/${campaign.id}`}
-        className="inline-flex min-h-10 items-center text-base font-semibold wrap-anywhere text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="inline-flex min-h-10 items-center text-base font-semibold wrap-anywhere text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus md:min-h-6 md:text-sm"
       >
         {campaign.name}
       </Link>
-      <p className="text-sm text-text-muted">
+      <p className="text-sm text-text-muted md:text-xs">
         {campaignChannelPillLabels[campaign.channel]} · {campaignAudience(campaign)}
       </p>
     </>

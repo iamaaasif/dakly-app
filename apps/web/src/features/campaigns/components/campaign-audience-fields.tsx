@@ -42,7 +42,7 @@ export function CampaignAudienceFields({
   return (
     <div className="space-y-4">
       <header className="space-y-1">
-        <h2 className="text-lg font-semibold">Who should receive it?</h2>
+        <h2 className="text-md font-semibold">Who should receive it?</h2>
         <p className="text-sm text-text-muted">
           Pick who gets this message. People without {campaignChannelLabels[channel]} consent are
           removed automatically.

@@ -33,6 +33,7 @@ describe('CampaignFailures', () => {
           ],
           3,
         )}
+        channel="whatsapp"
       />,
     );
     expect(
@@ -43,8 +44,18 @@ describe('CampaignFailures', () => {
     expect(screen.queryByText(/3 of them agreed to SMS/)).toBeNull();
   });
 
+  it('does not name WhatsApp for an SMS campaign', () => {
+    render(
+      <CampaignFailures
+        results={results([{ code: 'recipient_unreachable', count: 1 }])}
+        channel="sms"
+      />,
+    );
+    expect(screen.getByText('The customer could not be reached')).toBeTruthy();
+  });
+
   it('shows nothing when no message failed', () => {
-    const { container } = render(<CampaignFailures results={results([])} />);
+    const { container } = render(<CampaignFailures results={results([])} channel="whatsapp" />);
     expect(container.textContent).toBe('');
   });
 });

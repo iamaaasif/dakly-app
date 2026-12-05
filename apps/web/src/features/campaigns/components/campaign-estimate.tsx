@@ -43,28 +43,28 @@ export function CampaignEstimate({
       aria-label="Estimate"
       className="space-y-3 rounded-lg border border-border bg-surface p-4"
     >
-      <dl className="space-y-2">
+      <dl className="space-y-2 text-sm">
         <div className="flex justify-between gap-3">
-          <dt className="text-text-muted">Channel</dt>
+          <dt>Channel</dt>
           <dd className="font-semibold">{campaignChannelLabels[channel]}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-text-muted">Audience</dt>
-          <dd>
+          <dt>Audience</dt>
+          <dd className="font-semibold">
             {formatCount(data.audienceCount)}
             {!data.isComplete && '+'}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-text-muted">Will receive</dt>
+          <dt>Will receive</dt>
           <dd className="font-semibold">
             {formatCount(data.recipientsCount)}
             {!data.isComplete && '+'}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-text-muted">Estimated cost</dt>
-          <dd>{campaignCostLabel(channel, data.smsCredits)}</dd>
+          <dt>Estimated cost</dt>
+          <dd className="font-semibold">{campaignCostLabel(channel, data.smsCredits)}</dd>
         </div>
       </dl>
       {(channel === 'messenger' || Object.values(data.skippedByReason).some(Boolean)) && (

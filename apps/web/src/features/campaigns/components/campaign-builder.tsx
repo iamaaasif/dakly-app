@@ -64,7 +64,7 @@ export function CampaignBuilder({
   const smsDraftUnavailable = unavailableSmsDraft(campaign);
   const editable = canEdit && campaign.status === 'draft' && !smsDraftUnavailable;
   return (
-    <main className="space-y-6 p-6 md:p-8">
+    <main className="mx-auto max-w-[66rem] space-y-6 p-6 md:p-8">
       {editable ? (
         <DraftEditor key={contextTag} campaign={campaign} />
       ) : (
@@ -116,7 +116,7 @@ function NewCampaignBuilder({
   const startingText = useStartingText(startingPieceId);
   if (startingPieceId && startingText.isPending) return <p role="status">Loading…</p>;
   return (
-    <main className="space-y-6 p-6 md:p-8">
+    <main className="mx-auto max-w-[66rem] space-y-6 p-6 md:p-8">
       {detailsChannel && (
         <CampaignDetailsForm
           channel={detailsChannel}

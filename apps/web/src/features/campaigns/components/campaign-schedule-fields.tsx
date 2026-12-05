@@ -32,7 +32,7 @@ export function CampaignScheduleFields({
     <>
       <div className="space-y-1">
         <h2 className="text-md font-semibold">When should it go out?</h2>
-        <p className="text-text-muted">
+        <p className="text-sm text-text-muted">
           {recommended?.scheduledFor
             ? 'Send now, pick a time, or use the time that has worked best for your shop. Times are Bangladesh time.'
             : 'Send now or pick a time. Times are Bangladesh time.'}
@@ -43,7 +43,7 @@ export function CampaignScheduleFields({
           {approvalFailureText[failureCode]}
         </p>
       )}
-      <fieldset className="space-y-3">
+      <fieldset className="space-y-2">
         <legend className="sr-only">Send time</legend>
         {recommended?.scheduledFor && (
           <RecommendedChoice scheduledFor={recommended.scheduledFor} channel={channel} />
@@ -139,7 +139,7 @@ function Choice({
   return (
     <div
       className={cn(
-        'min-h-14 rounded-lg border bg-surface p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
+        'min-h-14 rounded-lg border bg-surface p-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus',
         chosen ? 'border-primary bg-primary-soft' : 'border-border',
       )}
     >
@@ -153,7 +153,7 @@ function Choice({
           className="mt-1 size-4 accent-action"
         />
         <span className="min-w-0">
-          <span className="flex flex-wrap items-center gap-2 font-semibold">
+          <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
             {label}
             {tag && (
               <Badge size="sm" className="bg-primary-soft text-action">
@@ -161,7 +161,7 @@ function Choice({
               </Badge>
             )}
           </span>
-          <span className="block text-sm text-text-muted">{hint}</span>
+          <span className="block text-xs text-text-muted">{hint}</span>
         </span>
       </label>
       {children}
