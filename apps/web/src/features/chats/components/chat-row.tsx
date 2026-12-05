@@ -1,5 +1,3 @@
-import Link from 'next/link';
-
 import type { ConversationResponse } from '@dakly/contracts/chats';
 import { Badge } from '@dakly/ui/badge';
 import { cn } from '@dakly/ui/cn';
@@ -10,6 +8,7 @@ import { chatsHref, type ChatScreenQuery } from '../chat-filters';
 import { contactDisplayName } from '../contact-name';
 import { handoverReasonLabels } from '../handover-reasons';
 import { ChannelLogo } from '@/components/channel-logo';
+import { UrlLink } from '@/components/url-link';
 import { formatDate, formatShortDate, formatTime } from '@/lib/format-date';
 import { initialsOf } from '@/lib/initials';
 import { useSessionContext } from '@/lib/session-context';
@@ -26,13 +25,16 @@ type ChatRowProps = {
   query: ChatScreenQuery;
 };
 
+// Rows scrolled out of view skip layout and paint, which keeps a long list smooth.
+export const offscreenRow = '[contain-intrinsic-size:auto_84px] [content-visibility:auto]';
+
 const rowClasses = 'flex gap-3 border-l-2 border-transparent px-3.5 py-3 hover:bg-surface-muted';
 
 export function ChatRow({ conversation, query }: ChatRowProps) {
   const name = contactDisplayName(conversation);
   return (
-    <li>
-      <Link
+    <li className={offscreenRow}>
+      <UrlLink
         href={chatsHref({ ...query, chat: conversation.id })}
         aria-current={query.chat === conversation.id ? 'true' : undefined}
         className={cn(
@@ -41,7 +43,7 @@ export function ChatRow({ conversation, query }: ChatRowProps) {
         )}
       >
         <ChatRowContent conversation={conversation} name={name} />
-      </Link>
+      </UrlLink>
     </li>
   );
 }
