@@ -333,6 +333,13 @@ describe('Chat list', () => {
     expect(screen.getByRole('link', { name: /Spam\s*2/ })).toBeTruthy();
   });
 
+  it('caps a long unread count so it stays inside its badge', async () => {
+    respond(() => ok([{ ...sadia, unreadCount: 120 }]));
+    show();
+    expect(await screen.findByText('Sadia Islam')).toBeTruthy();
+    expect(screen.getByText('Unread:').parentElement?.textContent).toBe('Unread: 99+');
+  });
+
   it('marks Resolved, not All conversations, while the resolved chats are shown', async () => {
     respond(() => ok([]));
     show(chatScreenQuerySchema.parse({ state: 'resolved' }));

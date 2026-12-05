@@ -104,9 +104,9 @@ function Avatar({ name, channel }: { name: string; channel: ConversationResponse
 function UnreadCount({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-inverse text-xs font-semibold text-on-primary">
+    <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-inverse px-1.5 text-xs font-semibold text-on-primary tabular-nums">
       <span className="sr-only">Unread: </span>
-      {count}
+      {count > 99 ? '99+' : count}
     </span>
   );
 }
