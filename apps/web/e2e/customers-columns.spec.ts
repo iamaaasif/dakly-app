@@ -102,6 +102,16 @@ test('shows the columns picked in the Columns menu and keeps them in the address
     const call = page.getByRole('link', { name: new RegExp(`Call ${name} at `) });
     await expect(call).toBeVisible();
     await expect(call).toHaveAttribute('href', `tel:+88${phone}`);
+    const whatsApp = page.getByRole('link', { name: new RegExp(`Open WhatsApp for ${name} at `) });
+    await expect(whatsApp).toHaveAttribute('href', `https://wa.me/88${phone}`);
+
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await filters.click();
+    const sheet = page.getByRole('dialog', { name: 'Filter customers' });
+    await sheet.getByRole('combobox', { name: 'Time' }).selectOption('7_days');
+    await expect(page).toHaveURL(/lastPurchase=7_days/);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(filters).toBeFocused();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);

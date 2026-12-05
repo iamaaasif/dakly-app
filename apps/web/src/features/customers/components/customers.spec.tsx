@@ -106,7 +106,11 @@ function show(
   permissions: Partial<
     Pick<
       NonNullable<SessionContext['currentStore']>,
-      'canExportCustomers' | 'canEditOrders' | 'canViewStoreSettings' | 'canEditStoreSettings'
+      | 'canExportCustomers'
+      | 'canEditOrders'
+      | 'canViewStoreSettings'
+      | 'canEditStoreSettings'
+      | 'canEditChats'
     >
   > = {},
 ) {
@@ -232,6 +236,70 @@ describe('All customers', () => {
     );
     expect(screen.getAllByText('No phone yet').some((phone) => phone.closest('li'))).toBe(true);
     expect(screen.queryByRole('link', { name: /^Call / })).toBeNull();
+  });
+
+  it('links to the consented WhatsApp number without preparing a message', async () => {
+    respondWithList([
+      { ...rahimaInList, ...stats, phone: '01712345678', whatsappPhone: '01887654321' },
+      {
+        ...rahimaInList,
+        ...stats,
+        id: 'other-customer',
+        name: 'Mim Sultana',
+        phone: '01912345678',
+        whatsappPhone: null,
+        consentedChannels: [],
+      },
+    ]);
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
+
+    const link = await screen.findByRole('link', {
+      name: 'Open WhatsApp for Rahima Akter at 01887-654321',
+    });
+    expect(link.getAttribute('href')).toBe('https://wa.me/8801887654321');
+    expect(screen.queryByRole('link', { name: /Open WhatsApp for Mim Sultana/ })).toBeNull();
+  });
+
+  it('keeps WhatsApp as plain text when the member cannot send chat messages', async () => {
+    respondWithList([{ ...rahimaInList, ...stats, whatsappPhone: '01887654321' }]);
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />, true, {
+      canEditChats: false,
+    });
+
+    expect(await screen.findAllByText('01887-654321')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: /Open WhatsApp for Rahima Akter/ })).toBeNull();
+  });
+
+  it('opens mobile filters and clears them while preserving the customer tab, search and columns', async () => {
+    const user = userEvent.setup();
+    respondWithList([rahimaInList]);
+    show(
+      <CustomersScreen
+        query={{
+          ...ordered,
+          type: 'returning',
+          search: 'Rahima',
+          source: 'manual',
+          sort: 'newest',
+        }}
+        columns={['phone']}
+      />,
+    );
+
+    const filters = await screen.findByRole('button', { name: 'Filters, 2 active' });
+    await user.click(filters);
+    const sheet = within(screen.getByRole('dialog', { name: 'Filter customers' }));
+    expect((sheet.getByRole('combobox', { name: 'Source' }) as HTMLSelectElement).value).toBe(
+      'manual',
+    );
+    await user.selectOptions(sheet.getByRole('combobox', { name: 'Time' }), '7_days');
+    expect(push).toHaveBeenLastCalledWith(
+      '/customers?type=returning&source=manual&lastPurchase=7_days&search=Rahima&sort=newest&columns=phone',
+    );
+    await user.click(sheet.getByRole('button', { name: 'Clear filters' }));
+    expect(push).toHaveBeenLastCalledWith('/customers?type=returning&search=Rahima&columns=phone');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(filters));
   });
 
   it('shows only the selected purchase columns in the table and mobile list', async () => {
