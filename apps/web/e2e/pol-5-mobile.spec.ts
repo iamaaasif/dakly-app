@@ -129,6 +129,8 @@ test('chats, orders and products fit a 360 px phone with fingertip-sized control
     expect(report).toEqual(Object.fromEntries(screens.map(([name]) => [name, []])));
   } finally {
     await database.pool.query('delete from orders where id = $1', [orderId]);
+    await database.pool.query('delete from product_variants where product_id = $1', [productId]);
+    await database.pool.query('delete from products where id = $1', [productId]);
     await database.pool.end();
   }
 });
