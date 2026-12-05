@@ -296,7 +296,7 @@ Web (HOME-4 part 2):
 
 Dashboard cards follow the area permissions behind each card. Ask Dakly AI only uses report tools the member's role can see.
 
-An empty Ask Dakly conversation offers Draft a welcome message to staff who can view and edit Social. Ask Dakly does not write campaign copy. The link opens Content Studio with an editable WhatsApp welcome brief, which works before the shop has sales or campaign data. The shop chooses when to ask Studio to write, when to save and how to use the draft. [Welcome draft link on a phone](../design/evidence/rev-6/ask-welcome-link-360.png).
+An empty Ask Dakly conversation offers Draft a welcome message to staff who can view and edit Social. Ask Dakly does not write campaign copy. The link opens Content Studio with an editable WhatsApp welcome brief, which works before the shop has sales or campaign data. The shop chooses when to ask Studio to write, when to save and how to use the draft. [Welcome draft link on a phone](../design/evidence/rev-6/ask-welcome-link-360.png) · [Welcome draft link on desktop](../design/evidence/rev-6/ask-welcome-link-1440.png). [Welcome form on a phone](../design/evidence/rev-6/welcome-content-studio-360.png) · [Welcome form on desktop](../design/evidence/rev-6/welcome-content-studio-1440.png).
 
 ### Events
 
