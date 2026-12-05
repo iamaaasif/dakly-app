@@ -81,7 +81,7 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
     expect(active.status()).toBe(204);
     await page.setViewportSize({ width: 360, height: 800 });
     await openPage(page, '/contacts');
-    await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+    await page.getByRole('button', { name: 'Add contact', exact: true }).first().click();
     await page.getByRole('button', { name: /Import POS sales CSV/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Import POS sales CSV' });
     await dialog.getByLabel('POS sales CSV').setInputFiles({

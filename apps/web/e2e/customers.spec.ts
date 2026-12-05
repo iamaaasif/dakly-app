@@ -36,7 +36,7 @@ test('adds a contact, lists it as a customer after an order and opens the profil
     });
     expect(selected.status()).toBe(204);
     await openPage(page, '/contacts');
-    await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+    await page.getByRole('button', { name: 'Add contact', exact: true }).first().click();
     await page.getByRole('button', { name: /Add manually/ }).click();
     await page.getByLabel('Full name', { exact: true }).fill(name);
     await page.getByLabel('Mobile number', { exact: true }).fill(phone);
