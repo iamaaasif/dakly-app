@@ -90,3 +90,11 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Why: The UI must describe the sign-in and billing controls that people can use today.
 - Expected API: The existing authenticator app flow stays in use. Billing changes are tracked in [Billing](../features/07-payments-and-billing.md).
 - Workaround in the UI: Settings links to the supported account security and billing screens.
+
+### Title for PDF and link knowledge
+
+- Screen: Add new Knowledge with Upload PDF or Website URL (POL-9, `ai-agent-design/add-pdf-1440.png`).
+- Missing: The design shows a Title field for every knowledge type. The create contract takes a title only for answers.
+- Why: Owners could name a PDF or link in the list instead of seeing the file name or address.
+- Expected API: `title` (optional string, up to 120 characters) on the `file` and `url` variants of `POST /knowledge-items`, returned as `title` in the item.
+- Workaround in the UI: The Title field is shown for answers only; PDF and link rows are listed by file name and address.

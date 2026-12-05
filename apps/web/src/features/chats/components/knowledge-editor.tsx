@@ -14,7 +14,6 @@ import {
   type KnowledgeItemResponse,
 } from '@dakly/contracts/knowledge';
 import { Button, buttonVariants } from '@dakly/ui/button';
-import { cn } from '@dakly/ui/cn';
 import { FormField } from '@dakly/ui/form-field';
 import { Input } from '@dakly/ui/input';
 import { QueryError } from '@dakly/ui/query-error';
@@ -98,7 +97,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
   const [type, setType] = useState<KnowledgeType>('answer');
   const [saving, setSaving] = useState(false);
   return (
-    <main className="space-y-4 p-4 md:p-6">
+    <main className="space-y-5 p-4 md:p-6">
       <header className="flex flex-wrap items-center gap-3">
         <Link
           href={agentHref({ tab: 'knowledge' })}
@@ -112,10 +111,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         </h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
-          className={cn(
-            buttonVariants({ variant: 'secondary', size: 'sm' }),
-            'border-0 bg-border hover:bg-border-strong',
-          )}
+          className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} border-0 bg-border hover:bg-border-strong`}
         >
           Cancel
         </Link>
@@ -124,7 +120,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         </Button>
       </header>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
-        <section className="rounded-lg border border-border bg-surface p-4">
+        <section className="rounded-lg border border-border bg-surface p-4 md:p-6">
           <EditorBody {...{ id, type, setType, saving, onSaving: setSaving }} />
         </section>
         <LiveTest />
@@ -241,7 +237,7 @@ function AnswerForm({
   });
   return (
     <FormProvider {...form}>
-      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-4">
+      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField name="title" label="Title">
             {(control) => (
@@ -290,7 +286,7 @@ function LinkForm({ onSaving, typeSelect }: Pick<KnowledgeFormProps, 'onSaving' 
   });
   return (
     <FormProvider {...form}>
-      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-4">
+      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-5">
         {typeSelect}
         <FormField
           name="url"
@@ -357,7 +353,7 @@ function FileForm({
     <form
       id={formId}
       aria-label="Add knowledge"
-      className="space-y-4"
+      className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
