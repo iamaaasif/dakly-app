@@ -112,6 +112,25 @@ it('asks to reconnect a number Meta no longer accepts and hides buttons from mem
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('warns when Meta supplies an expiry within seven days and lets an editor reconnect', () => {
+  const tokenExpiresAt = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString();
+  show([number({ tokenExpiresAt })]);
+  expect(screen.getByText(/WhatsApp access ends/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Reconnect' })).toBeTruthy();
+  cleanup();
+  show([number({ tokenExpiresAt })], false);
+  expect(screen.getByText(/WhatsApp access ends/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
+});
+
+it('keeps the reconnect action available when the known expiry has passed', () => {
+  const tokenExpiresAt = new Date(Date.now() - 60_000).toISOString();
+  show([number({ tokenExpiresAt })]);
+  expect(screen.getByText('Needs reconnect')).toBeTruthy();
+  expect(screen.getByText(/WhatsApp access expired/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Reconnect' })).toBeTruthy();
+});
+
 it('lets the shop choose between a new number and its WhatsApp Business app number', async () => {
   const user = userEvent.setup();
   show([]);

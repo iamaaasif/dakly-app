@@ -29,7 +29,9 @@ import { WorkflowSplitResults } from './workflow-split-results';
 import { WorkflowStatsMenuItem, WorkflowStatsToggle } from './workflow-stats-toggle';
 import { WorkflowStepPanel } from './workflow-step-panel';
 import { WorkflowTriggerPanel } from './workflow-trigger-panel';
+import { OfflineNotice } from '@/components/offline-notice';
 import { useSessionContext } from '@/lib/session-context';
+import { useBrowserOnline } from '@/lib/use-browser-online';
 
 export function WorkflowCanvas({ id }: { id: string }) {
   const workflow = useAutomation(id);
@@ -63,11 +65,11 @@ function recentEntriesLabel(preview: ReturnType<typeof useTriggerPreview>) {
 type Editor = ReturnType<typeof useWorkflowEditor>;
 type Workflow = AutomationDetailResponse;
 
-function SaveDraftButton({ editor }: { editor: Editor }) {
+function SaveDraftButton({ editor, offline }: { editor: Editor; offline: boolean }) {
   return (
     <Button
       variant="secondary"
-      disabled={editor.pending || !editor.dirty}
+      disabled={offline || editor.pending || !editor.dirty}
       loading={editor.saving}
       title={editor.dirty ? 'Saves your changes to this draft' : 'No changes to publish'}
       onClick={() => void editor.save()}
@@ -86,6 +88,7 @@ function EditorActions({
   editor: Editor;
   blocked: boolean;
 }) {
+  const offline = !useBrowserOnline();
   const draft = workflow.status === 'draft';
   const publishLabel = workflow.status === 'paused' ? 'Publish and enable' : 'Publish changes';
   return (
@@ -95,9 +98,9 @@ function EditorActions({
           Saved
         </p>
       )}
-      {draft && <SaveDraftButton editor={editor} />}
+      {draft && <SaveDraftButton editor={editor} offline={offline} />}
       <Button
-        disabled={editor.pending || blocked}
+        disabled={offline || editor.pending || blocked}
         title={blocked ? 'Fix the checks first' : undefined}
         onClick={() => void editor.confirm()}
       >
@@ -174,6 +177,7 @@ function CanvasScreen({ workflow, refresh }: { workflow: Workflow; refresh: Refr
       <WorkflowPageHeader title={workflow.name} badge={<StatusBadge workflow={workflow} />}>
         {null}
       </WorkflowPageHeader>
+      <OfflineNotice />
       <ReadOnlyViewport workflow={workflow} />
     </div>
   );
@@ -304,6 +308,7 @@ function EditableCanvas({ workflow, refresh, canViewChats }: EditableCanvasProps
         checks={checks}
         onOpenSettings={() => setSettingsOpen(true)}
       />
+      <OfflineNotice />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <WorkflowPalette
           disabled={!editor.canAdd || editor.pending}

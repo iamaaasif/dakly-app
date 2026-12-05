@@ -26,7 +26,7 @@ export function ContentStudioScreen(initial: { view: ContentStudioView }) {
         <CreditsMeter />
       </header>
       <ContentStudioTabs tab={view.tab} />
-      {view.tab === 'create' && <CreateTab />}
+      {view.tab === 'create' && <CreateTab key={view.starter} starter={view.starter} />}
       {view.tab === 'library' && <LibraryTab view={view} />}
       {view.tab === 'brand' && <BrandProfileTab />}
     </main>

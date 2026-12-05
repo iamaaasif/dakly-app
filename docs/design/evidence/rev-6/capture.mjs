@@ -414,6 +414,7 @@ try {
 
   await page.goto(`${webOrigin}/dashboard`);
   await page.getByText('0 of 3 done', { exact: true }).waitFor();
+  await page.getByText(/Sales from orders placed during these dates/).waitFor();
   await capture(
     'dashboard-new-shop',
     page.getByText('Nothing needs you right now.', { exact: true }),
@@ -448,6 +449,7 @@ try {
     ['social', 'social-posts', 'No post was published in this period.'],
   ]) {
     await page.goto(`${webOrigin}/analytics?tab=${tab}`);
+    await page.getByText(/For campaign and workflow messages, your window is 3 days/).waitFor();
     await capture(`reports-${name}-empty`, page.getByText(text, { exact: false }));
   }
   channels = { ...empty, items: [connectedPage] };

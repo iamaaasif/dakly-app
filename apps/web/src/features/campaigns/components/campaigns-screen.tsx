@@ -14,6 +14,7 @@ import { TableCard, TableFooter } from '@dakly/ui/table';
 import { useCampaignStatusCounts } from '../api/campaign-status-counts';
 import { useCampaigns } from '../api/campaigns';
 import type { CampaignColumn } from '../campaign-columns';
+import { campaignGoalLabels } from '../campaign-labels';
 import {
   campaignsHref,
   parseCampaignsAddress,
@@ -70,7 +71,11 @@ function NoCampaigns({ canEdit }: { canEdit: boolean }) {
       <EmptyState
         icon={Target}
         title="No campaign created yet"
-        description="Once you create a campaign, it will show here."
+        description={
+          canEdit
+            ? `For your first campaign, choose “${campaignGoalLabels.new_collection}” to tell customers who agreed to hear from you what’s new.`
+            : 'Once someone creates a campaign, it will show here.'
+        }
         action={canEdit ? <CreateCampaignLink /> : undefined}
         className="py-24"
       />

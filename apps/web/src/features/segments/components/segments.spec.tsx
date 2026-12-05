@@ -16,6 +16,7 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { ToastProvider } from '@dakly/ui/toast';
 
 import { groupLooseConditions } from '../segment-labels';
+import { parseSegmentsView } from '../segments-view';
 import { SegmentsScreen } from './segments-screen';
 import { sessionContextKey } from '@/lib/session-context';
 
@@ -193,16 +194,26 @@ describe('Segments list', () => {
     await vi.waitFor(() => expect(urlReplace).toHaveBeenCalledWith('/segments?search=vip'));
   });
 
-  it('shows the empty state with Add Segment when the shop has none', async () => {
-    serve((request) =>
-      request.path === '/segments/counts'
-        ? json({ all: 0, active: 0, archived: 0 })
-        : json({ items: [], nextCursor: null }),
-    );
+  it('shows Add Segment and starter counts when the shop has no segments', async () => {
+    listServer([], ({ path }) => {
+      if (path === '/segments/counts') return json({ all: 0, active: 0, archived: 0 });
+      if (path === '/segments/preview') return json({ count: 0, reachable });
+      return undefined;
+    });
     show(<SegmentsScreen view={emptyView} canEdit />);
     expect(await screen.findByText('You don’t have any segment yet')).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Add Segment' })).toHaveLength(2);
+    const starters = screen.getByRole('region', { name: 'Starter segments' });
+    for (const card of within(starters).getAllByRole('article')) {
+      expect(await within(card).findByText('0 contacts')).toBeTruthy();
+    }
+    expect(
+      within(starters).getByRole('link', { name: 'Use one-time customers' }).getAttribute('href'),
+    ).toBe('/segments?edit=new&starter=one-time');
+    expect(
+      within(starters).getByRole('link', { name: 'Use repeat customers' }).getAttribute('href'),
+    ).toBe('/segments?edit=new&starter=repeat');
   });
 
   it('archives from the row menu', async () => {
@@ -278,6 +289,27 @@ describe('Segments list', () => {
 });
 
 describe('Segment builder', () => {
+  it('opens an editable Repeat customers starter and previews its real count without saving', async () => {
+    const requests = listServer([]);
+    show(<SegmentsScreen view={parseSegmentsView({ edit: 'new', starter: 'repeat' })!} canEdit />);
+
+    expect((screen.getByLabelText('Segment name') as HTMLInputElement).value).toBe(
+      'Repeat customers',
+    );
+    expect(await screen.findByText('Estimated contacts')).toBeTruthy();
+    expect(requests.find(({ path }) => path === '/segments/preview')?.body).toEqual({
+      rules: {
+        match: 'all',
+        conditions: [
+          { match: 'all', conditions: [{ field: 'order_count', operator: 'at_least', count: 2 }] },
+        ],
+      },
+    });
+    expect(
+      requests.find(({ path, method }) => path === '/segments' && method === 'POST'),
+    ).toBeUndefined();
+  });
+
   // Typing, five Radix select choices and the 400 ms count wait take about 2 s here and over 5 s on a busy CI runner.
   it('builds a valid two-level tree and saves it', async () => {
     const user = userEvent.setup();

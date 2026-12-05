@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
@@ -54,6 +54,37 @@ function renderTable(campaigns: CampaignResponse[]) {
 }
 
 afterEach(cleanup);
+
+describe('Campaign cards', () => {
+  it('shows attributed orders including zero for sent campaigns and leaves drafts unavailable', () => {
+    const sent = {
+      ...first,
+      status: 'sent',
+      counts: {
+        recipients: 2_000,
+        skipped: 0,
+        sent: 2_000,
+        delivered: 2_000,
+        read: 0,
+        tapped: 1_500,
+        failed: 0,
+        countedAt: null,
+      },
+    } satisfies CampaignResponse;
+    renderTable([
+      { ...sent, attribution: { orders: '1234', revenuePoisha: '90000' } },
+      { ...sent, id: 'zero-orders', attribution: { orders: '0', revenuePoisha: '0' } },
+      { ...second, attribution: { orders: '0', revenuePoisha: '0' } },
+    ]);
+
+    const cards = within(screen.getByRole('list', { name: 'Campaigns' })).getAllByRole('listitem');
+    const values = cards.map(
+      (card) => within(card).getByText('Orders').nextElementSibling?.textContent,
+    );
+    expect(values.slice(0, 2)).toEqual(['1,234', '0']);
+    expect(values[2]).toContain('Unavailable');
+  });
+});
 
 describe('Campaign table selection', () => {
   it('selects every row from the header box', () => {

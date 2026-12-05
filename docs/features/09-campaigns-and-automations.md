@@ -499,9 +499,11 @@ WhatsApp send steps (CAMP-41): a send step lists `whatsapp` among its channels. 
 
 Build in two stages so templates can ship if the canvas slips: (1) engine, versions, runs and the template library with settings forms; (2) the canvas.
 
-Template library: complete graphs shipped in code, copied into the store as a draft on Use template. The templates are in [Workflow catalogue](#workflow-catalogue). Templates whose prerequisites the store lacks show what they need instead of Use.
+Template library: complete graphs shipped in code, copied into the store as a draft on Use template. The templates are in [Workflow catalogue](#workflow-catalogue). Templates whose trigger is unavailable show a requirement in place of the Use workflow button.
 
 The template library filters by type, goal and channel in the URL. Use workflow creates a draft from a template key. A draft created from scratch supplies a graph instead. The shop saves which template it came from. The library marks templates that have an active workflow in the shop.
+
+When a shop has no workflows, Automations offers three drafts and shows which connection each needs to run. Comment to DM needs a connected Facebook Page or Instagram account. Price question in chat and Order intent follow-up need a Messenger or Instagram inbox. Staff who can edit workflows and manage store settings can open Integrations from this screen. [First-visit Automations on a phone](../design/evidence/rev-6/automations-starter-connections-360.png) · [First-visit Automations on desktop](../design/evidence/rev-6/automations-starter-connections-1440.png).
 
 The canvas editor changes the saved draft graph. Edit on the automations list and a new draft from the library both open the canvas; there is no separate settings page. The step panel edits wait times, message text and channel order. The Workflow settings drawer on the canvas edits re-entry, goals and exits. It can add tag exits and link tap or reply rules when the workflow has the relevant source. An every-time workflow that removes its own trigger tag shows a warning. Starting or republishing saves any draft changes first. A refused publish leaves the draft saved. Before publish, the workflow detail reports the number of running and waiting entries so the shop can see how many people will continue on the version they entered.
 
@@ -774,4 +776,6 @@ Q2 (BSP and margin). Still to confirm outside Dakly: Messenger utility template 
 
 ## List polish
 
-The campaigns list searches 250 ms after the last key and on Enter, with a clear button and no Search button. Status and channel use the shared select. A shop with no campaigns sees an empty state with a Create campaign button and no filters; a filter with no match shows "No campaigns match" and a Clear filters link. A shop with no workflows sees the three starter templates (Comment to DM: price on request, Price question in chat, Order intent follow-up) instead of the tabs.
+The campaigns list searches 250 ms after the last key and on Enter, with a clear button and no Search button. Status and channel use the shared select. A shop with no campaigns sees an empty state and no filters. Staff who can create a campaign see Create campaign and a suggestion to choose Promote a new collection. The builder still asks them to choose a channel, check who can receive it and approve before sending. A filter with no match shows "No campaigns match" and a Clear filters link. [First campaign guidance on a phone](../design/evidence/rev-6/campaign-first-visit-360.png) · [First campaign guidance on desktop](../design/evidence/rev-6/campaign-first-visit-1440.png).
+
+A shop with no workflows sees the three starter templates (Comment to DM: price on request, Price question in chat, Order intent follow-up) instead of the tabs.
