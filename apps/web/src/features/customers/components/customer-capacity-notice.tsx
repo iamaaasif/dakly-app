@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { formatCount } from '@dakly/contracts/money';
 import { buttonVariants } from '@dakly/ui/button';
 
-import { usePlanOverview } from '@/features/billing/api/plan-overview';
 import { useSessionContext } from '@/lib/session-context';
+import { usePlanOverview } from '@/lib/use-plan-overview';
 
 export function CustomerCapacityNotice() {
   const { data } = useSessionContext();
