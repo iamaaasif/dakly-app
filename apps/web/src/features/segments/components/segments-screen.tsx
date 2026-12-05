@@ -22,7 +22,7 @@ export function SegmentsScreen({ view: initial, canEdit }: SegmentsScreenProps) 
   if (editing === 'new')
     return (
       <main className="mx-auto max-w-7xl p-4 md:p-8">
-        <SegmentBuilder listHref={listHref(view)} />
+        <SegmentBuilder key={view.starter} listHref={listHref(view)} starter={view.starter} />
       </main>
     );
   if (segments.isPending) return <SegmentsLoading />;

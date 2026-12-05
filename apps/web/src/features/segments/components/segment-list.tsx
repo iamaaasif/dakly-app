@@ -14,6 +14,7 @@ import { type useSegments } from '../api/segments';
 import { segmentsPageSize, segmentsHref, type SegmentsView } from '../segments-view';
 import { SegmentBulkBar } from './segment-bulk-bar';
 import { SegmentSearch } from './segment-search';
+import { SegmentStarterCards } from './segment-starter-cards';
 import { SegmentTable } from './segment-table';
 import { SegmentTabs } from './segment-tabs';
 import { SegmentRowsLoading } from './segments-loading';
@@ -178,6 +179,7 @@ function NoSegments({ canEdit }: { canEdit: boolean }) {
           <AddSegment />
         </div>
       ) : null}
+      {canEdit && <SegmentStarterCards />}
     </div>
   );
 }
