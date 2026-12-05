@@ -208,7 +208,7 @@ describe('company metric facts', () => {
     }
   });
 
-  it('counts churn after the grace window and credits only the first paid trial conversion', async () => {
+  it('excludes Free transitions within the renewal grace window and credits first paid trial conversion', async () => {
     const db = await owner.pool.connect();
     try {
       await db.query('begin');
@@ -233,8 +233,11 @@ describe('company metric facts', () => {
          ($2,'2040-04-07','active','monthly','2040-04-07','2040-05-07',12000,null),
          ($3,'2040-03-03','active','monthly','2040-03-03','2040-04-03',0,null),
          ($4,'2040-03-03','trialing','monthly','2040-03-03','2040-03-30',12000,'2040-03-30'),
-         ($4,'2040-04-06','active','monthly','2040-04-06','2040-05-06',12000,null)`,
-        [shops[0], shops[1], shops[2], trial],
+         ($4,'2040-04-06','active','monthly','2040-04-06','2040-05-06',12000,null),
+         ($5,'2040-04-07','active','monthly','2040-04-06','2040-05-06',0,null),
+         ($6,'2040-04-01T04:00:00Z','active','monthly','2040-04-01','2040-05-01',0,null),
+         ($7,'2040-04-08','active','monthly','2040-04-08','2040-05-08',0,null)`,
+        [shops[0], shops[1], shops[2], trial, shops[3], shops[4], shops[5]],
       );
       await db.query(
         `insert into invoices(id,store_id,number,financial_year,lines,bill_to,subtotal_poisha,vat_rate_basis_points,
@@ -257,7 +260,7 @@ describe('company metric facts', () => {
       );
       expect(closed.rows[0]).toMatchObject({
         starting_paying_shops: '20',
-        churned_shops: '18',
+        churned_shops: '16',
         trial_ends: '1',
         trial_conversions: '1',
       });

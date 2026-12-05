@@ -288,10 +288,12 @@ AS $$
         SELECT 1 FROM grace_receipts AS receipt WHERE receipt.store_id = starting.store_id
           AND receipt.period_start >= p_until
       ) AND NOT EXISTS (
-        -- A scheduled move to a free plan is a downgrade even though it has no paid receipt.
-        SELECT 1 FROM public.company_subscription_state_at(bounds.close_at) AS saved
+        -- The worker can apply a Free downgrade after midnight with no paid receipt.
+        SELECT 1 FROM public.company_subscription_history AS saved
         WHERE saved.store_id = starting.store_id AND saved.status = 'active'
-          AND saved.period_start >= p_from AND saved.period_price_poisha = 0
+          AND saved.recorded_at BETWEEN p_from AND bounds.grace_at
+          AND saved.period_start BETWEEN p_from AND bounds.grace_at
+          AND saved.period_price_poisha = 0
       )) AS lost
     FROM start_paying AS starting CROSS JOIN eligibility AS bounds
     LEFT JOIN end_paying AS ending ON ending.store_id = starting.store_id
