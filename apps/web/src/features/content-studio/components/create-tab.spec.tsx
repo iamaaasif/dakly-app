@@ -162,7 +162,52 @@ it('opens an editable welcome message without making a write request', () => {
     'value',
     'Write a short welcome message for new customers.',
   );
+  const endWithOrder = screen.getByRole('checkbox', { name: 'End with how to order' });
+  expect(endWithOrder.getAttribute('aria-checked')).toBe('false');
   expect(posted()).toEqual([]);
+});
+
+it.each([
+  { script: 'Bangla', label: 'Bangla', language: 'bn', topic: 'নতুন ক্রেতাদের স্বাগত জানাও।' },
+  {
+    script: 'Romanized Bangla',
+    label: 'Banglish',
+    language: 'banglish',
+    topic: 'Notun customer-der shagot janan.',
+  },
+  {
+    script: 'mixed Bangla and English',
+    label: 'Banglish',
+    language: 'banglish',
+    topic: 'Welcome! আমাদের দোকানে স্বাগতম।',
+  },
+])('keeps the $script welcome brief intact when writing', async ({ label, language, topic }) => {
+  show({}, { starter: 'welcome' });
+  const user = userEvent.setup();
+  const notes = screen.getByLabelText(/Anything else Dakly should know/);
+  await user.clear(notes);
+  await user.type(notes, topic);
+  await user.click(screen.getByRole('radio', { name: label }));
+  expect(posted()).toEqual([]);
+
+  await user.click(screen.getByRole('button', { name: 'Write 3 options' }));
+  await screen.findByRole('list', { name: 'Written options' });
+  expect(posted()).toEqual([
+    {
+      method: 'POST',
+      url: '/api/content-pieces/generate',
+      body: {
+        operation: 'generate',
+        kind: 'whatsapp',
+        tone: 'friendly',
+        language,
+        length: 'short',
+        hashtags: false,
+        orderLine: false,
+        topic,
+      },
+    },
+  ]);
 });
 
 it('asks for the chosen settings and shows three options', async () => {

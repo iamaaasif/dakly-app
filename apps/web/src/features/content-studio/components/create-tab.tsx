@@ -40,6 +40,8 @@ const welcomeDefaults: GenerateValues = {
   ...writingDefaults,
   kind: 'whatsapp',
   length: 'short',
+  hashtags: false,
+  orderLine: false,
   idea: null,
   notes: 'Write a short welcome message for new customers.',
 };
