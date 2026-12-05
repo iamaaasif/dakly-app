@@ -17,8 +17,8 @@ describe('language and colour', () => {
   });
 
   it('puts dark text on light colours and white on dark ones', () => {
-    expect(readableOn('#ffffff')).toBe('#111827');
-    expect(readableOn('#facc15')).toBe('#111827');
+    expect(readableOn('#ffffff')).toBe('#0e0e0e');
+    expect(readableOn('#facc15')).toBe('#0e0e0e');
     expect(readableOn('#1a7f5a')).toBe('#ffffff');
     expect(readableOn('#000000')).toBe('#ffffff');
   });
