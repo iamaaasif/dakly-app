@@ -429,6 +429,7 @@ export class Controller {
         this.session?.isAiLive === false ? (this.session.widget.hoursMessage ?? '') : '',
       lastSeenIndex: this.chat.lastSeenIndex,
       isTyping: this.isTyping,
+      isAiLive: this.session?.isAiLive ?? false,
       banner: this.banner,
     });
   }

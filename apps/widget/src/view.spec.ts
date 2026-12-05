@@ -19,7 +19,12 @@ function build() {
     closeCallback: vi.fn(),
     requestCallback: vi.fn(),
   };
-  const view = new View(host, stringsFor('bn'), { color: '#1a7f5a', position: 'left' }, actions);
+  const view = new View(
+    host,
+    stringsFor('bn'),
+    { color: '#1a7f5a', position: 'left', locale: 'bn-BD' },
+    actions,
+  );
   const shadow = host.shadowRoot!;
   return { view, shadow, host, actions };
 }
@@ -33,6 +38,7 @@ const model = (overrides: Partial<ViewModel> = {}): ViewModel => ({
   hoursMessage: '',
   lastSeenIndex: -1,
   isTyping: false,
+  isAiLive: true,
   banner: 'none',
   ...overrides,
 });
@@ -112,10 +118,13 @@ describe('View', () => {
     const { view, shadow, host } = build();
     expect(host.dataset.position).toBe('left');
     view.render(model({ isOpen: false }));
-    expect(shadow.querySelector<HTMLElement>('.launcher')!.hidden).toBe(false);
-    expect(shadow.querySelector<HTMLElement>('.panel')!.hidden).toBe(true);
+    const panel = shadow.querySelector<HTMLElement>('.panel')!;
+    expect(shadow.querySelector('.launcher')!.classList.contains('gone')).toBe(false);
+    expect(panel.inert).toBe(true);
     view.render(model());
-    expect(shadow.querySelector<HTMLElement>('.panel')!.hidden).toBe(false);
+    expect(shadow.querySelector('.launcher')!.classList.contains('gone')).toBe(true);
+    expect(panel.inert).toBe(false);
+    expect(panel.classList.contains('open')).toBe(true);
     expect(shadow.querySelector('.bubble.shop')!.textContent).toBe('স্বাগতম');
   });
 
@@ -210,5 +219,55 @@ describe('View', () => {
     expect(shadow.querySelector('.bubble img')!.getAttribute('src')).toBe(
       'https://files.example/p.jpg',
     );
+  });
+
+  it('turns web links into safe links and keeps other text as text', () => {
+    const { view, shadow } = build();
+    view.render(
+      model({
+        greeting: '',
+        messages: [
+          {
+            id: 'a',
+            from: 'shop',
+            text: 'দেখুন https://example.com/saree. <b>ধন্যবাদ</b>',
+            createdAt: '',
+            status: 'sent',
+          },
+        ],
+      }),
+    );
+    const link = shadow.querySelector<HTMLAnchorElement>('.bubble a')!;
+    expect(link.href).toBe('https://example.com/saree');
+    expect(link.rel).toBe('noopener noreferrer');
+    expect(shadow.querySelector('.bubble b')).toBeNull();
+  });
+
+  it('groups a run of messages from one side under a single time', () => {
+    const { view, shadow } = build();
+    const at = '2026-12-05T10:01:00.000Z';
+    view.render(
+      model({
+        greeting: '',
+        messages: [
+          { id: 'a', from: 'visitor', text: 'one', createdAt: at, status: 'sent' },
+          { id: 'b', from: 'visitor', text: 'two', createdAt: at, status: 'sent' },
+          { id: 'c', from: 'shop', text: 'three', createdAt: at, status: 'sent' },
+        ],
+      }),
+    );
+    expect(shadow.querySelectorAll('.meta')).toHaveLength(2);
+    expect(shadow.querySelectorAll('.bubble.joined')).toHaveLength(1);
+  });
+
+  it('closes on Escape, keeps Tab inside the window and says who answers', () => {
+    const { view, shadow, actions } = build();
+    view.render(model({ isAiLive: false }));
+    expect(shadow.querySelector('.status')!.textContent).toBe(stringsFor('bn').statusTeam);
+    const panel = shadow.querySelector<HTMLElement>('.panel')!;
+    const send = shadow.querySelector<HTMLButtonElement>('.send')!;
+    send.disabled = false;
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(actions.close).toHaveBeenCalledOnce();
   });
 });

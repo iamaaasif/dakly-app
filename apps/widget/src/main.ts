@@ -39,7 +39,11 @@ function boot() {
     view = new View(
       host,
       strings,
-      { color: saved.widget.color, position: saved.widget.position },
+      {
+        color: saved.widget.color,
+        position: saved.widget.position,
+        locale: language === 'bn' ? 'bn-BD' : 'en-BD',
+      },
       {
         open: () => {
           void controller.open().then(() => view?.focus());
