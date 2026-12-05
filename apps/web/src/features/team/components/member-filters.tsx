@@ -91,7 +91,7 @@ function MemberFilterSelects({
         <SelectContent
           position="popper"
           sideOffset={4}
-          className="min-w-[var(--radix-select-trigger-width)]"
+          className="max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] [overflow-y:auto]"
         >
           <SelectItem value={allValues}>All roles</SelectItem>
           {activeRole && filters.role ? (
@@ -119,7 +119,7 @@ function MemberFilterSelects({
         <SelectContent
           position="popper"
           sideOffset={4}
-          className="min-w-[var(--radix-select-trigger-width)]"
+          className="max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] [overflow-y:auto]"
         >
           <SelectItem value={allValues}>All statuses</SelectItem>
           <SelectItem value="active">Active</SelectItem>
