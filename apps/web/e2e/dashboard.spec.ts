@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { scrubPage } from './auth-browser';
+import { openPage } from './page-ready';
 
 test('shows the compact dashboard and keeps figures scoped to the selected shop', async ({
   page,
@@ -34,7 +35,7 @@ test('shows the compact dashboard and keeps figures scoped to the selected shop'
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/dashboard');
+    await openPage(page, '/dashboard');
     await expect(page.getByText(/^Good (morning|afternoon|evening), রিনা$/)).toBeVisible();
     const overview = page.getByRole('region', { name: 'Shop overview' });
     const tasks = page.getByRole('region', { name: 'Needs your attention' });
