@@ -379,12 +379,12 @@ The [inbox with no channel](../design/evidence/chat-5-no-channel/inbox-no-channe
 ### Release 1 error and plan-limit review
 
 - Integrations warns before Facebook access expires and offers reconnect. WhatsApp shows reconnect, sending tier and quality. When the access expiry date is known, it warns up to seven days before that date. [Expiry warning](../design/evidence/rev-6/whatsapp-expiring-360.png).
-- Campaign results group failures and explain a WhatsApp quality pause. WhatsApp Templates shows the rejection reason and offers manual correction and resubmission. My posts shows a failed target’s reason; the details dialog still needs an edit or retry path.
-- Customer and product imports expose validation and error reports. Ask Dakly restores the submitted question on failure. Content Studio shows when AI credits reset and links owners to top-up. Billing shows plan usage, but the immediate limit messages for Customers and Automations still need review. ACC-R8 saves new customers over the limit and excludes them from campaigns.
+- Campaign results group failures and explain a WhatsApp quality pause. WhatsApp Templates shows the rejection reason and offers manual correction and resubmission. My posts shows a failed target’s reason and offers an editable retry draft when the failed outcome is confirmed.
+- Customer and product imports expose validation and error reports. Ask Dakly restores the submitted question on failure. Content Studio shows when AI credits reset and links owners to top-up. Billing shows plan usage. The Customers screen shows usage near the allowance for members with Billing view. ACC-R8 saves new customers over the limit and excludes them from campaigns.
 - Nagad renewal failures have a past-due or read-only notice and an owner payment action. [D51](../product/decisions.md) defers bKash, card payments, SMS exhaustion and SMS fallback. Store sync remains open under [Q13](../product/open-questions.md).
 - The offline notice appears in the signed-in shop and the workflow editor. Workflow and post drafts keep unsaved edits in the open tab and re-enable saving on reconnect. [Workflow offline](../design/evidence/rev-6/workflow-offline-360.png), [Post draft offline](../design/evidence/rev-6/social-draft-offline-360.png).
 
-REV-6 stays open for these states and the remaining first-visit and phone design gaps.
+This completes the release 1 design review. The notes below record the verified recovery and plan states and how the prototype maps to current product behavior.
 
 ### Publish recovery and plan limits
 
