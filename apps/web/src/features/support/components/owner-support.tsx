@@ -1,11 +1,14 @@
 'use client';
+import { LifeBuoy } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
 
 import { Button } from '@dakly/ui/button';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 
 import { useOwnerSupport } from '../api/owner-requests';
 import { OwnerRequest } from './owner-request';
+import { BanglaLine } from '@/components/bangla-line';
 
 export function OwnerSupport() {
   const params = useSearchParams();
@@ -27,7 +30,20 @@ export function OwnerSupport() {
           retryLabel="Retry requests"
         />
       ) : null}
-      {list.data?.items.length === 0 ? <p>No support requests.</p> : null}
+      {list.data?.items.length === 0 ? (
+        <EmptyState
+          icon={LifeBuoy}
+          title="No support requests"
+          description={
+            <>
+              When Dakly support asks to open your shop, the request shows here.
+              <BanglaLine>
+                ডাকলি সাপোর্ট আপনার শপ দেখার অনুমতি চাইলে অনুরোধটি এখানে দেখা যাবে।
+              </BanglaLine>
+            </>
+          }
+        />
+      ) : null}
       {list.data?.nextCursor ? (
         <Button onClick={() => router.push(`/support-access?before=${list.data!.nextCursor!}`)}>
           Next page

@@ -1,13 +1,16 @@
 'use client';
+import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 
 import type { AccountSecurityHistoryPage } from '@dakly/contracts/account-security-events';
 import { Card } from '@dakly/ui/card';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useSecurityHistory } from '../api/security-history';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatDateTime } from '@/lib/format-date';
 
 export function SecurityHistory() {
@@ -20,7 +23,18 @@ export function SecurityHistory() {
       {history.error ? (
         <QueryError message={history.error.message} onRetry={() => void history.refetch()} />
       ) : null}
-      {history.data?.items.length === 0 ? <p>No security events yet.</p> : null}
+      {history.data?.items.length === 0 ? (
+        <EmptyState
+          icon={ShieldCheck}
+          title="No security events yet"
+          description={
+            <>
+              Sign-ins, password changes and device removals show here.
+              <BanglaLine>সাইন-ইন, পাসওয়ার্ড পরিবর্তন ও ডিভাইস সরানো এখানে দেখা যাবে।</BanglaLine>
+            </>
+          }
+        />
+      ) : null}
       {history.data?.items.map((item) => (
         <Card key={item.id} className="space-y-2">
           <h2 className="font-semibold">

@@ -73,7 +73,7 @@ it('lists who changed what, with field names and a link to older rows', async ()
 it('asks for the page named in the address and links back to the latest', async () => {
   before = 'row-1';
   const urls = show({ items: [], nextCursor: null });
-  expect(await screen.findByText('No activity yet.')).toBeTruthy();
+  expect(await screen.findByText('No activity yet')).toBeTruthy();
   expect(urls).toEqual(['/api/audit-log?before=row-1']);
   expect(screen.getByRole('link', { name: 'Latest activity' }).getAttribute('href')).toBe(
     '/activity',

@@ -1,9 +1,10 @@
 'use client';
-import { Plus } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import type { DueListCustomerResponse, DueListFilter } from '@dakly/contracts/due-book';
 import { Button } from '@dakly/ui/button';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 import { useToast } from '@dakly/ui/toast';
@@ -17,6 +18,7 @@ import { DueCustomerRow } from './due-customer-row';
 import { DueFilters } from './due-filters';
 import { DueSummaryCards } from './due-summary-cards';
 import { RemindDialog } from './remind-dialog';
+import { BanglaLine } from '@/components/bangla-line';
 import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
 
@@ -115,9 +117,18 @@ function CustomersSection({ filter, canEdit, onAction }: CustomersSectionProps) 
   const rows = customers.data.pages.flatMap((page) => page.items);
   if (!rows.length)
     return (
-      <p role="status" className="rounded-lg border border-border bg-surface p-6 text-text-muted">
-        No one owes you here. Add baki to start your Due book.
-      </p>
+      <div role="status" className="rounded-lg border border-border bg-surface">
+        <EmptyState
+          icon={BookOpen}
+          title="No one owes you here"
+          description={
+            <>
+              Add baki to start your Due book.
+              <BanglaLine>বাকি যোগ করে আপনার বাকির খাতা শুরু করুন।</BanglaLine>
+            </>
+          }
+        />
+      </div>
     );
   return (
     <div className="space-y-3">

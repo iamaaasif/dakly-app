@@ -1,5 +1,6 @@
 'use client';
 
+import { Sparkles } from 'lucide-react';
 import Link from 'next/link';
 
 import type { AiUsage, AiUsageType, UsageMeter } from '@dakly/contracts/billing';
@@ -7,6 +8,7 @@ import { formatCount, formatMoney } from '@dakly/contracts/money';
 import { buttonVariants } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
@@ -15,6 +17,7 @@ import { useWalletBalances } from '../api/wallet-balances';
 import { useCanChangeBilling } from '../billing-data';
 import { BillingLayout, billingPrimaryAction } from './billing-layout';
 import { Meter, UsageBar } from './usage-meters';
+import { BanglaLine } from '@/components/bangla-line';
 import { formatLongDate } from '@/lib/format-date';
 import { smsAvailable } from '@/lib/messaging-channels';
 
@@ -122,9 +125,17 @@ function CreditBreakdown({ usage }: { usage: AiUsage }) {
     <Card className="space-y-2 p-5 shadow-none">
       <h3 className="text-base font-semibold">Where AI credits went</h3>
       {total === 0 ? (
-        <p className="border-t border-border pt-3 text-sm text-text-muted">
-          No credits used yet this period.
-        </p>
+        <EmptyState
+          icon={Sparkles}
+          title="No credits used yet"
+          description={
+            <>
+              No credits used yet this period.
+              <BanglaLine>এই সময়ে এখনো কোনো ক্রেডিট খরচ হয়নি।</BanglaLine>
+            </>
+          }
+          className="border-t border-border py-8"
+        />
       ) : (
         <ul className="divide-y divide-border border-t border-border">
           {rows.map(({ label, used, reported }) => (

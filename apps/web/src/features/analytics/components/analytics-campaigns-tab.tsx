@@ -1,4 +1,4 @@
-import { ArrowDown, Search } from 'lucide-react';
+import { ArrowDown, Megaphone, Search } from 'lucide-react';
 import Link from 'next/link';
 
 import type { AnalyticsCampaignRow, AnalyticsView } from '@dakly/contracts/analytics';
@@ -6,6 +6,7 @@ import { campaignChannels } from '@dakly/contracts/campaigns';
 import { formatCount } from '@dakly/contracts/money';
 import { Card } from '@dakly/ui/card';
 import { cn } from '@dakly/ui/cn';
+import { EmptyState } from '@dakly/ui/empty-state';
 import { Input } from '@dakly/ui/input';
 import { QueryError } from '@dakly/ui/query-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
@@ -16,6 +17,7 @@ import { visibleCampaigns } from '../analytics-campaign-rows';
 import { channelLabels } from '../analytics-labels';
 import { analyticsHref, useAnalyticsCampaigns } from '../api/analytics-overview';
 import { ChannelTile } from './channel-tile';
+import { BanglaLine } from '@/components/bangla-line';
 import { UrlLink } from '@/components/url-link';
 import { formatShortDate } from '@/lib/format-date';
 import { formatWholeTaka } from '@/lib/format-money';
@@ -54,10 +56,18 @@ export function AnalyticsCampaignsTab({
     <Card className="space-y-4">
       <Toolbar view={view} count={rows.length} earned={earned} />
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-text-muted">
-          No campaigns were sent in this period
-          {view.search || view.channel !== 'all' ? ' that match' : ''}.
-        </p>
+        <EmptyState
+          icon={Megaphone}
+          title="No campaigns to show"
+          description={
+            <>
+              No campaigns were sent in this period
+              {view.search || view.channel !== 'all' ? ' that match' : ''}.
+              <BanglaLine>এই সময়ে কোনো ক্যাম্পেইন পাঠানো হয়নি।</BanglaLine>
+            </>
+          }
+          className="py-10"
+        />
       ) : (
         <>
           <ul aria-label="Campaigns" className="space-y-3 md:hidden">
