@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import type { ProductListQuery, ProductListResponse } from '@dakly/contracts/products';
@@ -8,16 +9,22 @@ import { PageHeader } from '@dakly/ui/page-header';
 import { productsSearch, useProducts } from '../api/products';
 import { parseProductsScreen } from '../products-url';
 import { useBulkSelection } from '../use-bulk-selection';
-import { ImportProductsDialog } from './import-products-dialog';
-import { ProductBulkPanel } from './product-bulk-panel';
 import { ProductBulkSection } from './product-bulk-section';
 import { ProductResults } from './product-results';
-import { QuickAddModal } from './quick-add-modal';
-import { RestockDialog } from './restock-dialog';
 import { StorePage } from '@/components/store-page';
 import { handOffProductChange, useHandedOffProductChange } from '@/lib/assistant-product-handoff';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
+
+// Dialogs open on a tap, so each loads when first needed.
+const ImportProductsDialog = dynamic(() =>
+  import('./import-products-dialog').then((m) => m.ImportProductsDialog),
+);
+const ProductBulkPanel = dynamic(() =>
+  import('./product-bulk-panel').then((m) => m.ProductBulkPanel),
+);
+const QuickAddModal = dynamic(() => import('./quick-add-modal').then((m) => m.QuickAddModal));
+const RestockDialog = dynamic(() => import('./restock-dialog').then((m) => m.RestockDialog));
 
 type ProductsScreenProps = {
   query: ProductListQuery;

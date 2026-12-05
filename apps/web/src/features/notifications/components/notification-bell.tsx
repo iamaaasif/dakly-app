@@ -1,13 +1,18 @@
 'use client';
 import { Bell } from 'lucide-react';
+import dynamic from 'next/dynamic';
 
 import { Button } from '@dakly/ui/button';
 
 import { useUnreadNotifications } from '../api/unread-notifications';
 import { useEventStream } from '../hooks/use-event-stream';
 import { useNotificationTab } from '../hooks/use-notification-tab';
-import { NotificationSheet } from './notification-sheet';
 import { useSessionContext } from '@/lib/session-context';
+
+// The list is only needed once the bell is opened; the unread count above stays in the first load.
+const NotificationSheet = dynamic(() =>
+  import('./notification-sheet').then((m) => m.NotificationSheet),
+);
 
 export function NotificationBell() {
   const { data } = useSessionContext();
