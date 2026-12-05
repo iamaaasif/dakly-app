@@ -763,7 +763,15 @@ test('edits and saves a tap split, goal and exit in the workflow canvas', async 
     await expect(picker).toHaveText('Tapped the link in step 1');
     await page.getByRole('button', { name: 'Done' }).click();
     await page.getByRole('button', { name: 'Start workflow', exact: true }).click();
-    await page.getByRole('button', { name: 'Publish workflow', exact: true }).click();
+    const publish = page.getByRole('button', { name: 'Publish workflow', exact: true });
+    await expect(publish).toBeEnabled();
+    await context.setOffline(true);
+    try {
+      await expect(publish).toBeDisabled();
+    } finally {
+      await context.setOffline(false);
+    }
+    await publish.click();
     await expect(page).toHaveURL(/\/automations\?tab=active$/);
     const published = page.getByRole('listitem').filter({ hasText: 'Check collection link taps' });
     await expect(published.getByText('Active', { exact: true })).toBeVisible();

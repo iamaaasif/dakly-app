@@ -6,8 +6,6 @@ import { Button } from '@dakly/ui/button';
 import type { WizardStepId } from './wizard-steps';
 import { useBrowserOnline } from '@/lib/use-browser-online';
 
-const stepsRequiringConnection: readonly WizardStepId[] = ['type', 'publish'];
-
 type WizardHeaderProps = {
   title: string;
   step: WizardStepId;
@@ -62,7 +60,7 @@ export function WizardHeader({
         </Button>
         <Button
           loading={pending}
-          disabled={nextDisabled || (offline && stepsRequiringConnection.includes(step))}
+          disabled={nextDisabled || (offline && step === 'publish')}
           onClick={onNext}
         >
           {step === 'type' && <Sparkles aria-hidden="true" size={16} strokeWidth={1.75} />}

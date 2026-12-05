@@ -108,8 +108,7 @@ type WhatsAppNumberProps = {
 
 function WhatsAppNumber(props: WhatsAppNumberProps) {
   const { connection, canEdit, showQuality, onReconnect, onDisconnect } = props;
-  const needsReconnect = connection.status === 'needs_reconnect';
-  const expiry = accessExpiryNote(connection);
+  const { needsReconnect, expiring, note } = accessDetails(connection);
   const quality = showQuality ? qualityOf(connection) : undefined;
   return (
     <li className="rounded-md border border-border p-3">
@@ -125,12 +124,12 @@ function WhatsAppNumber(props: WhatsAppNumberProps) {
             </Badge>
             {quality ? <Badge variant={quality.variant}>{quality.label}</Badge> : null}
           </p>
-          <p className="text-sm text-text-muted">{expiry ?? numberNote(connection)}</p>
+          <p className="text-sm text-text-muted">{note}</p>
         </div>
         {canEdit && (
           <WhatsAppNumberActions
             needsReconnect={needsReconnect}
-            expiring={Boolean(expiry)}
+            expiring={expiring}
             onReconnect={onReconnect}
             onDisconnect={onDisconnect}
           />
@@ -207,12 +206,29 @@ function numberNote(connection: ChannelConnection) {
   return `${connection.whatsapp?.displayPhoneNumber ?? 'WhatsApp number'} · Verified by Meta`;
 }
 
-function accessExpiryNote({ status, tokenExpiresAt }: ChannelConnection) {
+function accessExpiry({ status, tokenExpiresAt }: ChannelConnection) {
   if (status !== 'active' || !tokenExpiresAt) return;
   const now = new Date();
   const remaining = Date.parse(tokenExpiresAt) - now.getTime();
-  if (!(remaining > 0 && remaining <= accessWarningMs)) return;
-  return `WhatsApp access ends: ${formatDate(tokenExpiresAt, now.toISOString())}. Reconnect to keep messages coming in.`;
+  if (!(remaining <= accessWarningMs)) return;
+  if (remaining <= 0)
+    return {
+      expired: true,
+      note: 'WhatsApp access expired. Reconnect to keep messages coming in.',
+    };
+  return {
+    expired: false,
+    note: `WhatsApp access ends: ${formatDate(tokenExpiresAt, now.toISOString())}. Reconnect to keep messages coming in.`,
+  };
+}
+
+function accessDetails(connection: ChannelConnection) {
+  const expiry = accessExpiry(connection);
+  return {
+    needsReconnect: expiry?.expired ?? connection.status === 'needs_reconnect',
+    expiring: Boolean(expiry),
+    note: expiry?.note ?? numberNote(connection),
+  };
 }
 
 function DailyLimit({ tier }: { tier: string | null | undefined }) {
