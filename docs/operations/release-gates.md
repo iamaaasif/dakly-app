@@ -11,4 +11,6 @@ The production dependency gate runs `pnpm audit --prod --audit-level high`. Keep
 
 The image build uses the Alpine Node base in both stages, installs available OS updates and removes the unused npm CLI from the runtime stage. It installs the Bengali font used by rendered post images. The container scan uses the pinned Linux amd64 Grype release archive and checks its published SHA-256 digest. Run `node --test scripts/check-release-scan.test.mjs` to verify the gate without a Docker build. The synthetic High finding must be rejected. Run `bash scripts/build-and-scan-images.sh dakly-local "$(git rev-parse HEAD)"` to build and scan all four images locally. Pass a third argument with a directory path to keep the reports.
 
+The scan ignores CVE-2026-38753, CVE-2026-38754 and CVE-2026-38755 in the Alpine `busybox`, `busybox-binsh` and `ssl_client` packages, as the owner approved on 5 Dec 2026. Alpine had no fixed busybox, and the font packages require it. Remove the exception from `scripts/build-and-scan-images.sh` as soon as a fixed busybox is published.
+
 In the GitHub ruleset for `main`, add `container-scan` from GitHub Actions to the required status checks alongside the existing CI checks. Record any failed check and the commit that fixed it in the release PR.
