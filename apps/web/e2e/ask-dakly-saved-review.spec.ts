@@ -5,6 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 for (const stale of [false, true]) {
   test(`${stale ? 'rejects stale' : 'applies'} saved product changes from the private conversation`, async ({
     page,
@@ -53,7 +55,7 @@ for (const stale of [false, true]) {
         headers: { Origin: baseURL! },
       });
       expect(selected.status()).toBe(204);
-      await page.goto(`/ask-dakly?thread=${threadId}`);
+      await openPage(page, `/ask-dakly?thread=${threadId}`);
       const action = page.getByRole('button', { name: 'View proposed changes' });
       await expect(action).toBeVisible();
       await page.reload();

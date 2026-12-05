@@ -7,6 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { seedMessengerPage } from './campaign-fixtures';
+import { openPage } from './page-ready';
 
 test.use({ screenshot: 'off' });
 
@@ -62,7 +63,7 @@ test('uses a saved message in a campaign and counts the Library', async ({
       [storeId],
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/content-studio?tab=library');
+    await openPage(page, '/content-studio?tab=library');
     await expect(page.getByRole('link', { name: /Library \(3\)/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Use in campaign' })).toHaveCount(2);
     await capture(page, 'library');
@@ -80,7 +81,7 @@ test('uses a saved message in a campaign and counts the Library', async ({
     await page.getByLabel('Campaign name').fill('Silk scarves back');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/);
-    await page.goto(`${new URL(page.url()).pathname}?step=content`);
+    await openPage(page, `${new URL(page.url()).pathname}?step=content`);
     await expect(page.getByLabel('Message', { exact: true })).toHaveValue(
       /Silk scarves in 6 colours/,
     );

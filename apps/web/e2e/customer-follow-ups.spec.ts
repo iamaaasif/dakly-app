@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('adds, snoozes and completes a customer follow-up', async ({ page, context, baseURL }) => {
   const fixture = JSON.parse(process.env.BROWSER_FIXTURE!) as {
     token: string;
@@ -38,7 +40,7 @@ test('adds, snoozes and completes a customer follow-up', async ({ page, context,
       ).status(),
     ).toBe(204);
 
-    await page.goto(`/customers/${contactId}?tab=activity`);
+    await openPage(page, `/customers/${contactId}?tab=activity`);
     await page.getByRole('button', { name: 'Add follow-up' }).click();
     await page.getByLabel('What should we follow up on?').fill(title);
     const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);

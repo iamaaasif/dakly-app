@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 
 import type { CustomerInsightsResponse } from '@dakly/contracts/customer-insights';
 
+import { openPage } from './page-ready';
+
 test('opens the campaign builder with an audience from an insight', async ({
   page,
   context,
@@ -49,7 +51,7 @@ test('opens the campaign builder with an audience from an insight', async ({
   await page.route(`**/api/customer-insights/${insightId}/campaign-audience`, (route) =>
     route.fulfill({ status: 201, json: { segmentId }, headers }),
   );
-  await page.goto('/customers/insights');
+  await openPage(page, '/customers/insights');
   const action = page.getByRole('button', { name: 'Prepare a reminder' });
   await expect(action).toBeVisible();
 

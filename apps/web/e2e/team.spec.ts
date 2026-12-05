@@ -4,6 +4,7 @@ import type { SessionContext } from '@dakly/contracts/sessions';
 import { createDatabase } from '@dakly/db/client';
 
 import { privateInput, scrubPage, messageText } from './auth-browser';
+import { openPage } from './page-ready';
 
 test.use({ screenshot: 'off' });
 test.setTimeout(150_000);
@@ -40,7 +41,7 @@ test('invites a new recipient, changes live access and transfers ownership to th
         sameSite: 'Lax',
       },
     ]);
-    await page.goto('/team?tab=roles');
+    await openPage(page, '/team?tab=roles');
     await page.getByRole('button', { name: 'Create role', exact: true }).click();
     await page.getByLabel('Role name').fill('Team reader');
     await page.getByRole('group', { name: 'Dashboard' }).getByText('View', { exact: true }).click();
@@ -65,7 +66,7 @@ test('invites a new recipient, changes live access and transfers ownership to th
     const checked = recipient.waitForResponse((response) =>
       response.url().endsWith('/api/me/context'),
     );
-    await recipient.goto('/invites/accept');
+    await openPage(recipient, '/invites/accept');
     await checked;
     await recipient.evaluate((url) => location.assign(url), link);
     await expect(
@@ -95,7 +96,7 @@ test('invites a new recipient, changes live access and transfers ownership to th
     await recipient.getByRole('button', { name: 'Accept invitation' }).click();
     await recipient.getByRole('button', { name: 'Open joined shop' }).click();
     await expect(recipient).toHaveURL(`${baseURL}/dashboard`);
-    await recipient.goto('/team');
+    await openPage(recipient, '/team');
     await expect(recipient.getByRole('heading', { name: fixture.name, exact: true })).toBeVisible();
     await expect(
       recipient.getByRole('button', { name: 'Invite member', exact: true }),
@@ -103,7 +104,7 @@ test('invites a new recipient, changes live access and transfers ownership to th
     const oldContext = (await (
       await recipientContext.request.get('/api/me/context')
     ).json()) as SessionContext;
-    await page.goto('/team?tab=roles');
+    await openPage(page, '/team?tab=roles');
     await page.getByRole('button', { name: 'Actions for Team reader' }).click();
     await page.getByRole('menuitem', { name: 'Edit role', exact: true }).click();
     await page.getByRole('group', { name: 'Team' }).getByText('No access', { exact: true }).click();
@@ -136,7 +137,7 @@ test('invites a new recipient, changes live access and transfers ownership to th
       (await database.pool.query('select id from memberships where user_id=$1', [recipientId]))
         .rowCount,
     ).toBe(1);
-    await page.goto('/team');
+    await openPage(page, '/team');
     await expect(page.getByRole('heading', { name: fixture.name, exact: true })).toBeVisible();
     await emailInvitation(page, recipient, { fixture, seen });
   } finally {
@@ -178,7 +179,7 @@ async function transfer(
   recipient: Page,
   { fixture, seen }: { fixture: TeamFixture; seen: Set<string> },
 ) {
-  await owner.goto('/team/ownership');
+  await openPage(owner, '/team/ownership');
   await owner
     .getByRole('combobox', { name: 'New Owner', exact: true })
     .selectOption({ label: fixture.name });
@@ -197,7 +198,7 @@ async function transfer(
   await recipient.getByRole('link', { name: 'Ownership transfer' }).click();
   await expect(recipient.getByRole('button', { name: 'Send ownership code' })).toBeHidden();
   await recipient.getByRole('button', { name: 'Review acceptance' }).click();
-  await owner.goto('/team');
+  await openPage(owner, '/team');
   await owner.getByRole('button', { name: 'Invite member', exact: true }).click();
   await privateInput(owner, 'email', 'draft@browser.test');
   const oldDraft = await owner.getByLabel('Email', { exact: true }).elementHandle();
@@ -298,7 +299,7 @@ async function loadLaterTeamRoles(
       storeId,
     ]);
   }
-  await page.goto('/team');
+  await openPage(page, '/team');
 }
 
 async function pictures(page: Page, name: string) {

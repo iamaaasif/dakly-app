@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { test, expect, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-6-weekly-plan');
@@ -110,7 +112,7 @@ test('plans the week and fills the form from one idea', async ({ page, context, 
     return route.fulfill({ headers: { 'x-session-context': contextTag }, json: publishedPlan });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/content-studio');
+  await openPage(page, '/content-studio');
   await page.getByRole('button', { name: 'Plan my week' }).click();
   const planned = page.getByRole('list', { name: 'Planned posts' });
   await expect(planned.getByRole('listitem')).toHaveCount(4);

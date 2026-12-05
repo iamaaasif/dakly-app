@@ -7,6 +7,8 @@ import { type BrowserContext, expect, type Locator, type Page, test } from '@pla
 import type { AutomationGraph } from '@dakly/contracts/automations/graph';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const branching: AutomationGraph = {
   trigger: { key: 'consent_given', filters: [{ field: 'channel', channels: ['sms'] }] },
   reEntry: { rule: 'every_days', days: 30 },
@@ -118,7 +120,7 @@ test('shows a saved workflow as a numbered canvas', async ({ page, context, base
       expect(response.status()).toBe(201);
       const { id } = (await response.json()) as { id: string };
       ids.push(id);
-      await page.goto(`/automations/${id}/canvas`);
+      await openPage(page, `/automations/${id}/canvas`);
       await expect(page.getByRole('heading', { name: data.name })).toBeVisible();
       await expect(page.getByText('Draft', { exact: true })).toBeVisible();
       const steps = page.getByRole('list', { name: 'Workflow steps' });
@@ -171,7 +173,7 @@ test('picks and saves a Tag added trigger from the canvas', async ({ page, conte
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit trigger' }).click();
     await page.getByRole('combobox', { name: 'Trigger' }).click();
     await page.getByRole('option', { name: 'Tag added' }).click();
@@ -219,7 +221,7 @@ test('saves plain-text workflow link tracking from the send step', async ({
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
     await page
       .getByRole('textbox', { name: 'Message', exact: true })
@@ -267,7 +269,7 @@ test('shows and saves the back-in-stock recommendation only in a marketing messa
       draftIds.push(((await draft.json()) as { id: string }).id);
     }
 
-    await page.goto(`/automations/${draftIds[0]}/canvas`);
+    await openPage(page, `/automations/${draftIds[0]}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
     await message.fill(text);
     await done.click();
@@ -282,7 +284,7 @@ test('shows and saves the back-in-stock recommendation only in a marketing messa
     });
     expect(rejected.status()).toBe(409);
 
-    await page.goto(`/automations/${draftIds[1]}/canvas`);
+    await openPage(page, `/automations/${draftIds[1]}/canvas`);
     const edit = page.getByRole('button', { name: 'Edit step 2' });
     await edit.click();
     await message.fill(text);
@@ -323,7 +325,7 @@ test('adds and saves a staff follow-up task on the canvas', async ({ page, conte
   const { id } = (await created.json()) as { id: string };
   const title = 'ঈদের অর্ডার নিয়ে ফোন করুন';
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Create task', exact: true }).click();
     const steps = page.getByRole('list', { name: 'Workflow steps' });
     const task = steps.getByRole('listitem').filter({ hasText: 'Create task' });
@@ -359,7 +361,7 @@ test('adds and saves an in-app team notice on the canvas', async ({ page, contex
   const { id } = (await created.json()) as { id: string };
   const text = 'একজন ক্রেতা অর্ডার করতে চান।';
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Notify team', exact: true }).click();
     const steps = page.getByRole('list', { name: 'Workflow steps' });
     const notice = steps.getByRole('listitem').filter({ hasText: 'Notify team' });
@@ -406,7 +408,7 @@ test('offers workflow handover when Chats is enabled and saves the action', asyn
       "update stores set extensions=array_remove(extensions,'chats') where id=$1",
       [storeIds[0]],
     );
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await expect(page.getByRole('button', { name: 'Notify team', exact: true })).toBeVisible();
     const handover = page.getByRole('button', { name: 'Hand to a person', exact: true });
     await expect(handover).toHaveCount(0);
@@ -462,7 +464,7 @@ test('shows the Messenger-only message in a COD confirmation', async ({
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
     await expect(page.getByLabel('Message', { exact: true })).toHaveValue(/\{order_number\}/u);
     await expect(page.getByRole('checkbox', { name: 'Messenger' })).toBeChecked();
@@ -487,7 +489,7 @@ test('adds, deletes and saves steps on the canvas', async ({ page, context, base
   });
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     const steps = page.getByRole('list', { name: 'Workflow steps' });
     await expect(steps.getByText('Trigger', { exact: true })).toBeVisible();
     const before = await steps.getByRole('listitem').count();
@@ -563,7 +565,7 @@ test('configures a delay to continue after a chat reply', async ({ page, context
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 2' }).click();
     const mode = page.getByRole('combobox', { name: 'Continue after' });
     await mode.click();
@@ -601,7 +603,7 @@ test('configures a delay to continue after a tracked link tap', async ({
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 1' }).click();
     await page
       .getByRole('textbox', { name: 'Message', exact: true })
@@ -668,7 +670,7 @@ test('saves a split on a reply after the selected chat send', async ({
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 3' }).click();
     const picker = page.getByRole('combobox', { name: 'Condition' });
     await picker.click();
@@ -732,7 +734,7 @@ test('saves a reply goal and exit for a message-triggered workflow', async ({
     await page.getByRole('menuitem', { name: 'Workflow settings' }).click();
   }
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await openSettings();
     await settings.getByRole('button', { name: 'Set reply goal' }).click();
     await settings.getByRole('button', { name: 'Add reply exit rule' }).click();
@@ -798,7 +800,7 @@ test('edits and saves a tap split, goal and exit in the workflow canvas', async 
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 3' }).click();
     const picker = page.getByRole('combobox', { name: 'Condition' });
     await picker.click();
@@ -869,7 +871,7 @@ test('configures a delay before the Messenger window closes', async ({
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     await page.getByRole('button', { name: 'Edit step 2' }).click();
     const mode = page.getByRole('combobox', { name: 'Continue after' });
     await mode.click();
@@ -927,7 +929,7 @@ test('shows how many entries reached each step', async ({ page, context, baseURL
              (gen_random_uuid(),$1,$2,$3,'wait','wait','waiting',null,null)`,
       [storeId, runId, contactId],
     );
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     const steps = page.getByRole('list', { name: 'Workflow steps' });
     await expect(steps.getByText('Trigger', { exact: true })).toBeVisible();
     await expect(steps.getByText(/entry|entries|tapped/)).toHaveCount(0);
@@ -971,7 +973,7 @@ test('blocks Start workflow for a trigger the shop cannot use yet', async ({
   });
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     const checks = page.getByRole('region', { name: 'Workflow checks' });
     await expect(checks.getByText(/cannot use yet/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start workflow' })).toBeDisabled();
@@ -1004,7 +1006,7 @@ test('pans, zooms and fits the canvas like a design tool', async ({ page, contex
   });
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     const canvas = page.getByRole('region', { name: 'Workflow canvas' });
     const trigger = page.getByRole('list', { name: 'Workflow steps' }).getByText('Trigger', {
       exact: true,
@@ -1081,7 +1083,7 @@ test('keeps the view after a reload and pans from a step', async ({ page, contex
   });
   const { id } = (await created.json()) as { id: string };
   try {
-    await page.goto(`/automations/${id}/canvas`);
+    await openPage(page, `/automations/${id}/canvas`);
     const trigger = page.getByRole('list', { name: 'Workflow steps' }).getByText('Trigger', {
       exact: true,
     });

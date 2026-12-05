@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(
@@ -48,7 +50,7 @@ test('saves notification choices and keeps them after a reload', async ({
       })
     ).status(),
   ).toBe(204);
-  await page.goto('/settings?tab=notifications');
+  await openPage(page, '/settings?tab=notifications');
   await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible();
   const minutes = page.getByLabel(/not opened after/i);
   await expect(minutes).toHaveValue('120');
@@ -100,7 +102,7 @@ test('an owner can turn WhatsApp delivery on and off on mobile', async ({
   });
 
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/settings?tab=notifications');
+  await openPage(page, '/settings?tab=notifications');
   const delivery = page.getByRole('region', { name: 'WhatsApp delivery' });
   await expect(delivery.getByText(/01712-XXX678/)).toBeVisible();
   await delivery.getByLabel('Confirm your verified mobile number').fill('1712345678');

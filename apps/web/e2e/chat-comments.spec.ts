@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('reads the comments on a post and says so when a comment cannot be hidden', async ({
@@ -86,7 +88,7 @@ test('reads the comments on a post and says so when a comment cannot be hidden',
       ).status(),
     ).toBe(204);
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('/chats?channel=comments&post=missing-post');
+    await openPage(page, '/chats?channel=comments&post=missing-post');
     await page.getByRole('link', { name: 'All posts' }).click();
     await expect(page).toHaveURL(/channel=comments$/);
 

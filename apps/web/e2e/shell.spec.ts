@@ -5,6 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 async function verifyOnFocus(page: Page) {
   const response = page.waitForResponse((item) => item.url().endsWith('/api/me/context'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -87,7 +89,7 @@ test('preserves a draft on focus, disposes it on shop change and writes only to 
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.name));
   try {
-    await page.goto('/customers');
+    await openPage(page, '/customers');
     await expect(page).toHaveURL(`${baseURL}/sign-in?next=%2Fcustomers`);
     await context.addCookies([
       {
@@ -100,7 +102,7 @@ test('preserves a draft on focus, disposes it on shop change and writes only to 
         sameSite: 'Lax',
       },
     ]);
-    await page.goto('/customers');
+    await openPage(page, '/customers');
     await expect(page.getByRole('combobox', { name: 'Current shop' })).toHaveValue(
       fixture.storeIds[0],
     );
@@ -124,7 +126,7 @@ test('preserves a draft on focus, disposes it on shop change and writes only to 
     const oldInput = await name.elementHandle();
 
     const secondPage = await context.newPage();
-    await secondPage.goto('/customers');
+    await openPage(secondPage, '/customers');
     await secondPage
       .getByRole('combobox', { name: 'Current shop' })
       .selectOption({ label: 'Sylhet Books' });

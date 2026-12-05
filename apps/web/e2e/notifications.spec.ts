@@ -5,6 +5,8 @@ import { test, expect } from '@playwright/test';
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.beforeEach(async ({ context, baseURL }) => {
   const { notificationToken } = JSON.parse(process.env.BROWSER_FIXTURE!) as {
     notificationToken: string;
@@ -32,7 +34,7 @@ test('shows a stored notification in the bell and list and marks it done', async
       "insert into notifications(id,store_id,user_id,category,type,title,dedupe_key) values($1,$2,$3,'fix_now','channel.needs_reconnect','Reconnect your Facebook page',$4)",
       [notificationId, session.currentStore!.storeId, session.user.id, `e2e:${notificationId}`],
     );
-    await page.goto('/dashboard');
+    await openPage(page, '/dashboard');
     const bell = page.getByRole('button', { name: 'Open notifications, 1 unread' });
     await bell.click();
     await expect(page).toHaveURL(/notifications=all/);
@@ -94,7 +96,7 @@ test('a notification created through the API appears in the open page without a 
   const notificationId = randomUUID();
   const eventId = randomUUID();
   try {
-    await page.goto('/dashboard?notifications=all');
+    await openPage(page, '/dashboard?notifications=all');
     const sheet = page.getByRole('dialog', { name: 'Notifications' });
     await expect(sheet.getByText(/Nothing here yet/)).toBeVisible();
     let loads = 0;

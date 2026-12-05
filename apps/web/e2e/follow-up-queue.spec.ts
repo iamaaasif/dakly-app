@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('lists shop follow-ups by due date and opens the customer', async ({
   page,
   context,
@@ -37,7 +39,7 @@ test('lists shop follow-ups by due date and opens the customer', async ({
       data: { storeId },
     });
     expect(active.status()).toBe(204);
-    await page.goto('/customers');
+    await openPage(page, '/customers');
     await page.getByRole('link', { name: 'Follow-ups', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Follow-ups' })).toBeVisible();
     await expect(page.getByText('Confirm delivery', { exact: true })).toBeVisible();

@@ -8,6 +8,7 @@ import type { CustomerInsightsResponse } from '@dakly/contracts/customer-insight
 import { createDatabase } from '@dakly/db/client';
 
 import { seedMessengerPage } from './campaign-fixtures';
+import { openPage } from './page-ready';
 
 test('uses the best time as an editable campaign draft schedule', async ({
   page,
@@ -66,7 +67,7 @@ test('uses the best time as an editable campaign draft schedule', async ({
     await page.route('**/api/customer-insights?*', (route) =>
       route.fulfill({ json: data, headers: { 'x-session-context': contextTag } }),
     );
-    await page.goto('/customers/insights');
+    await openPage(page, '/customers/insights');
     const pickTime = page.getByRole('link', { name: 'Use this time for a campaign' });
     await expect(pickTime).toBeVisible();
     const evidence = 'e2e-artifacts/cus-22-campaign-time';

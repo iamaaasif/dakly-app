@@ -5,6 +5,8 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-8-brand-profile');
@@ -60,7 +62,7 @@ test('saves the brand profile', async ({ page, context, baseURL }) => {
       "update stores set business_type='Clothing', website_url='https://urbantrend.com.bd' where id=$1",
       [storeId],
     );
-    await page.goto('/content-studio?tab=brand');
+    await openPage(page, '/content-studio?tab=brand');
     await expect(page.getByLabel('Who your customers are')).toBeVisible();
 
     await expect(page.getByLabel('Website or page link')).toHaveValue('https://urbantrend.com.bd');

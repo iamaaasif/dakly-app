@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/ord-5-stages');
 
 async function capture(page: Page, name: string) {
@@ -71,7 +73,7 @@ test('holds an order, returns it to confirmation and cancels from the drawer', a
       [randomUUID(), storeId, orderId, variantId],
     );
 
-    await page.goto('/orders?stage=to_confirm');
+    await openPage(page, '/orders?stage=to_confirm');
     await page.getByRole('link', { name: 'Confirm order #1050' }).click();
     const detail = page.getByRole('dialog', { name: 'Order #1050' });
     const stage = detail.getByRole('status', { name: 'Order stage' });

@@ -5,6 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const evidence = 'e2e-artifacts/cus-22-address';
 
 async function capture(page: Page, name: string) {
@@ -64,7 +66,7 @@ test('saves a customer area and copies the address only for that recipient on Ne
     });
     expect(selected.status()).toBe(204);
 
-    await page.goto(`/customers/${contactId}?tab=addresses`);
+    await openPage(page, `/customers/${contactId}?tab=addresses`);
     await page.getByLabel('Name', { exact: true }).fill('Home');
     await page.getByLabel('Address', { exact: true }).fill(line);
     await page.getByRole('combobox', { name: 'Thana or area' }).fill('Dhaka');
@@ -74,7 +76,7 @@ test('saves a customer area and copies the address only for that recipient on Ne
     await page.getByRole('button', { name: 'Save address' }).click();
     await expect(page.getByText(line, { exact: true })).toBeVisible();
 
-    await page.goto('/orders/new');
+    await openPage(page, '/orders/new');
     await page.getByLabel('Phone', { exact: true }).fill(phone);
     const saved = page.getByRole('combobox', { name: 'Saved address' });
     await saved.click();

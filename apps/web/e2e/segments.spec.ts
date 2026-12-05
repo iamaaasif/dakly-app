@@ -6,6 +6,8 @@ import { test, expect } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('creates a segment with one tag condition and sees its count', async ({
@@ -42,7 +44,7 @@ test('creates a segment with one tag condition and sees its count', async ({
         sameSite: 'Lax',
       },
     ]);
-    await page.goto('/segments');
+    await openPage(page, '/segments');
     await page.getByRole('link', { name: 'Add Segment' }).first().click();
     await page.getByLabel('Segment name').fill(`Tagged ${tag}`);
     await page.getByRole('group', { name: 'Group 1, condition 1' }).getByLabel('Value').fill(tag);
@@ -114,7 +116,7 @@ test('writes segment rules from a sentence and leaves them to check', async ({
     });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/segments');
+  await openPage(page, '/segments');
   await page.getByRole('link', { name: 'Add Segment' }).first().click();
   const evidence = process.env.CUS13_EVIDENCE;
   if (evidence) await mkdir(evidence, { recursive: true });

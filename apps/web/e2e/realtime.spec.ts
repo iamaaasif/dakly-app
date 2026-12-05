@@ -12,6 +12,8 @@ import {
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 // Live updates over the socket, on the network failures the staff app meets: a dropped socket, a
 // network that refuses WebSockets, a phone offline for a while and a slow connection.
 test.use({ screenshot: 'off' });
@@ -187,7 +189,7 @@ async function insertNotification(id: string, title: string) {
 // is saved at once; the worker's signal, or a read after reconnecting, is what brings it to the page.
 const shown = (page: Page, text: string) => page.getByText(text, { exact: false }).first();
 async function openChat(page: Page) {
-  await page.goto('/chats');
+  await openPage(page, '/chats');
   await page.getByText('Nusrat Realtime').first().click();
   // The first message of the thread shows once its messages have loaded, so a reply sent after this
   // reaches the page only through the connection.
@@ -235,7 +237,7 @@ test('replays the notifications it missed once each, with no gap and no repeat',
 }, info) => {
   await signIn(context, baseURL!);
   const socket = await watchSocket(page);
-  await page.goto('/chats');
+  await openPage(page, '/chats');
   await expect.poll(() => socket.state.frames.some((frame) => frame.type === 'ready')).toBe(true);
   const live = uuidV7();
   await insertNotification(live, 'Live card');

@@ -6,6 +6,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off', deviceScaleFactor: 1 });
 
 const people = [
@@ -170,7 +172,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
 
     // The folder column starts open only at 1,536px and wider.
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto('/chats');
+    await openPage(page, '/chats');
     // Habib's chat is snoozed, so All conversations counts the other three.
     await expect(
       page.getByRole('link', { name: /^All conversations\s*3\s*unread\s*3$/ }),
@@ -363,7 +365,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
     ).toBeInViewport();
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/chats');
+    await openPage(page, '/chats');
 
     await page.getByRole('searchbox', { name: 'Search chats' }).fill('Rumana');
     await expect(page).toHaveURL(/q=Rumana/);
@@ -398,7 +400,7 @@ test('lists chats by folder, state and channel and shows the folder counts', asy
 });
 
 async function verifyMoreMenu(page: Page, conversationId: string, contactId: string) {
-  await page.goto(`/chats?chat=${conversationId}`);
+  await openPage(page, `/chats?chat=${conversationId}`);
   const button = page.getByRole('button', { name: 'More chat actions' });
   const profile = page.getByRole('menuitem', { name: 'Open customer profile' });
   const mark = page.getByRole('menuitem', { name: 'Mark as not a customer' });

@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('saves a second address on the profile and moves the default', async ({
@@ -45,7 +47,7 @@ test('saves a second address on the profile and moves the default', async ({
     });
     expect(selected.status()).toBe(204);
 
-    await page.goto(`/customers/${contactId}?tab=addresses`);
+    await openPage(page, `/customers/${contactId}?tab=addresses`);
     await expect(page.getByText('বাড়ি ১২, মিরপুর ১০')).toBeVisible();
     await expect(page.getByText('Default', { exact: true })).toBeVisible();
     await page.getByLabel('Name', { exact: true }).fill('Office');

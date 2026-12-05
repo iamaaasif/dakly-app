@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { DeliveryZoneListResponse } from '@dakly/contracts/delivery';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/dsn-10-new-order');
 
 async function capture(page: Page, name: string) {
@@ -88,7 +90,7 @@ test('takes a staff order on the new order page and edits it', async ({
     zoneId = zones.items.find(({ name }) => name === 'Inside Dhaka')?.id;
     expect(zoneId).toBeDefined();
 
-    await page.goto('/orders');
+    await openPage(page, '/orders');
     await page.getByRole('link', { name: 'New order' }).click();
     await expect(page).toHaveURL(/\/orders\/new$/);
     await expect(page.getByRole('heading', { name: 'Create order' })).toBeVisible();

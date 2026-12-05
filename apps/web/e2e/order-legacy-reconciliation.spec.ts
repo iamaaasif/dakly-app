@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('an owner waits for a legacy Nagad receipt and reconciles the recorded advance', async ({
   page,
   context,
@@ -43,7 +45,7 @@ test('an owner waits for a legacy Nagad receipt and reconciles the recorded adva
     );
 
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto(`/orders?selected=${orderId}`);
+    await openPage(page, `/orders?selected=${orderId}`);
     const order = page.getByRole('dialog', { name: 'Order #2409' });
     const advance = order.getByRole('region', { name: 'Earlier advance' });
     await expect(advance.getByText('Waiting for Nagad verification')).toBeVisible();

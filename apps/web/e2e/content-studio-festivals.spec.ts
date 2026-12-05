@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { test, expect, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/soc-6-festival-ideas');
@@ -43,7 +45,7 @@ test('offers festivals that are coming up and fills the form from one', async ({
   ]);
   await page.clock.setFixedTime(new Date('2026-11-29T10:00:00+06:00'));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/content-studio');
+  await openPage(page, '/content-studio');
   const victory = page.getByRole('button', { name: /Victory Day/ });
   await expect(victory).toContainText('in 17 days');
   await capture(page, 'create');

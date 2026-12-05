@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const csv = [
@@ -66,7 +68,7 @@ test('imports products from a CSV, sets stock through the ledger and reports the
     expect(seeded.status()).toBe(201);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/products');
+    await openPage(page, '/products');
     await page.getByRole('button', { name: 'Import', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Import products' })).toBeVisible();
     await capture('upload');

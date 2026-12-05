@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 // A full-page shot at 360 px shows a long screen below the fold, such as the estimate card.
 async function capture(page: Page, screen: string, fullPage = false) {
   const evidence = process.env.CAMP7_SCREENSHOT_DIR;
@@ -88,7 +90,7 @@ test('builds a Messenger draft with an image and buttons', async ({ page, contex
     });
     expect(segment.status()).toBe(201);
 
-    await page.goto('/campaigns/new');
+    await openPage(page, '/campaigns/new');
     await expect(page.getByText('Coming soon', { exact: true })).toHaveCount(2);
     await capture(page, 'channels');
     await page.getByRole('button', { name: 'Create Messenger message' }).click();

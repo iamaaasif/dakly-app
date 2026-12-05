@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('shows a Messenger STOP on the profile marketing tab without a switch', async ({
@@ -48,7 +50,7 @@ test('shows a Messenger STOP on the profile marketing tab without a switch', asy
     });
     expect(selected.status()).toBe(204);
 
-    await page.goto(`/customers/${contactId}?tab=marketing`);
+    await openPage(page, `/customers/${contactId}?tab=marketing`);
     await expect(page.getByText('Unsubscribed')).toBeVisible();
     await expect(page.getByText(/by replying STOP/)).toBeVisible();
     await expect(page.locator('#marketing-messenger')).toHaveText('Messenger');

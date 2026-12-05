@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('reopens a saved Ask Dakly product draft without saving a product', async ({
   page,
   context,
@@ -36,7 +38,7 @@ test('reopens a saved Ask Dakly product draft without saving a product', async (
     });
     expect(selected.status()).toBe(204);
 
-    await page.goto(`/ask-dakly?thread=${threadId}`);
+    await openPage(page, `/ask-dakly?thread=${threadId}`);
     const action = page.getByRole('button', { name: 'Open the draft' });
     await expect(action).toBeVisible();
     await page.reload();

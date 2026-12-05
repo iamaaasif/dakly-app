@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('shows the Owner what changed in the shop', async ({ page, context, baseURL }) => {
@@ -34,7 +36,7 @@ test('shows the Owner what changed in the shop', async ({ page, context, baseURL
     (await context.request.patch('/api/store/extensions', { data: { extensions }, headers })).ok(),
   ).toBe(true);
 
-  await page.goto('/activity');
+  await openPage(page, '/activity');
   await expect(page.getByRole('heading', { name: 'Activity log', level: 1 })).toBeVisible();
   await expect(page.getByText('Extensions changed').first()).toBeVisible();
   for (const [width, height] of [

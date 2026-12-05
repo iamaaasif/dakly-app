@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test('opens a guide lesson and keeps the catalog usable at phone and desktop widths', async ({
   page,
   context,
@@ -15,7 +17,7 @@ test('opens a guide lesson and keeps the catalog usable at phone and desktop wid
     { width: 360, height: 800 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto('/video-guide');
+    await openPage(page, '/video-guide');
     await expect(page.getByRole('heading', { name: 'Video guide' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

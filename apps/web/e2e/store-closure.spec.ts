@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('closes the business after typing its name and shows the deletion date', async ({
@@ -51,7 +53,7 @@ test('closes the business after typing its name and shows the deletion date', as
     const evidence = resolve(process.cwd(), '../../docs/design/evidence/acc-12-closure');
     await mkdir(evidence, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/settings/closure');
+    await openPage(page, '/settings/closure');
     const close = page.getByRole('button', { name: 'Close business' });
     await expect(page.getByRole('button', { name: 'Download customers' })).toBeVisible();
     await expect(close).toBeDisabled();

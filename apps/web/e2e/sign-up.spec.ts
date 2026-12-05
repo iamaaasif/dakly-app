@@ -3,6 +3,7 @@ import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { createDatabase } from '@dakly/db/client';
 
 import { privateInput, scrubPage, messageText, authenticatorCode, signOut } from './auth-browser';
+import { openPage } from './page-ready';
 
 test.use({ screenshot: 'off' });
 test.setTimeout(150_000);
@@ -28,7 +29,7 @@ test('signs up with a real email, commits the shop once, and completes public re
       }),
     );
     await page.setViewportSize({ width: 360, height: 900 });
-    await page.goto('/sign-up');
+    await openPage(page, '/sign-up');
     await expect(page.getByRole('heading', { name: 'Create your free account' })).toBeVisible();
     await page.screenshot({ path: 'e2e-artifacts/signup-360.png' });
     await privateInput(page, 'email', email);
@@ -74,7 +75,7 @@ test('signs up with a real email, commits the shop once, and completes public re
     });
     await screenshots(page);
     otherPage = await context.newPage();
-    await otherPage.goto('/dashboard');
+    await openPage(otherPage, '/dashboard');
     await expect(otherPage.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     const backupCode = await setupAuthenticator(context, baseURL!, password);
     await signOut(page);
@@ -145,7 +146,7 @@ type RecoveryFixture = {
   baseURL: string;
 };
 async function requestRecovery(page: Page, fixture: RecoveryFixture) {
-  await page.goto('/security/recovery');
+  await openPage(page, '/security/recovery');
   await privateInput(page, 'identifier', fixture.email);
   await expect
     .poll(
@@ -199,7 +200,7 @@ async function recoveryProof(page: Page, fixture: RecoveryFixture) {
   expect((await state(first.recoveryId)).status).toBe('cancelled');
   // A second recovery uses its own completion proof, never the notice cancellation key.
   const second = await requestRecovery(page, fixture);
-  await page.goto('/security/recovery?view=complete');
+  await openPage(page, '/security/recovery?view=complete');
   await privateInput(page, 'recoveryId', second.recoveryId);
   const wrongKey = new URLSearchParams(new URL(second.link).hash.slice(1)).get('cancelToken')!;
   await privateInput(page, 'token', wrongKey);
@@ -223,6 +224,6 @@ async function recoveryProof(page: Page, fixture: RecoveryFixture) {
       ])
     ).rows[0].totp_enabled_at,
   ).toBeNull();
-  await page.goto('/dashboard');
+  await openPage(page, '/dashboard');
   await expect(page).toHaveURL(`${fixture.baseURL}/sign-in?next=%2Fdashboard`);
 }

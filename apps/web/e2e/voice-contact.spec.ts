@@ -6,6 +6,8 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 import { customerVoiceInputSchema, type CustomerVoiceDraft } from '@dakly/contracts/customer-voice';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 async function selectStore(context: BrowserContext, baseURL: string) {
   const { token, storeIds } = JSON.parse(process.env.BROWSER_FIXTURE!) as {
     token: string;
@@ -24,7 +26,7 @@ async function selectStore(context: BrowserContext, baseURL: string) {
 }
 
 async function openVoiceDialog(page: Page) {
-  await page.goto('/contacts');
+  await openPage(page, '/contacts');
   await page.getByRole('button', { name: 'Add contact', exact: true }).click();
   await page.getByRole('button', { name: /Add by voice/ }).click();
   return page.getByRole('dialog', { name: 'Add contact by voice' });

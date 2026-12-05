@@ -5,6 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 const viewports = [
   { width: 1440, height: 900 },
   { width: 360, height: 800 },
@@ -29,7 +31,7 @@ async function scanConnectedInbox(page: Page, storeId: string) {
        values ($1::uuid, $2, 'facebook_page', $1::text, 'Accessibility fixture')`,
       [connectionId, storeId],
     );
-    await page.goto('/chats');
+    await openPage(page, '/chats');
     await expect(page.getByRole('region', { name: 'Chat list' })).toBeVisible();
     await expect(page.getByText('No chats here yet.', { exact: true })).toBeVisible();
     return await scan(page);
@@ -61,7 +63,7 @@ for (const viewport of viewports) {
     test.use({ viewport });
 
     test('sign-in form', async ({ page }, info) => {
-      await page.goto('/sign-in');
+      await openPage(page, '/sign-in');
       await expect(
         page.getByRole('heading', { name: 'Sign in to Dakly', exact: true }),
       ).toBeVisible();
@@ -93,11 +95,11 @@ for (const viewport of viewports) {
       });
       expect(current.status()).toBe(204);
 
-      await page.goto('/chats');
+      await openPage(page, '/chats');
       await expect(page.getByRole('region', { name: 'Connect your channel' })).toBeVisible();
       const inbox = await scan(page);
       const connectedInbox = await scanConnectedInbox(page, fixture.storeIds[0]);
-      await page.goto('/ai-agent');
+      await openPage(page, '/ai-agent');
       await page.getByRole('tab', { name: 'Settings' }).click();
       await expect(page.getByRole('switch', { name: /AI auto-reply/ })).toBeVisible();
       const agent = await scan(page);

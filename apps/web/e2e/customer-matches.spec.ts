@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('shows a possible same person on the profile and dismisses it', async ({
@@ -48,7 +50,7 @@ test('shows a possible same person on the profile and dismisses it', async ({
     });
     expect(selected.status()).toBe(204);
 
-    await page.goto(`/customers/${chat}`);
+    await openPage(page, `/customers/${chat}`);
     const note = page.getByRole('heading', { name: 'Possible same person' });
     await expect(note).toBeVisible();
     await page.getByRole('button', { name: 'Possible same person' }).click();
@@ -76,7 +78,7 @@ test('shows a possible same person on the profile and dismisses it', async ({
     await expect(page.getByRole('heading', { name: 'রহিমা আক্তার', level: 1 })).toBeVisible();
     await expect(note).toHaveCount(0);
 
-    await page.goto(`/customers/${owner}`);
+    await openPage(page, `/customers/${owner}`);
     await expect(page.getByRole('heading', { name: 'করিম উদ্দিন', level: 1 })).toBeVisible();
     await expect(note).toHaveCount(0);
   } finally {
@@ -141,7 +143,7 @@ test('merges two customers from the profile and undoes it', async ({ page, conte
       }
     };
 
-    await page.goto(`/customers/${newer}`);
+    await openPage(page, `/customers/${newer}`);
     await expect(page.getByRole('heading', { name: 'Possible same person' })).toBeVisible();
     await page.getByRole('button', { name: 'Possible same person' }).click();
     await capture('profile-merge-button');
@@ -159,7 +161,7 @@ test('merges two customers from the profile and undoes it', async ({ page, conte
     await page.getByRole('button', { name: 'Undo merge' }).click();
     await expect(page).toHaveURL(new RegExp(`/customers/${newer}$`));
     await expect(page.getByRole('heading', { name: 'রহিমা আক্তার', level: 1 })).toBeVisible();
-    await page.goto(`/customers/${older}`);
+    await openPage(page, `/customers/${older}`);
     await expect(page.getByText('Merged with রহিমা আক্তার')).toHaveCount(0);
   } finally {
     await database.pool.query('delete from contact_merges where store_id=$1', [shop]);

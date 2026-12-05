@@ -7,6 +7,8 @@ import type { AutomationResponse } from '@dakly/contracts/automations';
 import type { CustomerInsightsResponse } from '@dakly/contracts/customer-insights';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('shows the insight cards and hides one marked not useful', async ({
@@ -92,7 +94,7 @@ test('shows the insight cards and hides one marked not useful', async ({
     route.fulfill({ status: 204, headers: { 'x-session-context': contextTag } }),
   );
 
-  await page.goto('/customers');
+  await openPage(page, '/customers');
   await page.getByRole('link', { name: 'Customer insights', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Customer insights' })).toBeVisible();
   await expect(page.getByText('240 orders, 31 Aug to 28 Nov 2026.')).toBeVisible();
@@ -142,7 +144,7 @@ test('shows the insight cards and hides one marked not useful', async ({
     'aria-selected',
     'true',
   );
-  await page.goto('/customers/insights');
+  await openPage(page, '/customers/insights');
 
   const workflowEvidence = resolve(process.cwd(), 'e2e-artifacts/cus-22-loyalty');
   await mkdir(workflowEvidence, { recursive: true });
@@ -218,7 +220,7 @@ test('shows the insight cards and hides one marked not useful', async ({
     if (draft) await db.pool.query('delete from automations where id=$1', [draft.id]);
     await db.pool.end();
   }
-  await page.goto('/customers/insights');
+  await openPage(page, '/customers/insights');
   await page.getByRole('button', { name: 'Not useful' }).first().click();
   await expect(page.getByText('১০০ জনের মধ্যে ৪০ জন দ্বিতীয়বার কিনেছেন।')).toBeHidden();
 

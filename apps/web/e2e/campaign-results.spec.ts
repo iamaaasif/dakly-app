@@ -6,6 +6,8 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 type Channel = 'sms' | 'messenger';
 
 // Seeds one sent campaign with three customers (delivered, failed, delivered and tapped) and
@@ -148,7 +150,7 @@ test('reads a historical SMS campaign without offering copy actions', async ({
   baseURL,
 }) => {
   await withSentCampaign({ context, baseURL: baseURL! }, 'sms', async (campaignId) => {
-    await page.goto(`/campaigns/${campaignId}`);
+    await openPage(page, `/campaigns/${campaignId}`);
     await expect(page.getByRole('heading', { name: 'Campaign results' })).toBeVisible();
     await expect(page.getByText(/Results final on/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Failures', exact: true })).toBeVisible();
@@ -168,7 +170,7 @@ test('reads a sent Messenger campaign: cost, return, orders and resend', async (
   baseURL,
 }) => {
   await withSentCampaign({ context, baseURL: baseURL! }, 'messenger', async (campaignId) => {
-    await page.goto(`/campaigns/${campaignId}?outcome=ordered`);
+    await openPage(page, `/campaigns/${campaignId}?outcome=ordered`);
     await expect(page.getByText('Return per ৳1', { exact: true })).toBeVisible();
     await expect(page.getByText('৳500', { exact: true })).toBeVisible();
     await expect(page.getByText(/can be reached by SMS/)).toHaveCount(0);
@@ -240,7 +242,7 @@ test('lists why WhatsApp messages failed without offering SMS', async ({
        values($1,$2,$3,'sms','granted','checkout',now() - interval '30 days')`,
       [randomUUID(), storeId, contactIds[0]],
     );
-    await page.goto(`/campaigns/${campaignId}`);
+    await openPage(page, `/campaigns/${campaignId}`);
     await expect(page.getByRole('heading', { name: 'Failures', exact: true })).toBeVisible();
     await expect(
       page.getByText('Meta limits marketing messages to this customer for now'),
@@ -310,13 +312,13 @@ test('shows why a WhatsApp campaign paused for its template', async ({
          'template_rejected',now() - interval '1 hour',now() - interval '1 hour',40,12,now())`,
       [campaignId, storeId, connectionId, templateId],
     );
-    await page.goto(`/campaigns/${campaignId}`);
+    await openPage(page, `/campaigns/${campaignId}`);
     const notice = page.getByRole('status').filter({ hasText: 'This campaign is paused' });
     await expect(notice).toContainText('Meta rejected, paused or disabled');
     await expect(notice.getByRole('link', { name: 'Open your templates' })).toBeVisible();
     await expect(page.getByText('Paused: WhatsApp template')).toBeVisible();
     await capture(page, 'camp-47-paused-results', resolve(process.cwd(), 'e2e-artifacts/camp-47'));
-    await page.goto('/campaigns?search=Puja%20winback%20paused');
+    await openPage(page, '/campaigns?search=Puja%20winback%20paused');
     await expect(page.getByText('Paused: WhatsApp template').locator('visible=true')).toBeVisible();
     await capture(page, 'camp-47-paused-list', resolve(process.cwd(), 'e2e-artifacts/camp-47'));
   } finally {

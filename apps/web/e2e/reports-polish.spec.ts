@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test('opens the sales and conversation reports in the branded workspace', async ({
   page,
   context,
@@ -17,7 +19,7 @@ test('opens the sales and conversation reports in the branded workspace', async 
   ]);
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/analytics?tab=overview&period=90&compare=off');
+    await openPage(page, '/analytics?tab=overview&period=90&compare=off');
     await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Money from your marketing' })).toBeVisible();
     if (process.env.POLISH_EVIDENCE) {

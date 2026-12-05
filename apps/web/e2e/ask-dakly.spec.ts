@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 
 import type { AskDaklyAnswer } from '@dakly/contracts/assistant';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('opens private history from the Ask Dakly panel', async ({ page, context, baseURL }) => {
@@ -59,7 +61,7 @@ test('opens private history from the Ask Dakly panel', async ({ page, context, b
       },
     }),
   );
-  await page.goto('/dashboard?ask=open');
+  await openPage(page, '/dashboard?ask=open');
   await page.getByRole('link', { name: 'Full view' }).click();
   const history = page.getByRole('region', { name: 'Conversation history' });
   await history.getByRole('button', { name: 'গত মাসে কত বিক্রি হয়েছে?' }).click();
@@ -120,7 +122,7 @@ test('asks Dakly AI from the header on the dashboard', async ({
     await route.fulfill({ json: answer, headers: { 'x-session-context': contextTag } });
   });
 
-  await page.goto('/dashboard');
+  await openPage(page, '/dashboard');
   for (const [width, height] of [
     [1440, 900],
     [360, 800],

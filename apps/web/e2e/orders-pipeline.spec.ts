@@ -6,6 +6,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('filters the active shop’s pipeline by alert, search and stage', async ({
@@ -172,7 +174,7 @@ test('filters the active shop’s pipeline by alert, search and stage', async ({
       [randomUUID(), storeId, kamal, variantId],
     );
 
-    await page.goto('/orders?stage=to_confirm');
+    await openPage(page, '/orders?stage=to_confirm');
     await expect(page.getByText('Kamal Hossain', { exact: true })).toBeVisible();
     await expect(page.getByRole('tablist', { name: 'Order stages' }).getByRole('tab')).toHaveCount(
       8,

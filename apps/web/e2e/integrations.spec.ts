@@ -5,6 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), '../../docs/design/evidence/chn-5-integrations');
@@ -50,7 +52,7 @@ test('connects a Page and an Instagram account with the fake Meta driver, reconn
       },
     ]);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/integrations');
+    await openPage(page, '/integrations');
     await expect(page.getByRole('heading', { name: 'Integrations', level: 1 })).toBeVisible();
     await expect(
       page

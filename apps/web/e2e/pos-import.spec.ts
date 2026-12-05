@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 const evidence = resolve(process.cwd(), 'e2e-artifacts/cus-9');
@@ -78,7 +80,7 @@ test('previews and imports POS sales from Contacts', async ({ page, context, bas
     });
     expect(active.status()).toBe(204);
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('/contacts');
+    await openPage(page, '/contacts');
     await page.getByRole('button', { name: 'Add contact', exact: true }).click();
     await page.getByRole('button', { name: /Import POS sales CSV/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Import POS sales CSV' });

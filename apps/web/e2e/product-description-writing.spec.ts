@@ -7,6 +7,8 @@ import type { ContentWriteResult } from '@dakly/contracts/content-writing';
 import type { ProductResponse } from '@dakly/contracts/products';
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('picks an AI description without saving the product', async ({ page, context, baseURL }) => {
@@ -64,7 +66,7 @@ test('picks an AI description without saving the product', async ({ page, contex
       await route.fulfill({ json: result, headers: { 'x-session-context': contextTag } });
     });
 
-    await page.goto(`/products/${product.id}`);
+    await openPage(page, `/products/${product.id}`);
     await page.getByRole('button', { name: 'Write with AI' }).click();
     const panel = page.getByRole('region', { name: 'Write with AI' });
     await panel.getByRole('button', { name: 'Write 3 options' }).click();

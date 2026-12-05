@@ -8,6 +8,7 @@ import type { CampaignResponse } from '@dakly/contracts/campaigns';
 import { createDatabase } from '@dakly/db/client';
 
 import { seedMessengerPage, seedMessengerRecipient } from './campaign-fixtures';
+import { openPage } from './page-ready';
 
 // A full-page shot at 360 px shows a long screen below the fold, such as the estimate card.
 async function capture(page: Page, screen: string, fullPage = false) {
@@ -94,7 +95,7 @@ test('saves a Messenger draft and opens a sent campaign read-only', async ({
       [storeId, sent.id],
     );
 
-    await page.goto('/campaigns/new');
+    await openPage(page, '/campaigns/new');
     await expect(page.getByRole('heading', { name: 'Choose campaign type' })).toBeVisible();
     for (const channel of ['WhatsApp', 'SMS', 'Facebook Messenger', 'Instagram DM']) {
       await expect(page.getByRole('heading', { name: channel, exact: true })).toBeVisible();
@@ -285,7 +286,7 @@ test('saves a Messenger draft and opens a sent campaign read-only', async ({
     await capture(page, 'messenger-approve-dialog');
     await approveDialog.getByRole('button', { name: 'Cancel' }).click();
 
-    await page.goto(`/campaigns/${sent.id}`);
+    await openPage(page, `/campaigns/${sent.id}`);
     await expect(page.getByRole('heading', { name: 'Puja winback' })).toBeVisible();
     await expect(page.getByText('Come back this week for our Puja collection.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
@@ -365,7 +366,7 @@ test('campaign routes update permissions after switching shops', async ({
       [`/campaigns/${campaignId}`, 'Choose campaign type'],
     ]) {
       expect((await post('/me/active-store', { storeId: supportStore })).status()).toBe(204);
-      await page.goto(path!);
+      await openPage(page, path!);
       await expect(
         page.getByText('You do not have access to this action in the current shop.'),
       ).toBeVisible();

@@ -65,7 +65,7 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
     const checked = account.waitForResponse((response) =>
       response.url().endsWith('/api/me/context'),
     );
-    await account.goto('/invites/accept');
+    await openPage(account, '/invites/accept');
     await checked;
     await account.evaluate((url) => location.assign(url), link);
     await account.getByRole('button', { name: 'Accept invitation', exact: true }).click();
@@ -89,7 +89,7 @@ test('edits settings, verifies the invited mailbox and protects account-only dev
     const rechecked = account.waitForResponse((response) =>
       response.url().endsWith('/api/me/context'),
     );
-    await account.goto('/invites/accept');
+    await openPage(account, '/invites/accept');
     await rechecked;
     await account.evaluate((url) => location.assign(url), link);
     await account.getByRole('button', { name: 'Accept invitation', exact: true }).click();

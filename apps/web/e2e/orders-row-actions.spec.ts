@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test.use({ screenshot: 'off' });
 
 test('marks a parcel delivered from its row and shows courier, returns and risk counts', async ({
@@ -137,7 +139,7 @@ test('marks a parcel delivered from its row and shows courier, returns and risk 
       [storeId, hasan],
     );
 
-    await page.goto('/orders?stage=to_pack');
+    await openPage(page, '/orders?stage=to_pack');
     await page.getByRole('link', { name: 'Book courier for order #1045' }).waitFor();
     await capture('to-pack');
     await page.getByRole('link', { name: 'Book courier for order #1045' }).click();
@@ -147,7 +149,7 @@ test('marks a parcel delivered from its row and shows courier, returns and risk 
       }),
     ).toBeVisible();
 
-    await page.goto('/orders?stage=with_courier');
+    await openPage(page, '/orders?stage=with_courier');
     await expect(page.locator('ul').getByText('Steadfast', { exact: true })).toBeVisible();
     await expect(page.locator('ul').getByText('Pathao', { exact: true })).toBeVisible();
     await capture('with-courier');
@@ -165,13 +167,13 @@ test('marks a parcel delivered from its row and shows courier, returns and risk 
       (await database.pool.query('select stage from orders where id=$1', [tanvir])).rows[0].stage,
     ).toBe('delivered');
 
-    await page.goto('/orders?stage=returned');
+    await openPage(page, '/orders?stage=returned');
     await expect(page.getByText('RedX · Returned Nov 6')).toBeVisible();
     await expect(page.getByText('Refused at the door')).toBeVisible();
     await expect(page.getByRole('link', { name: /^Details for/ })).toHaveCount(0);
     await capture('returned');
 
-    await page.goto(`/orders?stage=returned&selected=${hasan}`);
+    await openPage(page, `/orders?stage=returned&selected=${hasan}`);
     const hasanDetail = page.getByRole('dialog', { name: 'Order #1051' });
     await expect(hasanDetail.getByText('High return risk')).toBeVisible();
     await expect(

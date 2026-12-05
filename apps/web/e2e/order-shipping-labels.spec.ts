@@ -6,6 +6,8 @@ import { expect, test } from '@playwright/test';
 
 import { createDatabase } from '@dakly/db/client';
 
+import { openPage } from './page-ready';
+
 test('keeps selected orders across stages and prints one page per label', async ({
   page,
   context,
@@ -15,7 +17,7 @@ test('keeps selected orders across stages and prints one page per label', async 
   const storeId = fixture.storeIds[0]!;
   const codOrderId = randomUUID();
   const paidOrderId = randomUUID();
-  await page.goto(`/orders/shipping-labels/print?orderIds=${codOrderId}`);
+  await openPage(page, `/orders/shipping-labels/print?orderIds=${codOrderId}`);
   await expect(page).toHaveURL(/\/sign-in(?:\?|$)/);
   const database = createDatabase(process.env.DATABASE_ADMIN_URL!);
   await context.addCookies([
@@ -51,7 +53,7 @@ test('keeps selected orders across stages and prints one page per label', async 
     );
 
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('/orders');
+    await openPage(page, '/orders');
     await page.getByRole('checkbox', { name: /1056.*shipping labels/ }).check();
     await page.getByRole('tab', { name: /To pack/ }).click();
     await page.getByRole('checkbox', { name: /1057.*shipping labels/ }).check();
@@ -143,15 +145,15 @@ test('hides shipping label actions without access to full phone numbers', async 
       { name: 'dakly_session', value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
     ]);
 
-    await page.goto(`/orders?labelOrderIds=${orderId}`);
+    await openPage(page, `/orders?labelOrderIds=${orderId}`);
     await expect(page.getByText('Amina Rahman')).toBeVisible();
     await expect(page.getByRole('checkbox', { name: /shipping labels/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Print shipping labels/ })).toHaveCount(0);
 
     const accessMessage = page.getByText('You need full phone access to print labels');
-    await page.goto('/orders/shipping-labels/print');
+    await openPage(page, '/orders/shipping-labels/print');
     await expect(accessMessage).toBeVisible();
-    await page.goto(`/orders/shipping-labels/print?orderIds=${orderId}#print`);
+    await openPage(page, `/orders/shipping-labels/print?orderIds=${orderId}#print`);
     await expect(accessMessage).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
     const evidence = resolve(process.cwd(), 'e2e-artifacts/ord-10-labels-full-phone');
