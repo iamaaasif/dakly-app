@@ -8,6 +8,7 @@ import { MetaAuthorizationModule } from '../channels/meta-authorization.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ClockModule } from '../platform/clock.module';
 import { FileStorageModule } from '../platform/file-storage/file-storage.module';
+import { UploadSafetyModule } from '../platform/file-storage/upload-safety.module';
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { ProductsModule } from '../products/products.module';
 import { StoresModule } from '../stores/stores.module';
@@ -43,6 +44,7 @@ import { SocialService } from './social.service';
     ProductsModule,
     StoresModule,
     TeamModule,
+    UploadSafetyModule,
   ],
   controllers: [
     PlatformInterestController,
