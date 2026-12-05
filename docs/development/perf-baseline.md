@@ -85,3 +85,19 @@ These are proposals for the next PRs to work toward, not measured facts.
 3. Insert the data described above, then run Lighthouse with the settings above and the scroll script.
 
 The Lighthouse, scroll and tap scripts were run from outside the repository so no dependency changed.
+
+## POL-13: first screen from the server
+
+The shell counts, the dashboard and the inbox now load their first screenful on the server and arrive in the HTML, so the browser no longer waits for the JavaScript to download before it asks for data. Before this, every API request of the first screen started about 4.2 seconds into the load (when the JavaScript finally ran) and the inbox then waited for the channel list before it asked for chats.
+
+Measured on 2026-12-05 with the same method as above, but with a local run on a shared cloud machine: Chromium at 360 x 640, 2x, 4x CPU slowdown, 1.6 Mbit/s and 150 ms latency, 300 chats with 8 messages each, no orders or products. Median of 3 runs before and 5 runs after.
+
+| Route        | LCP before | LCP after | TBT before | TBT after | CLS before | CLS after | Requests before | Requests after |
+| ------------ | ---------- | --------- | ---------- | --------- | ---------- | --------- | --------------- | -------------- |
+| `/dashboard` | 4,516 ms   | 1,052 ms  | 719 ms     | 619 ms    | 0          | 0.007     | 49              | 43             |
+| `/chats`     | 5,008 ms   | 1,052 ms  | 645 ms     | 991 ms    | 0.08       | 0         | 52              | 46             |
+
+- LCP now equals FCP on both routes, because the largest element is in the first HTML.
+- The inbox banner "AI is not live yet" is in the HTML too, which removes the layout shift it caused when it appeared late.
+- TBT is not solved. It is hydration of the shared JavaScript (about 400 KB gzip, of which the zod library is 96 KB), which this change does not touch. On `/chats` it went up in this run because 30 rows now hydrate at once instead of a skeleton; the spread between runs was large (645 to 1,142 ms), so treat it as unchanged until a quieter machine says otherwise. Next steps are splitting the shell and removing zod from the client path, both larger than a data-loading change.
+- A query that fails or takes over 1.5 seconds on the server is left out and loads in the browser as before.

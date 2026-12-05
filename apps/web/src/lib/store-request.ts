@@ -3,6 +3,8 @@ import { ApiError } from '@dakly/ui/api-client';
 import { apiRequest } from './api-client';
 import { useSessionContext } from './session-context';
 
+export type StoreRequest = ReturnType<typeof useStoreRequest>['request'];
+
 export function useStoreRequest() {
   const { data } = useSessionContext();
   const contextTag = data?.contextTag;

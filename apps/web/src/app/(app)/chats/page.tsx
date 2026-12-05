@@ -1,10 +1,15 @@
+import { HydrationBoundary } from '@tanstack/react-query';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { agentHref, agentTabs } from '@/features/chats/agent-tabs';
-import { chatScreenQuerySchema } from '@/features/chats/chat-filters';
+import { agentSettingsQuery, agentUsageQuery } from '@/features/chats/api/agent-settings';
+import { chatChannelsQuery } from '@/features/chats/api/chat-channels';
+import { conversationsQuery } from '@/features/chats/api/conversations';
+import { chatScreenQuerySchema, conversationFilters } from '@/features/chats/chat-filters';
 import { ChatsScreen } from '@/features/chats/components/chats-screen';
 import { requireSession } from '@/lib/require-session';
+import { prefetchStoreQueries } from '@/lib/server-store-queries';
 
 export default async function ChatsPage({
   searchParams,
@@ -35,5 +40,20 @@ export default async function ChatsPage({
         This chats address is invalid. <Link href="/chats">Open all chats</Link>.
       </p>
     );
-  return <ChatsScreen query={parsed.data} />;
+  const filters = conversationFilters(parsed.data);
+  // The list does not wait for the channel check, and neither is fetched after the page loads.
+  const data = await prefetchStoreQueries(session, (client, request, tag) => [
+    client.prefetchQuery(chatChannelsQuery(request, tag)),
+    // The "AI is not live" banner sits above the list; without these it appears late and pushes it down.
+    client.prefetchQuery(agentSettingsQuery(request, tag)),
+    client.prefetchQuery(agentUsageQuery(request, tag)),
+    ...(parsed.data.channel === 'comments'
+      ? []
+      : [client.prefetchInfiniteQuery(conversationsQuery(request, tag, filters))]),
+  ]);
+  return (
+    <HydrationBoundary state={data}>
+      <ChatsScreen query={parsed.data} />
+    </HydrationBoundary>
+  );
 }
