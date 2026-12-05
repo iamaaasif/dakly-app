@@ -2,7 +2,7 @@
 // the chat cannot restyle the page. Colours come from three custom properties set from the shop's
 // settings; the rest is fixed. Motion uses only transform and opacity.
 export const styles = `
-:host { all: initial; position: fixed; bottom: 16px; z-index: 2147483000; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Bengali', 'Hind Siliguri', Roboto, sans-serif; --surface: #fff; --text: #0e0e0e; --text-muted: #525252; --page: #f0f0f0; --line: #dbdbdb; --field-line: #737373; --danger: var(--danger); --danger-soft: var(--danger-soft); --danger-line: var(--danger-line); --warning: var(--warning); --warning-soft: #fef9e7; --ease: cubic-bezier(.2,.8,.2,1); }
+:host { all: initial; position: fixed; bottom: 16px; z-index: 2147483000; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Bengali', 'Hind Siliguri', Roboto, sans-serif; --surface: #fff; --text: #0e0e0e; --text-muted: #525252; --page: #f0f0f0; --line: #dbdbdb; --field-line: #737373; --danger: #991b1b; --danger-soft: #fef2f2; --danger-line: #dc2626; --warning: #92400e; --warning-soft: #fef9e7; --ease: cubic-bezier(.2,.8,.2,1); }
 :host([data-position='right']) { right: 16px; }
 :host([data-position='left']) { left: 16px; }
 * { box-sizing: border-box; }
