@@ -1,12 +1,16 @@
 'use client';
 import { Sparkles } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useState } from 'react';
 
 import { Button } from '@dakly/ui/button';
 
 import { useAskPanel } from '../hooks/use-ask-panel';
-import { AskDaklyPanel, type Turn } from './ask-dakly-panel';
+import type { Turn } from './ask-dakly-panel';
 import { useSessionContext } from '@/lib/session-context';
+
+// The panel is large and only opens on a tap.
+const AskDaklyPanel = dynamic(() => import('./ask-dakly-panel').then((m) => m.AskDaklyPanel));
 
 export function AskDaklyButton() {
   const { data } = useSessionContext();

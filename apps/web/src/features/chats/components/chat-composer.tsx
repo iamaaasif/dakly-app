@@ -1,5 +1,6 @@
 'use client';
 import { Plus, Send, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
@@ -23,9 +24,13 @@ import { EmojiPicker } from './emoji-picker';
 import { OrderLinkTool, SendProductTool } from './product-reply-tools';
 import { SavedRepliesPicker } from './saved-replies-picker';
 import { SuggestedReply } from './suggested-reply-card';
-import { TemplateReplyPanel } from './template-reply-panel';
 
 const modeLabels: Record<ComposerMode, string> = { reply: 'Reply', note: 'Internal note' };
+
+// Shown only when the 24-hour reply window has closed.
+const TemplateReplyPanel = dynamic(() =>
+  import('./template-reply-panel').then((m) => m.TemplateReplyPanel),
+);
 
 export function ChatComposer({
   conversation,

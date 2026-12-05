@@ -1,4 +1,6 @@
 'use client';
+import dynamic from 'next/dynamic';
+
 import { PageHeader } from '@dakly/ui/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';
 
@@ -10,15 +12,20 @@ import {
   type AgentView,
 } from '../agent-tabs';
 import { useLeaveGuard } from '../hooks/use-leave-guard';
-import { AdsTab } from './ads-tab';
-import { AgentSettingsTab } from './agent-settings-tab';
-import { FeedbackTab } from './feedback-tab';
-import { GoLivePanel } from './go-live-panel';
+import { AddKnowledgeLink } from './add-knowledge-link';
 import { GoLiveProgressBanner } from './go-live-progress-banner';
-import { AddKnowledgeLink, KnowledgeTab } from './knowledge-tab';
-import { TestAgentTab } from './test-agent-tab';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
+
+// Only the open tab is used, so each tab loads when it is first shown.
+const AdsTab = dynamic(() => import('./ads-tab').then((m) => m.AdsTab));
+const AgentSettingsTab = dynamic(() =>
+  import('./agent-settings-tab').then((m) => m.AgentSettingsTab),
+);
+const FeedbackTab = dynamic(() => import('./feedback-tab').then((m) => m.FeedbackTab));
+const GoLivePanel = dynamic(() => import('./go-live-panel').then((m) => m.GoLivePanel));
+const KnowledgeTab = dynamic(() => import('./knowledge-tab').then((m) => m.KnowledgeTab));
+const TestAgentTab = dynamic(() => import('./test-agent-tab').then((m) => m.TestAgentTab));
 
 const tabLabels: Record<AgentTab, string> = {
   knowledge: 'Knowledge',

@@ -343,8 +343,8 @@ describe('Products screen', () => {
       within(table).getByRole('checkbox', { name: 'Select all products on this page' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Hide$/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Review 2 changes' }));
-    expect(screen.getByRole('region', { name: 'Review changes' })).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Review 2 changes' }));
+    expect(await screen.findByRole('region', { name: 'Review changes' })).toBeTruthy();
 
     const dialog = await openDeleteDialog(table);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete product' }));
