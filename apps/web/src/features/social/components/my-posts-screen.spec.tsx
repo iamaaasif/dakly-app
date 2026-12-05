@@ -80,6 +80,7 @@ const post = (id: string, caption: string, target: Partial<Target>): PostRespons
 });
 
 const requests: { method: string; url: string; body?: string }[] = [];
+const draftKeys: (string | null)[] = [];
 
 const listFor = (url: string, posts: PostResponse[], drafts: PostResponse[]) =>
   url.includes('drafts=mine') ? drafts : posts;
@@ -91,16 +92,23 @@ function show(
     items = [page, instagram],
     canEdit = true,
     created,
+    loseFirstDraftResponse = false,
   }: {
     items?: ChannelConnection[];
     canEdit?: boolean;
     created?: PostResponse;
+    loseFirstDraftResponse?: boolean;
   } = {},
 ) {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const headers = { 'x-session-context': 'verified' };
     if (init.method === 'POST') {
       requests.push({ method: 'POST', url, body: init.body as string });
+      if (url === '/api/posts') {
+        draftKeys.push(new Headers(init.headers).get('idempotency-key'));
+        if (loseFirstDraftResponse && draftKeys.length === 1)
+          throw new Error('The draft response was lost');
+      }
       return Response.json(created ?? posts[0], { headers });
     }
     if (url.includes('/channel-connections'))
@@ -134,11 +142,48 @@ beforeEach(() => {
 });
 afterEach(() => {
   requests.length = 0;
+  draftKeys.length = 0;
   cleanup();
   vi.unstubAllGlobals();
   replace.mockClear();
   push.mockClear();
   query = 'view=list&date=2026-11-06';
+});
+
+it('reuses the failed target key after a lost draft response and closing and reopening details', async () => {
+  const targetId = '36bc5cb6-41c0-4a13-8fed-ad55bbbf8f84';
+  const source = post('failed', 'Winter sale', {
+    id: targetId,
+    status: 'failed',
+    errorCode: 'POST_PROVIDER_REJECTED',
+  });
+  const draft = post('retry-draft', 'Winter sale', { status: 'draft' });
+  show([source], [], { created: draft, loseFirstDraftResponse: true });
+  const open = await screen.findByRole('button', { name: /Winter sale/ });
+  await userEvent.click(open);
+  let details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+  await within(details).findByRole('alert');
+  await userEvent.click(within(details).getByRole('button', { name: 'Close dialog' }));
+  await userEvent.click(open);
+  details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/social/posts/retry-draft/edit'));
+  expect(draftKeys).toEqual([targetId, targetId]);
+});
+
+it('keeps existing scheduled retry posts out of the draft editor', async () => {
+  const source = post('failed', 'Winter sale', {
+    status: 'failed',
+    errorCode: 'POST_PROVIDER_REJECTED',
+  });
+  show([source], [], { created: post('retry', 'Winter sale', { status: 'scheduled' }) });
+  await userEvent.click(await screen.findByRole('button', { name: /Winter sale/ }));
+  const details = screen.getByRole('dialog', { name: /Post.*Failed/ });
+  await userEvent.click(within(details).getByRole('button', { name: /Open retry draft/ }));
+  await within(details).findByText('This retry is no longer a draft. Check it in My posts.');
+  expect(push).not.toHaveBeenCalled();
 });
 
 it('counts upcoming and published posts and tells how many Instagram posts are blocked', async () => {

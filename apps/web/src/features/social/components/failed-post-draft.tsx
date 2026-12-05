@@ -1,5 +1,4 @@
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 
 import type { PostResponse } from '@dakly/contracts/social';
 import { Button } from '@dakly/ui/button';
@@ -30,6 +29,10 @@ export function canOpenRetryDraft(
   );
 }
 
+function isEditableDraft(draft: PostResponse) {
+  return draft.targets.every(({ status }) => status === 'draft' || status === 'waiting_approval');
+}
+
 export function FailedPostDraft({
   post,
   target,
@@ -41,7 +44,7 @@ export function FailedPostDraft({
 }) {
   const router = useRouter();
   const duplicate = useDuplicateDraft();
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const movedOutOfDrafts = duplicate.data && !isEditableDraft(duplicate.data);
 
   return (
     <div className="space-y-1">
@@ -50,14 +53,25 @@ export function FailedPostDraft({
           Could not open a retry draft. {duplicate.error.message}
         </p>
       )}
+      {movedOutOfDrafts && (
+        <p role="status" className="text-sm text-text-muted">
+          This retry is no longer a draft. Check it in My posts.
+        </p>
+      )}
       <Button
         variant="secondary"
         aria-label={`Open retry draft for ${accountName}`}
+        disabled={movedOutOfDrafts}
         loading={duplicate.isPending}
         onClick={() =>
           duplicate.mutate(
-            { draft: { ...post, targets: [target] }, idempotencyKey },
-            { onSuccess: (draft) => router.push(`/social/posts/${draft.id}/edit`) },
+            // Reopening the dialog after a lost response must reuse the same draft key.
+            { draft: { ...post, targets: [target] }, idempotencyKey: target.id },
+            {
+              onSuccess: (draft) => {
+                if (isEditableDraft(draft)) router.push(`/social/posts/${draft.id}/edit`);
+              },
+            },
           )
         }
       >
