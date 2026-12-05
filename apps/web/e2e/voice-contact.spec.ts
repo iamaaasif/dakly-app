@@ -27,7 +27,8 @@ async function selectStore(context: BrowserContext, baseURL: string) {
 
 async function openVoiceDialog(page: Page) {
   await openPage(page, '/contacts');
-  await page.getByRole('button', { name: 'Add contact', exact: true }).click();
+  // A shop with no contacts shows this button in the header and again in the empty state.
+  await page.getByRole('button', { name: 'Add contact', exact: true }).first().click();
   await page.getByRole('button', { name: /Add by voice/ }).click();
   return page.getByRole('dialog', { name: 'Add contact by voice' });
 }
