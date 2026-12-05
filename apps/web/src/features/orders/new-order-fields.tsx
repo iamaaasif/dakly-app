@@ -30,7 +30,7 @@ export const filledClass = 'border-primary bg-primary-soft';
 
 export function BdtPrefix({ children }: { children: ReactNode }) {
   return (
-    <span className="flex min-h-10 min-w-0 items-center gap-2 rounded-md border border-input-border bg-surface px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+    <span className="flex min-h-10 min-w-0 items-center gap-2 rounded-md border border-input-border bg-surface px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus max-md:min-h-11">
       <span aria-hidden="true" className="text-text-muted">
         BDT
       </span>

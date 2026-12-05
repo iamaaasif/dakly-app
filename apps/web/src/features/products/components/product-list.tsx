@@ -355,7 +355,7 @@ function ProductStock({
                 className={cn(
                   chipClass,
                   stockTone(variant),
-                  'hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+                  'relative hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3',
                 )}
                 aria-label={`Adjust stock for ${product.name}, ${variant.title}`}
                 onClick={() => onAdjust(variant.id)}

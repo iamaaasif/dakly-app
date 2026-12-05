@@ -15,7 +15,7 @@ export function SessionExpiredNotice() {
         href={signInPath(here)}
         target="_blank"
         rel="noopener"
-        className="inline-flex min-h-10 items-center font-semibold text-action underline"
+        className="inline-flex min-h-10 items-center font-semibold text-action underline max-md:min-h-11"
       >
         Sign in
       </a>

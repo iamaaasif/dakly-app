@@ -61,7 +61,7 @@ function SavedReplyList({ onPick }: { onPick: (body: string) => void }) {
       key={reply.id}
       type="button"
       role="menuitem"
-      className="block w-full rounded-sm px-3 py-2 text-left hover:bg-surface-muted"
+      className="block min-h-11 w-full rounded-sm px-3 py-2 text-left hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
       onClick={() => onPick(reply.body)}
     >
       <span className="block font-semibold">{reply.title}</span>

@@ -42,7 +42,10 @@ function VerifiedShippingLabels({ orderIds }: LabelBatchProps) {
           onRetry={() => void query.refetch()}
           retryLabel="Retry shipping labels"
         />
-        <Link href="/orders" className="inline-flex min-h-10 items-center text-action underline">
+        <Link
+          href="/orders"
+          className="inline-flex min-h-10 items-center text-action underline max-md:min-h-11"
+        >
           Back to Orders
         </Link>
       </main>

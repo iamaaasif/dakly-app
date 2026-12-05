@@ -149,7 +149,7 @@ function PhoneMatches({ matches, onPick }: { matches: Match[]; onPick: (id: stri
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(contact.id)}
-            className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
           >
             <span className="truncate">{contact.name ?? 'Unnamed customer'}</span>
             <span className="text-sm text-text-muted tabular-nums">{contact.phone}</span>

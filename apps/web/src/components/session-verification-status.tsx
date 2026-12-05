@@ -23,7 +23,10 @@ export function SessionVerificationStatus({
       <p role="alert">{failure || error?.message || 'Verifying your account and shop…'}</p>
       <Button onClick={() => void onRetry()}>Refresh</Button>
       {error instanceof ApiError && error.code === 'AUTH_REQUIRED' ? (
-        <Link href="/sign-in" className="inline-flex min-h-10 items-center text-action underline">
+        <Link
+          href="/sign-in"
+          className="inline-flex min-h-10 items-center text-action underline max-md:min-h-11"
+        >
           Sign in
         </Link>
       ) : null}

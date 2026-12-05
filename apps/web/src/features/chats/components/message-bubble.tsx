@@ -121,7 +121,7 @@ function QuoteMessageButton({
     <button
       type="button"
       aria-label="Quote customer message"
-      className="inline-flex size-10 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+      className="inline-flex size-10 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
       onClick={() => onQuote(body)}
     >
       <Reply aria-hidden="true" size={14} />
@@ -141,7 +141,7 @@ function CopyMessageButton({ body }: { body: string }) {
     <button
       type="button"
       aria-label="Copy message"
-      className="inline-flex size-6 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+      className="relative inline-flex size-6 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-2.5"
       onClick={() => {
         void navigator.clipboard.writeText(body).then(() => {
           setCopied(true);

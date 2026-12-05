@@ -149,7 +149,7 @@ function SeparateRecipient({ onChange }: { onChange: () => void }) {
   const separate = useWatch({ control: form.control, name: 'recipient.isBuyer' }) === false;
   return (
     <div className="space-y-4">
-      <div className="flex min-h-10 items-center gap-3">
+      <div className="flex min-h-10 items-center gap-3 max-md:min-h-11">
         <Checkbox
           id="different-recipient"
           checked={separate}

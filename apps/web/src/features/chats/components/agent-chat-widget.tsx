@@ -127,7 +127,7 @@ function ComposerTool({ label, children }: { label: string; children: ReactNode 
       type="button"
       disabled
       aria-label={label}
-      className="flex size-8 items-center justify-center"
+      className="flex size-8 items-center justify-center focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
     >
       {children}
     </button>
@@ -158,7 +158,7 @@ function ChatInput({ pending, onSend }: { pending: boolean; onSend: (text: strin
         type="submit"
         aria-label="Send"
         disabled={!draft.trim() || pending}
-        className="flex size-8 items-center justify-center text-action disabled:text-text-subtle"
+        className="flex size-8 items-center justify-center text-action focus-visible:outline-2 focus-visible:outline-focus disabled:text-text-subtle max-md:size-11"
       >
         <Send aria-hidden="true" size={18} strokeWidth={1.75} />
       </button>

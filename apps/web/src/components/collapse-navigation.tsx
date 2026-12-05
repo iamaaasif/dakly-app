@@ -10,7 +10,7 @@ export function CollapseNavigation({
   return (
     <button
       type="button"
-      className="grid size-10 shrink-0 place-items-center rounded-md text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="grid size-10 shrink-0 place-items-center rounded-md text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:size-11"
       onClick={onCollapse}
       aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
       title={collapsed ? 'Expand navigation' : undefined}

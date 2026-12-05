@@ -66,7 +66,7 @@ function NameListField({ kind }: { kind: NameListKind }) {
               type="button"
               aria-label={`Add ${kind.plural}`}
               className={cn(
-                'flex min-h-10 items-center rounded-md px-2 text-left text-sm text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus',
+                'flex min-h-10 items-center rounded-md px-2 text-left text-sm text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11 max-md:min-w-11',
                 !inline && 'w-full border border-input-border bg-surface',
               )}
             >
@@ -104,7 +104,7 @@ function SelectedNames({ names, onRemove }: { names: string[]; onRemove: (name: 
             type="button"
             aria-label={`Remove ${tag}`}
             onClick={() => onRemove(tag)}
-            className="inline-flex size-5 items-center justify-center rounded-full text-text-muted hover:bg-border hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+            className="relative inline-flex size-5 items-center justify-center rounded-full text-text-muted hover:bg-border hover:text-text focus-visible:outline-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-2.5"
           >
             <X aria-hidden="true" size={12} />
           </button>
@@ -170,7 +170,7 @@ function TagPicker({ kind, selected, onToggle }: TagPickerProps) {
           <button
             type="button"
             onClick={addTyped}
-            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-action hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+            className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-action hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
           >
             <Plus aria-hidden="true" size={14} />
             <span className="wrap-anywhere">Add “{query}”</span>
@@ -213,7 +213,7 @@ function TagGroup({ id, title, tags, chosen, onToggle }: TagGroupProps) {
       {tags.map(({ id: tagId, name }) => (
         <div
           key={tagId}
-          className="flex min-h-10 items-center gap-3 rounded-md px-2 hover:bg-surface-muted"
+          className="flex min-h-10 items-center gap-3 rounded-md px-2 hover:bg-surface-muted max-md:min-h-11"
         >
           <Checkbox
             id={`${id}-${tagId}`}
@@ -222,7 +222,7 @@ function TagGroup({ id, title, tags, chosen, onToggle }: TagGroupProps) {
           />
           <Label
             htmlFor={`${id}-${tagId}`}
-            className="flex min-h-10 flex-1 cursor-pointer items-center"
+            className="flex min-h-10 flex-1 cursor-pointer items-center max-md:min-h-11"
           >
             <span className="wrap-anywhere">{name}</span>
           </Label>
