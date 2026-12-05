@@ -1,10 +1,10 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { SlidersHorizontal } from 'lucide-react';
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { Controller, FormProvider, useForm, useFormContext } from 'react-hook-form';
-import { z } from 'zod';
+import type { z } from 'zod';
 
-import { couriers, orderListQuerySchema, type OrderListQuery } from '@dakly/contracts/orders';
+import { couriers } from '@dakly/contracts/order-lists';
+import type { OrderListQuery } from '@dakly/contracts/orders';
 import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { FormField } from '@dakly/ui/form-field';
@@ -12,11 +12,12 @@ import { Input } from '@dakly/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dakly/ui/popover';
 
 import { ordersSearch } from '../api/orders';
+import type { filterFormSchema } from '../order-filter-schema';
 import { courierLabels } from '../order-labels';
 import type { OrdersNavigationQuery } from '../orders-url';
+import { lazyZodResolver } from '@/lib/lazy-zod-resolver';
 import { useUrlRouter } from '@/lib/use-url-query';
 
-const filterFormSchema = orderListQuerySchema.safeExtend({ onlyCancelled: z.boolean() });
 type FilterFormValues = z.input<typeof filterFormSchema>;
 type FilterFormInput = z.output<typeof filterFormSchema>;
 
@@ -77,7 +78,9 @@ function FilterForm({ query, applied, closeFilters }: FilterFormProps) {
     cursor: undefined,
   };
   const form = useForm<FilterFormValues, undefined, FilterFormInput>({
-    resolver: zodResolver(filterFormSchema),
+    resolver: lazyZodResolver(() =>
+      import('../order-filter-schema').then((m) => m.filterFormSchema),
+    ),
     values: { courier, createdFrom, createdThrough, onlyCancelled },
   });
   const navigate = (next: OrdersNavigationQuery) => {

@@ -91,13 +91,13 @@ The three entries from the auth screens were built in ACC-19 parts 5 and 6: sign
 - Expected API: The existing authenticator app flow stays in use. Billing changes are tracked in [Billing](../features/07-payments-and-billing.md).
 - Workaround in the UI: Settings links to the supported account security and billing screens.
 
-### Contracts load all of zod on the orders, chats and products screens
+### Contracts load all of zod on the orders screen
 
-- Screen: Orders, Chats and Products lists (first load).
-- Missing: `packages/contracts` is built as CommonJS (`dist/*.js` with `require("zod")`), so the bundler cannot drop unused zod code. A screen that imports one constant from a contracts file that also holds schemas, such as `couriers` or `maxOrderShippingLabels`, ships the whole zod library: about 96 KB gzip and 60 to 100 ms of start-up work at 4x CPU slowdown.
-- Why: The shell no longer loads zod (POL-14), so these three screens are the only routes where it still sits on the first load. Dashboard dropped from 323 to 229 KB gzip JS.
-- Expected change: Either move constants and label maps into files without schemas (for example `orders-constants.ts`), or build contracts as ESM with `"sideEffects": false` and pure-annotated schema declarations. The web app then imports the constants file and parses URLs with a lazily loaded schema.
-- Workaround in the UI: None. The screens keep working; they carry the extra weight.
+- Screen: Orders list (first load). Chats and Products no longer load it (POL-27).
+- Missing: `packages/contracts` is built as CommonJS (`dist/*.js` with `require("zod")`), so the bundler cannot drop unused zod code. The order sheet is fetched while the list is idle, and its stage, edit, refund and reconcile dialogs import schemas and `zodResolver`, so about 95 KB gzip of zod still arrives and runs at idle.
+- Why: Chats and Products moved their constants to files without schemas, load their address parsers after the page settles and load form schemas on submit. Orders needs the same inside the order sheet.
+- Expected change: Load the order sheet dialogs on open, or build contracts as ESM with `"sideEffects": false` and pure-annotated schema declarations.
+- Workaround in the UI: None. The screen keeps working; it carries the extra weight.
 
 ### Title for PDF and link knowledge
 

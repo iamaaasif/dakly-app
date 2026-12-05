@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import { CATEGORY_PATH_SEPARATOR } from './product-category-path';
+
+export { CATEGORY_PATH_SEPARATOR };
+
 const listName = z.string().trim().min(1, 'Enter a name').max(100, 'Use 100 characters or fewer');
 
 export const createProductCategorySchema = z.strictObject({
@@ -40,6 +44,3 @@ export type ProductCategoryResponse = {
 export type ProductBrandResponse = { id: string; name: string; productCount: number };
 export type ProductCategoryListResponse = { items: ProductCategoryResponse[] };
 export type ProductBrandListResponse = { items: ProductBrandResponse[] };
-
-// A category in a file or in a search reads "Clothing > T-shirts".
-export const CATEGORY_PATH_SEPARATOR = ' > ';

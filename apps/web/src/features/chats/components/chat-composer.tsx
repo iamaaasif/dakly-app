@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
-import { publicOrderLinksAvailable } from '@dakly/contracts/order-link';
+import { publicOrderLinksAvailable } from '@dakly/contracts/order-link-availability';
 import { Button } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dakly/ui/tabs';

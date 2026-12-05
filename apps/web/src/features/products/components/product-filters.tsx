@@ -1,14 +1,9 @@
 'use client';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { Search, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useFormContext, FormProvider, useForm, useWatch } from 'react-hook-form';
 
-import {
-  productListBaseQuerySchema,
-  type ProductListQuery,
-  type ProductReadiness,
-} from '@dakly/contracts/products';
+import type { ProductListQuery, ProductReadiness } from '@dakly/contracts/products';
 import { Input } from '@dakly/ui/input';
 import { Label } from '@dakly/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
@@ -16,10 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { categoryOptions, useProductCategories } from '../api/get-categories';
 import { productsSearch } from '../api/products';
 import { readinessLabels } from '../product-labels';
+import { lazyZodResolver } from '@/lib/lazy-zod-resolver';
 import { useSearchAsYouType } from '@/lib/use-search-as-you-type';
 import { useUrlRouter } from '@/lib/use-url-query';
 
-const searchSchema = productListBaseQuerySchema.pick({ search: true });
+const searchResolver = lazyZodResolver(() =>
+  import('@dakly/contracts/products').then((m) =>
+    m.productListBaseQuerySchema.pick({ search: true }),
+  ),
+);
 const allValue = 'all';
 const readinessKeys = Object.keys(readinessLabels) as ProductReadiness[];
 const selectClass = 'w-auto min-w-36 bg-surface max-sm:flex-1';
@@ -29,7 +29,7 @@ type ProductFiltersProps = { query: ProductListQuery };
 export function ProductFilters({ query }: ProductFiltersProps) {
   const router = useUrlRouter();
   const form = useForm<Pick<ProductListQuery, 'search'>>({
-    resolver: zodResolver(searchSchema),
+    resolver: searchResolver,
     defaultValues: { search: query.search },
   });
   const choose = (change: Partial<ProductListQuery>) =>

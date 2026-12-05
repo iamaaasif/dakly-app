@@ -1,9 +1,8 @@
 'use client';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { type FieldErrors, FormProvider, useForm, useFormContext } from 'react-hook-form';
 
 import type { ProductResponse } from '@dakly/contracts/products';
-import { restockStockSchema, type RestockStockInput } from '@dakly/contracts/restock-requests';
+import type { RestockStockInput } from '@dakly/contracts/restock-requests';
 import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { Dialog } from '@dakly/ui/dialog';
@@ -13,6 +12,7 @@ import { Label } from '@dakly/ui/label';
 import { useRestockWaiting } from '../api/get-restock-waiting';
 import { ProductThumbnail } from './product-thumbnail';
 import { useRestockSubmit } from './restock-submit';
+import { lazyZodResolver } from '@/lib/lazy-zod-resolver';
 
 type RestockDialogProps = { product: ProductResponse; onClose: () => void };
 
@@ -21,7 +21,9 @@ export function RestockDialog({ product, onClose }: RestockDialogProps) {
   const waitingBySize = new Map(waiting.data?.items.map((item) => [item.variantId, item.waiting]));
   const anyWaiting = [...waitingBySize.values()].some((count) => count > 0);
   const form = useForm<RestockStockInput>({
-    resolver: zodResolver(restockStockSchema),
+    resolver: lazyZodResolver(() =>
+      import('@dakly/contracts/restock-requests').then((m) => m.restockStockSchema),
+    ),
     defaultValues: {
       // An empty box shows the +0 hint and counts as no pieces.
       quantities: {},

@@ -206,3 +206,22 @@ Top remaining causes of TBT:
 2. The contracts bundle still loads on `/chats`, `/orders` and `/products` (a 94 KB gzip chunk that carries zod, 107 to 154 KB gzip of zod chunks per route). `/dashboard` does not load it, which is most of its 127 KB gain. See [frontend-polish-backend-todo.md](frontend-polish-backend-todo.md).
 3. `/chats` hydrates 30 server-rendered rows plus the thread, composer and customer panel at once, so little of it can be split off. About 113 KB of the JavaScript each route loads is unused on first paint.
 4. `/orders` showed one run with a 4.4 s script task in the page's own chunk; the other runs were far lower. Check it again on a quieter machine before acting on it.
+
+## After POL-27 (zod off the first load)
+
+Same stack as above with the fixture shop (no seeded rows), run locally on a shared cloud machine: Chromium at 360 x 640 touch, 4x CPU slowdown, 1.6 Mbit/s and 150 ms latency, median of 9 runs. `main` and this branch ran the same script on the same machine, one after the other. The machine is noisy: the dashboard, which this change does not touch, moved from 527 to 428 ms between two runs of the same code.
+
+| Route        | Gzip JS before | Gzip JS after | TBT ms before | TBT ms after |
+| ------------ | -------------- | ------------- | ------------- | ------------ |
+| `/dashboard` | 230            | 230           | 527           | 532          |
+| `/chats`     | 418            | 411           | 767           | 824          |
+| `/orders`    | 418            | 424           | 560           | 726          |
+| `/products`  | 359            | 357           | 538           | 623          |
+
+No gain in blocking time. The zod library no longer sits in the route's own chunks, but the address parser needs it on every screen, so it loads right after hydration and runs in the same window. A first version of this change loaded the parser two seconds after the page settled and cut `/chats` from 767 to 376 ms and the first-load JavaScript from 418 to 282 KB. It was dropped because a tap in those two seconds did not update the screen (the browser tests caught it on the shipping labels checkbox). Getting the gain back without that delay needs an address parser that does not use zod.
+
+What changed:
+
+- Constants that sat in schema files (`orderTabs`, `couriers`, `conversationFolders`, `chatChannels`, `maxOrderShippingLabels` and others) moved to files without zod. The old files re-export them, so the API is unchanged.
+- The address parsers of `/chats`, `/orders` and `/products` moved to their own files and load after hydration (`useLazyUrlQuery`).
+- Forms that need zod only on submit load it then (`lazyZodResolver`): the product search box, the restock dialog, the make order form, the orders filter popover and the two chat menu dialogs. The chat photo upload loads its schema on first use.

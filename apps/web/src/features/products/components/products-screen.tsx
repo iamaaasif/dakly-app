@@ -7,7 +7,6 @@ import { Button } from '@dakly/ui/button';
 import { PageHeader } from '@dakly/ui/page-header';
 
 import { productsSearch, useProducts } from '../api/products';
-import { parseProductsScreen } from '../products-url';
 import { useBulkSelection } from '../use-bulk-selection';
 import { ProductBulkSection } from './product-bulk-section';
 import { ProductResults } from './product-results';
@@ -15,7 +14,7 @@ import { RestockDialog } from './restock-dialog';
 import { StorePage } from '@/components/store-page';
 import { handOffProductChange, useHandedOffProductChange } from '@/lib/assistant-product-handoff';
 import { useSessionContext } from '@/lib/session-context';
-import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
+import { useLazyUrlQuery, useUrlRouter } from '@/lib/use-url-query';
 
 // Dialogs open on a tap, so each loads when first needed. The restock dialog stays in the
 // page because it reads the focused opener when it mounts, and a late mount loses it.
@@ -27,13 +26,16 @@ const ProductBulkPanel = dynamic(() =>
 );
 const QuickAddModal = dynamic(() => import('./quick-add-modal').then((m) => m.QuickAddModal));
 
+const loadProductsScreenParser = () =>
+  import('../products-screen-query').then((m) => m.parseProductsScreen);
+
 type ProductsScreenProps = {
   query: ProductListQuery;
   adjust?: string;
   importing?: '1';
 };
 export function ProductsScreen(initial: ProductsScreenProps) {
-  const { query, adjust, importing } = useUrlQuery(initial, parseProductsScreen);
+  const { query, adjust, importing } = useLazyUrlQuery(initial, loadProductsScreenParser);
   const { data: session } = useSessionContext();
   const products = useProducts(query);
   const router = useUrlRouter();

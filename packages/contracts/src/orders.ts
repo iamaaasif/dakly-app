@@ -2,44 +2,34 @@ import { z } from 'zod';
 
 import { calendarDate } from './calendar-date';
 import type { returnRiskLevels } from './contacts';
+import {
+  orderSources,
+  couriers,
+  orderTabs,
+  orderSorts,
+  editableOrderStages,
+  editablePaymentStatuses,
+  orderPaymentStatuses,
+  orderStages,
+  type OrderStage,
+} from './order-lists';
 import { bdMobileSchema } from './phone';
 import type { ProductCatalogueHead } from './product-editor-fields';
 import { productListBaseQuerySchema, takaInput, type ProductVariantResponse } from './products';
 import { searchText } from './search-text';
 
-export const orderSources = [
-  'messenger',
-  'instagram',
-  'whatsapp',
-  'website',
-  'comment',
-  'order_link',
-  'manual',
-  'pos_csv',
-  'shopify',
-  'woocommerce',
-  'khata_import',
-] as const;
-// Fulfilment and money are separate fields. Allowed moves are in orders/order-stage.ts.
-export const orderStages = [
-  'to_confirm',
-  'on_hold',
-  'to_pack',
-  'with_courier',
-  'delivered',
-  'partially_delivered',
-  'returned',
-  'cancelled',
-] as const;
-export const orderPaymentStatuses = [
-  'cod_pending',
-  'advance_requested',
-  'advance_paid',
-  'paid',
-  'cod_collected',
-  'refund_due',
-  'refunded',
-] as const;
+export {
+  orderSources,
+  couriers,
+  orderTabs,
+  orderSorts,
+  editableOrderStages,
+  editablePaymentStatuses,
+  orderPaymentStatuses,
+  orderStages,
+};
+export type { OrderStage };
+
 // Recorded for the timeline and reports. None of them proves who owns a phone (D26).
 export const orderConfirmationMethods = [
   'whatsapp_reply',
@@ -66,7 +56,6 @@ export const cancelReasons = [
   'customer_cancelled',
   'other',
 ] as const;
-export const couriers = ['steadfast', 'pathao', 'redx', 'own_delivery', 'other'] as const;
 export const orderCreatorTypes = ['ai', 'user', 'customer', 'sync'] as const;
 export const attributionSourceTypes = ['campaign', 'automation', 'post'] as const;
 export const bdAreaKinds = ['division', 'district', 'upazila'] as const;
@@ -74,7 +63,6 @@ export const bdAreaKinds = ['division', 'district', 'upazila'] as const;
 export const discountCodeKinds = ['percent', 'amount', 'free_delivery'] as const;
 export const discountCodeSourceTypes = ['manual', 'campaign', 'automation'] as const;
 
-export type OrderStage = (typeof orderStages)[number];
 export const orderStageTransitions: Record<OrderStage, readonly OrderStage[]> = {
   to_confirm: ['to_pack', 'on_hold', 'cancelled'],
   on_hold: ['to_confirm', 'to_pack', 'cancelled'],
@@ -92,21 +80,6 @@ export const orderStageTransitions: Record<OrderStage, readonly OrderStage[]> = 
   returned: ['with_courier', 'to_confirm', 'on_hold', 'to_pack'],
   cancelled: ['to_confirm', 'on_hold', 'to_pack'],
 };
-
-export const editableOrderStages: readonly OrderStage[] = ['to_confirm', 'on_hold', 'to_pack'];
-export const editablePaymentStatuses: readonly (typeof orderPaymentStatuses)[number][] = [
-  'cod_pending',
-  'advance_paid',
-];
-
-export const orderTabs = [
-  'to_confirm',
-  'on_hold',
-  'to_pack',
-  'with_courier',
-  'delivered',
-  'returned',
-] as const;
 
 export type OrderReturnRisk = (typeof returnRiskLevels)[number] | null;
 export type OrderParcelHistory = { parcels: number; returned: number };
@@ -130,8 +103,6 @@ export const orderFiltersSchema = z
       !createdFrom || !createdThrough || createdFrom <= createdThrough,
     { path: ['createdThrough'], message: 'End date must be on or after the start date' },
   );
-
-export const orderSorts = ['newest', 'oldest'] as const;
 
 export const orderListQuerySchema = orderFiltersSchema.safeExtend({
   // The page cursor is an order number, so both sorts walk the numbers.

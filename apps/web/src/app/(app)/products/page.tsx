@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { ProductsScreen } from '@/features/products/components/products-screen';
-import { parseProductsScreen } from '@/features/products/products-url';
+import { parseProductsScreen } from '@/features/products/products-screen-query';
 import { requireSession } from '@/lib/require-session';
 
 export default async function ProductsPage({

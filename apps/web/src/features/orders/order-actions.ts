@@ -1,8 +1,5 @@
-import {
-  editableOrderStages,
-  editablePaymentStatuses,
-  type OrderSummary,
-} from '@dakly/contracts/orders';
+import { editableOrderStages, editablePaymentStatuses } from '@dakly/contracts/order-lists';
+import type { OrderSummary } from '@dakly/contracts/orders';
 
 export function canChangeOrderStage(
   order: Pick<OrderSummary, 'source'>,

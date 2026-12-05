@@ -1,12 +1,5 @@
-import { z } from 'zod';
-
-import { shippingLabelOrderIdsSchema } from '@dakly/contracts/order-shipping-labels';
-import {
-  orderScreenQuerySchema,
-  orderTabs,
-  type OrderListQuery,
-  type OrderStage,
-} from '@dakly/contracts/orders';
+import { orderTabs } from '@dakly/contracts/order-lists';
+import type { OrderListQuery, OrderStage } from '@dakly/contracts/orders';
 
 // Inquiries are chats, not orders, so that tab has its own address value. Pending is the orders
 // waiting for an advance, which the list already filters by payment status.
@@ -15,26 +8,6 @@ export type OrdersNavigationQuery = OrderListQuery & {
   labelOrderIds?: string[];
   tab?: 'inquiries';
 };
-
-type RawQuery = Record<string, string | string[] | undefined>;
-
-const ordersNavigationSchema = orderScreenQuerySchema.safeExtend({
-  labelOrderIds: shippingLabelOrderIdsSchema.optional(),
-  tab: z.literal('inquiries').optional(),
-});
-
-export function parseOrdersScreen(raw: RawQuery) {
-  const parsed = ordersNavigationSchema.safeParse(raw);
-  if (!parsed.success) return undefined;
-  const { selected, labelOrderIds, tab, ...query } = parsed.data;
-  const chosen = Boolean(query.alert || tab || query.paymentStatus);
-  return {
-    query: { ...query, stage: query.stage ?? (chosen ? undefined : ('to_confirm' as const)) },
-    selected,
-    labelOrderIds,
-    tab,
-  };
-}
 
 // No tab is current for the alert views and the cancelled orders filter.
 export function currentOrderTab(query: OrdersNavigationQuery): OrderTab | undefined {

@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import type { OrderListQuery } from '@dakly/contracts/orders';
 
 import { ordersSearch } from './api/orders';
-import { currentOrderTab, orderTabQuery, parseOrdersScreen } from './orders-url';
+import { parseOrdersScreen } from './orders-screen-query';
+import { currentOrderTab, orderTabQuery } from './orders-url';
 
 it('restores selected label IDs independently of order filters and the drawer', () => {
   const first = '018fffa0-1000-7000-8000-000000000001';

@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 
 import type { OrderTabCounts } from '@dakly/contracts/order-inquiries';
-import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-labels';
+import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-label-limit';
 import { TableCard } from '@dakly/ui/table';
 import { TabsContent } from '@dakly/ui/tabs';
 

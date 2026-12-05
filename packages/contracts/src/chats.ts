@@ -2,8 +2,11 @@ import { z } from 'zod';
 
 import { chatChannels } from './channels';
 import { notCustomerReasons, type ContactKind } from './contacts';
+import { conversationFolders, conversationStates } from './conversation-lists';
 import { confirmProductPhotoSchema } from './products';
 import { searchText } from './search-text';
+
+export { conversationFolders, conversationStates };
 
 export const conversationStatuses = ['open', 'needs_you', 'later', 'done'] as const;
 export const conversationResponders = ['ai', 'human', 'paused'] as const;
@@ -191,19 +194,6 @@ export const conversationMessageListQuerySchema = z.strictObject({
 });
 
 export const conversationSorts = ['recent', 'needs_you', 'unread', 'waiting'] as const;
-// The Inbox folders. Snoozed and Resolved are states, not folders: see conversationStates.
-export const conversationFolders = [
-  'all',
-  'mine',
-  'unassigned',
-  'unreplied',
-  'ai_handling',
-  'order_request',
-  'not_customers',
-  'spam',
-] as const;
-// Open covers needs_you, Snoozed is later and Resolved is done.
-export const conversationStates = ['open', 'snoozed', 'resolved'] as const;
 const conversationCursorSchema = z.union([
   messageCursorSchema,
   z.templateLiteral(['none_', z.uuid()]),

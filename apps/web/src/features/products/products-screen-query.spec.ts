@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseProductsScreen } from './products-url';
+import { parseProductsScreen } from './products-screen-query';
 
 const cursor = '019c01ea-cf15-7d31-a7f5-d73d66007ae4';
 

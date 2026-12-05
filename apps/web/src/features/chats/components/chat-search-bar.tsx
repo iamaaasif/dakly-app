@@ -2,7 +2,7 @@
 import { ArrowUpDown, Inbox, MessageSquare, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import { conversationFolders, conversationStates } from '@dakly/contracts/chats';
+import { conversationFolders, conversationStates } from '@dakly/contracts/conversation-lists';
 import { Button } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 import { Input } from '@dakly/ui/input';
@@ -14,11 +14,11 @@ import { useConversationAssignees, useConversationLabels } from '../api/conversa
 import {
   chatFolderLabels,
   chatSortLabels,
-  chatSorts,
   chatStateLabels,
   chatsHref,
   type ChatScreenQuery,
 } from '../chat-filters';
+import { chatSorts } from '../chat-screen-constants';
 import { ChatChannelFilter } from './chat-channel-filter';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { useUrlRouter } from '@/lib/use-url-query';

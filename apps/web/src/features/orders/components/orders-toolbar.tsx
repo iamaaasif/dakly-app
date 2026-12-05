@@ -1,4 +1,4 @@
-import { orderSorts, orderSources } from '@dakly/contracts/orders';
+import { orderSorts, orderSources } from '@dakly/contracts/order-lists';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dakly/ui/select';
 
 import { ordersSearch } from '../api/orders';

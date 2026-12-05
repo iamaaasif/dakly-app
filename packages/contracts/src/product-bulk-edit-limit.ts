@@ -1,0 +1,1 @@
+export const MAX_BULK_EDIT_PRODUCTS = 100;

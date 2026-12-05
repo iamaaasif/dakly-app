@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
+import { publicOrderLinksAvailable } from './order-link-availability';
 import { bdMobileSchema } from './phone';
 
-export const publicOrderLinksAvailable = false;
+export { publicOrderLinksAvailable };
 
 export const orderLinkSlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{2,39}$/);
 const orderLinkAddress = {

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { agentViewSchema } from '@/features/chats/agent-tabs';
+import { agentViewSchema } from '@/features/chats/agent-view-schema';
 import { AiAgentScreen } from '@/features/chats/components/ai-agent-screen';
 import { requireSession } from '@/lib/require-session';
 

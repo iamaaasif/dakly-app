@@ -1,5 +1,4 @@
 'use client';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
@@ -13,17 +12,21 @@ import {
 } from 'react-hook-form';
 
 import type { ConversationResponse } from '@dakly/contracts/chats';
-import {
-  createConversationOrderFormSchema,
-  type CreateConversationOrderInput,
-  type CreateConversationOrderValues,
+import type {
+  CreateConversationOrderInput,
+  CreateConversationOrderValues,
 } from '@dakly/contracts/orders';
 import { Button } from '@dakly/ui/button';
 
 import { chatsKeys } from '../api/chats-keys';
 import { MakeOrderFields } from './make-order-fields';
+import { lazyZodResolver } from '@/lib/lazy-zod-resolver';
 import { useCreateOrder } from '@/lib/order-entry/create-order';
 import { useStoreRequest } from '@/lib/store-request';
+
+const orderFormResolver = lazyZodResolver(() =>
+  import('@dakly/contracts/orders').then((m) => m.createConversationOrderFormSchema),
+);
 
 type MakeOrderFormProps = {
   conversation: ConversationResponse;
@@ -52,7 +55,7 @@ export function MakeOrderForm({ conversation, contactPhone, onAskMissing }: Make
     `/conversations/${conversation.id}/orders`,
   );
   const form = useForm<CreateConversationOrderValues, undefined, CreateConversationOrderInput>({
-    resolver: zodResolver(createConversationOrderFormSchema),
+    resolver: orderFormResolver,
     defaultValues: {
       recipient: {
         name: conversation.contactName ?? '',

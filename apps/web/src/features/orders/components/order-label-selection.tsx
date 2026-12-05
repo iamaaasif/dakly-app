@@ -1,7 +1,7 @@
 import { Printer } from 'lucide-react';
 import Link from 'next/link';
 
-import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-labels';
+import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-label-limit';
 import { Button, buttonVariants } from '@dakly/ui/button';
 
 import { useSessionContext } from '@/lib/session-context';

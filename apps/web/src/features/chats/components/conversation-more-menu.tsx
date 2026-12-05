@@ -1,19 +1,10 @@
 'use client';
-import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
-import {
-  markNotCustomerSchema,
-  type ConversationResponse,
-  type MarkNotCustomerInput,
-} from '@dakly/contracts/chats';
-import {
-  notCustomerReasons,
-  setContactBlockedSchema,
-  type SetContactBlockedInput,
-} from '@dakly/contracts/contacts';
+import type { ConversationResponse, MarkNotCustomerInput } from '@dakly/contracts/chats';
+import { notCustomerReasons, type SetContactBlockedInput } from '@dakly/contracts/contacts';
 import { Button } from '@dakly/ui/button';
 import { DropdownMenuItem } from '@dakly/ui/dropdown-menu';
 import { RowActionsMenu } from '@dakly/ui/row-actions-menu';
@@ -22,6 +13,7 @@ import { useChatContact } from '../api/chat-contact';
 import { useMarkNotCustomer, useSetChatContactBlocked } from '../api/conversation-actions';
 import { SessionDialog } from '@/components/session-dialog';
 import { formError } from '@/lib/form-error';
+import { lazyZodResolver } from '@/lib/lazy-zod-resolver';
 import { useSessionContext } from '@/lib/session-context';
 
 const reasonLabels: Record<MarkNotCustomerInput['reason'], string> = {
@@ -32,6 +24,13 @@ const reasonLabels: Record<MarkNotCustomerInput['reason'], string> = {
   spam: 'Spam',
   other: 'Other',
 };
+
+const blockResolver = lazyZodResolver(() =>
+  import('@dakly/contracts/contacts').then((m) => m.setContactBlockedSchema),
+);
+const markResolver = lazyZodResolver(() =>
+  import('@dakly/contracts/chats').then((m) => m.markNotCustomerSchema),
+);
 
 type MoreAction = 'classify' | 'block' | 'unblock';
 
@@ -140,7 +139,7 @@ function ContactBlockDialog({
   const update = useSetChatContactBlocked(contactId);
   const blocking = action === 'block';
   const form = useForm<SetContactBlockedInput>({
-    resolver: zodResolver(setContactBlockedSchema),
+    resolver: blockResolver,
     defaultValues: { isBlocked: blocking },
   });
   const submit = form.handleSubmit(async (values) => {
@@ -189,7 +188,7 @@ function ContactBlockDialog({
 
 function MarkNotCustomerDialog({ id, close }: { id: string; close: () => void }) {
   const mark = useMarkNotCustomer(id);
-  const form = useForm<MarkNotCustomerInput>({ resolver: zodResolver(markNotCustomerSchema) });
+  const form = useForm<MarkNotCustomerInput>({ resolver: markResolver });
   const submit = form.handleSubmit(async (values) => {
     try {
       await mark.mutateAsync(values);

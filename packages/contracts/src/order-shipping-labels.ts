@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { maxOrderShippingLabels } from './order-shipping-label-limit';
 import type { OrderDetail } from './orders';
 
-export const maxOrderShippingLabels = 100;
+export { maxOrderShippingLabels };
+
 export const shippingLabelsPhoneRequired = 'You need full phone access to print labels';
 
 export const shippingLabelOrderIdsSchema = z

@@ -8,19 +8,24 @@ import { cn } from '@dakly/ui/cn';
 import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useChatChannels } from '../api/chat-channels';
-import { chatScreenQuerySchema, type ChatScreenQuery } from '../chat-filters';
+import type { ChatScreenQuery } from '../chat-filters';
 import { ChatFolders } from './chat-folders';
 import { ChatList } from './chat-list';
 import { ChatToolbar } from './chat-search-bar';
 import { ConnectChannelEmpty } from './connect-channel-empty';
 import { ConversationPanel } from './conversation-panel';
 import { useCollapsedShellNavigation } from '@/components/shell-navigation-collapse';
-import { useUrlQuery } from '@/lib/use-url-query';
+import { useLazyUrlQuery } from '@/lib/use-url-query';
 
 const CommentsView = dynamic(() => import('./comments-view').then((m) => m.CommentsView));
 
+const loadChatScreenParser = () =>
+  import('../chat-screen-query').then(
+    (m) => (raw: Record<string, string>) => m.chatScreenQuerySchema.safeParse(raw).data,
+  );
+
 export function ChatsScreen({ query: initial }: { query: ChatScreenQuery }) {
-  const query = useUrlQuery(initial, (raw) => chatScreenQuerySchema.safeParse(raw).data);
+  const query = useLazyUrlQuery(initial, loadChatScreenParser);
   const folders = useInboxFolders();
   const connections = useChatChannels();
   const connectionsAnswered = useRef(false);

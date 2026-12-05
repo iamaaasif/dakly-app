@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 import { OrdersScreen } from '@/features/orders/components/orders-screen';
-import { parseOrdersScreen } from '@/features/orders/orders-url';
+import { parseOrdersScreen } from '@/features/orders/orders-screen-query';
 import { requireSession } from '@/lib/require-session';
 
 export default async function OrdersPage({

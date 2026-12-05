@@ -3,9 +3,9 @@ import { type FormEvent, type RefObject } from 'react';
 import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
+import { couriers } from '@dakly/contracts/order-lists';
 import {
   codCollectedSchema,
-  couriers,
   dispatchOrderSchema,
   orderStageChangeSchema,
   partialDeliveryFormSchema,

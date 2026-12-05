@@ -1,9 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 
-import {
-  productPhotoUploadSchema,
-  type ConfirmProductPhotoInput,
-  type ProductPhotoUploadResponse,
+import type {
+  ConfirmProductPhotoInput,
+  ProductPhotoUploadResponse,
 } from '@dakly/contracts/products';
 
 import { useStoreRequest } from '@/lib/store-request';
@@ -14,6 +13,7 @@ export function useUploadChatPhoto(conversationId: string) {
   return useMutation({
     gcTime: 0,
     mutationFn: async (file: File): Promise<ConfirmProductPhotoInput> => {
+      const { productPhotoUploadSchema } = await import('@dakly/contracts/products');
       const parsed = productPhotoUploadSchema.safeParse({
         contentType: file.type,
         sizeBytes: file.size,
