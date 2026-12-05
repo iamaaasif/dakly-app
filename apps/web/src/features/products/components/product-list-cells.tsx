@@ -88,6 +88,7 @@ export function ProductStock({
               <button
                 key={variant.id}
                 type="button"
+                data-adjust-variant={variant.id}
                 className={cn(
                   chipClass,
                   stockTone(variant),

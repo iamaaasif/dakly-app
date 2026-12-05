@@ -75,7 +75,10 @@ export function ProductsScreen(initial: ProductsScreenProps) {
         <SelectedRestock
           products={products.data}
           variantId={canEdit ? adjust : undefined}
-          onClose={() => router.replace(listHref)}
+          onClose={() => {
+            router.replace(listHref);
+            if (adjust) returnFocusToStockChip(adjust);
+          }}
         />
       </main>
     </StorePage>
@@ -115,6 +118,16 @@ function AssistantChange({ canEdit }: { canEdit: boolean }) {
       onClose={() => handOffProductChange(undefined)}
     />
   );
+}
+
+// The list shows the table or the cards for the screen size, so after a resize the button that
+// opened the dialog may be gone. Focus goes to the one on screen.
+function returnFocusToStockChip(variantId: string) {
+  window.setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const chips = document.querySelectorAll<HTMLElement>(`[data-adjust-variant="${variantId}"]`);
+    [...chips].find((chip) => chip.offsetParent !== null)?.focus();
+  }, 0);
 }
 
 type SelectedRestockProps = {
