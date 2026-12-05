@@ -109,7 +109,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold">Test Dakly AI with your knowledge</h2>
-          <Button variant="link" onClick={chat.reset}>
+          <Button variant="link" size="sm" onClick={chat.reset}>
             Reset test
           </Button>
         </div>
@@ -122,7 +122,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
             <Button
               key={example}
               variant="secondary"
-              className="min-h-8 rounded-full bg-primary-soft px-3 py-1 text-sm"
+              className="min-h-8 rounded-full border-0 bg-primary-soft px-3 py-1 text-sm hover:bg-primary-soft"
               disabled={chat.pending}
               onClick={() => chat.send(example)}
             >
