@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AutomationExitReason } from '@dakly/contracts/automations';
 import type { AutomationGraph, AutomationStep } from '@dakly/contracts/automations/graph';
+import { backInStockProductField } from '@dakly/contracts/automations/text';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 
 import type { TagChange } from '../contacts/contacts.service';
@@ -351,8 +352,14 @@ export function sendLateness(
 export function requiresSendReview(step: SendStep, approved: boolean): boolean {
   return (
     !approved &&
-    step.reviewBeforeSending &&
+    (step.reviewBeforeSending || usesBackInStockProduct(step.message)) &&
     step.channels.some((channel) => releaseOneMessagingChannels.includes(channel))
+  );
+}
+
+function usesBackInStockProduct({ text, messengerText, whatsappTemplate }: SendStep['message']) {
+  return [text, messengerText, ...(whatsappTemplate?.variables ?? [])].some((value) =>
+    value?.includes(backInStockProductField),
   );
 }
 

@@ -64,6 +64,10 @@ export class RestockRequestsService {
     return { items, nextCursor: rows.length > query.limit ? items.at(-1)!.id : null };
   }
 
+  latestAvailableWaitingProductName(storeId: string, contactId: string) {
+    return this.repository.latestAvailableWaitingProductName(storeId, contactId);
+  }
+
   async waitingByProduct(storeId: string, productId: string): Promise<RestockWaitingResponse> {
     return { items: await this.repository.countWaitingByVariant(storeId, productId) };
   }

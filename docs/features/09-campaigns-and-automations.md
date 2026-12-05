@@ -600,6 +600,8 @@ Use `{last_product}` in a Messenger, Instagram or WhatsApp message or an approve
 
 Use `{recommended_product}` to insert the name of a different active product in the category of the most recently delivered item. Use `{bought_together_product}` to recommend an item often delivered in the same order as that purchased variant. Dakly checks the first 50 catalogue results for the category and the eight variants most often delivered with the purchase. If no checked candidate is active and in stock, the send step stops before dispatch. Both fields insert a product name without a price or link.
 
+`{back_in_stock_product}` inserts the name from the recipient’s most recent waiting request for an active, stock-tracked product whose requested variant is active and has units available. A chat send using this field waits for approval in Needs review. It checks availability at send time and stops before dispatch if it cannot fill the field. Restocking does not start a workflow or change the Products approval flow.
+
 ### Workflow reply and link tap rules (CAMP-14)
 
 An event wait names an earlier send step and a timeout. A reply qualifies when the customer sends it after that message in the same conversation. A tracked link qualifies on its first tap when the link belongs to that exact send. A matching event received during the wait makes the run ready for the next sweep. The run continues at the timeout when no event matches.

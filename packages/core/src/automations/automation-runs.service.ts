@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { AuditEntry } from '@dakly/contracts/audit';
 import type { AutomationStep } from '@dakly/contracts/automations/graph';
+import { backInStockProductField } from '@dakly/contracts/automations/text';
 import { releaseOneMessagingChannels } from '@dakly/contracts/channels';
 import { countSmsParts } from '@dakly/contracts/sms';
 
@@ -305,6 +306,8 @@ export class AutomationRunsService {
         checked.route,
         { sentAt: at, firstTriedAt },
       );
+    if (step.message.text.includes(backInStockProductField))
+      return { outcome: 'message_unavailable', problem: 'This product field needs a chat' };
     return this.reserveFirstSend(
       { storeId, claim, contactId, orderId: facts.orderId, step, destination },
       facts,

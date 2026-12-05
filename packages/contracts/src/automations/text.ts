@@ -3,6 +3,8 @@
 export const orderTextFields = ['order_number', 'order_total', 'confirm_link'] as const;
 type OrderTextField = (typeof orderTextFields)[number];
 
+export const backInStockProductField = '{back_in_stock_product}';
+
 const FIELD = /\{(\w+)\}/g;
 
 function isOrderField(name: string): name is OrderTextField {
