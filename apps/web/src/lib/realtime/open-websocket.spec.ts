@@ -57,13 +57,14 @@ describe('openWebSocket', () => {
     expect(JSON.parse(socket.sent[0]!)).toEqual({ type: 'resume' });
   });
 
-  it('is open only after the server says ready, and passes live frames on', () => {
+  it('is open only after the server says ready, and passes live frames on', async () => {
     const { socket, events } = connect();
     socket.onopen?.();
     socket.receive({ type: 'notification', id: ROW, data: { id: ROW } });
     socket.receive({ type: 'ready' });
     socket.receive({ type: 'inbox', data: { conversationId: CHAT } });
     socket.receive({ type: 'heartbeat' });
+    await vi.dynamicImportSettled();
     expect(events).toEqual([
       { type: 'frame', frame: { type: 'notification', id: ROW, data: { id: ROW } } },
       { type: 'open' },
@@ -75,9 +76,10 @@ describe('openWebSocket', () => {
     ['text that is not JSON', 'hello'],
     ['a frame of an unknown type', { type: 'typing' }],
     ['an inbox frame with a bad id', { type: 'inbox', data: { conversationId: '12' } }],
-  ])('ignores %s', (_name, frame) => {
+  ])('ignores %s', async (_name, frame) => {
     const { socket, events } = connect();
     socket.receive(frame);
+    await vi.dynamicImportSettled();
     expect(events).toEqual([]);
   });
 

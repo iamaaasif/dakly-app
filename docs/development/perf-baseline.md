@@ -119,3 +119,16 @@ Main-thread blocking after first paint, measured in Playwright at 360 x 640, 4x 
 `/chats` did not move: the list, conversation, composer and customer panel are all on screen at first paint, so little of it can leave the first load. LCP on `/dashboard` (about 3.9 s) and `/chats` (about 4.8 s) is unchanged because it waits on data, not on script size. That is the next piece of work.
 
 What now loads on demand: the AI agent tabs, comments view, template reply panel, order detail sheet, order export menu, product import, quick add and bulk edit dialogs, the six analytics report tabs other than overview, the three campaign channel drafts, the notification list and the Ask Dakly panel.
+
+## After POL-14 (app shell)
+
+Same machine and method as above, but measured with the browser test fixture shop (no seeded rows), Playwright at 360 x 640, 4x CPU slowdown, slow 4G, median of 5 runs. The baseline was re-measured the same way from `main` for the comparison. Total blocking time on a shared machine varies by 200 ms or more between runs, so only the JavaScript size is a firm result.
+
+| Route        | Gzip JS before | Gzip JS after | TBT ms before | TBT ms after | Worst tap ms before | Worst tap ms after |
+| ------------ | -------------- | ------------- | ------------- | ------------ | ------------------- | ------------------ |
+| `/dashboard` | 323            | 229           | 542           | 449          | 416                 | 288                |
+| `/chats`     | 417            | 417           | 582           | 523          | 264                 | 192                |
+| `/orders`    | 395            | 395           | 717           | 731          | 160                 | 192                |
+| `/products`  | 357            | 357           | 659           | 484          | 280                 | 176                |
+
+The shell no longer loads zod: the realtime socket loaded the frame schema on start-up, and contracts ships zod as CommonJS, so all 96 KB gzip came with it. The schema now loads when the first notification or inbox frame arrives. Orders, chats and products still load zod for their own contracts imports; see the contracts entry in [frontend-polish-backend-todo.md](frontend-polish-backend-todo.md).
