@@ -1,3 +1,5 @@
+import { useDeferredValue } from 'react';
+
 import { maxOrderShippingLabels } from '@dakly/contracts/order-shipping-labels';
 import type { OrderListItem } from '@dakly/contracts/orders';
 import { QueryError } from '@dakly/ui/query-error';
@@ -82,27 +84,27 @@ type OrderItemsProps = {
   onToggleLabel: (id: string) => void;
 };
 
+// The rows below the first screen draw in a second, interruptible pass, so opening a cached tab
+// answers the tap at once instead of waiting for fifty rows.
+const firstScreenRows = 8;
+
 function OrderItems({ items, query, onToggleLabel }: OrderItemsProps) {
+  const shown = useDeferredValue(items, items.slice(0, firstScreenRows));
   const store = useSessionContext().data?.currentStore;
   const selectedIds = new Set(query.labelOrderIds);
   const atLimit = selectedIds.size >= maxOrderShippingLabels;
   return (
     <ul aria-label="Orders" className="divide-y divide-border">
-      {items.map((order) => (
+      {shown.map((order) => (
         <OrderRow
           key={order.id}
           order={order}
           href={`/orders?${ordersSearch({ ...query, selected: order.id })}`}
           canEdit={store?.canEditOrders ?? false}
-          selection={
-            store?.canPrintShippingLabels
-              ? {
-                  checked: selectedIds.has(order.id),
-                  disabled: atLimit && !selectedIds.has(order.id),
-                  onToggle: () => onToggleLabel(order.id),
-                }
-              : undefined
-          }
+          selectable={store?.canPrintShippingLabels ?? false}
+          checked={selectedIds.has(order.id)}
+          disabled={atLimit && !selectedIds.has(order.id)}
+          onToggle={onToggleLabel}
         />
       ))}
     </ul>

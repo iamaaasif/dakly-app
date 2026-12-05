@@ -1,11 +1,9 @@
 import { Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { MouseEvent } from 'react';
+import { memo, useDeferredValue, useSyncExternalStore, type MouseEvent } from 'react';
 
-import { formatMoney } from '@dakly/contracts/money';
 import type { ProductListItem, ProductResponse, ProductReadiness } from '@dakly/contracts/products';
-import { Badge } from '@dakly/ui/badge';
 import { Button } from '@dakly/ui/button';
 import { Checkbox } from '@dakly/ui/checkbox';
 import { cn } from '@dakly/ui/cn';
@@ -19,9 +17,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 import type { ProductColumn } from '../product-columns';
 import { readinessLabels } from '../product-labels';
-import { firstVariantProfitPercent, productPriceRange } from '../product-prices';
 import { ProductActions } from './product-actions';
-import { ProductThumbnail } from './product-thumbnail';
+import {
+  ProductIdentity,
+  ProductPrice,
+  ProductStock,
+  ProductVisibility,
+} from './product-list-cells';
 
 export type ProductSelection = {
   selectedIds: ReadonlySet<string>;
@@ -37,8 +39,15 @@ type ProductListProps = {
   onAdjust?: (variantId: string) => void;
   selection?: ProductSelection;
 };
-type RowProps = Omit<ProductListProps, 'products' | 'readiness' | 'onReadiness'> & {
+// A row gets plain values and stable handlers, so ticking one box redraws one row.
+type RowProps = {
   product: ProductListItem;
+  columns: ProductColumn[];
+  onAdjust?: (variantId: string) => void;
+  selectable: boolean;
+  selected: boolean;
+  onToggle?: ProductSelection['onToggle'];
+  onProductChanged?: ProductSelection['onProductChanged'];
 };
 
 const readinessFilters: ProductReadiness[] = [
@@ -49,25 +58,66 @@ const readinessFilters: ProductReadiness[] = [
   'hidden',
 ];
 
+const desktopQuery = '(min-width: 48rem)';
+
+function subscribeToLayout(onChange: () => void) {
+  if (!window.matchMedia) return () => undefined;
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+// Only the layout on screen is drawn. Both are drawn until the browser is known, so the first
+// paint matches the server.
+function useProductLayout() {
+  return useSyncExternalStore(
+    subscribeToLayout,
+    () => {
+      if (!window.matchMedia) return 'both';
+      return window.matchMedia(desktopQuery).matches ? 'table' : 'cards';
+    },
+    () => 'both',
+  );
+}
+
+// Rows below the first screen draw in a second, interruptible pass, so a tap on a filter or page
+// answers at once.
+const firstScreenProducts = 8;
+
 export function ProductList(props: ProductListProps) {
-  const { products } = props;
+  const { columns, onAdjust, selection } = props;
+  const products = useDeferredValue(props.products, props.products.slice(0, firstScreenProducts));
+  const layout = useProductLayout();
+  const rowProps = (product: ProductListItem): RowProps => ({
+    product,
+    columns,
+    onAdjust,
+    selectable: Boolean(selection),
+    selected: selection?.selectedIds.has(product.id) ?? false,
+    onToggle: selection?.onToggle,
+    onProductChanged: selection?.onProductChanged,
+  });
   return (
     <>
-      <div className="hidden md:block">
-        <Table bare aria-label="Products">
-          <ProductTableHead {...props} />
-          <TableBody>
-            {products.map((product) => (
-              <ProductRow key={product.id} product={product} {...props} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ul aria-label="Products" className="divide-y divide-border md:hidden">
-        {products.map((product) => (
-          <ProductCard key={product.id} product={product} {...props} />
-        ))}
-      </ul>
+      {layout === 'cards' ? null : (
+        <div className="hidden md:block">
+          <Table bare aria-label="Products">
+            <ProductTableHead {...props} />
+            <TableBody>
+              {products.map((product) => (
+                <ProductRow key={product.id} {...rowProps(product)} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {layout === 'table' ? null : (
+        <ul aria-label="Products" className="divide-y divide-border md:hidden">
+          {products.map((product) => (
+            <ProductCard key={product.id} {...rowProps(product)} />
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -147,13 +197,18 @@ function ReadinessFilter({
   );
 }
 
-function SelectProduct({ product, selection }: Pick<RowProps, 'product' | 'selection'>) {
-  if (!selection) return null;
+function SelectProduct({
+  product,
+  selectable,
+  selected,
+  onToggle,
+}: Pick<RowProps, 'product' | 'selectable' | 'selected' | 'onToggle'>) {
+  if (!selectable) return null;
   return (
     <Checkbox
       aria-label={`Select ${product.name}`}
-      checked={selection.selectedIds.has(product.id)}
-      onCheckedChange={() => selection.onToggle(product)}
+      checked={selected}
+      onCheckedChange={() => onToggle?.(product)}
     />
   );
 }
@@ -168,13 +223,26 @@ function useOpenProduct(productId: string) {
   };
 }
 
-function ProductRow({ product, columns, onAdjust, selection }: RowProps) {
+const ProductRow = memo(function ProductRow({
+  product,
+  columns,
+  onAdjust,
+  selectable,
+  selected,
+  onToggle,
+  onProductChanged,
+}: RowProps) {
   const open = useOpenProduct(product.id);
   return (
     <TableRow className="h-[72px] cursor-pointer" onClick={open}>
-      {selection ? (
+      {selectable ? (
         <TableCell className="w-12 pl-4">
-          <SelectProduct product={product} selection={selection} />
+          <SelectProduct
+            product={product}
+            selectable={selectable}
+            selected={selected}
+            onToggle={onToggle}
+          />
         </TableCell>
       ) : null}
       <TableCell>
@@ -197,14 +265,25 @@ function ProductRow({ product, columns, onAdjust, selection }: RowProps) {
       ) : null}
       {onAdjust ? (
         <TableCell className="pr-4">
-          <ProductRowActions product={product} onAdjust={onAdjust} selection={selection} />
+          <ProductRowActions
+            product={product}
+            onAdjust={onAdjust}
+            onProductChanged={onProductChanged}
+          />
         </TableCell>
       ) : null}
     </TableRow>
   );
-}
+});
 
-function ProductCard({ product, onAdjust, selection }: RowProps) {
+const ProductCard = memo(function ProductCard({
+  product,
+  onAdjust,
+  selectable,
+  selected,
+  onToggle,
+  onProductChanged,
+}: RowProps) {
   const open = useOpenProduct(product.id);
   return (
     <li
@@ -212,7 +291,12 @@ function ProductCard({ product, onAdjust, selection }: RowProps) {
       onClick={open}
     >
       <div className="flex items-start gap-3">
-        <SelectProduct product={product} selection={selection} />
+        <SelectProduct
+          product={product}
+          selectable={selectable}
+          selected={selected}
+          onToggle={onToggle}
+        />
         <ProductIdentity product={product} />
         <div className="ml-auto shrink-0 text-right">
           <ProductPrice product={product} />
@@ -222,12 +306,16 @@ function ProductCard({ product, onAdjust, selection }: RowProps) {
       <div className="flex items-center justify-between gap-2">
         <ProductVisibility product={product} />
         {onAdjust ? (
-          <ProductRowActions product={product} onAdjust={onAdjust} selection={selection} />
+          <ProductRowActions
+            product={product}
+            onAdjust={onAdjust}
+            onProductChanged={onProductChanged}
+          />
         ) : null}
       </div>
     </li>
   );
-}
+});
 
 function lowestStockVariant(variants: ProductResponse['variants']) {
   const first = variants[0];
@@ -238,8 +326,8 @@ function lowestStockVariant(variants: ProductResponse['variants']) {
 function ProductRowActions({
   product,
   onAdjust,
-  selection,
-}: Pick<RowProps, 'product' | 'onAdjust' | 'selection'>) {
+  onProductChanged,
+}: Pick<RowProps, 'product' | 'onAdjust' | 'onProductChanged'>) {
   const variant = product.isStockTracked ? lowestStockVariant(product.variants) : undefined;
   return (
     <div className="flex items-center justify-end gap-3">
@@ -265,116 +353,9 @@ function ProductRowActions({
       <ProductActions
         product={product}
         presentation="menu"
-        onArchived={() => selection?.onProductChanged(product.id, null)}
-        onHidden={(saved) => selection?.onProductChanged(saved.id, saved)}
+        onArchived={() => onProductChanged?.(product.id, null)}
+        onHidden={(saved) => onProductChanged?.(saved.id, saved)}
       />
-    </div>
-  );
-}
-
-type ProductPartProps = { product: ProductListItem };
-
-function ProductVisibility({ product }: ProductPartProps) {
-  const active = product.status === 'active';
-  return (
-    <Badge variant={active ? 'success' : 'neutral'} className="rounded-full px-2.5">
-      {active ? 'Active' : 'Draft'}
-    </Badge>
-  );
-}
-
-function ProductIdentity({ product }: ProductPartProps) {
-  const subtitle = [product.category, product.code].filter(Boolean).join(' · ');
-  return (
-    <Link
-      href={`/products/${product.id}`}
-      aria-label={product.name}
-      className="flex min-w-0 items-center gap-3"
-    >
-      <ProductThumbnail product={product} />
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-text">
-          <span className="break-words">{product.name}</span>
-          {product.source === 'chat' ? (
-            <Badge variant="info" size="sm" className="rounded-sm whitespace-nowrap">
-              Found in chats
-            </Badge>
-          ) : null}
-        </p>
-        {subtitle ? <p className="text-xs break-words text-text-muted">{subtitle}</p> : null}
-      </div>
-    </Link>
-  );
-}
-
-function ProductPrice({ product }: ProductPartProps) {
-  const price = productPriceRange(product);
-  if (!price) return <span className="font-semibold text-danger">No price</span>;
-  const profit = firstVariantProfitPercent(product);
-  return (
-    <div className="space-y-0.5 tabular-nums">
-      <p className="font-semibold text-text">{price}</p>
-      {product.compareAtPricePoisha !== null ? (
-        <del className="block text-xs text-text-muted">
-          {formatMoney(product.compareAtPricePoisha)}
-        </del>
-      ) : null}
-      {profit ? <p className="text-xs font-medium text-success">{profit}</p> : null}
-    </div>
-  );
-}
-
-// A product with no options has one default variant, which the design shows as "Stock N".
-function stockChipName(product: ProductListItem, variant: ProductResponse['variants'][number]) {
-  return product.variants.length === 1 && variant.isDefault ? 'Stock' : variant.title;
-}
-
-function stockTone(variant: ProductResponse['variants'][number]) {
-  if (variant.available <= 0) return 'bg-danger-soft text-danger';
-  const low = variant.lowStockThreshold !== null && variant.available <= variant.lowStockThreshold;
-  return low ? 'bg-warning-soft text-warning' : 'bg-neutral-soft text-text';
-}
-
-function ProductStock({
-  product,
-  onAdjust,
-}: ProductPartProps & Pick<ProductListProps, 'onAdjust'>) {
-  const waiting = product.waitingToConfirmCount;
-  const chipClass =
-    'inline-flex min-h-6 max-w-full items-center rounded-sm px-2 text-xs font-medium wrap-anywhere tabular-nums';
-  return (
-    <div className="space-y-1.5">
-      {product.isStockTracked ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {product.variants.map((variant) => {
-            const label = `${stockChipName(product, variant)} ${variant.available}`;
-            return onAdjust ? (
-              <button
-                key={variant.id}
-                type="button"
-                className={cn(
-                  chipClass,
-                  stockTone(variant),
-                  'relative hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-x-2 max-md:after:-inset-y-3',
-                )}
-                aria-label={`Adjust stock for ${product.name}, ${variant.title}`}
-                onClick={() => onAdjust(variant.id)}
-              >
-                {label}
-              </button>
-            ) : (
-              <span key={variant.id} className={cn(chipClass, stockTone(variant))}>
-                {label}
-              </span>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="text-sm text-text-muted">Not tracked</p>
-      )}
-      {waiting > 0 ? (
-        <p className="text-xs text-text-muted tabular-nums">{waiting} waiting to confirm</p>
-      ) : null}
     </div>
   );
 }

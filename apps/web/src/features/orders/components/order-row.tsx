@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   type LucideIcon,
 } from 'lucide-react';
+import { memo } from 'react';
 
 import { formatMoney } from '@dakly/contracts/money';
 import type { OrderListItem, OrderSummary } from '@dakly/contracts/orders';
@@ -44,21 +45,33 @@ type OrderRowProps = {
   order: OrderListItem;
   href: string;
   canEdit: boolean;
-  selection?: { checked: boolean; disabled: boolean; onToggle: () => void };
+  selectable: boolean;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: (id: string) => void;
 };
 
 // The name link covers the whole row, so a tap anywhere opens the order. The tick box and the
 // action sit above it.
-export function OrderRow({ order, href, canEdit, selection }: OrderRowProps) {
+// Plain values and a stable handler keep the row from redrawing when another row is ticked.
+export const OrderRow = memo(function OrderRow({
+  order,
+  href,
+  canEdit,
+  selectable,
+  checked,
+  disabled,
+  onToggle,
+}: OrderRowProps) {
   return (
     <li className={rowClass}>
       <div className="relative z-10 flex items-center gap-2">
-        {selection ? (
+        {selectable ? (
           <Checkbox
             aria-label={`Select order #${order.number} for shipping labels`}
-            checked={selection.checked}
-            disabled={selection.disabled}
-            onCheckedChange={selection.onToggle}
+            checked={checked}
+            disabled={disabled}
+            onCheckedChange={() => onToggle(order.id)}
           />
         ) : null}
         <SourceTile source={order.source} />
@@ -90,7 +103,7 @@ export function OrderRow({ order, href, canEdit, selection }: OrderRowProps) {
       </div>
     </li>
   );
-}
+});
 
 function SourceTile({ source }: { source: OrderSummary['source'] }) {
   const style = sourceStyles[source];

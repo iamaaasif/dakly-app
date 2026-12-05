@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { ProductListQuery, ProductListResponse } from '@dakly/contracts/products';
 import { Button } from '@dakly/ui/button';
@@ -39,7 +39,10 @@ export function ProductsScreen(initial: ProductsScreenProps) {
   const router = useUrlRouter();
   const [quickAdding, setQuickAdding] = useState(false);
   const listHref = `/products?${productsSearch(query)}`;
-  const onAdjust = (id: string) => router.push(`${listHref}&adjust=${encodeURIComponent(id)}`);
+  const onAdjust = useCallback(
+    (id: string) => router.push(`${listHref}&adjust=${encodeURIComponent(id)}`),
+    [router, listHref],
+  );
   const canEdit = Boolean(session?.currentStore?.canEditProducts);
   const bulk = useBulkSelection(canEdit);
   const editActions = canEdit

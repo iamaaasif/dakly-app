@@ -119,3 +119,34 @@ Main-thread blocking after first paint, measured in Playwright at 360 x 640, 4x 
 `/chats` did not move: the list, conversation, composer and customer panel are all on screen at first paint, so little of it can leave the first load. LCP on `/dashboard` (about 3.9 s) and `/chats` (about 4.8 s) is unchanged because it waits on data, not on script size. That is the next piece of work.
 
 What now loads on demand: the AI agent tabs, comments view, template reply panel, order detail sheet, order export menu, product import, quick add and bulk edit dialogs, the six analytics report tabs other than overview, the three campaign channel drafts, the notification list and the Ask Dakly panel.
+
+## After POL-18 (tap and filter response)
+
+POL-18 measures the delay between a tap and the next paint (the INP of that interaction) for the main actions on `/chats`, `/orders` and `/products`, and removes the long tasks behind the slow ones.
+
+Method: Playwright with a 360 x 640 touch viewport, 4x CPU slowdown, production build, one shop with 300 chats (8 messages each), 120 products and 200 orders. Each action ran 5 times and the table gives the median in ms, with the slowest run in brackets. The browser's event timing gives the delay, and the largest event of one tap counts. `main` and this branch ran the same script on the same machine, one after the other. It is a shared cloud machine, so compare the two columns with each other.
+
+| Screen   | Action                      | Before ms | After ms  |
+| -------- | --------------------------- | --------- | --------- |
+| Chats    | Open a chat                 | 128 (192) | 88 (128)  |
+| Chats    | Send a reply                | 80 (96)   | 88 (96)   |
+| Chats    | Open the filter panel       | 192 (256) | 160 (288) |
+| Chats    | Open the assign menu        | 136 (192) | 128 (168) |
+| Orders   | Switch tab, filter the list | 112 (448) | 120 (192) |
+| Orders   | Open the order sheet        | 264 (312) | 160 (176) |
+| Orders   | Open the filters            | 104 (208) | 104 (152) |
+| Products | Open a product              | 32 (40)   | 32 (32)   |
+| Products | Open a row menu             | 208 (232) | 160 (320) |
+| Products | Tick a row                  | 224 (280) | 80 (96)   |
+
+Changing a chat's status was not measured: that tap needs a connected channel to finish, which the test shop does not have.
+
+What changed:
+
+- Chat, order and product rows are memoised and take plain values, so opening a chat or ticking one box redraws the rows that changed and not the whole list.
+- The products list drew the table and the phone cards at the same time and hid one with CSS. It now draws the one that fits the screen.
+- A cached orders tab or products page draws its first 8 rows at once and the rest in a second pass that the browser can interrupt. The worst tab switch fell from 448 ms to 192 ms.
+- The order sheet code loads when the browser is idle after the list paints, so the first tap on a row does not wait for it.
+- Chat and order rows show a pressed colour on touch. Links, buttons, tabs and menu items set `touch-action: manipulation`, so no tap waits for a double-tap zoom.
+
+Not changed: pricing, discounts, stock, requests and responses. Shots in `docs/design/evidence/pol-18/` (`*-before-*` from `main`, `*-after-*` from this branch, at 1440 and 360) differ by under 0.2 percent of pixels, from relative times and the order of products that were created in the same second.

@@ -20,9 +20,8 @@ import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
 
 // The sheet opens on a tap and the export menu on a click, so neither belongs in the first load.
-const OrderDetailSheet = dynamic(() =>
-  import('./order-detail-sheet').then((m) => m.OrderDetailSheet),
-);
+const loadOrderDetailSheet = () => import('./order-detail-sheet');
+const OrderDetailSheet = dynamic(() => loadOrderDetailSheet().then((m) => m.OrderDetailSheet));
 const OrderExportMenu = dynamic(() => import('./order-export-menu').then((m) => m.OrderExportMenu));
 
 type OrdersScreenProps = {
@@ -42,6 +41,11 @@ export function OrdersScreen(initial: OrdersScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const navigationQuery = { ...query, labelOrderIds, tab };
   const pendingListRefresh = orders.fetchStatus !== 'idle';
+  // Fetched once the list has painted, so the first tap on a row opens the sheet at once.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1500));
+    idle(() => void loadOrderDetailSheet());
+  }, []);
 
   return (
     <StorePage permission="canViewOrders">
