@@ -7,6 +7,7 @@ import { cn } from '@dakly/ui/cn';
 
 import { courierLabels, orderStageLabels } from '../order-labels';
 import { OrderItems } from './order-items';
+import { OrderLegacyReconciliation } from './order-legacy-reconciliation';
 import { OrderRefunds } from './order-refunds';
 import { OrderRiskBadge } from './order-risk-badge';
 import { OrderTimeline } from './order-timeline';
@@ -26,6 +27,7 @@ export function OrderDetails({ order, stageRef }: OrderDetailsProps) {
       <DeliveryDetails order={order} />
       <ParcelDetails order={order} />
       <OrderItems order={order} />
+      <OrderLegacyReconciliation key={order.id} orderId={order.id} />
       <OrderRefunds order={order} />
       <OrderTimeline timeline={order.timeline} />
     </div>

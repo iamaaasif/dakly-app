@@ -185,6 +185,26 @@ export type RecordedShopRefund = {
   amountPoisha: number;
 };
 
+export const reconcileLegacyOrderAdvanceSchema = z.strictObject({
+  manualAdvancePaidPoisha: z.int().nonnegative(),
+  evidenceReference: z
+    .string()
+    .trim()
+    .regex(
+      /^[\p{L}\p{N}][\p{L}\p{N}\p{M}._/-]{2,79}$/u,
+      'Enter the original order record or receipt reference',
+    ),
+});
+export type ReconcileLegacyOrderAdvance = z.infer<typeof reconcileLegacyOrderAdvanceSchema>;
+
+export type LegacyOrderReconciliation =
+  | { status: 'not_required' }
+  | { status: 'waiting_for_gateway'; unresolvedPayments: number }
+  | { status: 'needs_manual_evidence'; gatewayAdvancePoisha: number }
+  | { status: 'reconciled'; advancePaidPoisha: number; codAmountPoisha: number };
+
+export type LegacyOrderRecheckResult = { scheduledPayments: number };
+
 export type OrderPaymentLink = {
   id: string;
   gateway: (typeof paymentGateways)[number];

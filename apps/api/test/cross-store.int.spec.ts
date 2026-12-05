@@ -973,6 +973,91 @@ fixture('GET /orders/:orderId/payment-links', async () => {
   expect((await success(b, 'GET', `/orders/${id}/payment-links`, 200)).json()).toEqual([]);
 });
 
+const legacyReconciliationUrl = (id: string) => `/orders/${id}/payment-links/legacy-reconciliation`;
+const originalOrderAdvance = {
+  manualAdvancePaidPoisha: 1500,
+  evidenceReference: 'SHOP-RECEIPT-18',
+};
+
+async function orderWithLegacyNagad(shop: Shop, paid: boolean) {
+  const id = await order(shop);
+  const credentialId = await paymentCredential(shop);
+  const { id: intentId } = (
+    await success(shop, 'POST', `/orders/${id}/payment-links`, 201, {
+      gateway: 'nagad',
+      credentialId,
+      kind: 'advance',
+      amountPoisha: 3000,
+    })
+  ).json() as { id: string };
+  await f.admin.pool.query('update orders set manual_advance_paid_poisha=null where id=$1', [id]);
+  await f.admin.pool.query(
+    `update payment_intents set status=$2, gateway_payment_id=$3,
+      verified_amount_poisha=case when $4::boolean then amount_poisha end,
+      gateway_transaction_id=case when $4::boolean then $5::text end,
+      succeeded_at=case when $4::boolean then now() end where id=$1`,
+    [intentId, paid ? 'succeeded' : 'pending', `gw-${intentId}`, paid, `trx-${intentId}`],
+  );
+  return id;
+}
+
+fixture('GET /orders/:orderId/payment-links/legacy-reconciliation', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, false);
+  const result = await success(a, 'GET', legacyReconciliationUrl(own), 200);
+  expect(result.json()).toEqual({ status: 'waiting_for_gateway', unresolvedPayments: 1 });
+  await hidden(b, 'GET', legacyReconciliationUrl, own);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'GET', legacyReconciliationUrl(own))).statusCode).toBe(403);
+});
+
+fixture('POST /orders/:orderId/payment-links/legacy-reconciliation', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, true);
+  await hidden(b, 'POST', legacyReconciliationUrl, own, () => originalOrderAdvance);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect(
+    (await f.request(a.member, 'POST', legacyReconciliationUrl(own), originalOrderAdvance))
+      .statusCode,
+  ).toBe(403);
+  await success(a, 'POST', legacyReconciliationUrl(own), 400, {
+    ...originalOrderAdvance,
+    gatewayAdvancePoisha: 6000,
+  });
+  const result = await success(a, 'POST', legacyReconciliationUrl(own), 200, originalOrderAdvance);
+  expect(result.json()).toEqual({
+    status: 'reconciled',
+    advancePaidPoisha: 4500,
+    codAmountPoisha: 4500,
+  });
+  expect(await f.row('orders', own)).toMatchObject({ manual_advance_paid_poisha: 1500 });
+});
+
+fixture('POST /orders/:orderId/payment-links/legacy-reconciliation/recheck', async () => {
+  const { a, b } = await pair();
+  const own = await orderWithLegacyNagad(a, false);
+  const url = (id: string) => `${legacyReconciliationUrl(id)}/recheck`;
+  await hidden(b, 'POST', url, own);
+  await f.admin.pool.query("update memberships set built_in_role='support_agent' where id=$1", [
+    a.membership,
+  ]);
+  expect((await f.request(a.member, 'POST', url(own))).statusCode).toBe(403);
+  const first = await success(a, 'POST', url(own), 200);
+  expect(first.json()).toEqual({ scheduledPayments: 0 });
+  await f.admin.pool.query(
+    `update payment_intents set status='expired',next_check_at=null,
+      updated_at=now()-interval '5 minutes' where store_id=$1 and order_id=$2`,
+    [a.id, own],
+  );
+  const second = await success(a, 'POST', url(own), 200);
+  expect(second.json()).toEqual({ scheduledPayments: 1 });
+  expect(await f.row('orders', own)).toMatchObject({ manual_advance_paid_poisha: null });
+});
+
 fixture('POST /orders/:orderId/payment-links/:intentId/void', async () => {
   const { a, b } = await pair();
   const foreign = await order(a);
