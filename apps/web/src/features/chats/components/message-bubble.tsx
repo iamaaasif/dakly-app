@@ -1,4 +1,4 @@
-import { Check, Copy, Reply, StickyNote } from 'lucide-react';
+import { CircleAlert, Check, Copy, Reply, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 
 import type { ConversationMessageResponse } from '@dakly/contracts/chats';
@@ -36,8 +36,10 @@ const statusLabels: Record<ConversationMessageResponse['status'], string> = {
   failed: 'Not sent',
 };
 
-function bubbleStyle({ kind, direction }: ConversationMessageResponse) {
+function bubbleStyle({ kind, direction, status }: ConversationMessageResponse) {
   if (kind === 'note') return 'border border-warning bg-warning-soft text-text';
+  if (direction === 'out' && status === 'failed')
+    return 'border border-danger bg-danger-soft text-text';
   return direction === 'out'
     ? 'border border-border bg-primary-soft text-text'
     : 'border border-border bg-surface text-text';
@@ -91,12 +93,20 @@ function MessageMeta({
 }) {
   const delivery = message.direction === 'out' && message.kind !== 'note';
   return (
-    <div className="flex items-center gap-2 px-1 text-xs text-text-muted">
+    <div className="flex max-w-[85%] flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-xs text-text-muted">
       {message.authorType === 'ai' ? <Badge variant="inverse">AI</Badge> : null}
       {message.templateName ? <Badge variant="neutral">Template</Badge> : null}
       <time dateTime={message.createdAt}>{messageTime(message.createdAt)}</time>
       {delivery ? (
-        <span>
+        <span
+          className={cn(
+            'min-w-0',
+            message.status === 'failed' && 'inline-flex items-start gap-1 font-medium text-danger',
+          )}
+        >
+          {message.status === 'failed' ? (
+            <CircleAlert aria-hidden="true" size={14} className="mt-px shrink-0" />
+          ) : null}
           {message.failureReason
             ? failureLabels[message.failureReason]
             : statusLabels[message.status]}
@@ -121,7 +131,7 @@ function QuoteMessageButton({
     <button
       type="button"
       aria-label="Quote customer message"
-      className="inline-flex size-10 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+      className="inline-flex size-10 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
       onClick={() => onQuote(body)}
     >
       <Reply aria-hidden="true" size={14} />
@@ -141,7 +151,7 @@ function CopyMessageButton({ body }: { body: string }) {
     <button
       type="button"
       aria-label="Copy message"
-      className="inline-flex size-6 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"
+      className="relative inline-flex size-6 items-center justify-center rounded-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-2.5"
       onClick={() => {
         void navigator.clipboard.writeText(body).then(() => {
           setCopied(true);

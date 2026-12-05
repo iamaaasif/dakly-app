@@ -20,13 +20,7 @@ export function AnalyticsSocialTab({ view, timeZone }: { view: AnalyticsView; ti
   if (query.isPending)
     return <Skeleton role="status" aria-label="Loading social posts" className="h-64 w-full" />;
   if (query.error)
-    return (
-      <QueryError
-        message={query.error.message}
-        onRetry={() => query.refetch()}
-        retryLabel="Retry social posts"
-      />
-    );
+    return <QueryError message={query.error.message} onRetry={() => query.refetch()} />;
   const { posts, totals } = query.data;
   const mostReach = Math.max(1, ...posts.map((post) => post.reach ?? 0));
   return (

@@ -9,7 +9,7 @@ export function ConnectChannelEmpty() {
   return (
     <main
       data-full-width
-      className="min-h-[calc(100dvh-6.5625rem)] bg-background p-4 md:min-h-[calc(100dvh-3.5625rem)] md:p-12"
+      className="min-h-[calc(100dvh-7.0625rem)] bg-background p-4 md:min-h-[calc(100dvh-3.5625rem)] md:p-12"
     >
       <section
         aria-label="Connect your channel"

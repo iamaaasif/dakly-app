@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { MessageSquare } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { FormProvider, useForm, useFormContext } from 'react-hook-form';
@@ -27,12 +28,14 @@ import {
 import { CampaignChannelCards } from './campaign-channel-cards';
 import { CampaignGoalCards } from './campaign-goal-cards';
 import { CampaignPageHeader } from './campaign-page-header';
-import { MessengerDraft } from './messenger-draft';
-import { SmsDraft } from './sms-draft';
-import { WhatsAppDraft } from './whatsapp-draft';
 import { formatDateTime } from '@/lib/format-date';
 import { smsAvailable } from '@/lib/messaging-channels';
 import { useSessionContext } from '@/lib/session-context';
+
+// A campaign uses one channel, so the other two drafts never need to load.
+const MessengerDraft = dynamic(() => import('./messenger-draft').then((m) => m.MessengerDraft));
+const SmsDraft = dynamic(() => import('./sms-draft').then((m) => m.SmsDraft));
+const WhatsAppDraft = dynamic(() => import('./whatsapp-draft').then((m) => m.WhatsAppDraft));
 
 const detailsSchema = campaignDetailsSchema;
 type DetailsInput = z.input<typeof detailsSchema>;
@@ -64,7 +67,7 @@ export function CampaignBuilder({
   const smsDraftUnavailable = unavailableSmsDraft(campaign);
   const editable = canEdit && campaign.status === 'draft' && !smsDraftUnavailable;
   return (
-    <main className="space-y-6 p-6 md:p-8">
+    <main className="mx-auto max-w-[66rem] space-y-6 p-6 md:p-8">
       {editable ? (
         <DraftEditor key={contextTag} campaign={campaign} />
       ) : (
@@ -116,7 +119,7 @@ function NewCampaignBuilder({
   const startingText = useStartingText(startingPieceId);
   if (startingPieceId && startingText.isPending) return <p role="status">Loading…</p>;
   return (
-    <main className="space-y-6 p-6 md:p-8">
+    <main className="mx-auto max-w-[66rem] space-y-6 p-6 md:p-8">
       {detailsChannel && (
         <CampaignDetailsForm
           channel={detailsChannel}

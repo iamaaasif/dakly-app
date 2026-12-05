@@ -169,7 +169,7 @@ function MakeOrderFooter({ placed, create, busy, onConfirm }: MakeOrderFooterPro
       <div className="flex flex-col gap-2">
         <Button type="submit" loading={create.isPending} className="w-full">
           <ShoppingBag aria-hidden="true" size={16} />
-          {create.mustRetry ? 'Retry save' : 'Create order'}
+          {create.mustRetry ? 'Try again' : 'Create order'}
         </Button>
         <Button type="button" variant="secondary" disabled={busy} onClick={onConfirm}>
           Create and confirm

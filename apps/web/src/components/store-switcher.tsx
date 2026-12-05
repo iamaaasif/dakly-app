@@ -20,7 +20,7 @@ export function StoreSwitcher({ session, onSwitch }: StoreSwitcherProps) {
   if (!session.hasMemberships) return <p className="px-2 text-sm text-text-muted">No shop yet</p>;
   return (
     <div className="relative w-full min-w-0">
-      <div className="shadow-sm relative flex min-h-10 items-center gap-2.5 rounded-lg border border-border bg-surface px-2 hover:border-border-strong has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-focus">
+      <div className="shadow-sm relative flex min-h-10 items-center gap-2.5 rounded-lg border border-border bg-surface px-2 hover:border-border-strong has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-focus max-md:min-h-11">
         <span
           aria-hidden="true"
           className="grid size-7 shrink-0 place-items-center rounded-md bg-inverse text-xs font-semibold text-on-primary"
@@ -34,7 +34,7 @@ export function StoreSwitcher({ session, onSwitch }: StoreSwitcherProps) {
           aria-describedby={plan ? planId : undefined}
           value={session.currentStore?.storeId ?? ''}
           onChange={(event) => void onSwitch(event.target.value)}
-          className="absolute inset-0 size-full cursor-pointer opacity-0"
+          className="absolute -inset-px size-[calc(100%+2px)] cursor-pointer opacity-0"
         >
           <option value="" disabled>
             Choose a shop
@@ -97,7 +97,7 @@ function ShopListStatus({ shops }: { shops: ReturnType<typeof useStoreOptions>['
         <p role="alert">
           Could not load shops.{' '}
           <Button variant="secondary" onClick={() => void shops.refetch()}>
-            Retry shops
+            Try again
           </Button>
         </p>
       ) : null}

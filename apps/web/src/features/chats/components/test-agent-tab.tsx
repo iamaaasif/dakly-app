@@ -71,7 +71,7 @@ function FixAnswer({ question, answer }: { question: string; answer: TestAnswerR
   const teaches = answer.kind === 'handover' && answer.reason === 'out_of_scope';
   return (
     <>
-      <Button variant="secondary" className="self-end" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {teaches ? 'Teach Dakly the answer' : 'Not right? Change the answer'}
       </Button>
       {open ? (
@@ -88,9 +88,11 @@ function LastResult({ question, answer }: { question: string; answer: TestAnswer
       ? { text: sourceLine(answer.source), isProblem: false }
       : handoverLine(answer.reason);
   return (
-    <section aria-label="Test result" className="flex flex-col items-start gap-2">
+    <section aria-label="Test result" className="flex flex-col items-end gap-2">
       {line ? (
-        <p className={`text-sm font-semibold ${line.isProblem ? 'text-danger' : 'text-success'}`}>
+        <p
+          className={`text-right text-sm font-semibold ${line.isProblem ? 'text-danger' : 'text-success'}`}
+        >
           {line.text}
         </p>
       ) : null}
@@ -109,7 +111,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold">Test Dakly AI with your knowledge</h2>
-          <Button variant="link" onClick={chat.reset}>
+          <Button variant="link" size="sm" onClick={chat.reset}>
             Reset test
           </Button>
         </div>
@@ -122,7 +124,7 @@ export function TestAgentTab({ canEdit }: { canEdit: boolean }) {
             <Button
               key={example}
               variant="secondary"
-              className="min-h-8 rounded-full bg-primary-soft px-3 py-1 text-sm"
+              className="min-h-8 rounded-full border-0 bg-primary-soft px-3 py-1 text-sm hover:bg-primary-soft"
               disabled={chat.pending}
               onClick={() => chat.send(example)}
             >

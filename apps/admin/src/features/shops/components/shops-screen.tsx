@@ -1,13 +1,15 @@
 'use client';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
+import { QueryError } from '@dakly/ui/query-error';
 
 import { useShops } from '../api/shops';
 import { ShopFilters } from './shop-filters';
 import { ShopCards, ShopsTable } from './shops-table';
+import { StaffPage } from '@/platform/layout/staff-page';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export function ShopsScreen({ canReviewAbuse }: { canReviewAbuse: boolean }) {
   const params = useSearchParams();
@@ -15,17 +17,17 @@ export function ShopsScreen({ canReviewAbuse }: { canReviewAbuse: boolean }) {
   const shops = useShops(params.toString(), canReviewAbuse);
   const nextCursor = shops.data?.cursor;
   return (
-    <main className="mx-auto max-w-6xl space-y-5 p-4">
-      <Link href="/" className="text-action underline">
-        Staff home
-      </Link>
-      <h1 className="text-xl font-semibold">Shops</h1>
+    <StaffPage title="Shops" width="wide">
       <Card>
         <ShopFilters />
       </Card>
-      {shops.isPending ? <p role="status">Loading shops…</p> : null}
-      {shops.error ? <p role="alert">{shops.error.message}</p> : null}
-      {shops.data?.rows.length === 0 ? <p>No shops match.</p> : null}
+      {shops.isPending ? <ListSkeleton label="Loading shops…" /> : null}
+      {shops.error ? (
+        <QueryError message={shops.error.message} onRetry={() => void shops.refetch()} />
+      ) : null}
+      {shops.data?.rows.length === 0 ? (
+        <Card className="p-6 text-center text-text-muted">No shops match these filters.</Card>
+      ) : null}
       {shops.data?.rows.length ? (
         <>
           <div className="hidden md:block">
@@ -47,6 +49,6 @@ export function ShopsScreen({ canReviewAbuse }: { canReviewAbuse: boolean }) {
           Next page
         </Button>
       ) : null}
-    </main>
+    </StaffPage>
   );
 }

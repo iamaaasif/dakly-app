@@ -14,7 +14,7 @@ import { useOrderCatalogue, useRecentOrderProducts } from '@/lib/order-entry/ord
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 
 const searchInputClass =
-  'min-h-10 w-full min-w-0 rounded-md border border-input-border bg-surface py-2 pr-3 pl-9 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+  'min-h-10 max-md:min-h-11 w-full min-w-0 rounded-md border border-input-border bg-surface py-2 pr-3 pl-9 text-base text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 function useProductChoices(term: string) {
   const debounced = useDebouncedValue(term.trim(), 250);

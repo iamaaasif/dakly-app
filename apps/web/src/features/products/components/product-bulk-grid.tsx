@@ -156,7 +156,7 @@ function StockReason() {
       </label>
       <select
         id="bulk-stock-reason"
-        className="block min-h-10 rounded-md border border-input-border bg-surface px-3 text-base text-text"
+        className="block min-h-10 rounded-md border border-input-border bg-surface px-3 text-base text-text max-md:min-h-11"
         aria-invalid={Boolean(error)}
         {...register('stockReason')}
       >

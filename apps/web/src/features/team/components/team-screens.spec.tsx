@@ -219,7 +219,7 @@ describe('Team screens', () => {
       Response.json({ error: { code: 'FAILED', message: 'Try again' } }, { status: 503 }),
     );
     show(<MembersScreen />);
-    await screen.findByRole('button', { name: 'Retry members' });
+    await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByRole('alert').textContent).toContain('Try again');
   });
 });

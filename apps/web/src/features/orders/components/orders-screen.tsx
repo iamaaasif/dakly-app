@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -12,13 +13,17 @@ import { useOrderTabCounts } from '../api/order-tabs';
 import { ordersSearch, useOrders } from '../api/orders';
 import { parseOrdersScreen } from '../orders-url';
 import { OrderAlertStrip } from './order-alert-strip';
-import { OrderDetailSheet } from './order-detail-sheet';
-import { OrderExportMenu } from './order-export-menu';
 import { OrderTabs } from './order-tabs';
 import { OrdersResults } from './orders-results';
 import { StorePage } from '@/components/store-page';
 import { useSessionContext } from '@/lib/session-context';
 import { useUrlQuery, useUrlRouter } from '@/lib/use-url-query';
+
+// The sheet opens on a tap and the export menu on a click, so neither belongs in the first load.
+const OrderDetailSheet = dynamic(() =>
+  import('./order-detail-sheet').then((m) => m.OrderDetailSheet),
+);
+const OrderExportMenu = dynamic(() => import('./order-export-menu').then((m) => m.OrderExportMenu));
 
 type OrdersScreenProps = {
   query: OrderListQuery;

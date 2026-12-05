@@ -14,6 +14,8 @@ import { CancelAnnouncementForm } from './cancel-announcement-form';
 import { ScheduleAnnouncementForm } from './schedule-announcement-form';
 import { adminApi } from '@/lib/api-client';
 import { formatDate } from '@/lib/format-date';
+import { StaffPage } from '@/platform/layout/staff-page';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 const queryKey = ['admin-announcements'] as const;
 
@@ -31,14 +33,10 @@ export function AnnouncementsScreen() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4">
-      <Link href="/" className="inline-flex min-h-10 items-center text-action underline">
-        Staff home
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Announcements</h1>
-        <Button onClick={() => setSchedule(true)}>New announcement</Button>
-      </div>
+    <StaffPage
+      title="Announcements"
+      actions={<Button onClick={() => setSchedule(true)}>New announcement</Button>}
+    >
       <p role="status" className={status ? 'text-success' : 'sr-only'}>
         {status}
       </p>
@@ -56,7 +54,7 @@ export function AnnouncementsScreen() {
           onSaved={() => saved('Announcement cancelled.')}
         />
       ) : null}
-    </main>
+    </StaffPage>
   );
 }
 
@@ -69,7 +67,7 @@ function AnnouncementList({ onCancel }: { onCancel: (announcement: Announcement)
         cursor ? `announcements?cursor=${encodeURIComponent(cursor)}` : 'announcements',
       ),
   });
-  if (result.isPending) return <p role="status">Loading announcements…</p>;
+  if (result.isPending) return <ListSkeleton label="Loading announcements…" />;
   if (result.isError) {
     return (
       <div className="space-y-3">

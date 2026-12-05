@@ -132,11 +132,7 @@ function ProductChoices({ tool, pending, onPick }: ProductChoicesProps) {
         onChange={(event) => setSearch(event.target.value)}
       />
       {products.error ? (
-        <QueryError
-          message={products.error.message}
-          onRetry={() => void products.refetch()}
-          retryLabel="Retry products"
-        />
+        <QueryError message={products.error.message} onRetry={() => void products.refetch()} />
       ) : null}
       {products.isPending ? <p className="p-2 text-text-muted">Loading products</p> : null}
       {products.data && !items.length ? (
@@ -149,7 +145,7 @@ function ProductChoices({ tool, pending, onPick }: ProductChoicesProps) {
             type="button"
             role="menuitem"
             disabled={pending}
-            className="flex w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-muted disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
             onClick={() => onPick(product.id)}
           >
             <span className="min-w-0 truncate font-semibold">{product.name}</span>

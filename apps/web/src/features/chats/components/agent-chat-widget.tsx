@@ -37,7 +37,7 @@ export function useAgentChat() {
             'agent',
             answer.kind === 'reply'
               ? answer.text
-              : `Dakly stops and calls your team. ${handoverExplanations[answer.reason]}`,
+              : `(Dakly stops and calls your team: ${handoverExplanations[answer.reason]})`,
           );
         },
         onError: (error) => add('agent', error.message),
@@ -60,7 +60,7 @@ export function AgentChatWidget({ chat, className }: { chat: AgentChat; classNam
       className={cn('rounded-xl flex min-h-96 flex-col bg-surface p-4 shadow-card', className)}
     >
       <ChatHeader onReset={chat.reset} />
-      <ul aria-live="polite" className="mt-4 flex flex-1 flex-col gap-3">
+      <ul aria-live="polite" className="mt-4 flex flex-1 flex-col gap-4">
         <Bubble from="agent">Hello, how can I help you?</Bubble>
         {messages.map((message, index) => (
           <Bubble key={index} from={message.from} at={message.at}>
@@ -127,7 +127,7 @@ function ComposerTool({ label, children }: { label: string; children: ReactNode 
       type="button"
       disabled
       aria-label={label}
-      className="flex size-8 items-center justify-center"
+      className="flex size-8 items-center justify-center focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
     >
       {children}
     </button>
@@ -158,7 +158,7 @@ function ChatInput({ pending, onSend }: { pending: boolean; onSend: (text: strin
         type="submit"
         aria-label="Send"
         disabled={!draft.trim() || pending}
-        className="flex size-8 items-center justify-center text-action disabled:text-text-subtle"
+        className="flex size-8 items-center justify-center text-action focus-visible:outline-2 focus-visible:outline-focus disabled:text-text-subtle max-md:size-11"
       >
         <Send aria-hidden="true" size={18} strokeWidth={1.75} />
       </button>

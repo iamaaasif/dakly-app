@@ -343,8 +343,8 @@ describe('Products screen', () => {
       within(table).getByRole('checkbox', { name: 'Select all products on this page' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Hide$/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Review 2 changes' }));
-    expect(screen.getByRole('region', { name: 'Review changes' })).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Review 2 changes' }));
+    expect(await screen.findByRole('region', { name: 'Review changes' })).toBeTruthy();
 
     const dialog = await openDeleteDialog(table);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete product' }));
@@ -418,7 +418,7 @@ describe('Products screen', () => {
     show();
     expect((await screen.findByRole('alert')).textContent).toContain('Products could not load');
     failed = false;
-    await userEvent.click(screen.getByRole('button', { name: 'Retry products' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'No product created yet' })).toBeTruthy();
     const catalogue = screen.getByRole('region', { name: 'Product catalogue' });
     expect(

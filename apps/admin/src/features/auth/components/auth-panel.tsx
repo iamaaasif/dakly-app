@@ -18,7 +18,7 @@ export function AuthPanel({ title, description, children, centered = true }: Aut
         <div className="space-y-2">
           <p className="text-sm font-medium text-action">Dakly staff</p>
           <h1 className="text-2xl font-semibold">{title}</h1>
-          <p className="text-muted">{description}</p>
+          <p className="text-text-muted">{description}</p>
         </div>
         {children}
       </Card>

@@ -25,7 +25,7 @@ export function AgentSettingsSaveBar({
     <div
       role="group"
       aria-label="Save bar"
-      className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3"
+      className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       {!canEdit ? <p className="text-text-muted">You can view these settings.</p> : null}
       {canEdit && leave ? (

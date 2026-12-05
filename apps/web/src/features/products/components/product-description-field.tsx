@@ -28,7 +28,7 @@ export function ProductDescriptionField({ productId, onPage }: ProductDescriptio
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen(!open)}
-            className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-medium text-action hover:bg-primary-soft hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus"
+            className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-medium text-action hover:bg-primary-soft hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
           >
             <Sparkles aria-hidden="true" size={18} />
             Write with AI

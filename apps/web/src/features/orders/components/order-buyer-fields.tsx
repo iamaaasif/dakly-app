@@ -60,7 +60,7 @@ export function OrderBuyerFields() {
         ) : (
           <BuyerSearch {...{ search, setSearch, customers }} onChoose={choose} />
         )}
-        <div className="flex min-h-10 items-center gap-3 pl-2">
+        <div className="flex min-h-10 items-center gap-3 pl-2 max-md:min-h-11">
           <Checkbox
             id="different-recipient"
             checked={!isBuyer}
@@ -92,7 +92,7 @@ function BuyerSearch({ search, setSearch, customers, onChoose }: BuyerSearchProp
   if (!data?.currentStore?.canViewCustomers) return null;
   return (
     <details className="space-y-2">
-      <summary className="min-h-10 w-fit min-w-10 cursor-pointer leading-10 text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <summary className="min-h-10 w-fit min-w-10 cursor-pointer leading-10 text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:min-h-11">
         Find a customer
       </summary>
       <label className="block">

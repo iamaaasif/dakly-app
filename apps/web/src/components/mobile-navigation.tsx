@@ -77,7 +77,7 @@ function MobileSignOut({ onSignOut }: { onSignOut: () => Promise<void> }) {
         className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <LogOut aria-hidden="true" size={16} />
-        Log out
+        Sign out
       </button>
     </div>
   );

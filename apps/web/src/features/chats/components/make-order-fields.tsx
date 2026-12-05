@@ -100,7 +100,7 @@ function PaidInAdvance({ chargePoisha }: { chargePoisha: number | undefined }) {
   const { setValue, control } = useFormContext<CreateConversationOrderValues>();
   const advance = useWatch({ control, name: 'advancePaidPoisha' });
   return (
-    <div className="flex min-h-10 items-center gap-2">
+    <div className="flex min-h-10 items-center gap-2 max-md:min-h-11">
       <Checkbox
         id="delivery-paid-in-advance"
         disabled={chargePoisha === undefined}

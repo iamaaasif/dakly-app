@@ -145,11 +145,7 @@ function CustomerResults({ customers, query, columns }: CustomerResultsProps) {
   if (customers.error)
     return (
       <div className="p-4">
-        <QueryError
-          message={customers.error.message}
-          onRetry={() => void customers.refetch()}
-          retryLabel="Retry customers"
-        />
+        <QueryError message={customers.error.message} onRetry={() => void customers.refetch()} />
       </div>
     );
   if (customers.isPending || !customers.data)

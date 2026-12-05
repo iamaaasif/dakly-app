@@ -232,7 +232,7 @@ function ParentSelect({ name, parents, parentId, onChange }: ParentSelectProps) 
   return (
     <select
       aria-label={`Put ${name} under`}
-      className="min-h-10 rounded-md border border-input-border bg-surface px-3 text-sm text-text"
+      className="min-h-10 rounded-md border border-input-border bg-surface px-3 text-sm text-text max-md:min-h-11"
       value={parentId ?? ''}
       onChange={(event) => onChange(event.target.value || null)}
     >

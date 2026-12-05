@@ -22,7 +22,7 @@ import { useUrlRouter } from '@/lib/use-url-query';
 const searchSchema = productListBaseQuerySchema.pick({ search: true });
 const allValue = 'all';
 const readinessKeys = Object.keys(readinessLabels) as ProductReadiness[];
-const selectClass = 'w-auto min-w-36 bg-surface';
+const selectClass = 'w-auto min-w-36 bg-surface max-sm:flex-1';
 
 type ProductFiltersProps = { query: ProductListQuery };
 
@@ -117,7 +117,7 @@ function SearchField() {
             type="button"
             aria-label="Clear search"
             onClick={() => form.setValue('search', undefined, { shouldDirty: true })}
-            className="absolute top-0 right-0 flex size-10 items-center justify-center text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+            className="absolute top-0 right-0 flex size-10 items-center justify-center text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
           >
             <X aria-hidden="true" size={16} strokeWidth={1.75} />
           </button>

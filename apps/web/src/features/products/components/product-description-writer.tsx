@@ -53,7 +53,7 @@ export function ProductDescriptionWriter({ productId, onPick }: ProductDescripti
                     value={value}
                     className="peer sr-only"
                   />
-                  <span className="flex min-h-10 items-center rounded-full border border-input-border px-3 text-sm peer-checked:border-action peer-checked:text-action peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
+                  <span className="flex min-h-10 items-center rounded-full border border-input-border px-3 text-sm peer-checked:border-action peer-checked:text-action peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus max-md:min-h-11">
                     {text}
                   </span>
                 </label>

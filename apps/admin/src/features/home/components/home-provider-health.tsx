@@ -28,7 +28,7 @@ export function HomeProviderHealth({ providers }: { providers: ProviderHealthRow
           </Link>
         </div>
         {providers.length === 0 ? (
-          <p className="text-muted text-sm">No provider traffic in the last day.</p>
+          <p className="text-sm text-text-muted">No provider traffic in the last day.</p>
         ) : (
           <ul className="divide-y divide-border">
             {providers.map((row) => {
@@ -39,7 +39,7 @@ export function HomeProviderHealth({ providers }: { providers: ProviderHealthRow
                 <li key={row.provider} className="flex items-start justify-between gap-3 py-2">
                   <div className="min-w-0">
                     <p className="font-medium break-words">{row.provider}</p>
-                    <p className="text-muted text-sm">
+                    <p className="text-sm text-text-muted">
                       {failures} of {attempts} failed in the {status.window}
                     </p>
                   </div>

@@ -29,7 +29,6 @@ export function CreatePostScreen({
         <QueryError
           message={failed.message}
           onRetry={() => void Promise.all([accounts.refetch(), piece.refetch()])}
-          retryLabel="Retry Create post"
         />
       </main>
     );

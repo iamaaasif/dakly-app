@@ -46,7 +46,7 @@ export function CustomerProfile({ contactId, tab: initialTab = 'overview' }: Cus
   const { data: context } = useSessionContext();
   const canEdit = Boolean(context?.currentStore?.canCreateCustomer);
   return (
-    <main className="mx-auto max-w-[1400px] space-y-4 p-4 md:p-6">
+    <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-8">
       {summary.error ? (
         <SummaryError error={summary.error} onRetry={() => void summary.refetch()} />
       ) : null}
@@ -71,7 +71,7 @@ export function CustomerProfile({ contactId, tab: initialTab = 'overview' }: Cus
 function SummaryError({ error, onRetry }: { error: Error; onRetry: () => void }) {
   if (error instanceof ApiError && error.code === 'CONTACT_NOT_FOUND')
     return <p>This customer was deleted or is not in this shop.</p>;
-  return <QueryError message={error.message} onRetry={onRetry} retryLabel="Retry customer" />;
+  return <QueryError message={error.message} onRetry={onRetry} />;
 }
 
 type ProfileTabsProps = {
@@ -237,7 +237,7 @@ function TypePill({ summary }: { summary: CustomerSummaryResponse }) {
     isHighValue: false,
   });
   return (
-    <Badge variant={variant} className="rounded-full px-2.5">
+    <Badge variant={variant} className="rounded-full px-2.5 ring-1 ring-border-strong ring-inset">
       {label}
     </Badge>
   );

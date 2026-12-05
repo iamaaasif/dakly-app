@@ -15,11 +15,7 @@ export function WhatsAppSettings({ rules }: { rules: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   if (connections.error)
     return (
-      <QueryError
-        message={connections.error.message}
-        onRetry={() => void connections.refetch()}
-        retryLabel="Retry WhatsApp"
-      />
+      <QueryError message={connections.error.message} onRetry={() => void connections.refetch()} />
     );
   if (!connections.data) return <Skeleton className="h-40 w-full" />;
   return (

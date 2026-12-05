@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 import type { SessionContext } from '@dakly/contracts/sessions';
 import { createDatabase } from '@dakly/db/client';
@@ -242,10 +242,15 @@ async function emailInvitation(
   await recipient.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(recipient.getByText('Invitation accepted.')).toBeVisible();
 }
+async function choose(trigger: Locator, name: string) {
+  await trigger.click();
+  await trigger.page().getByRole('option', { name, exact: true }).click();
+}
+
 async function filterTeamMembers(page: Page) {
   const role = page.getByLabel('Filter by role');
   const status = page.getByLabel('Filter by status');
-  await role.selectOption('owner');
+  await choose(role, 'Owner');
   const request = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -254,13 +259,13 @@ async function filterTeamMembers(page: Page) {
       url.searchParams.get('status') === 'active'
     );
   });
-  await status.selectOption('active');
+  await choose(status, 'Active');
   expect((await request).status()).toBe(200);
   await expect(page).toHaveURL(/role=owner&status=active/);
   await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible();
   await pictures(page, 'team-filters');
-  await role.selectOption('');
-  await status.selectOption('');
+  await choose(role, 'All roles');
+  await choose(status, 'All statuses');
   await expect(page).toHaveURL(/\/team\?tab=members$/);
 }
 
@@ -281,9 +286,11 @@ async function loadLaterTeamRoles(
     );
     await page.reload();
     const role = page.getByLabel('Filter by role');
-    await expect(role.locator(`option[value="${roleId}"]`)).toHaveCount(0);
+    await role.click();
+    await expect(page.getByRole('option', { name: 'Paging role last' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Load more roles', exact: true }).click();
-    await role.selectOption(roleId);
+    await choose(role, 'Paging role last');
     await expect(page).toHaveURL(new RegExp(`role=${roleId}`));
     await expect(page.getByRole('heading', { name: 'No matching members' })).toBeVisible();
   } finally {

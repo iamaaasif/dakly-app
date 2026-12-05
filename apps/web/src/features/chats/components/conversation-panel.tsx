@@ -1,5 +1,5 @@
 'use client';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { type UIEvent, useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -116,7 +116,6 @@ function ConversationContent({
         <QueryError
           message={conversation.error.message}
           onRetry={() => void conversation.refetch()}
-          retryLabel="Retry chat"
         />
       </div>
     );
@@ -175,11 +174,22 @@ function ConversationTopBar({
       <Link
         href={chatsHref({ ...query, chat: undefined })}
         aria-label="Back to chats"
-        className="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-muted lg:hidden"
+        className="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-muted max-md:size-11 lg:hidden"
       >
         <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
       </Link>
       {conversation ? <ConversationHeader conversation={conversation} /> : null}
+      <Link
+        href={chatsHref({ ...query, panel: 'customer' })}
+        className={buttonVariants({
+          variant: 'secondary',
+          size: 'sm',
+          className: 'shrink-0 max-md:min-w-11 max-md:px-0 xl:hidden',
+        })}
+      >
+        <UserRound aria-hidden="true" size={16} strokeWidth={1.75} className="md:hidden" />
+        <span className="max-md:sr-only">Customer</span>
+      </Link>
       {conversation ? (
         <div className="ml-auto min-w-0 empty:hidden">
           {canEdit ? (
@@ -189,16 +199,6 @@ function ConversationTopBar({
           )}
         </div>
       ) : null}
-      <Link
-        href={chatsHref({ ...query, panel: 'customer' })}
-        className={buttonVariants({
-          variant: 'secondary',
-          size: 'sm',
-          className: 'shrink-0 xl:hidden',
-        })}
-      >
-        Customer
-      </Link>
     </div>
   );
 }
@@ -218,7 +218,7 @@ function ConversationHeader({ conversation }: { conversation: ConversationRespon
     <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-text-secondary"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-text-secondary max-md:size-11"
       >
         {initialsOf(name)}
       </span>
@@ -252,11 +252,7 @@ function MessageList({ panel, messages, onQuote }: MessageListProps) {
   if (messages.isError && !messages.data)
     return (
       <div className="flex-1 p-3">
-        <QueryError
-          message={messages.error.message}
-          onRetry={() => void messages.refetch()}
-          retryLabel="Retry messages"
-        />
+        <QueryError message={messages.error.message} onRetry={() => void messages.refetch()} />
       </div>
     );
   if (!messages.data)
@@ -292,7 +288,7 @@ function MessageHistory({ panel, messages, onQuote }: MessageListProps) {
           disabled={messages.isFetchingNextPage}
           onClick={loadEarlier}
         >
-          {messages.isFetchNextPageError ? 'Retry earlier messages' : 'Show earlier messages'}
+          {messages.isFetchNextPageError ? 'Try again' : 'Show earlier messages'}
         </Button>
       ) : null}
       {items.length ? (

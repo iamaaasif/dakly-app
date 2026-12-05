@@ -86,6 +86,40 @@ These are proposals for the next PRs to work toward, not measured facts.
 
 The Lighthouse, scroll and tap scripts were run from outside the repository so no dependency changed.
 
+## After POL-7 (code splitting)
+
+POL-7 loads screens, tabs, dialogs and panels that are not on screen at first paint through `next/dynamic`, so they leave the first load. Nothing visible changed: the 1440 and 360 shots in `docs/design/evidence/pol-7/` match the same screens from `main` pixel for pixel, apart from the relative times on `/chats`.
+
+Gzip JS on first visit, from the same build manifests as the table above, `main` against this branch. The numbers differ from the table at the top because they come from a later build on a different machine; compare the two columns here with each other.
+
+| Route            | Before KB | After KB | Change |
+| ---------------- | --------- | -------- | ------ |
+| `/dashboard`     | 356       | 322      | -34    |
+| `/chats`         | 433       | 415      | -18    |
+| `/orders`        | 423       | 393      | -30    |
+| `/products`      | 414       | 354      | -60    |
+| `/ai-agent`      | 410       | 349      | -61    |
+| `/analytics`     | 376       | 333      | -43    |
+| `/campaigns/new` | 402       | 339      | -63    |
+
+About 283 KB of every route is React, Next.js and the router (the public `/support` page loads the same). That part cannot be split, so the cut on the app code is larger than the percentages suggest.
+
+Main-thread blocking after first paint, measured in Playwright at 360 x 640, 4x CPU slowdown and 1.6 Mbit/s with 150 ms latency, median of 3 runs. It sums the part of each long task over 50 ms, so it follows TBT but is not a Lighthouse score.
+
+| Route            | Before ms | After ms |
+| ---------------- | --------- | -------- |
+| `/dashboard`     | 387       | 259      |
+| `/chats`         | 680       | 696      |
+| `/orders`        | 561       | 516      |
+| `/products`      | 725       | 566      |
+| `/ai-agent`      | 456       | 322      |
+| `/analytics`     | 471       | 318      |
+| `/campaigns/new` | 364       | 298      |
+
+`/chats` did not move: the list, conversation, composer and customer panel are all on screen at first paint, so little of it can leave the first load. LCP on `/dashboard` (about 3.9 s) and `/chats` (about 4.8 s) is unchanged because it waits on data, not on script size. That is the next piece of work.
+
+What now loads on demand: the AI agent tabs, comments view, template reply panel, order detail sheet, order export menu, product import, quick add and bulk edit dialogs, the six analytics report tabs other than overview, the three campaign channel drafts, the notification list and the Ask Dakly panel.
+
 ## POL-13: first screen from the server
 
 The shell counts, the dashboard and the inbox now load their first screenful on the server and arrive in the HTML, so the browser no longer waits for the JavaScript to download before it asks for data. Before this, every API request of the first screen started about 4.2 seconds into the load (when the JavaScript finally ran) and the inbox then waited for the channel list before it asked for chats.

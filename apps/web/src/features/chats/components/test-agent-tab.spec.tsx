@@ -97,7 +97,7 @@ describe('Test the agent tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Is the fabric real cotton?' }));
     expect(
       await screen.findByText(
-        'Dakly stops and calls your team. This is about a refund or exchange.',
+        '(Dakly stops and calls your team: This is about a refund or exchange.)',
       ),
     ).toBeTruthy();
     expect(screen.getByText('Hand-off rule')).toBeTruthy();
@@ -156,7 +156,7 @@ describe('Test the agent tab', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Where is your showroom?' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Not right? Change the answer' }));
-    fireEvent.change(await screen.findByLabelText('Add replies'), {
+    fireEvent.change(await screen.findByLabelText('Dakly replies'), {
       target: { value: 'House 12, Road 5, Dhanmondi.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
@@ -174,7 +174,7 @@ describe('Test the agent tab', () => {
     expect(
       (await screen.findByLabelText('When a customer asks')) as HTMLInputElement,
     ).toHaveProperty('value', 'Where is your showroom?');
-    fireEvent.change(screen.getByLabelText('Add replies'), {
+    fireEvent.change(screen.getByLabelText('Dakly replies'), {
       target: { value: 'House 12, Road 5, Dhanmondi.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));

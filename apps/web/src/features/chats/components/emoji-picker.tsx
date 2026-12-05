@@ -61,7 +61,7 @@ export function EmojiPicker({
               key={item}
               type="button"
               role="menuitem"
-              className="grid size-10 place-items-center rounded-sm text-xl hover:bg-surface-muted"
+              className="grid size-10 place-items-center rounded-sm text-xl hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
               onClick={() => {
                 onPick(item);
                 setOpen(false);

@@ -1,7 +1,12 @@
+import dynamic from 'next/dynamic';
+
 import { type useBulkSelection } from '../use-bulk-selection';
 import { ProductBulkBar } from './product-bulk-bar';
-import { ProductBulkPanel } from './product-bulk-panel';
 import { ProductBulkUndo } from './product-bulk-undo';
+
+const ProductBulkPanel = dynamic(() =>
+  import('./product-bulk-panel').then((m) => m.ProductBulkPanel),
+);
 
 export function ProductBulkSection({ bulk }: { bulk: ReturnType<typeof useBulkSelection> }) {
   const { selected, editing, clear } = bulk;

@@ -16,7 +16,7 @@ function PlanCard({ subscription }: { subscription: AdminShopDetail['subscriptio
             {subscription.planName}, {subscription.billingCycle},{' '}
             {formatMoney(subscription.pricePoisha)}
           </p>
-          <p className="text-muted">
+          <p className="text-text-muted">
             {subscription.trialEndsAt ? `Trial ends ${formatDate(subscription.trialEndsAt)}. ` : ''}
             Current period ends {formatDate(subscription.currentPeriodEnd)}.
             {subscription.isCancellationScheduled ? ' Cancellation is scheduled.' : ''}
@@ -37,7 +37,7 @@ function TeamCard({ team }: { team: AdminShopDetail['team'] }) {
         {team.map((member) => (
           <li key={`${member.name}-${member.phoneMasked}`}>
             {member.name}{' '}
-            <span className="text-muted">
+            <span className="text-text-muted">
               {(member.role ? words(member.role) : null) ?? 'custom role'}
             </span>{' '}
             {member.phoneMasked}
@@ -57,7 +57,7 @@ function ChannelsCard({ channels }: { channels: AdminShopDetail['channels'] }) {
         {channels.map((channel) => (
           <li key={`${channel.kind}-${channel.displayName}`}>
             {channel.displayName}{' '}
-            <span className="text-muted">
+            <span className="text-text-muted">
               {words(channel.kind)}, {words(channel.status)}, AI{' '}
               {channel.isAiLive ? 'live' : 'in practice mode'}
               {channel.whatsappQualityRating ? `, quality ${channel.whatsappQualityRating}` : ''}

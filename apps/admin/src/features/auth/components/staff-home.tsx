@@ -16,7 +16,7 @@ export function StaffHome({ staff }: { staff: StaffIdentity }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Staff home</h1>
-          <p className="text-muted text-sm">
+          <p className="text-sm text-text-muted">
             {staff.name} · {staff.role.replaceAll('_', ' ')}
           </p>
         </div>

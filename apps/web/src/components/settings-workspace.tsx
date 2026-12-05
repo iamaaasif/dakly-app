@@ -89,7 +89,7 @@ function SettingsGroup({
                 href={href}
                 aria-current={active === page ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-10 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus md:whitespace-normal',
+                  'flex min-h-10 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11 md:whitespace-normal',
                   active === page
                     ? 'bg-primary-soft font-semibold text-action-hover'
                     : 'text-text-secondary hover:bg-surface-muted hover:text-text',
@@ -201,10 +201,10 @@ function SettingsNavigation({ active, localTabs }: { active: WorkspacePage; loca
         <div className="flex items-end md:border-t md:border-border md:pt-3">
           <button
             type="button"
-            className="flex min-h-10 w-full shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-focus"
+            className="flex min-h-10 w-full shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-danger hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
             onClick={() => void actions.onSignOut()}
           >
-            <LogOut size={16} aria-hidden="true" /> Log out
+            <LogOut size={16} aria-hidden="true" /> Sign out
           </button>
         </div>
       ) : null}

@@ -97,7 +97,7 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
   const [type, setType] = useState<KnowledgeType>('answer');
   const [saving, setSaving] = useState(false);
   return (
-    <main className="space-y-4 p-4 md:p-6">
+    <main className="space-y-5 p-4 md:p-6">
       <header className="flex flex-wrap items-center gap-3">
         <Link
           href={agentHref({ tab: 'knowledge' })}
@@ -106,21 +106,19 @@ export function KnowledgeEditor({ id }: { id: string | null }) {
         >
           <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         </Link>
-        <h1 className="flex-1 text-lg font-semibold">
-          {id ? 'Edit Knowledge' : 'Add new Knowledge'}
-        </h1>
+        <h1 className="flex-1 text-lg font-semibold">{id ? 'Edit knowledge' : 'Add knowledge'}</h1>
         <Link
           href={agentHref({ tab: 'knowledge' })}
-          className={buttonVariants({ variant: 'secondary' })}
+          className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} border-0 bg-border hover:bg-border-strong`}
         >
           Cancel
         </Link>
-        <Button type="submit" form={formId} loading={saving} disabled={!canEdit}>
+        <Button type="submit" size="sm" form={formId} loading={saving} disabled={!canEdit}>
           Save
         </Button>
       </header>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
-        <section className="rounded-lg border border-border bg-surface p-4">
+        <section className="rounded-lg border border-border bg-surface p-4 md:p-6">
           <EditorBody {...{ id, type, setType, saving, onSaving: setSaving }} />
         </section>
         <LiveTest />
@@ -237,7 +235,7 @@ function AnswerForm({
   });
   return (
     <FormProvider {...form}>
-      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-4">
+      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField name="title" label="Title">
             {(control) => (
@@ -286,7 +284,7 @@ function LinkForm({ onSaving, typeSelect }: Pick<KnowledgeFormProps, 'onSaving' 
   });
   return (
     <FormProvider {...form}>
-      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-4">
+      <form id={formId} onSubmit={submit} aria-label="Add knowledge" className="space-y-5">
         {typeSelect}
         <FormField
           name="url"
@@ -353,7 +351,7 @@ function FileForm({
     <form
       id={formId}
       aria-label="Add knowledge"
-      className="space-y-4"
+      className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

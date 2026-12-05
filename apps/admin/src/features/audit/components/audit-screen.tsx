@@ -1,29 +1,29 @@
 'use client';
-import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 
 import { type StaffAuditSearch } from '@dakly/contracts/staff-audit';
 import { Button } from '@dakly/ui/button';
 import { Card } from '@dakly/ui/card';
+import { QueryError } from '@dakly/ui/query-error';
 
 import { useAudit } from '../api/audit';
 import { AuditExport } from './audit-export';
 import { AuditFilters } from './audit-filters';
+import { StaffPage } from '@/platform/layout/staff-page';
+import { ListSkeleton } from '@/platform/layout/staff-skeleton';
 
 export function AuditScreen() {
   const params = useSearchParams();
   const router = useRouter();
   const list = useAudit(params.toString());
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4">
-      <Link href="/" className="text-action underline">
-        Staff home
-      </Link>
-      <h1 className="text-xl font-semibold">Staff audit history</h1>
+    <StaffPage title="Staff audit history" width="medium">
       <AuditFilters />
       <AuditExport filter={searchFilter(params)} />
-      {list.isPending ? <p role="status">Loading audit history…</p> : null}
-      {list.error ? <p role="alert">{list.error.message}</p> : null}
+      {list.isPending ? <ListSkeleton label="Loading audit history…" /> : null}
+      {list.error ? (
+        <QueryError message={list.error.message} onRetry={() => void list.refetch()} />
+      ) : null}
       {list.data?.rows.length === 0 ? <p>No matching audit entries.</p> : null}
       {list.data?.rows.map((row) => (
         <Card key={row.id}>
@@ -48,7 +48,7 @@ export function AuditScreen() {
           Next page
         </Button>
       ) : null}
-    </main>
+    </StaffPage>
   );
 }
 

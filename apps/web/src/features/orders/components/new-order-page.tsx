@@ -141,11 +141,11 @@ function NewOrderHeader({
           event.preventDefault();
           onConfirm(true);
         }}
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:size-11"
       >
         <ArrowLeft aria-hidden="true" size={20} />
       </Link>
-      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">Create new order</h1>
+      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">Create order</h1>
       {confirming ? (
         <div
           role="alertdialog"
@@ -166,7 +166,7 @@ function NewOrderHeader({
             Cancel
           </Button>
           <Button type="submit" loading={creating} className="hidden lg:inline-flex">
-            {retry ? 'Retry save' : 'Create'}
+            {retry ? 'Try again' : 'Create'}
           </Button>
         </div>
       )}

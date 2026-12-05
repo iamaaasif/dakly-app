@@ -1,18 +1,34 @@
+import dynamic from 'next/dynamic';
+
 import type { AnalyticsOverviewResponse, AnalyticsView } from '@dakly/contracts/analytics';
 import type { AttributionSettingsResponse } from '@dakly/contracts/stores';
 import { cn } from '@dakly/ui/cn';
 
-import { AnalyticsAiAgentTab } from './analytics-ai-agent-tab';
 import { AnalyticsAiVersions } from './analytics-ai-versions';
-import { AnalyticsAutomationsTab } from './analytics-automations-tab';
-import { AnalyticsCampaignsTab } from './analytics-campaigns-tab';
-import { AnalyticsChannelsTab } from './analytics-channels-tab';
 import { AnalyticsHeadline } from './analytics-headline';
 import { AnalyticsKeyFigures } from './analytics-key-figures';
 import { AnalyticsOverviewTab } from './analytics-overview-tab';
-import { AnalyticsProfitTab } from './analytics-profit-tab';
 import { AnalyticsRecalculatingBanner } from './analytics-recalculating-banner';
-import { AnalyticsSocialTab } from './analytics-social-tab';
+
+// Only the open tab is shown, so the others load when chosen.
+const AnalyticsAiAgentTab = dynamic(() =>
+  import('./analytics-ai-agent-tab').then((m) => m.AnalyticsAiAgentTab),
+);
+const AnalyticsAutomationsTab = dynamic(() =>
+  import('./analytics-automations-tab').then((m) => m.AnalyticsAutomationsTab),
+);
+const AnalyticsCampaignsTab = dynamic(() =>
+  import('./analytics-campaigns-tab').then((m) => m.AnalyticsCampaignsTab),
+);
+const AnalyticsChannelsTab = dynamic(() =>
+  import('./analytics-channels-tab').then((m) => m.AnalyticsChannelsTab),
+);
+const AnalyticsProfitTab = dynamic(() =>
+  import('./analytics-profit-tab').then((m) => m.AnalyticsProfitTab),
+);
+const AnalyticsSocialTab = dynamic(() =>
+  import('./analytics-social-tab').then((m) => m.AnalyticsSocialTab),
+);
 
 type Props = {
   data: AnalyticsOverviewResponse;

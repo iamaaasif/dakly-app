@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { openPage } from './page-ready';
+
 test.use({ deviceScaleFactor: 1 });
 
 const purchaseId = 'deca4009-edc1-4ff2-9b9b-c8544c0a048c';
@@ -182,7 +184,7 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
       headers: { location: `${baseURL}/billing/ai-credits/${purchaseId}` },
     }),
   );
-  await page.goto('/billing');
+  await openPage(page, '/billing');
   await expect(page.getByRole('heading', { name: 'AI credits left' })).toBeVisible();
   await expect(
     page.getByText('500 from your plan · 200 purchased', { exact: false }),
@@ -219,14 +221,14 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
   if (evidence) await page.screenshot({ path: resolve(evidence, 'top-up-pending.png') });
   await expect(page.getByRole('heading', { name: 'AI credits added' })).toBeVisible();
   if (evidence) await page.screenshot({ path: resolve(evidence, 'top-up-paid.png') });
-  await page.goto('/billing/plans');
+  await openPage(page, '/billing/plans');
   await expect(page.getByRole('button', { name: /Quarterly/ })).toBeEnabled();
   await page.getByRole('button', { name: /Quarterly/ }).click();
   await expect(page.getByText('৳9,423')).toBeVisible();
   await page.getByRole('button', { name: 'Monthly' }).click();
   await captureWidths(page, 'plans', evidence);
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/billing/invoices');
+  await openPage(page, '/billing/invoices');
   const invoiceCards = page.getByRole('list', { name: 'Invoices' });
   const amount = invoiceCards.getByText('৳3,490', { exact: true });
   await amount.scrollIntoViewIfNeeded();
@@ -245,7 +247,7 @@ test('starts a quoted top-up and reads settlement after the mocked Nagad return'
         path: resolve(evidence, 'payment-methods-' + width + '.png'),
       });
     }
-    await page.goto('/billing/plans');
+    await openPage(page, '/billing/plans');
     await captureBillingStates(page, evidence, state);
   }
 });
@@ -273,7 +275,7 @@ test('saves billing information for future invoices and displays Nagad', async (
     }),
   );
   try {
-    await page.goto('/billing/invoices');
+    await openPage(page, '/billing/invoices');
     await expect(page.getByRole('heading', { name: 'Billing information' })).toBeVisible();
     await expect(page.getByText('Nagad', { exact: true })).toBeVisible();
     await expect(page.getByText('Bangla QR', { exact: true })).toHaveCount(0);
@@ -322,24 +324,24 @@ async function captureBillingStates(
   await page.getByRole('button', { name: 'Switch to quarterly' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Quarterly · Effective' })).toBeVisible();
   await page.screenshot({ path: resolve(evidence, 'plan-change-pending.png'), fullPage: true });
-  await page.goto(`/billing/invoices/${invoiceId}/print`);
+  await openPage(page, `/billing/invoices/${invoiceId}/print`);
   await expect(page.getByRole('heading', { name: 'Tax invoice' })).toBeVisible();
   await expect(page.getByText('VAT', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: resolve(evidence, 'receipt.png'), fullPage: true });
   for (const status of ['failed', 'expired', 'cancelled']) {
     state.purchaseStatus = status;
-    await page.goto(`/billing/ai-credits/${purchaseId}`);
+    await openPage(page, `/billing/ai-credits/${purchaseId}`);
     await expect(page.getByRole('heading', { name: `Payment ${status}` })).toBeVisible();
     await page.screenshot({ path: resolve(evidence, `top-up-${status}.png`) });
   }
   state.quoteExpiry = new Date(Date.now() - 1000).toISOString();
-  await page.goto('/billing');
+  await openPage(page, '/billing');
   await page.getByText('5,000 credits', { exact: true }).click();
   await page.getByRole('button', { name: 'Review top-up' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'This quote expired' })).toBeVisible();
   await page.screenshot({ path: resolve(evidence, 'quote-expired.png') });
   state.scheduled = true;
-  await page.goto('/billing');
+  await openPage(page, '/billing');
   await expect(page.getByRole('button', { name: /Resume plan|Keep my plan/ })).toBeVisible();
   await page.screenshot({
     path: resolve(evidence, 'cancellation-scheduled.png'),
@@ -348,7 +350,7 @@ async function captureBillingStates(
   state.scheduled = false;
   for (const status of ['read_only', 'cancelled']) {
     state.billingStatus = status;
-    await page.goto('/billing');
+    await openPage(page, '/billing');
     await expect(page.getByRole('link', { name: 'View plans' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Review top-up' })).toHaveCount(0);
     await page.screenshot({ path: resolve(evidence, `shop-${status}.png`), fullPage: true });
@@ -387,7 +389,7 @@ async function captureRequestStates(page: Page, evidence: string) {
     });
   });
   try {
-    await page.goto('/billing');
+    await openPage(page, '/billing');
     await expect(
       page.getByText('Your invoices appear here after your first payment.'),
     ).toBeVisible();
@@ -428,7 +430,7 @@ test('starts Nagad checkout from the due and read-only billing banners', async (
     ['read_only', 'Your shop is read-only until you pay for your plan.'],
   ] as const) {
     status = state;
-    await page.goto('/billing');
+    await openPage(page, '/billing');
     await expect(page.getByText(message)).toBeVisible();
     const pay = page.getByRole('button', { name: 'Pay now with Nagad' });
     await expect(pay).toBeVisible();
@@ -483,7 +485,7 @@ test('confirms a prorated upgrade and opens Nagad checkout', async ({ page, cont
   });
   await page.route(nagad, (route) => route.fulfill({ body: 'Nagad checkout' }));
 
-  await page.goto('/billing/plans');
+  await openPage(page, '/billing/plans');
   const upgrade = page.getByRole('button', { name: 'Upgrade to Pro' });
   await upgrade.click();
   const dialog = page.getByRole('dialog', { name: 'Upgrade to Pro' });

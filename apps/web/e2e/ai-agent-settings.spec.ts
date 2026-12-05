@@ -354,7 +354,7 @@ test('tests the agent with a customer message and shows a reply and a hand-over'
     await capture(page, 'test-reply');
     await drawer.getByRole('button', { name: 'Not right? Change the answer' }).click();
     const change = page.getByRole('form', { name: 'Edit answer' });
-    await expect(change.getByLabel('Add replies')).toHaveValue('Our showroom is closed.');
+    await expect(change.getByLabel('Dakly replies')).toHaveValue('Our showroom is closed.');
     await capture(page, 'test-change');
     await change.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByLabel('Customer message').fill('Dam beshi, refund chai');

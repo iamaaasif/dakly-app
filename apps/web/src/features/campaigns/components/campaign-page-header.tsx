@@ -45,10 +45,12 @@ export function CampaignPageHeader({
           {backIcon}
         </Link>
       )}
-      <h1 className="text-xl font-bold break-words">{title}</h1>
-      <p className="col-start-2 mt-1 text-text-muted">{subtitle}</p>
+      <h1 className="text-page font-bold tracking-tight break-words">{title}</h1>
+      <p className="col-start-2 mt-1 text-sm text-text-muted">{subtitle}</p>
       {action && (
-        <div className="col-start-2 mt-3 sm:col-start-3 sm:row-start-1 sm:mt-0">{action}</div>
+        <div className="col-start-2 mt-3 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:mt-0">
+          {action}
+        </div>
       )}
     </header>
   );

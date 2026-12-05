@@ -77,7 +77,7 @@ function VariantFields({ index, options: namedOptions, onRemove }: VariantFields
                 <select
                   {...control}
                   ref={field.ref}
-                  className="min-h-10 w-full min-w-0 rounded-md border border-input-border bg-surface px-3 aria-invalid:border-danger"
+                  className="min-h-10 w-full min-w-0 rounded-md border border-input-border bg-surface px-3 aria-invalid:border-danger max-md:min-h-11"
                   value={option.values.find((item) => item === field.value?.[option.index]) ?? ''}
                   onBlur={field.onBlur}
                   onChange={(event) =>

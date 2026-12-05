@@ -76,7 +76,7 @@ function frameFor(stage: Stage, setStage: (stage: Stage) => void) {
     aside:
       stage === 'account' ? (
         <p>
-          Already have an account? <AuthLink href="/sign-in">Log in</AuthLink>
+          Already have an account? <AuthLink href="/sign-in">Sign in</AuthLink>
         </p>
       ) : undefined,
   };

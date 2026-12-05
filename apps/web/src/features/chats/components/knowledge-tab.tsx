@@ -1,12 +1,8 @@
-import { Plus } from 'lucide-react';
-import Link from 'next/link';
-
-import { buttonVariants } from '@dakly/ui/button';
 import { QueryError } from '@dakly/ui/query-error';
 import { Skeleton } from '@dakly/ui/skeleton';
 
-import { knowledgeNewHref } from '../agent-tabs';
 import { useKnowledgeItems } from '../api/knowledge-items';
+import { AddKnowledgeLink } from './add-knowledge-link';
 import { AgentRobotIllustration } from './agent-robot-illustration';
 import { KnowledgeTable } from './knowledge-table';
 import { UnansweredQuestions } from './unanswered-questions';
@@ -36,14 +32,5 @@ export function KnowledgeTab({ canEdit }: { canEdit: boolean }) {
       <UnansweredQuestions canEdit={canEdit} />
       <KnowledgeTable items={usable} canEdit={canEdit} />
     </>
-  );
-}
-
-export function AddKnowledgeLink() {
-  return (
-    <Link href={knowledgeNewHref} className={buttonVariants()}>
-      <Plus aria-hidden="true" size={16} strokeWidth={1.75} />
-      Add Knowledge
-    </Link>
   );
 }

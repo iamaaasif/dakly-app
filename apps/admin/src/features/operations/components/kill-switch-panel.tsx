@@ -25,7 +25,7 @@ export function KillSwitchPanel({ canChange }: { canChange: boolean }) {
       <h2 id="switches-heading" className="text-lg font-semibold">
         Kill switches
       </h2>
-      <p className="text-muted">
+      <p className="text-text-muted">
         A pause keeps queued work and stops new work within a minute. Each change needs a reason and
         is written to the staff audit log first.
       </p>

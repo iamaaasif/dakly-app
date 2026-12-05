@@ -15,7 +15,7 @@ export function SelectTrigger({ className, children, ...props }: SelectTriggerPr
     <SelectPrimitive.Trigger
       {...props}
       className={cn(
-        'flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input-border bg-surface px-3 py-2 text-left text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-text-subtle aria-invalid:border-danger data-[placeholder]:text-text-muted',
+        'flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input-border bg-surface px-3 py-2 text-left text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-text-subtle aria-invalid:border-danger data-[placeholder]:text-text-muted max-md:min-h-11',
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function SelectItem({ className, children, ...props }: SelectItemProps) {
     <SelectPrimitive.Item
       {...props}
       className={cn(
-        'relative flex min-h-10 cursor-pointer items-center rounded-sm pr-8 pl-3 text-base outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-text-subtle data-[highlighted]:bg-surface-muted',
+        'relative flex min-h-10 cursor-pointer items-center rounded-sm pr-8 pl-3 text-base outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-text-subtle data-[highlighted]:bg-surface-muted max-md:min-h-11',
         className,
       )}
     >

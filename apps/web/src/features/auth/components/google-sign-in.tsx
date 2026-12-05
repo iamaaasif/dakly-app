@@ -86,7 +86,7 @@ export function GoogleSignIn({
   clientId,
   isRemembered,
   termsVersion,
-  label = 'Log in with Google',
+  label = 'Sign in with Google',
   onResult,
 }: {
   clientId: string | null;

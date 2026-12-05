@@ -342,7 +342,7 @@ it('rewrites one option with a Make it tool and saves it with the new AI run', a
   await user.type(screen.getByLabelText(/Anything else Dakly should know/), 'Winter kurtis');
   await user.click(screen.getByRole('button', { name: /Write 3 options/ }));
   const [first] = await screen.findAllByRole('article');
-  await user.click(within(first!).getByRole('button', { name: 'To English' }));
+  await user.click(within(first!).getByRole('button', { name: 'Translate to English' }));
   expect(await within(first!).findByText('Edited option')).toBeTruthy();
   expect(posted().at(-1)?.body).toEqual({
     operation: 'translate',
@@ -351,7 +351,7 @@ it('rewrites one option with a Make it tool and saves it with the new AI run', a
     language: 'en',
     body: 'First option',
   });
-  expect(within(first!).getByRole('button', { name: 'To Bangla' })).toBeTruthy();
+  expect(within(first!).getByRole('button', { name: 'Translate to Bangla' })).toBeTruthy();
   await user.click(within(first!).getByRole('button', { name: 'Save' }));
   await vi.waitFor(() =>
     expect(posted().at(-1)?.body).toEqual({

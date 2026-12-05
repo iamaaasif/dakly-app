@@ -333,6 +333,13 @@ describe('Chat list', () => {
     expect(screen.getByRole('link', { name: /Spam\s*2/ })).toBeTruthy();
   });
 
+  it('caps a long unread count so it stays inside its badge', async () => {
+    respond(() => ok([{ ...sadia, unreadCount: 120 }]));
+    show();
+    expect(await screen.findByText('Sadia Islam')).toBeTruthy();
+    expect(screen.getByText('Unread:').parentElement?.textContent).toBe('Unread: 99+');
+  });
+
   it('marks Resolved, not All conversations, while the resolved chats are shown', async () => {
     respond(() => ok([]));
     show(chatScreenQuerySchema.parse({ state: 'resolved' }));
@@ -361,7 +368,7 @@ describe('Chat list', () => {
     connectionKinds = ['facebook_page', 'whatsapp'];
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All channels' }));
     expect(await screen.findByRole('link', { name: 'Messenger' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -372,7 +379,7 @@ describe('Chat list', () => {
     connectionsForbidden = true;
     respond(() => ok([]));
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'All Channels' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'All channels' }));
     expect(await screen.findByRole('link', { name: 'Instagram' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Comments' })).toBeTruthy();
@@ -420,7 +427,7 @@ describe('Chat list', () => {
     );
     show();
     expect(await screen.findByText('Chats is not turned on')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Retry chats' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
 

@@ -97,7 +97,7 @@ export function PendingRefunds({ storeId }: { storeId: string }) {
           <p className="font-semibold">
             {formatMoney(refund.amountPoisha)} asked {formatDate(refund.createdAt)}
           </p>
-          <p className="text-muted break-words">{refund.reason}</p>
+          <p className="break-words text-text-muted">{refund.reason}</p>
           <ResolveForm storeId={storeId} refund={refund} />
         </Card>
       ))}

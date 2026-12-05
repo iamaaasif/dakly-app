@@ -90,7 +90,7 @@ function NavigationItem({
       title={collapsed ? label : undefined}
       aria-current={current}
       className={cn(
-        'flex min-h-10 min-w-10 items-center gap-3 rounded-md px-3 text-text hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+        'flex min-h-10 min-w-10 items-center gap-3 rounded-md px-3 text-text hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:min-h-11',
         collapsed && 'justify-center px-0',
         current === 'page' && 'bg-primary-soft font-semibold text-action-hover',
         current === 'location' && 'font-semibold text-action-hover hover:bg-surface-muted',

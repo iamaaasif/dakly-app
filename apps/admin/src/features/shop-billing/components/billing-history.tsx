@@ -40,8 +40,8 @@ function InvoiceHistory({
             <p>
               {invoice.kind === 'credit_note' ? 'Credit note' : 'Invoice'} · {invoice.status}
             </p>
-            <p className="text-muted text-sm">{invoice.description}</p>
-            <time dateTime={invoice.issuedAt} className="text-muted text-sm">
+            <p className="text-sm text-text-muted">{invoice.description}</p>
+            <time dateTime={invoice.issuedAt} className="text-sm text-text-muted">
               {formatDate(invoice.issuedAt)}
             </time>
           </li>
@@ -80,7 +80,7 @@ function PaymentHistory({
               {payment.isSandbox ? ' · Sandbox' : ''}
             </p>
             {payment.refundedPoisha ? <p>Refunded {formatMoney(payment.refundedPoisha)}</p> : null}
-            <time dateTime={payment.createdAt} className="text-muted text-sm">
+            <time dateTime={payment.createdAt} className="text-sm text-text-muted">
               {formatDate(payment.createdAt)}
             </time>
           </li>

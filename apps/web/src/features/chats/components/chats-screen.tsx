@@ -1,5 +1,6 @@
 'use client';
 import { MessageSquare, PanelLeft } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@dakly/ui/button';
@@ -11,11 +12,12 @@ import { chatScreenQuerySchema, type ChatScreenQuery } from '../chat-filters';
 import { ChatFolders } from './chat-folders';
 import { ChatList } from './chat-list';
 import { ChatToolbar } from './chat-search-bar';
-import { CommentsView } from './comments-view';
 import { ConnectChannelEmpty } from './connect-channel-empty';
 import { ConversationPanel } from './conversation-panel';
 import { useCollapsedShellNavigation } from '@/components/shell-navigation-collapse';
 import { useUrlQuery } from '@/lib/use-url-query';
+
+const CommentsView = dynamic(() => import('./comments-view').then((m) => m.CommentsView));
 
 export function ChatsScreen({ query: initial }: { query: ChatScreenQuery }) {
   const query = useUrlQuery(initial, (raw) => chatScreenQuerySchema.safeParse(raw).data);

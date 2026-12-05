@@ -108,7 +108,7 @@ function OrderCatalogueSearch({
     <>
       {collapsible ? (
         <details className="space-y-2">
-          <summary className="min-h-10 w-fit min-w-10 cursor-pointer leading-10 text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <summary className="min-h-10 w-fit min-w-10 cursor-pointer leading-10 text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:min-h-11">
             Search products
           </summary>
           {field}
@@ -156,7 +156,7 @@ type ProductLineProps = Pick<ProductFieldsProps, 'ids' | 'variants' | 'register'
 };
 
 const selectClass =
-  'min-h-10 w-full min-w-0 rounded-md border border-input-border bg-surface px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-surface-muted aria-invalid:border-danger';
+  'min-h-10 max-md:min-h-11 w-full min-w-0 rounded-md border border-input-border bg-surface px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-surface-muted aria-invalid:border-danger';
 
 function NewOrderProductLine({
   catalogue,
@@ -203,7 +203,7 @@ function NewOrderProductLine({
         </FormField>
         <div className="space-y-2 text-sm">
           <p className="font-medium">Price</p>
-          <p className="flex min-h-10 items-center gap-2 rounded-md bg-surface-muted px-2 py-2 tabular-nums">
+          <p className="flex min-h-10 items-center gap-2 rounded-md bg-surface-muted px-2 py-2 tabular-nums max-md:min-h-11">
             {selected?.photoUrl ? <VariantThumbnail url={selected.photoUrl} /> : null}
             {selected ? formatMoney(selected.price) : '—'}
           </p>
@@ -329,7 +329,7 @@ function OrderProductLine({
           {(props) => (
             <select
               {...props}
-              className="min-h-10 w-full rounded-md border border-input-border bg-surface px-2 aria-invalid:border-danger"
+              className="min-h-10 w-full rounded-md border border-input-border bg-surface px-2 aria-invalid:border-danger max-md:min-h-11"
               value={id}
               onChange={(event) => onChoose(index, event.target.value, choices[event.target.value])}
             >

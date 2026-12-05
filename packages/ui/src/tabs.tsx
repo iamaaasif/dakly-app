@@ -24,7 +24,7 @@ export function TabsTrigger({ className, ...props }: TabsTriggerProps) {
     <TabsPrimitive.Trigger
       {...props}
       className={cn(
-        'group motion-tab relative -mb-px inline-flex min-h-10 shrink-0 items-center gap-2 px-3 text-base text-text-muted after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-center after:scale-x-0 after:bg-action hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=active]:font-medium data-[state=active]:text-text data-[state=active]:after:scale-x-100',
+        'group motion-tab relative -mb-px inline-flex min-h-10 shrink-0 items-center gap-2 px-3 text-base text-text-muted after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-center after:scale-x-0 after:bg-action hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=active]:font-medium data-[state=active]:text-text data-[state=active]:after:scale-x-100 max-md:min-h-11',
         className,
       )}
     />

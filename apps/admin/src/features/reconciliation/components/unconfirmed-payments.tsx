@@ -27,13 +27,13 @@ export function UnconfirmedPayments() {
               {gatewayNames[payment.gateway]} · {formatMoney(payment.amountPoisha)}
             </h3>
             <dl className="grid grid-cols-2 gap-1">
-              <dt className="text-muted">Verified on</dt>
+              <dt className="text-text-muted">Verified on</dt>
               <dd>{formatDate(payment.succeededAt)}</dd>
-              <dt className="text-muted">Gateway transaction</dt>
+              <dt className="text-text-muted">Gateway transaction</dt>
               <dd className="break-all">{payment.gatewayTransactionId ?? 'Unavailable'}</dd>
-              <dt className="text-muted">Dakly payment ID</dt>
+              <dt className="text-text-muted">Dakly payment ID</dt>
               <dd className="break-all">{payment.id}</dd>
-              <dt className="text-muted">Shop ID</dt>
+              <dt className="text-text-muted">Shop ID</dt>
               <dd className="break-all">{payment.storeId}</dd>
             </dl>
           </Card>

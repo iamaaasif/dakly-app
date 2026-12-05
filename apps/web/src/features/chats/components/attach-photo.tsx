@@ -68,7 +68,7 @@ export function AttachedPhotoChip({
       <button
         type="button"
         aria-label={`Remove ${photo.name}`}
-        className="grid size-8 place-items-center rounded-sm hover:bg-surface"
+        className="grid size-8 place-items-center rounded-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
         onClick={onRemove}
       >
         <X aria-hidden="true" size={14} />

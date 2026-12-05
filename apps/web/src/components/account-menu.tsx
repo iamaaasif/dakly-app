@@ -19,7 +19,7 @@ export function AccountMenu({ user, onSignOut }: AccountMenuProps) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${initials} Account menu`.trim()}
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-semibold text-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-semibold text-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:size-11"
       >
         {initials}
       </DropdownMenuTrigger>
