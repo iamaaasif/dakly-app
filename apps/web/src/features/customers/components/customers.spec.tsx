@@ -211,6 +211,29 @@ function respondWithList(items: ContactListItemResponse[], extra: Record<string,
 }
 
 describe('All customers', () => {
+  it('links the full mobile number on a customer card to the phone dialer', async () => {
+    respondWithList([{ ...rahimaInList, ...stats, phone: '01712345678' }]);
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
+
+    const call = await screen.findByRole('link', { name: 'Call Rahima Akter at 01712-345678' });
+    expect(call.getAttribute('href')).toBe('tel:+8801712345678');
+    expect(call.closest('li')).toBeTruthy();
+  });
+
+  it('keeps masked and missing numbers outside the phone dialer', async () => {
+    respondWithList([
+      { ...rahimaInList, ...stats },
+      { ...rahimaInList, ...stats, id: 'another-customer', name: 'Mim Sultana', phone: null },
+    ]);
+    show(<CustomersScreen query={ordered} columns={defaultCustomerColumns} />);
+
+    expect((await screen.findAllByText('01712-XXX678')).some((phone) => phone.closest('li'))).toBe(
+      true,
+    );
+    expect(screen.getAllByText('No phone yet').some((phone) => phone.closest('li'))).toBe(true);
+    expect(screen.queryByRole('link', { name: /^Call / })).toBeNull();
+  });
+
   it('shows only the selected purchase columns in the table and mobile list', async () => {
     respondWithList([{ ...rahimaInList, ...stats }]);
     show(<CustomersScreen query={ordered} columns={['spent']} />);

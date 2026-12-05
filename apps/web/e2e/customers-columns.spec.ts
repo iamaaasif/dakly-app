@@ -99,6 +99,9 @@ test('shows the columns picked in the Columns menu and keeps them in the address
       `/customers?search=${encodeURIComponent(name)}&columns=phone%2Cwhatsapp%2Cemail%2Clocation%2Corders%2Cspent%2Clast_purchase%2Csource%2Ctags%2Cconsent`,
     );
     await expect(page.getByRole('listitem').getByText('arif@example.test')).toBeVisible();
+    const call = page.getByRole('link', { name: new RegExp(`Call ${name} at `) });
+    await expect(call).toBeVisible();
+    await expect(call).toHaveAttribute('href', `tel:+88${phone}`);
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);

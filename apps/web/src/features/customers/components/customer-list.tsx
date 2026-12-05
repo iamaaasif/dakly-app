@@ -17,6 +17,7 @@ import {
 } from '../customer-columns';
 import { channelLabels, customerPhone, customerTypePill } from '../customer-labels';
 import { CustomerBulkBar } from './customer-bulk-bar';
+import { CustomerCardPhone } from './customer-card-phone';
 import { CustomerTags } from './customer-tags';
 import { formatShortDate } from '@/lib/format-date';
 import { formatPhone } from '@/lib/format-phone';
@@ -269,7 +270,7 @@ function CustomerMobileList({
             <div className="min-w-0 flex-1">
               <CustomerLink customer={customer} />
               {columns.includes('phone') ? (
-                <p className="font-mono text-text-muted">{customerPhone(customer)}</p>
+                <CustomerCardPhone customer={customer} canCall={withOrders} />
               ) : null}
             </div>
             <TypePill customer={customer} />
