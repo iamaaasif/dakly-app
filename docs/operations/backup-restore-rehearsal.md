@@ -12,4 +12,6 @@ The [recovery policy](../architecture.md#backups-and-recovery) keeps seven days 
 
 Under D39, message archives remain for the life of the shop. Store purge deletes the shop's R2 prefix. Contact erasure deletes the archived chat uploads and message archives. Check that staging's R2 lifecycle also expires old versions under the retention policy.
 
-Archive creation may overlap contact erasure on separate workers. Keep OPS-3 open until that race is covered and the staged R2 lifecycle is verified.
+Archive creation can overlap contact erasure on separate workers. The archive worker reconciles late file writes and retries cleanup when object listing or deletion fails. All nine archive integration tests passed on release commit `c0b2241a` with disposable PostgreSQL. They cover late uploads, erased chats and independent archive months. See [archive reconciliation](https://github.com/iamaaasif/dakly-app/pull/1101) and [cleanup retries](https://github.com/iamaaasif/dakly-app/pull/1105).
+
+On 5 December 2026 the local staging rehearsal restored an encrypted PostgreSQL backup in 17 seconds. The source and restored database both had two synthetic shops and 180 migration records. The fixture owner could read the shop's product and saw zero products from the other shop. Keep OPS-3 open until the staging R2 version expiry policy is verified.
