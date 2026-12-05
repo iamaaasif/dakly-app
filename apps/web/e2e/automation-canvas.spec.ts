@@ -185,7 +185,9 @@ test('picks and saves a Tag added trigger from the canvas', async ({ page, conte
     await context.setOffline(true);
     try {
       await expect(page.getByText('You’re offline. Check your internet connection.')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Publish changes' })).toBeDisabled();
+      await expect(
+        page.getByRole('button', { name: 'Publish changes', includeHidden: true }),
+      ).toBeDisabled();
       await expect(page.getByRole('textbox', { name: 'Tag' })).toHaveValue('ঈদ-ক্রেতা');
     } finally {
       await context.setOffline(false);
