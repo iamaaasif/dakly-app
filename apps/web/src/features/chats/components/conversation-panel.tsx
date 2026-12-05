@@ -45,8 +45,12 @@ export function ConversationPanel({ query, id }: { query: ChatScreenQuery; id: s
   const canEdit = Boolean(useSessionContext().data?.currentStore?.canEditChats);
   const unread = conversation.data?.unreadCount ?? 0;
   const { mutate: read } = markRead;
+  // A failed save puts the number back; asking again for the same number would loop.
+  const asked = useRef('');
   useEffect(() => {
-    if (unread > 0) read(id);
+    if (unread === 0 || asked.current === `${id}:${unread}`) return;
+    asked.current = `${id}:${unread}`;
+    read(id);
   }, [id, unread, read]);
 
   function draftMissingDetails(text: string) {
@@ -171,7 +175,7 @@ function ConversationTopBar({
       <Link
         href={chatsHref({ ...query, chat: undefined })}
         aria-label="Back to chats"
-        className="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-muted lg:hidden"
+        className="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-muted max-md:size-11 lg:hidden"
       >
         <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
       </Link>
@@ -214,7 +218,7 @@ function ConversationHeader({ conversation }: { conversation: ConversationRespon
     <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-text-secondary"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-soft text-xs font-semibold text-text-secondary max-md:size-11"
       >
         {initialsOf(name)}
       </span>

@@ -85,7 +85,7 @@ function OrderLineRow({
         </div>
       </div>
       <p
-        className="flex min-h-10 items-center gap-2 rounded-md border border-input-border bg-surface-muted px-3 tabular-nums"
+        className="flex min-h-10 items-center gap-2 rounded-md border border-input-border bg-surface-muted px-3 tabular-nums max-md:min-h-11"
         title="The catalogue price. The server checks it again when you save."
       >
         <span aria-hidden="true" className="text-text-muted">
@@ -99,7 +99,7 @@ function OrderLineRow({
         type="button"
         aria-label={`Remove ${line.productName} ${line.variantTitle}`.trim()}
         onClick={onRemove}
-        className="ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:size-11"
       >
         <Trash2 aria-hidden="true" size={18} strokeWidth={1.75} />
       </button>
@@ -117,7 +117,7 @@ function QuantityStepper({
   const [draft, setDraft] = useState(String(line.quantity));
   useEffect(() => setDraft(String(line.quantity)), [line.quantity]);
   const step =
-    'inline-flex size-10 items-center justify-center text-text-muted hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
+    'inline-flex size-10 max-md:size-11 items-center justify-center text-text-muted hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
   return (
     <div className="flex items-center rounded-md border border-input-border bg-surface">
       <button

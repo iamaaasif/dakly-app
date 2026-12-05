@@ -157,7 +157,7 @@ function FilterFields() {
         control={control}
         name="onlyCancelled"
         render={({ field }) => (
-          <div className="flex min-h-10 items-center gap-3">
+          <div className="flex min-h-10 items-center gap-3 max-md:min-h-11">
             <Checkbox
               id={field.name}
               checked={field.value}

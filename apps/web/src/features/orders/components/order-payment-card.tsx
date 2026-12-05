@@ -85,7 +85,7 @@ function ReadOnlyField({ label, children }: { label: string; children: ReactNode
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium text-text">{label}</p>
-      <p className="flex min-h-10 items-center rounded-md border border-input-border bg-surface-muted px-3 text-text">
+      <p className="flex min-h-10 items-center rounded-md border border-input-border bg-surface-muted px-3 text-text max-md:min-h-11">
         {children}
       </p>
     </div>
@@ -127,7 +127,7 @@ function ConfirmNow() {
       control={control}
       name="confirm"
       render={({ field }) => (
-        <div className="flex min-h-10 items-center gap-3">
+        <div className="flex min-h-10 items-center gap-3 max-md:min-h-11">
           <Checkbox
             id="confirm-now"
             checked={field.value === true}

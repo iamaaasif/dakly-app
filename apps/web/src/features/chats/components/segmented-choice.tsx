@@ -22,7 +22,7 @@ export function SegmentedChoice<Value extends string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="has-checked:shadow-sm flex min-h-10 cursor-pointer items-center justify-center rounded-md px-2 text-center text-base text-text-muted has-checked:bg-surface has-checked:font-medium has-checked:text-text has-focus-visible:outline-2 has-focus-visible:outline-focus has-disabled:cursor-not-allowed has-disabled:opacity-50"
+          className="has-checked:shadow-sm flex min-h-10 cursor-pointer items-center justify-center rounded-md px-2 text-center text-base text-text-muted has-checked:bg-surface has-checked:font-medium has-checked:text-text has-focus-visible:outline-2 has-focus-visible:outline-focus has-disabled:cursor-not-allowed has-disabled:opacity-50 max-md:min-h-11"
         >
           <input
             type="radio"

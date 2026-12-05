@@ -66,7 +66,7 @@ export function ProductToolbarActions({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label="Table settings"
-          className="inline-grid size-10 place-items-center rounded-md border border-input-border bg-surface text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[state=open]:bg-surface-muted"
+          className="inline-grid size-10 place-items-center rounded-md border border-input-border bg-surface text-text hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-[state=open]:bg-surface-muted max-md:size-11"
         >
           <Columns3 aria-hidden="true" size={16} strokeWidth={1.75} />
         </DropdownMenuTrigger>

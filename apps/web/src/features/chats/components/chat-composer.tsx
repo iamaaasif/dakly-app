@@ -182,7 +182,7 @@ function ModeTabs() {
         <TabsTrigger
           key={value}
           value={value}
-          className="mb-0 min-h-10 rounded-md border-0 px-3 text-sm data-[state=active]:bg-surface data-[state=active]:font-semibold md:min-h-8"
+          className="mb-0 min-h-10 rounded-md border-0 px-3 text-sm data-[state=active]:bg-surface data-[state=active]:font-semibold max-md:min-h-11 md:min-h-8"
         >
           {modeLabels[value]}
         </TabsTrigger>

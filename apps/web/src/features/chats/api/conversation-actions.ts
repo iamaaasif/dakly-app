@@ -7,24 +7,41 @@ import type {
   UpdateConversationInput,
 } from '@dakly/contracts/chats';
 import type { SetContactBlockedInput } from '@dakly/contracts/contacts';
+import { useToast } from '@dakly/ui/toast';
 
+import { patchConversationEverywhere } from './optimistic-conversation';
 import { useStoreRequest } from '@/lib/store-request';
 
 // Each action changes the row, the counts and the tabs, so every chats query is refreshed.
 function useChatAction<Input>(
   send: (request: ReturnType<typeof useStoreRequest>['request'], input: Input) => Promise<unknown>,
+  // What the chat looks like once the action works, shown before the server answers.
+  expected?: (input: Input) => Partial<ConversationResponse>,
+  conversationId?: string,
 ) {
   const { request, contextTag } = useStoreRequest();
   const client = useQueryClient();
+  const showToast = useToast();
   return useMutation({
     mutationFn: (input: Input) => send(request, input),
+    onMutate: (input) =>
+      expected && conversationId
+        ? patchConversationEverywhere(client, { contextTag, id: conversationId }, expected(input))
+        : undefined,
+    onError: (error, _input, rollBack) => {
+      rollBack?.();
+      showToast(error.message);
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: ['chats', contextTag] }),
   });
 }
 
 export function useUpdateConversation(id: string) {
-  return useChatAction<UpdateConversationInput>((request, body) =>
-    request<ConversationResponse>(`/conversations/${id}`, { method: 'PATCH', body }),
+  return useChatAction<UpdateConversationInput>(
+    (request, body) =>
+      request<ConversationResponse>(`/conversations/${id}`, { method: 'PATCH', body }),
+    (change) => change,
+    id,
   );
 }
 

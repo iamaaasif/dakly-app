@@ -66,7 +66,7 @@ function ToolbarButton({
       // Keeps the text selection in the box while the button is pressed.
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      className="rounded inline-flex size-8 items-center justify-center text-text-muted transition-colors hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+      className="rounded inline-flex size-8 items-center justify-center text-text-muted transition-colors hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
     >
       {children}
     </button>

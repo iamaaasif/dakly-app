@@ -152,7 +152,7 @@ function NoMatches() {
       <p className="font-semibold text-text">No products on this page</p>
       <UrlLink
         href="/products"
-        className="inline-flex min-h-10 items-center text-sm font-medium text-action underline"
+        className="inline-flex min-h-10 items-center text-sm font-medium text-action underline max-md:min-h-11"
       >
         Clear filters
       </UrlLink>

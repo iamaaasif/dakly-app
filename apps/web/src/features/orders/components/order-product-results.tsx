@@ -155,7 +155,7 @@ function ChipsRow({ product, listId, choices, active, onActive, onPick }: RowPro
               onMouseMove={() => !choice.disabled && onActive(index)}
               onClick={() => onPick(choice)}
               className={cn(
-                'inline-flex min-h-9 cursor-pointer items-center rounded-full border border-input-border px-3 text-sm',
+                'inline-flex min-h-9 cursor-pointer items-center rounded-full border border-input-border px-3 text-sm max-md:min-h-11',
                 index === active && !choice.disabled && 'border-action bg-primary-soft text-action',
                 choice.disabled && 'cursor-not-allowed text-text-subtle line-through',
               )}

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { OrderListItem } from '@dakly/contracts/orders';
+import { ToastProvider } from '@dakly/ui/toast';
 
 import { OrderRow } from './order-row';
 
@@ -44,11 +45,13 @@ const order: OrderListItem = {
 
 function renderRow(row: OrderListItem, canEdit: boolean) {
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ul>
-        <OrderRow order={row} href="/orders?selected=order-id" canEdit={canEdit} />
-      </ul>
-    </QueryClientProvider>,
+    <ToastProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ul>
+          <OrderRow order={row} href="/orders?selected=order-id" canEdit={canEdit} />
+        </ul>
+      </QueryClientProvider>
+    </ToastProvider>,
   );
 }
 

@@ -200,11 +200,11 @@ function GroupingControl(props: ReturnType<typeof useVariantGrouping> & { option
   const { options, position, select } = props;
   if (position < 0) return null;
   return (
-    <Label className="relative inline-flex min-h-10 w-44 max-w-full items-center gap-1 rounded-md border border-variation-border bg-surface px-3 text-sm font-normal focus-within:outline-2 focus-within:outline-focus">
+    <Label className="relative inline-flex min-h-10 w-44 max-w-full items-center gap-1 rounded-md border border-variation-border bg-surface px-3 text-sm font-normal focus-within:outline-2 focus-within:outline-focus max-md:min-h-11">
       <span aria-hidden="true">Show by:</span>
       <select
         aria-label="Show by"
-        className="min-h-10 min-w-0 flex-1 appearance-none bg-transparent pe-5 text-sm text-text outline-none"
+        className="min-h-10 min-w-0 flex-1 appearance-none bg-transparent pe-5 text-sm text-text outline-none max-md:min-h-11"
         value={options[position]?.name ?? ''}
         onChange={(event) => select(event.target.value)}
       >
@@ -324,7 +324,7 @@ function TableHeader({ allSelected, readOnly, grouped, rows }: TableHeaderProps)
             rows.allCollapsed ? 'Expand all variant groups' : 'Collapse all variant groups'
           }
           onClick={rows.onToggleAll}
-          className="col-start-8 grid min-h-8 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="col-start-8 grid min-h-8 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus max-md:min-h-11"
         >
           <ChevronDown
             aria-hidden="true"

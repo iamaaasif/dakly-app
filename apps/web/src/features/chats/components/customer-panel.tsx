@@ -40,7 +40,7 @@ export function CustomerPanel({
     >
       <Link
         href={chatsHref({ ...query, panel: undefined })}
-        className="flex min-h-10 items-center gap-2 px-3 text-text-muted xl:hidden"
+        className="flex min-h-10 items-center gap-2 px-3 text-text-muted max-md:min-h-11 xl:hidden"
       >
         <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} />
         Back to chat

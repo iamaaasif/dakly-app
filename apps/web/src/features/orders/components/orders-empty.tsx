@@ -14,7 +14,7 @@ export function OrdersEmpty({ title, hint, clearHref }: OrdersEmptyProps) {
       {clearHref ? (
         <UrlLink
           href={clearHref}
-          className="inline-flex min-h-10 items-center text-sm font-medium text-action underline"
+          className="inline-flex min-h-10 items-center text-sm font-medium text-action underline max-md:min-h-11"
         >
           Clear search and filters
         </UrlLink>

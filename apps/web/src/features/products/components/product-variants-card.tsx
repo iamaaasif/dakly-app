@@ -140,7 +140,7 @@ function ProductSkuField() {
         <button
           type="button"
           onClick={handleGenerate}
-          className="inline-flex items-center gap-1 rounded-md px-1 text-sm font-medium text-action hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus"
+          className="inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-sm font-medium text-action hover:text-action-hover focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
         >
           <RefreshCw aria-hidden="true" size={14} strokeWidth={1.75} />
           Generate

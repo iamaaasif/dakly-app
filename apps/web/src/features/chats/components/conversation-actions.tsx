@@ -54,11 +54,6 @@ export function ConversationActions({ conversation }: { conversation: Conversati
           Done
         </Button>
       )}
-      {update.error ? (
-        <p role="alert" className="basis-full text-danger">
-          {update.error.message}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -76,7 +71,7 @@ function AssigneePicker({ conversation }: { conversation: ConversationResponse }
       {/* Looks like the buttons beside it: the design has no picker arrow here. */}
       <SelectTrigger
         aria-label="Assigned to"
-        className="min-h-9 w-auto max-w-28 px-2.5 py-1 text-sm data-[placeholder]:text-text sm:max-w-40 [&>svg:last-child]:hidden"
+        className="min-h-9 w-auto max-w-28 px-2.5 py-1 text-sm data-[placeholder]:text-text max-md:min-h-11 sm:max-w-40 [&>svg:last-child]:hidden"
       >
         <UserPlus aria-hidden="true" size={16} />
         <SelectValue placeholder="Assign" />

@@ -149,7 +149,7 @@ function ProductChoices({ tool, pending, onPick }: ProductChoicesProps) {
             type="button"
             role="menuitem"
             disabled={pending}
-            className="flex w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-muted disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60"
             onClick={() => onPick(product.id)}
           >
             <span className="min-w-0 truncate font-semibold">{product.name}</span>

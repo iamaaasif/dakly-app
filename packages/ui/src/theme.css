@@ -123,12 +123,18 @@
 
   /* English content inside a Bangla section needs its original heading defaults. */
   :lang(en) {
+    --text-xs--line-height: 1.125rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base--line-height: 1.375rem;
     --text-lg--line-height: 1.75rem;
     --text-xl--line-height: 2.125rem;
     --text-2xl--line-height: 2.625rem;
   }
 
   :lang(bn) {
+    --text-xs--line-height: 1.25rem;
+    --text-sm--line-height: 1.375rem;
+    --text-base--line-height: 1.5rem;
     --text-lg--line-height: 1.5;
     --text-xl--line-height: 1.5;
     --text-2xl--line-height: 1.5;
@@ -167,9 +173,17 @@
   [role='option'],
   [role='checkbox'],
   [role='switch'] {
-    transition-property: color, background-color, border-color, opacity, box-shadow;
+    transition-property: color, background-color, border-color, opacity, box-shadow, scale;
     transition-duration: var(--motion-duration);
     transition-timing-function: var(--motion-ease);
+  }
+
+  /* Press feedback uses the individual scale property so it never fights a translate or rotate. */
+  button:not(:disabled):active,
+  [role='tab']:active,
+  .motion-press:active {
+    scale: 0.97;
+    transition-duration: 80ms;
   }
 
   * {
@@ -300,6 +314,13 @@
     animation: motion-pop-out 150ms var(--motion-ease) forwards;
   }
 
+  /* Tell the browser to promote the panel only while it moves. */
+  .motion-drawer-right,
+  .motion-drawer-left,
+  .motion-modal,
+  .motion-overlay {
+    will-change: transform, opacity;
+  }
   .motion-drawer-right[data-state='open'] {
     animation: motion-slide-in-right 250ms var(--motion-ease);
   }
@@ -369,5 +390,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  button:not(:disabled):active,
+  [role='tab']:active,
+  .motion-press:active {
+    scale: none;
   }
 }

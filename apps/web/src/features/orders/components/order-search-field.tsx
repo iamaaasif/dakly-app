@@ -70,7 +70,7 @@ export function OrderSearchField({ search, onSearch }: OrderSearchFieldProps) {
           type="button"
           aria-label="Clear search"
           onClick={clear}
-          className="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-md text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+          className="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-md text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus max-md:size-11"
         >
           <X aria-hidden="true" size={14} strokeWidth={2} />
         </button>

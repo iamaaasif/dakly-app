@@ -147,7 +147,7 @@ function SuggestionChips({ options, onRemove }: SuggestionChipsProps) {
               <button
                 type="button"
                 aria-label={`Remove suggested ${value}`}
-                className="rounded-full p-0.5 text-text-muted hover:text-danger"
+                className="relative rounded-full p-0.5 text-text-muted hover:text-danger focus-visible:outline-2 focus-visible:outline-focus max-md:after:absolute max-md:after:-inset-2.5"
                 onClick={() => onRemove(option.name, value)}
               >
                 <X className="size-3.5" aria-hidden="true" />

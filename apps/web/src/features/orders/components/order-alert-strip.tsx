@@ -77,7 +77,7 @@ function AlertChip({ chip, query }: { chip: Chip; query: OrdersNavigationQuery }
       aria-current={open ? 'page' : undefined}
       aria-label={open ? `${label}, show all orders` : `${action}, ${label}`}
       className={cn(
-        'group inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap ring-1 ring-transparent ring-inset hover:ring-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current=page]:ring-current',
+        'group inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium whitespace-nowrap ring-1 ring-transparent ring-inset hover:ring-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current=page]:ring-current max-md:min-h-11',
         tone,
       )}
     >

@@ -24,7 +24,7 @@ type ProductBulkCellProps = {
 };
 
 const controlClass =
-  'min-h-9 w-full min-w-20 rounded-md border border-input-border bg-surface px-2 py-1 text-sm text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-danger';
+  'min-h-9 max-md:min-h-11 w-full min-w-20 rounded-md border border-input-border bg-surface px-2 py-1 text-sm text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-danger';
 
 export function ProductBulkCell({ product, index, field, label, ...rest }: ProductBulkCellProps) {
   const before = currentValue(product, field);

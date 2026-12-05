@@ -1,3 +1,4 @@
+import type { Viewport } from 'next';
 import { Inter, Noto_Sans_Bengali } from 'next/font/google';
 import type { ReactNode } from 'react';
 
@@ -12,6 +13,9 @@ const bengali = Noto_Sans_Bengali({
 });
 
 export const metadata = { title: 'Dakly' };
+
+// Cover lets the fixed bottom bars read the phone's safe area.
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

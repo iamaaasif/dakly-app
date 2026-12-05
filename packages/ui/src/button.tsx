@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { cn } from './cn';
 
 export const buttonVariants = cva(
-  'inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-4 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50',
+  'inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-4 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11 max-md:min-w-11',
   {
     variants: {
       variant: {
@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         link: 'px-0 text-action hover:underline',
       },
       // The compact button of dense toolbars such as the Inbox header.
-      size: { md: '', sm: 'min-h-9 px-2.5 py-1 text-sm' },
+      size: { md: '', sm: 'min-h-9 px-2.5 py-1 text-sm max-md:min-h-11' },
     },
     defaultVariants: { variant: 'primary', size: 'md' },
   },

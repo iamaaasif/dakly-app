@@ -116,7 +116,7 @@ function AreaSelect({
       {(props) => (
         <select
           {...props}
-          className="min-h-10 w-full rounded-md border border-input-border bg-surface px-2 aria-invalid:border-danger"
+          className="min-h-10 w-full rounded-md border border-input-border bg-surface px-2 aria-invalid:border-danger max-md:min-h-11"
           value={value}
           disabled={!items?.length}
           onChange={(event) => onChange(Number(event.target.value))}
