@@ -36,7 +36,9 @@ export function splitKeywords(line: string): string[] {
   return [...new Set(words)];
 }
 
-export function AnswerFields() {
+// The quick dialog from the test chat is shorter than the Knowledge page form: one line for the
+// words and a smaller reply box.
+export function AnswerFields({ compact = false }: { compact?: boolean }) {
   const { register } = useFormContext<AnswerFormValues>();
   return (
     <>
@@ -50,11 +52,15 @@ export function AnswerFields() {
           />
         )}
       </FormField>
-      <FormField name="answer" label="Add replies" action={<PolishButton />}>
+      <FormField
+        name="answer"
+        label={compact ? 'Dakly replies' : 'Add replies'}
+        action={<PolishButton />}
+      >
         {(control) => (
           <Textarea
             {...control}
-            rows={8}
+            rows={compact ? 4 : 8}
             placeholder="Write the answer in your own words"
             {...register('answer')}
           />
@@ -65,14 +71,22 @@ export function AnswerFields() {
         label="Also use it for these words"
         hint="Optional · separate with commas. Dakly picks words from the question if you leave this empty."
       >
-        {(control) => (
-          <Textarea
-            {...control}
-            rows={3}
-            placeholder="e.g. Showroom, dokan kothay, dokan er location, শোরুম, দোকান কোথায়"
-            {...register('keywords')}
-          />
-        )}
+        {(control) =>
+          compact ? (
+            <Input
+              {...control}
+              placeholder="e.g. showroom, dokan kothay, শোরুম"
+              {...register('keywords')}
+            />
+          ) : (
+            <Textarea
+              {...control}
+              rows={3}
+              placeholder="e.g. Showroom, dokan kothay, dokan er location, শোরুম, দোকান কোথায়"
+              {...register('keywords')}
+            />
+          )
+        }
       </FormField>
     </>
   );

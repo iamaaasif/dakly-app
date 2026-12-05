@@ -71,7 +71,7 @@ function FixAnswer({ question, answer }: { question: string; answer: TestAnswerR
   const teaches = answer.kind === 'handover' && answer.reason === 'out_of_scope';
   return (
     <>
-      <Button variant="secondary" className="self-end" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {teaches ? 'Teach Dakly the answer' : 'Not right? Change the answer'}
       </Button>
       {open ? (
@@ -88,9 +88,11 @@ function LastResult({ question, answer }: { question: string; answer: TestAnswer
       ? { text: sourceLine(answer.source), isProblem: false }
       : handoverLine(answer.reason);
   return (
-    <section aria-label="Test result" className="flex flex-col items-start gap-2">
+    <section aria-label="Test result" className="flex flex-col items-end gap-2">
       {line ? (
-        <p className={`text-sm font-semibold ${line.isProblem ? 'text-danger' : 'text-success'}`}>
+        <p
+          className={`text-right text-sm font-semibold ${line.isProblem ? 'text-danger' : 'text-success'}`}
+        >
           {line.text}
         </p>
       ) : null}
