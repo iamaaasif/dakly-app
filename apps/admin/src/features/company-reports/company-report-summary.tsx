@@ -13,29 +13,47 @@ export function CompanyReportSummary({
   role: StaffIdentity['role'];
 }) {
   const showBilling = companyReportBillingRoles.includes(role);
+  const { payingShops, activeTrials, mrrPoisha } = report;
   return (
-    <section className="space-y-4" aria-labelledby="company-report-month">
-      <div className="space-y-1">
-        <h2 id="company-report-month" className="text-lg font-semibold">
-          {formatMonth(report.month)}
-        </h2>
-        <p className="text-muted text-sm">
-          Month to date through <time dateTime={report.asOf}>{formatDate(report.asOf)}</time>
-        </p>
-      </div>
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <ReportFigure label="New shop sign-ups" value={formatCount(report.signUps)} />
-        {!showBilling || report.newPayingShops === undefined ? null : (
-          <ReportFigure label="New paying shops" value={formatCount(report.newPayingShops)} />
-        )}
-        {!showBilling || report.mrrPoisha === undefined ? null : (
-          <ReportFigure
-            label="Current monthly recurring revenue"
-            value={report.mrrPoisha === null ? 'Unavailable' : formatMoney(report.mrrPoisha)}
-          />
-        )}
-      </dl>
-    </section>
+    <div className="space-y-6">
+      <section className="space-y-4" aria-labelledby="company-report-month">
+        <div className="space-y-1">
+          <h2 id="company-report-month" className="text-lg font-semibold">
+            {formatMonth(report.month)}
+          </h2>
+          <p className="text-muted text-sm">
+            Month to date through <time dateTime={report.asOf}>{formatDate(report.asOf)}</time>
+          </p>
+        </div>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <ReportFigure label="New shop sign-ups" value={formatCount(report.signUps)} />
+          {showBilling && report.newPayingShops !== undefined && (
+            <ReportFigure label="New paying shops" value={formatCount(report.newPayingShops)} />
+          )}
+        </dl>
+      </section>
+      {showBilling && (
+        <section className="space-y-4" aria-labelledby="company-report-current">
+          <h2 id="company-report-current" className="text-lg font-semibold">
+            Current subscriptions
+          </h2>
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {payingShops !== undefined && (
+              <ReportFigure label="Paying shops" value={formatCount(payingShops)} />
+            )}
+            {activeTrials !== undefined && (
+              <ReportFigure label="Active trials" value={formatCount(activeTrials)} />
+            )}
+            {mrrPoisha !== undefined && (
+              <ReportFigure
+                label="Current monthly recurring revenue"
+                value={mrrPoisha === null ? 'Unavailable' : formatMoney(mrrPoisha)}
+              />
+            )}
+          </dl>
+        </section>
+      )}
+    </div>
   );
 }
 

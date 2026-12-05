@@ -198,8 +198,8 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
   });
 
   it('uses the first live paid period and normalizes quarterly and yearly pre-VAT charges', async () => {
-    const [monthly, quarterly, yearly, sandbox, readOnly, trial] = await Promise.all(
-      Array.from({ length: 6 }, () => shopWithRuns([])),
+    const [monthly, quarterly, yearly, sandbox, readOnly, trial, expiredTrial] = await Promise.all(
+      Array.from({ length: 7 }, () => shopWithRuns([])),
     );
     const from = new Date('2050-03-01T00:00:00.000Z');
     const asOf = new Date('2050-03-01T12:00:00.000Z');
@@ -210,12 +210,22 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
     ]);
     await database.pool.query(
       `insert into subscriptions
-         (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end)
+         (id, store_id, plan_id, status, current_period_price_poisha, current_period_start, current_period_end, trial_ends_at)
        select gen_random_uuid(), store_id, plans.id, case
          when store_id = $2::uuid then 'read_only'
-         when store_id = $3::uuid then 'trialing' else 'active' end, 99000, $4, '2050-04-01T02:00:00Z'
+         when store_id = any($3::uuid[]) then 'trialing' else 'active' end, 99000, $4, '2050-04-01T02:00:00Z',
+         case when store_id = $5::uuid then '2050-03-02T00:00:00Z'::timestamptz
+              when store_id = $6::uuid then $7::timestamptz end
        from unnest($1::uuid[]) as store_id cross join plans where plans.code='starter'`,
-      [[monthly, quarterly, yearly, sandbox, readOnly, trial], readOnly, trial, currentPeriodStart],
+      [
+        [monthly, quarterly, yearly, sandbox, readOnly, trial, expiredTrial],
+        readOnly,
+        [trial, expiredTrial],
+        currentPeriodStart,
+        trial,
+        expiredTrial,
+        asOf,
+      ],
     );
     for (const period of [
       { store: monthly, from: currentPeriodStart, to: '2050-04-01T02:00:00Z', net: 12000 },
@@ -285,6 +295,13 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       signUps: 4,
       newPayingShops: 2,
       mrrPoisha: 30417,
+    });
+    await expect(app.get(AdminHomeRepository).companyReport(from, asOf, true)).resolves.toEqual({
+      signUps: 4,
+      newPayingShops: 2,
+      mrrPoisha: 30417,
+      payingShops: 3,
+      activeTrials: 1,
     });
     await expect(
       app.get(AdminHomeRepository).operations({
@@ -368,8 +385,9 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       const repository = app.get(AdminHomeRepository);
       const from = new Date('2052-12-01T00:00:00Z');
       const asOf = new Date('2053-01-01T00:00:00Z');
-      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+      await expect(repository.companyReport(from, asOf, true)).resolves.toMatchObject({
         newPayingShops: 1,
+        payingShops: 2,
         mrrPoisha: 25000,
       });
 
@@ -379,8 +397,9 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
          where store_id=$1`,
         [free, coupon, periodEnd],
       );
-      await expect(repository.currentCompanyMetrics(from, asOf)).resolves.toMatchObject({
+      await expect(repository.companyReport(from, asOf, true)).resolves.toMatchObject({
         newPayingShops: 1,
+        payingShops: 2,
         mrrPoisha: null,
       });
     } finally {
@@ -434,6 +453,8 @@ describe('Staff AI cost and provider health reads over Fastify and Postgres', ()
       signUps: before.json().signUps + 1,
       newPayingShops: expect.any(Number),
       mrrPoisha: expect.any(Number),
+      payingShops: expect.any(Number),
+      activeTrials: expect.any(Number),
     });
 
     for (const role of ['super_admin', 'finance', 'ops'] as const) {
