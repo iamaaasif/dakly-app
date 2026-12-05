@@ -36,14 +36,14 @@ export function AnalyticsKeyFigures({
   return (
     <section
       aria-label="Key figures"
-      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 2xl:grid-cols-5"
+      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 xl:grid-cols-5"
     >
       {figuresFor(data, view.compare, windowDays).map(
         ({ title, icon: Icon, tone, value, change, note }) => (
           // Five cards fill a 6-column row as 3 over 2, so no empty cell is left beside the last card.
           <Card
             key={title}
-            className="flex min-w-0 flex-col gap-2.5 p-4 sm:last:col-span-2 lg:col-span-2 2xl:last:col-span-1 2xl:[&:nth-child(n)]:col-span-1 lg:[&:nth-child(n+4)]:col-span-3"
+            className="flex min-w-0 flex-col gap-2.5 p-4 sm:last:col-span-2 lg:col-span-2 xl:[&:nth-child(n)]:col-span-1 lg:[&:nth-child(n+4)]:col-span-3 xl:[&:nth-child(n+4)]:col-span-1"
           >
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <span className={cn('shrink-0 rounded-md p-2', tone)}>
