@@ -10,7 +10,6 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import Link from 'next/link';
 
 import type { ConversationCountsResponse } from '@dakly/contracts/chats';
 
@@ -21,6 +20,7 @@ import {
   chatsHref,
   type ChatScreenQuery,
 } from '../chat-filters';
+import { UrlLink } from '@/components/url-link';
 
 // Snoozed and Resolved are the All conversations folder in that state, listed as folders.
 type FolderEntry = {
@@ -94,7 +94,7 @@ function FolderLink({
 }) {
   const Icon = item.icon;
   return (
-    <Link
+    <UrlLink
       href={chatsHref({
         ...query,
         folder: item.folder,
@@ -120,6 +120,6 @@ function FolderLink({
           {counts[item.count]}
         </span>
       ) : null}
-    </Link>
+    </UrlLink>
   );
 }

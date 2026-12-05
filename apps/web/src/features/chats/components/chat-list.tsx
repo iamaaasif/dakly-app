@@ -2,12 +2,12 @@
 import { Button } from '@dakly/ui/button';
 import { cn } from '@dakly/ui/cn';
 import { QueryError } from '@dakly/ui/query-error';
-import { Skeleton } from '@dakly/ui/skeleton';
 
 import { useConversations } from '../api/conversations';
 import { conversationFilters, type ChatScreenQuery } from '../chat-filters';
 import { AiNotLiveBanner } from './ai-not-live-banner';
 import { ChatRow } from './chat-row';
+import { ChatRowsLoading } from './chat-rows-loading';
 import { ChatSearchBar } from './chat-search-bar';
 
 export function ChatList({ query }: { query: ChatScreenQuery }) {
@@ -42,15 +42,7 @@ function ChatRows({ query }: { query: ChatScreenQuery }) {
         />
       </div>
     );
-  if (conversations.isPending)
-    return (
-      <div aria-busy="true" className="space-y-2 p-3">
-        <p className="sr-only">Loading chats</p>
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </div>
-    );
+  if (conversations.isPending) return <ChatRowsLoading />;
   const items = conversations.data.pages.flatMap((page) => page.items);
   if (!items.length)
     return (
